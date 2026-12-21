@@ -20,6 +20,15 @@ export async function notice(c, w, o, action, key) {
       key,
     );
 }
+// Email every owner of a business, e.g. about a payment problem that needs them.
+export async function notifyOwners(c, w, subject, body) {
+  const { rows } = await c.query(
+    "select f.email from roles r join staff f on f.id=r.who where r.space=$1 and r.kind='Owner'",
+    [w.id],
+  );
+  for (const { email } of rows)
+    await mail(c, w.id, email, w.data.settings.name + " · " + subject, body);
+}
 export async function sweep(c, w, remind = false) {
   let dirty = false;
   if (w.data.holds?.some((h) => h.until <= Date.now())) {

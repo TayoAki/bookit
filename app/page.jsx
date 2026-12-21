@@ -642,7 +642,11 @@ export default function App() {
             </small>
           )}
           {!!r.discount && <small>Discount −{money(r.discount)}</small>}
-          <small>Tax {money(total(r) - subtotal(r) + (r.discount || 0))}</small>
+          <small>
+            Tax{" "}
+            {money(total(r) - subtotal(r) + (r.discount || 0) - (r.kept || 0))}
+          </small>
+          {!!r.kept && <small>Security deposit kept {money(r.kept)}</small>}
           {!!r.deposit && <small>Refundable deposit {money(r.deposit)}</small>}
         </div>
         <h2>{money(total(r))}</h2>
@@ -841,7 +845,11 @@ export default function App() {
                         });
                         const result = await r.json();
                         if (!r.ok) throw Error(result.error);
-                        location.assign(result.url);
+                        if (result.url) location.assign(result.url);
+                        else {
+                          alert(result.message);
+                          location.reload();
+                        }
                       } catch (e) {
                         alert(e.message);
                       }

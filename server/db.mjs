@@ -46,6 +46,13 @@ export async function one(c, sql, ...args) {
 export function need(ok, message = "Access denied", status = 403) {
   if (!ok) throw Object.assign(Error(message), { status });
 }
+// heartbeat rows: when the worker last ran, and Resend's latest verdicts on email.
+export const beats = { worker: 1, mailAccepted: 2, mailRejected: 3 };
+export const beat = (db, id) =>
+  db.query(
+    "insert into heartbeat values($1,now()) on conflict(id) do update set at=excluded.at",
+    [id],
+  );
 export const hash = (v) => createHash("sha256").update(v).digest("hex"),
   token = () => randomBytes(32).toString("hex");
 export async function password(value, known) {

@@ -29,8 +29,14 @@ export async function verify(token, host) {
     v.score >= 0.5
   );
 }
+// Resend refused the API key (401) or the sender (403: e.g. domain not verified), as
+// opposed to a problem with one message or a temporary outage.
+export const senderRejected = (e) => [401, 403].includes(e?.resendStatus);
+// Throws an Error carrying Resend's HTTP status as resendStatus (0 when Resend could not
+// be reached). Not `status`: that would be shown to a browser by failure().
 export async function deliver(m) {
   if (!m || !delivery()) return;
+  let status = 0;
   try {
     const r = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -47,10 +53,14 @@ export async function deliver(m) {
       }),
       signal: AbortSignal.timeout(9000),
     });
+    status = r.status;
     if (!r.ok || !(await r.json()).id) throw Error();
   } catch {
-    throw Error(
-      "Email delivery failed. Check delivery settings and request a new link.",
+    throw Object.assign(
+      Error(
+        "Email delivery failed. Check delivery settings and request a new link.",
+      ),
+      { resendStatus: status },
     );
   }
 }

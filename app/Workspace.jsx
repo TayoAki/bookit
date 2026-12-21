@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { HOLD_DAYS, holdMayLapse } from "./lib";
 export const endpoint = (pub) =>
   pub
     ? "/api?shop&store=" +
@@ -438,23 +439,45 @@ export function Cards({ d, o, total }) {
           <a href={o.checkout.url} target="_blank" rel="noreferrer">
             Open payment link ↗
           </a>
+          {button("sync", "Check payment status")}
           {button("expire", "Expire link")}
         </>
       ) : (
         <>
           {total(o) > o.paid &&
             button("charge", "Create payment link", total(o) - o.paid)}
+          {!!o.deposit && !o.held && holdMayLapse(o) && (
+            <p>
+              Card holds last about {HOLD_DAYS} days and this rental ends{" "}
+              {o.end}, so a hold placed now may lapse before the return.
+            </p>
+          )}
           {!!o.deposit &&
             !o.held &&
             button("hold", "Authorize deposit", o.deposit)}
           {o.authorization && (
             <>
+              {o.heldAt && (
+                <p>
+                  Deposit held since {o.heldAt}. Card holds last about{" "}
+                  {HOLD_DAYS} days.
+                </p>
+              )}
               {button("capture", "Capture deposit", o.deposit)}
               {button("release", "Release deposit")}
             </>
           )}
-          {o.capturedDeposit > 0 && (
-            <p>Captured deposit · ${(o.capturedDeposit / 100).toFixed(2)}</p>
+          {o.holdLapsed && !o.held && (
+            <p role="alert">
+              The deposit hold expired on {o.holdLapsed}. Authorize it again if
+              you still need it.
+            </p>
+          )}
+          {o.kept > 0 && (
+            <p>
+              Security deposit kept · {d.settings.currency || "USD"}{" "}
+              {(o.kept / 100).toFixed(2)}
+            </p>
           )}
           {o.payments
             ?.filter((p) => p.remaining > 0)

@@ -533,6 +533,7 @@ function mutate(d, b, publicOrder, user) {
       answer: str(b.answer, 500),
       question: d.settings.question,
       payments: o?.payments || [],
+      kept: o?.kept || 0,
       held: !!o?.held,
       paid: o?.paid || 0,
       tax: d.settings.tax,

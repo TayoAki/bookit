@@ -26,6 +26,31 @@ All account interactions ran on isolated loopback fixtures. No real emails were 
 
 The final production build and bash verify.sh passed. The script covers enrollment expiry, single-use recovery, credential rollback, changed session identifiers, invalidated peer sessions, role checks, private support tickets, invalid origins, frame restrictions, expired plans, pending invitations, product ceilings, trial restoration, private storefront access, billing provider callbacks and duplicate delivery. It also checks 26 tables for cross-workspace exposure under the scoped role, 13 pricing assertions and a rollback-only read/write comparison across 50 local test workspaces.
 
+## Payments and email
+
+bash payments-qa.sh runs two suites. It passed with 59 payment and 13 email checks.
+
+payments-test.py drives /pay, /hooks, /business and /plans-hook against Stripe's official stripe-mock, which rejects any request that does not match Stripe's API for the version the Stripe library pins. stripe-proxy.py supplies the documented states stripe-mock cannot hold, such as a completed Checkout Session, a lapsed hold or a refusal to cancel one. Webhook events wrap stripe-mock's sample objects and are signed as Stripe documents. The suite covers:
+
+- Connect onboarding
+- Online payment and its webhook, duplicate and forged deliveries, and events from another account
+- Refunds that succeed, are pending or require action, and that fail later
+- Deposit hold, capture, release and lapse
+- Kept deposits on an order with a discount and tax, and editing that order afterwards
+- Recovering a payment whose webhook never came, expiring finished or open links, and a fresh link for a shopper
+- Subscription checkout, billing portal and billing webhooks
+
+email-test.py runs the real worker against a local Resend stand-in with every other outside connection blocked. It covers:
+
+- Message shape and queue bookkeeping
+- A failed operator alert not stopping the worker
+- /health reporting a rejected sender, emails that keep failing, and an https site without email
+- Recovery after a fix
+
+With the payment and email fixes reverted, 25 payment and 8 email checks fail.
+
+These suites do not show that real Stripe or Resend accept the account setup, that webhooks reach a public host, or that email is delivered to inboxes. A sandbox run with real test keys is still needed.
+
 ## Recovery and publishing on this release
 
 In the built-in browser an isolated business login requested recovery and verified its mailbox. The test platform operator signed in, reviewed the case, recorded a simulated callback reference and confirmed with fresh MFA. The claimant opened the independent completion link. A wrong handoff code was rejected. The correct code allowed a new password and authenticator. Eight new codes were displayed. The previous password failed and the replacement credentials worked.

@@ -110,14 +110,23 @@ export const subtotal = (o) =>
   Number(o.fee || 0) +
   (o.extras || []).reduce((s, l) => s + l.qty * l.amount, 0) +
   o.lines.reduce((s, l) => s + lineTotal(l, o), 0);
+// o.kept is a security deposit the owner kept (captured): money owed on top of the
+// rental, outside discounts and tax, so capturing it never changes the balance due.
 export const total = (o) => {
   const gross = subtotal(o),
     net = gross - (o.discount || 0),
     exempt = o.lines.reduce((a, l) => a + (l.exempt ? lineTotal(l, o) : 0), 0);
   return (
-    net + Math.round((net * (gross ? 1 - exempt / gross : 0) * o.tax) / 100)
+    net +
+    Math.round((net * (gross ? 1 - exempt / gross : 0) * o.tax) / 100) +
+    (o.kept || 0)
   );
 };
+// Card holds on online card payments last about 7 days (Stripe: "Place a hold on a
+// payment method"). A hold placed now may lapse before a rental ending later returns.
+export const HOLD_DAYS = 7;
+export const holdMayLapse = (o, now = Date.now()) =>
+  Date.parse(o.end) + 86400000 - now > HOLD_DAYS * 86400000;
 export function deposit(s, o, products, customer) {
   const custom =
     customer?.depositPolicy && customer.depositPolicy !== "Default";
@@ -130,7 +139,7 @@ export function deposit(s, o, products, customer) {
   if (s.policy === "No deposit") return 0;
   if (s.policy === "Fixed amount") return s.amount;
   if (s.policy === "Percentage")
-    return Math.round((total(o) * s.amount) / 10000);
+    return Math.round((total({ ...o, kept: 0 }) * s.amount) / 10000);
   const base = o.lines.reduce(
     (n, l) => n + (products.find((p) => p.id === l.id)?.deposit || 0) * l.qty,
     0,
