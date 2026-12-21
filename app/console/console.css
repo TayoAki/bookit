@@ -1,0 +1,187 @@
+.biz {
+  max-width: 1100px;
+  margin: auto;
+  padding: 24px;
+  color: #192943;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.bBar,
+.bRow,
+.biz a,
+.biz nav button,
+.bStep {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.bBar {
+  padding-bottom: 18px;
+  border-bottom: 1px solid #dde4ee;
+}
+.bBar a,
+.bStep svg:last-child {
+  margin-right: auto;
+}
+.bRow {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.biz a {
+  color: #2056be;
+  text-decoration: none;
+  font-weight: 600;
+}
+.bLayout {
+  display: grid;
+  grid-template-columns: 196px minmax(0, 1fr);
+  gap: 40px;
+  margin-top: 32px;
+}
+.biz nav {
+  position: static;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+}
+.biz nav button,
+.bStep {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 12px;
+  background: none;
+  border: none;
+  box-shadow: none;
+}
+.biz button[aria-current="true"] {
+  background: #e5edff;
+  color: #1549ac;
+}
+.biz article,
+.biz form {
+  display: grid;
+  gap: 16px;
+}
+.biz article {
+  background: white;
+  border: 1px solid #dde4ee;
+  border-radius: 15px;
+  padding: 24px;
+  margin: 16px 0;
+}
+.biz h1,
+.biz h2,
+.biz h3,
+.biz p {
+  margin: 0;
+}
+.biz progress {
+  width: 100%;
+  accent-color: #285ae1;
+}
+.bGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(194px, 100%), 1fr));
+  gap: 14px;
+}
+.biz summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.biz details > form,
+.biz details > label {
+  margin-top: 14px;
+}
+.biz pre {
+  white-space: pre-wrap;
+}
+.bMsg {
+  position: sticky;
+  top: 10px;
+  background: #142743;
+  color: white;
+  padding: 12px;
+  border-radius: 10px;
+  z-index: 2;
+}
+.biz button {
+  white-space: normal;
+}
+.biz input[type="color"] {
+  height: 42px;
+}
+.biz section,
+.biz form,
+.biz article,
+.biz label {
+  min-width: 0;
+}
+.biz nav button {
+  min-height: 42px;
+}
+@media (max-width: 740px) {
+  .biz {
+    padding: 14px;
+  }
+  .bLayout {
+    display: block;
+    margin-top: 12px;
+  }
+  .biz nav {
+    display: flex;
+    overflow: auto;
+    margin-bottom: 16px;
+  }
+  .biz nav button {
+    width: auto;
+    flex-shrink: 0;
+  }
+  .biz article {
+    padding: 16px;
+  }
+  .bBar b {
+    display: none;
+  }
+}
+.biz .bStep svg:last-child {
+  margin-left: auto;
+  margin-right: 0;
+}
+.biz .bStep svg {
+  flex-shrink: 0;
+}
+.biz .bStep {
+  text-align: left;
+}
+.biz article#step {
+  scroll-margin: 20px;
+}
+.biz .wizard > article:first-child {
+  gap: 6px;
+}
+.biz .wizard > article:first-child progress {
+  margin-bottom: 10px;
+}
+.biz nav button {
+  width: auto;
+  white-space: nowrap;
+}
+@media (min-width: 945px) {
+  .biz .wizard {
+    display: grid;
+    grid-template-columns: 270px minmax(0, 1fr);
+    gap: 18px;
+    align-items: start;
+  }
+  .biz .wizard > article:first-child {
+    padding: 15px;
+  }
+  .biz .wizard > article:first-child p {
+    padding: 8px 10px;
+  }
+  .biz .bStep {
+    font-size: 13px;
+  }
+}
+.biz .recoverySheet {padding:16px;margin:16px 0;background:#f3f7f4;border:1px solid #b5cbc0;border-radius:12px;color:#173a30;min-width:0}
+.biz .recoverySheet pre {white-space:pre-wrap;overflow-wrap:anywhere;font:500 clamp(10px,2.6vw,14px)/2 ui-monospace,monospace;user-select:all}

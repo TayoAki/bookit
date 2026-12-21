@@ -1,0 +1,527 @@
+import { reviewCase } from "../../server/recovery.mjs";
+import { seal } from "../../server/secrets.mjs";
+import { remove } from "../../server/object.mjs";
+import {
+  one,
+  tx,
+  session,
+  need,
+  failure,
+  guard,
+  audit,
+  password,
+  hash,
+  token,
+  local,
+  mail,
+} from "../../server/db.mjs";
+import {
+  plans,
+  subscribe,
+  admin,
+  demo,
+  valid,
+  otp,
+  authenticator,
+  replaceCodes,
+} from "../../server/commercial.mjs";
+import QRCode from "qrcode";
+import { resolveTxt } from "node:dns/promises";
+const clean = (v, n = 300) =>
+  String(v || "")
+    .trim()
+    .slice(0, n);
+async function handle(req) {
+  try {
+    const b = req.method === "POST" ? await req.json() : {},
+      op = b.op;
+    await guard(req, b);
+    return await tx(async (c) => {
+      const s = await session(c, req);
+      need(s, "Sign in first.", 401);
+      const rows = async (q, ...args) => (await c.query(q, args)).rows;
+      const w = await one(
+        c,
+        "select * from spaces where id=$1 for update",
+        s.space,
+      );
+      const u = await one(
+        c,
+        "select * from staff where id=$1 for update",
+        s.who,
+      );
+      const owner = s.kind === "Owner",
+        platform = admin(s.email) && !!u.otp;
+      const config = w.config;
+      let extra = {},
+        rotated;
+      if (op) {
+        need(s.space === b.space, "Refresh after switching businesses.", 409);
+        if (
+          [
+            "prepare",
+            "enable",
+            "disable",
+            "password",
+            "regenerate",
+            "revokeOthers",
+          ].includes(op)
+        ) {
+          await password(b.password, u.digest);
+          if (op === "prepare") {
+            need(!u.otp);
+            const t = authenticator(u.email);
+            await c.query(
+              "update staff set pending_otp=$1,pending_until=now()+interval '10 minutes' where id=$2",
+              [seal(u.id, t.secret.base32), u.id],
+            );
+            extra = {
+              qr: await QRCode.toDataURL(t.toString()),
+              secret: t.secret.base32,
+            };
+          } else {
+            if (op === "enable")
+              need(
+                u.pending_otp && !u.otp && u.pending_until > new Date(),
+                "Setup expired. Reload and set up your authenticator again.",
+                409,
+              );
+            if (["disable", "regenerate"].includes(op))
+              need(u.otp, "Enable an authenticator first.", 409);
+            await otp(c, u, b.code, op === "enable" ? u.pending_otp : u.otp);
+            if (op === "regenerate") extra.codes = await replaceCodes(c, u.id);
+            else if (op === "password")
+              await c.query(
+                "update staff set pending_otp=null,digest=$1 where id=$2",
+                [await password(b.next), u.id],
+              );
+            else if (op !== "revokeOthers") {
+              if (op === "enable") extra.codes = await replaceCodes(c, u.id);
+              else
+                await c.query("delete from recovery_codes where who=$1", [
+                  u.id,
+                ]);
+              u.otp = op === "enable" ? u.pending_otp : null;
+              await c.query(
+                "update staff set otp=$1,pending_otp=null,pending_until=null where id=$2",
+                [u.otp, u.id],
+              );
+            }
+            await c.query(
+              "delete from tickets where email=$1 and purpose='reset'",
+              [u.email],
+            );
+            await c.query("delete from sessions where who=$1 and token<>$2", [
+              u.id,
+              hash(req.cookies.get("relay").value),
+            ]);
+            rotated = token();
+            const updated = await c.query(
+              "update sessions set token=$1 where who=$2 and token=$3",
+              [hash(rotated), u.id, hash(req.cookies.get("relay").value)],
+            );
+            need(updated.rowCount === 1, "Sign in again.", 401);
+          }
+        } else if (["approveRecovery", "denyRecovery"].includes(op)) {
+          need(platform);
+          extra = await reviewCase(c, u, b);
+        } else if (op === "help") {
+          need(clean(b.topic), "Describe the issue.", 400);
+          await c.query(
+            "insert into support(space,author,topic) values($1,$2,$3)",
+            [w.id, s.email, clean(b.topic, 2000)],
+          );
+        } else if (
+          ["suspend", "restore", "flag", "answer", "inspect", "retry"].includes(
+            op,
+          )
+        ) {
+          need(platform);
+          const target = await one(
+            c,
+            "select * from spaces where id=$1",
+            b.target,
+          );
+          need(target);
+          if (op === "answer") {
+            need(clean(b.reply), "Enter a response.", 400);
+            const t = await one(
+              c,
+              "update support set reply=$1 where id=$2 and space=$3 returning author",
+              clean(b.reply, 2000),
+              b.id,
+              target.id,
+            );
+            need(t);
+            await mail(
+              c,
+              target.id,
+              t.author,
+              "Relay support",
+              clean(b.reply, 2000),
+            );
+          } else if (op === "inspect") {
+            need(clean(b.reason), "Enter a support reason.", 400);
+            extra = {
+              report: {
+                slug: target.slug,
+                settings: target.data.settings.name,
+                errors: await rows(
+                  "select subject,tries from jobs where space=$1 and tries>0 and sent is null",
+                  target.id,
+                ),
+                activity: await rows(
+                  "select action,at from audit where space=$1 order by id desc limit 15",
+                  target.id,
+                ),
+              },
+            };
+          } else if (op === "flag")
+            await c.query(
+              "update spaces set config=jsonb_set(config,'{previewFeatures}',$1) where id=$2",
+              [JSON.stringify(!!b.value), target.id],
+            );
+          else if (op === "retry")
+            await c.query(
+              "update jobs set tries=0,due=now() where space=$1 and tries>=6 and sent is null",
+              [target.id],
+            );
+          else {
+            need(target.id !== w.id);
+            await c.query("update spaces set suspended=$1 where id=$2", [
+              op === "suspend",
+              target.id,
+            ]);
+          }
+          await audit(c, target.id, s.email, op + " " + clean(b.reason));
+        } else {
+          need(owner);
+          if (["plan", "portal", "cancelPlan", "failPlan"].includes(op))
+            need(!w.suspended);
+          if (["business", "site", "offline"].includes(op))
+            need(valid(w), "Restore subscription first.", 402);
+          if (["plan", "portal", "cancelPlan", "failPlan"].includes(op)) {
+            need(demo() || ["plan", "portal"].includes(op));
+            if (op === "failPlan")
+              need(
+                ["active", "trialing"].includes(w.state),
+                "Payment failure requires a current subscription.",
+                409,
+              );
+            extra = await subscribe(c, w, s, b);
+          } else if (op === "offline") {
+            need(
+              !w.prefs.ready,
+              "Manage your connected payment account first.",
+              409,
+            );
+            config.offline = b.enabled === true;
+          } else if (op === "business") {
+            const industry = clean(b.industry),
+              zone = clean(b.zone),
+              tax = Number(b.tax);
+            need(
+              clean(b.name) &&
+                industry &&
+                Intl.supportedValuesOf("timeZone").includes(zone) &&
+                tax >= 0 &&
+                tax <= 100,
+              "Check business details.",
+              400,
+            );
+            Object.assign(config, {
+              industry,
+              address: clean(b.address),
+              phone: clean(b.phone),
+              country: clean(b.country),
+              setup: true,
+            });
+            const currency =
+              b.currency || s.currency || w.data.settings.currency || "USD";
+            need(
+              ["USD", "GBP", "EUR", "CAD", "AUD"].includes(currency) &&
+                ((!w.data.products.length && !w.data.orders.length) ||
+                  (w.data.settings.currency || "USD") === currency),
+              "Currency locks after adding inventory.",
+              409,
+            );
+            need(
+              (!b.opens && !b.closes) ||
+                (/^\d\d:\d\d$/.test(b.opens) &&
+                  /^\d\d:\d\d$/.test(b.closes) &&
+                  b.opens < b.closes),
+              "Check opening and closing times.",
+              400,
+            );
+            Object.assign(w.data.settings, {
+              currency,
+              opens: b.opens || "",
+              closes: b.closes || "",
+            });
+            delete config.test;
+            w.prefs.zone = zone;
+            Object.assign(w.data.settings, {
+              name: clean(b.name),
+              tax,
+              email: s.email,
+            });
+            w.data.rev++;
+            await c.query("update spaces set data=$1,prefs=$2 where id=$3", [
+              w.data,
+              w.prefs,
+              w.id,
+            ]);
+          } else if (op === "site") {
+            const draft = {};
+            for (const k of [
+              "title",
+              "description",
+              "hero",
+              "heading",
+              "about",
+              "contact",
+              "links",
+              "footer",
+              "privacy",
+              "conditions",
+              "refund",
+              "cookies",
+              "theme",
+              "font",
+              "layout",
+              "accent",
+              "logo",
+              "icon",
+            ])
+              draft[k] = clean(b[k], 4000);
+            for (const k of ["logo", "icon"])
+              need(
+                !draft[k] ||
+                  (await one(
+                    c,
+                    "select id from media where space=$1 and id::text=$2",
+                    w.id,
+                    draft[k],
+                  )),
+                "Invalid image.",
+                400,
+              );
+            need(/^#[0-9a-f]{6}$/i.test(draft.accent), "Choose a color.", 400);
+            config.draft = draft;
+          } else if (op === "preflight" || op === "publish") {
+            const missing = [];
+            if (!config.setup) missing.push("Business profile");
+            if (!w.data.settings.week?.length) missing.push("Operating days");
+            if (!w.data.products.some((p) => p.visible))
+              missing.push("Listed product");
+            if (!w.prefs.ready && !config.offline)
+              missing.push("Payment method");
+            if (!config.draft) missing.push("Storefront draft");
+            if (!config.test) missing.push("Test booking");
+            if (!valid(w)) missing.push("Active plan or trial");
+            if (op === "preflight") extra.preflight = missing;
+            else {
+              need(
+                !missing.length,
+                "Complete setup first · " + missing.join(", "),
+                409,
+              );
+              need(
+                b.confirm === w.slug &&
+                  b.rev === w.data.rev &&
+                  b.version ===
+                    hash(
+                      JSON.stringify(
+                        config.draft,
+                        Object.keys(config.draft).sort(),
+                      ),
+                    ),
+                "Refresh and confirm the current store address and design.",
+                409,
+              );
+              config.live = config.draft;
+              config.published = true;
+              config.publishedAt = new Date().toISOString();
+              if (config.live.conditions)
+                w.data.settings.terms = config.live.conditions;
+              w.data.settings.open = true;
+              w.data.rev++;
+              await c.query("update spaces set data=$1 where id=$2", [
+                w.data,
+                w.id,
+              ]);
+            }
+          } else if (op === "unpublish") {
+            config.published = false;
+            w.data.settings.open = false;
+            w.data.rev++;
+            await c.query("update spaces set data=$1 where id=$2", [
+              w.data,
+              w.id,
+            ]);
+          } else if (op === "domain") {
+            need(w.plan !== "Starter" && valid(w));
+            const domain = clean(b.domain).toLowerCase();
+            need(
+              /^(?:[a-z0-9-]+\.)+[a-z]{2,}$/.test(domain),
+              "Enter a hostname.",
+              400,
+            );
+            const txt = await resolveTxt("_relay." + domain).catch(() => []);
+            need(
+              txt.some((v) => v.join("") === w.id),
+              "DNS verification pending. Check the TXT record.",
+              409,
+            );
+            await c.query("update spaces set domain=$1 where id=$2", [
+              domain,
+              w.id,
+            ]);
+          } else if (op === "delete") {
+            need(
+              b.confirm === w.slug &&
+                (!w.subscription || w.state === "canceled") &&
+                !w.data.orders.some(
+                  (o) =>
+                    o.paid ||
+                    o.checkout ||
+                    o.held ||
+                    ["Reserved", "Requested", "Out"].includes(o.status),
+                ),
+              "Resolve subscriptions and open financial records before deleting.",
+              409,
+            );
+            await password(b.password, u.digest);
+            await otp(c, u, b.code);
+            for (const file of await rows(
+              "select object_key from media where space=$1 and object_key is not null",
+              w.id,
+            ))
+              await remove(file.object_key);
+            for (const table of [
+              "jobs",
+              "sessions",
+              "tickets",
+              "roles",
+              "audit",
+            ])
+              await c.query("delete from " + table + " where space=$1", [w.id]);
+            await c.query("delete from spaces where id=$1", [w.id]);
+            await c.query(
+              "delete from staff where id=$1 and not exists(select from roles where who=$1)",
+              [u.id],
+            );
+            return Response.json({ deleted: true });
+          } else need(false);
+          await c.query("update spaces set config=$1 where id=$2", [
+            config,
+            w.id,
+          ]);
+        }
+        await audit(c, w.id, s.email, op);
+      }
+      const fresh = await one(
+        c,
+        "select plan,state,trial,grace,suspended,domain from spaces where id=$1",
+        w.id,
+      );
+      return Response.json(
+        {
+          ...fresh,
+          rev: w.data.rev,
+          ...extra,
+          space: s.space,
+          role: s.kind,
+          slug: w.slug,
+          version:
+            owner && config.draft
+              ? hash(
+                  JSON.stringify(
+                    config.draft,
+                    Object.keys(config.draft).sort(),
+                  ),
+                )
+              : null,
+          config: owner ? config : {},
+          settings: owner ? w.data.settings : { name: w.data.settings.name },
+          zone: w.prefs.zone,
+          connected: !!w.prefs.ready,
+          owner,
+          platform: admin(s.email) && !!u.otp,
+          mfa: !!u.otp,
+          remaining: Number(
+            (
+              await one(
+                c,
+                "select count(*) from recovery_codes where who=$1",
+                u.id,
+              )
+            ).count,
+          ),
+          sessionCount: Number(
+            (
+              await one(
+                c,
+                "select count(*) from sessions where who=$1 and expires>now()",
+                u.id,
+              )
+            ).count,
+          ),
+          demo: demo(),
+          valid: valid({ ...fresh, data: w.data }),
+          plans,
+          count: w.data.products.length,
+          orders: w.data.orders.length,
+          listed: w.data.products.filter((p) => p.visible).length,
+          history: owner
+            ? await rows(
+                "select * from invoices where space=$1 order by at desc",
+                w.id,
+              )
+            : [],
+          tickets: await rows(
+            "select * from support where space=$1 and ($2 or author=$3) order by id desc",
+            w.id,
+            owner,
+            u.email,
+          ),
+          ...(admin(s.email) && !!u.otp
+            ? {
+                recovery: await rows(
+                  "select k.id,f.email,k.stage,k.created,k.expires from recovery_cases k join staff f on f.id=k.who where k.stage in ('review','approved','setup') and k.expires>now() and k.who<>$1 order by k.created",
+                  u.id,
+                ),
+                hooks: await rows(
+                  "select kind,at from failed_hooks order by at desc limit 30",
+                ),
+                businesses: await rows(
+                  "select id,slug,plan,state,suspended,trial,config->'previewFeatures' as flag,pg_column_size(data)+coalesce((select sum(coalesce(bytes,octet_length(src))) from media where space=spaces.id),0) as bytes,(select count(*) from roles where space=spaces.id) as users,(select count(*) from jobs where space=spaces.id and tries>=6 and sent is null) as failed from spaces order by slug",
+                ),
+                queue: await rows(
+                  "select * from support order by id desc limit 100",
+                ),
+              }
+            : {}),
+          origin: process.env.RELAY_ORIGIN,
+        },
+        {
+          headers: {
+            "Cache-Control": "no-store",
+            ...(rotated
+              ? {
+                  "Set-Cookie":
+                    "relay=" +
+                    rotated +
+                    "; HttpOnly; Path=/; SameSite=Lax; Max-Age=604800" +
+                    (local() ? "" : "; Secure"),
+                }
+              : {}),
+          },
+        },
+      );
+    });
+  } catch (e) {
+    return failure(e);
+  }
+}
+export { handle as GET, handle as POST };

@@ -1,0 +1,7 @@
+.next/
+.data/
+node_modules/
+.env*
+*.dump
+*.sqlite*
+legacy/proof/

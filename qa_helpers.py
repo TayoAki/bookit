@@ -1,0 +1,16 @@
+import os,requests,subprocess,uuid,datetime,concurrent.futures
+url=os.environ.get('TEST_ORIGIN','http://127.0.0.1:3181')
+assert url in ('http://127.0.0.1:3181','http://127.0.0.1:3188')
+prefix='beta'+uuid.uuid4().hex[:7]
+email=prefix+'@example.com'
+pw='test-password-123'
+def sql(q):return subprocess.check_output(['psql','-XAt','-d','relaycoretest','-c',q],text=True).strip()
+def key(e):return sql("select body from jobs where recipient='"+e+"' and body like '%#key=%' order by due desc limit 1").split('#key=')[1]
+def new():
+ s=requests.Session();s.headers['Origin']=url;return s
+def post(s,op,path='/team',status=200,**kw):
+ r=s.post(url+path,json=dict(op=op,**kw));assert r.status_code==status,(op,r.status_code,r.text[:140]);return r.json()
+def get(s,p='/team'):
+ r=s.get(url+p);assert r.ok,r.text[:100];return r.json()
+def write(s,op,**kw):
+ d=get(s,'/api');return post(s,op,'/api',workspace=d['workspace']['space'],rev=d['rev'],**kw)

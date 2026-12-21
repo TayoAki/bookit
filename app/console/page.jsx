@@ -1,0 +1,936 @@
+"use client";
+import { useEffect, useState } from "react";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Circle,
+  Building2,
+  CreditCard,
+  LifeBuoy,
+  ShieldCheck,
+  Store,
+  Activity,
+  ChevronRight,
+} from "lucide-react";
+import "./console.css";
+const title = [
+  "Setup",
+  "Storefront",
+  "Subscription",
+  "Security",
+  "Support",
+  "Platform",
+];
+const icons = [Building2, Store, CreditCard, ShieldCheck, LifeBuoy, Activity];
+const day = (n) =>
+  new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+const money = (n) =>
+  new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(
+    n / 100,
+  );
+function Field({ label, k, value, opts, area, ...rest }) {
+  return (
+    <label>
+      {label}
+      {opts ? (
+        <select name={k} defaultValue={value}>
+          {opts.map((x) => (
+            <option key={x}>{x}</option>
+          ))}
+        </select>
+      ) : area ? (
+        <textarea rows={4} name={k} defaultValue={value} />
+      ) : (
+        <input name={k} defaultValue={value} {...rest} />
+      )}
+    </label>
+  );
+}
+export default function Console() {
+  const [d, set] = useState(),
+    [tab, show] = useState(0),
+    [message, msg] = useState(""),
+    [busy, wait] = useState(false),
+    [images, img] = useState({}),
+    [step, select] = useState(0);
+  async function act(op, args = {}) {
+    wait(true);
+    msg("");
+    try {
+      const trial = op === "trialOrder";
+      const r = await fetch(
+        trial ? "/api" : "/business",
+        op
+          ? {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                ...args,
+                space: d?.space,
+                workspace: d?.space,
+                op,
+              }),
+            }
+          : { cache: "no-store" },
+      );
+      const v = await r.json();
+      if (r.status === 401 && !op) {
+        location.href = "/";
+        return;
+      }
+      if (!r.ok) throw Error(v.error);
+      if (v.url || v.deleted) {
+        location.assign(v.url || "/");
+        return;
+      }
+      if (trial) {
+        set({ ...d, config: { ...d.config, test: v.test } });
+        msg("Test passed. No inventory was reserved.");
+        return;
+      }
+      set(v);
+      if (!op) {
+        const n = title.indexOf(decodeURIComponent(location.hash.slice(1)));
+        show(
+          n >= 0 && (v.owner || n >= 3) && (n !== 5 || v.platform)
+            ? n
+            : v.owner
+              ? 0
+              : 3,
+        );
+        const last =
+          location.hash === "#Launch"
+            ? 6
+            : Number(localStorage.getItem("setup-" + v.space));
+        if (Number.isInteger(last) && last >= 0 && last < 7) select(last);
+      } else
+        msg(
+          op === "prepare"
+            ? "Scan the QR code and confirm within ten minutes."
+            : op === "preflight"
+              ? "Launch review complete"
+              : op === "revokeOthers"
+                ? "Other sessions signed out"
+                : "Saved",
+        );
+    } catch (e) {
+      msg(e.message);
+    } finally {
+      wait(false);
+    }
+  }
+  useEffect(() => {
+    act();
+  }, []);
+  if (!d)
+    return (
+      <div className="biz">
+        <a href="/">← Relay</a>
+        <p>{message || "Opening business settings…"}</p>
+      </div>
+    );
+  const c = d.config,
+    s = d.settings,
+    site = c.draft || {},
+    link = d.origin + "/?store=" + d.slug;
+  const form = (op, children, label, extra = {}) => (
+    <form
+      key={op}
+      onSubmit={(e) => {
+        e.preventDefault();
+        act(op, {
+          ...Object.fromEntries(new FormData(e.currentTarget)),
+          ...extra,
+        });
+        if (
+          [
+            "prepare",
+            "enable",
+            "disable",
+            "regenerate",
+            "approveRecovery",
+            "denyRecovery",
+            "revokeOthers",
+            "password",
+          ].includes(op)
+        )
+          e.currentTarget.reset();
+      }}
+    >
+      {children}
+      <button className="primary" disabled={busy}>
+        {label}
+      </button>
+    </form>
+  );
+  const go = (i) => {
+    if (d.codes || d.qr || d.handoff)
+      set({
+        ...d,
+        codes: undefined,
+        handoff: undefined,
+        qr: undefined,
+        secret: undefined,
+      });
+    location.hash = title[i];
+    show(i);
+    msg("");
+  };
+  const btn = (op, label, args = {}) => (
+    <button disabled={busy} onClick={() => act(op, args)}>
+      {label}
+    </button>
+  );
+  const move = (i) => {
+    localStorage.setItem("setup-" + d.space, String(i));
+    select(i);
+    if (innerWidth < 741)
+      requestAnimationFrame(() =>
+        document.getElementById("step")?.scrollIntoView({ behavior: "smooth" }),
+      );
+  };
+  const steps = [
+    "Business profile",
+    "Operating hours & checkout",
+    "Stock your catalog",
+    "Collect payments",
+    "Brand the store",
+    "Test a rental",
+    "Launch",
+  ];
+  const done = [
+    c.setup,
+    s.week?.length,
+    d.listed,
+    d.connected || c.offline,
+    c.draft,
+    c.test,
+    c.published,
+  ];
+  const security = (
+    <>
+      <Field label="Current password" type="password" k="password" required />
+      {d.mfa && (
+        <Field
+          label="Authenticator or recovery code"
+          k="code"
+          autoComplete="one-time-code"
+          required
+        />
+      )}
+    </>
+  );
+  const upload = (k) => (
+    <label key={k}>
+      {k === "icon" ? "Favicon" : "Logo"}
+      <input
+        type="file"
+        accept="image/png,image/jpeg"
+        onChange={async (e) => {
+          const file = e.target.files[0];
+          if (!file) return;
+          wait(true);
+          try {
+            const r = await fetch("/files", {
+              method: "POST",
+              headers: { workspace: d.space },
+              body: file,
+            });
+            const v = await r.json();
+            if (!r.ok) throw Error(v.error);
+            img((x) => ({ ...x, [k]: v.id }));
+          } catch (e) {
+            msg(e.message);
+          } finally {
+            wait(false);
+          }
+        }}
+      />
+      {(images[k] || site[k]) && (
+        <img width="58" alt={k} src={"/files?id=" + (images[k] || site[k])} />
+      )}
+    </label>
+  );
+  const test = form(
+    "trialOrder",
+    <>
+      <p>
+        The first visible product goes through the same availability and pricing
+        checks as a customer booking. The order is discarded.
+      </p>
+      <Field
+        k="start"
+        label="Pickup date"
+        type="date"
+        value={day(3)}
+        required
+      />
+      <Field k="end" label="Return date" type="date" value={day(4)} required />
+      {c.test && (
+        <p>
+          {c.test.item} ·{" "}
+          {new Intl.NumberFormat("en", {
+            style: "currency",
+            currency: s.currency || "USD",
+          }).format(c.test.rate / 100)}{" "}
+          · {c.test.start} to {c.test.end}
+        </p>
+      )}
+    </>,
+    "Run test booking",
+    { rev: d.rev },
+  );
+  const launch = (
+    <>
+      <p>
+        {c.published
+          ? "The saved design is live on this server."
+          : "Preview is read only. Check your setup before opening for bookings."}
+      </p>
+      <div className="bRow">
+        <a href={link + "&preview"} target="_blank">
+          Preview draft ↗
+        </a>
+        {btn("preflight", "Check launch readiness")}
+        {d.preflight && (
+          <p role="status">
+            {d.preflight.length
+              ? "Still needed · " + d.preflight.join(", ")
+              : "All checks passed. " +
+                (c.published
+                  ? "No changes made."
+                  : "Your store is still private.")}
+          </p>
+        )}
+        {d.preflight?.length === 0 &&
+          form(
+            "publish",
+            <>
+              <p>
+                Publishing opens bookings at {d.origin}/store?shop={d.slug}.
+                Only your saved design will be used.
+              </p>
+              <Field
+                k="confirm"
+                label={"Type " + d.slug + " to confirm"}
+                required
+              />
+            </>,
+            c.published ? "Publish saved changes" : "Publish saved design",
+            { rev: d.rev, version: d.version },
+          )}
+        {c.published && (
+          <a href={"/store?shop=" + d.slug} target="_blank" rel="noreferrer">
+            Open live store ↗
+          </a>
+        )}
+        {c.published && btn("unpublish", "Take offline")}
+      </div>
+    </>
+  );
+  const editor = (
+    <>
+      {form(
+        "site",
+        <>
+          <h3>Visual identity</h3>
+          <div className="bGrid">
+            {upload("logo")}
+            {upload("icon")}
+            <Field
+              k="theme"
+              label="Theme"
+              opts={["Studio", "Ink", "Meadow"]}
+              value={site.theme}
+            />
+            <Field
+              k="accent"
+              label="Accent"
+              type="color"
+              value={site.accent || "#285ae1"}
+            />
+            <Field
+              k="font"
+              label="Typography"
+              opts={["Modern", "Editorial"]}
+              value={site.font}
+            />
+            <Field
+              k="layout"
+              label="Product layout"
+              opts={["Grid", "List"]}
+              value={site.layout}
+            />
+          </div>
+          <h3>Homepage</h3>
+          {[
+            ["heading", "Headline"],
+            ["hero", "Introduction"],
+            ["about", "About"],
+            ["contact", "Contact"],
+            ["links", "Navigation links · one HTTPS URL per line"],
+            ["footer", "Footer"],
+            ["title", "Search title"],
+            ["description", "Search description"],
+          ].map(([k, label]) => (
+            <Field
+              key={k}
+              k={k}
+              label={label}
+              value={site[k]}
+              area={!["heading", "title"].includes(k)}
+            />
+          ))}
+          <details>
+            <summary>Customer policies</summary>
+            {[
+              ["privacy", "Privacy notice"],
+              ["conditions", "Rental agreement"],
+              ["refund", "Cancellation and refund terms"],
+              ["cookies", "Cookies"],
+            ].map(([k, label]) => (
+              <Field key={k} k={k} label={label} area value={site[k]} />
+            ))}
+          </details>
+        </>,
+        "Save draft",
+        { logo: images.logo || site.logo, icon: images.icon || site.icon },
+      )}
+      {launch}
+      <h3>Share your store</h3>
+      <a href={"/store?shop=" + d.slug} target="_blank">
+        {d.origin}/store?shop={d.slug}
+      </a>
+      <label>
+        Embed code
+        <textarea
+          readOnly
+          value={
+            '<iframe title="Rental store" src="' +
+            link +
+            '" width="100%" height="900" loading="lazy"></iframe>'
+          }
+        />
+      </label>
+      {d.plan === "Starter" ? (
+        <p>Custom domains require Growth or Pro.</p>
+      ) : (
+        form(
+          "domain",
+          <>
+            <h3>Custom domain</h3>
+            <p>
+              Add a TXT record at _relay.yourdomain with this value. Route the
+              hostname to your HTTPS host separately.
+            </p>
+            <code>{d.space}</code>
+            <Field label="Hostname" k="domain" value={d.domain} required />
+          </>,
+          "Verify domain",
+        )
+      )}
+    </>
+  );
+  const stepContent = [
+    form(
+      "business",
+      <>
+        <Field k="name" label="Business name" value={s.name} required />
+        <Field
+          k="industry"
+          label="Industry"
+          opts={[
+            "Equipment",
+            "Cameras",
+            "Events",
+            "Furniture",
+            "Tools",
+            "Other",
+          ]}
+          value={c.industry}
+        />
+        <Field k="address" label="Address" value={c.address} />
+        <Field k="country" label="Country" value={c.country} />
+        <Field k="phone" label="Business phone" value={c.phone} />
+        <Field
+          k="zone"
+          label="Time zone"
+          opts={Intl.supportedValuesOf("timeZone")}
+          value={d.zone || Intl.DateTimeFormat().resolvedOptions().timeZone}
+        />
+        <Field
+          k="tax"
+          label="Sales tax (%)"
+          type="number"
+          min="0"
+          max="100"
+          step=".01"
+          value={s.tax}
+        />
+        <Field
+          k="currency"
+          label="Rental currency"
+          opts={["USD", "CAD", "AUD", "EUR", "GBP"]}
+          value={s.currency || "USD"}
+          disabled={!!(d.count || d.orders)}
+        />
+        <div className="bGrid">
+          <Field k="opens" label="Open from" type="time" value={s.opens} />
+          <Field k="closes" label="Close at" type="time" value={s.closes} />
+        </div>
+      </>,
+      "Save business",
+    ),
+    <a href="/#Settings">
+      Choose operating days, booking windows and rental terms →
+    </a>,
+    <a href="/#Inventory">Create your first product or import a CSV →</a>,
+    <>
+      <p>
+        {d.connected
+          ? "Stripe connected. Charges and payouts are enabled."
+          : "Open Workspace and staff, then select Stripe payments to connect a payout account. You can also take offline payments."}
+      </p>
+      {!d.connected && (
+        <div>
+          {btn(
+            "offline",
+            c.offline ? "Undo offline payment setup" : "Use offline payments",
+            { enabled: !c.offline },
+          )}
+          {c.offline && (
+            <p>Collect payment in person and record it on each order.</p>
+          )}
+        </div>
+      )}
+      <a href="/#Settings">Open workspace settings →</a>
+    </>,
+    <button onClick={() => go(1)}>Customize storefront</button>,
+    test,
+    launch,
+  ];
+  return (
+    <div className="biz">
+      <div className="bBar">
+        <a href="/">
+          <ArrowLeft size={16} /> Relay
+        </a>
+        <b>{s.name}</b>
+        <span>{d.role}</span>
+      </div>
+      <div className="bLayout">
+        <nav>
+          {title.map((t, i) => {
+            const Icon = icons[i];
+            return (
+              (i >= 3 || d.owner) &&
+              (i !== 5 || d.platform) && (
+                <button key={t} aria-current={tab === i} onClick={() => go(i)}>
+                  <Icon size={17} />
+                  {t}
+                </button>
+              )
+            );
+          })}
+        </nav>
+        <section>
+          <div className="bRow">
+            <h1>{title[tab]}</h1>
+            <span>
+              {d.plan} · {d.state}
+            </span>
+          </div>
+          {message && (
+            <p className="bMsg" role="status">
+              {message}
+            </p>
+          )}
+          {tab === 0 && d.owner && (
+            <div className="wizard">
+              <article>
+                {c.previewFeatures && (
+                  <p>
+                    Early access · {d.listed} public products from {d.count}{" "}
+                    inventory records
+                  </p>
+                )}
+                <p>
+                  {done.filter(Boolean).length} of {steps.length} steps complete
+                </p>
+                <progress
+                  max={steps.length}
+                  value={done.filter(Boolean).length}
+                />
+                {steps.map((n, i) => (
+                  <button
+                    className="bStep"
+                    aria-current={step === i}
+                    key={n}
+                    onClick={() => move(i)}
+                  >
+                    {done[i] ? (
+                      <CheckCircle2 size={18} />
+                    ) : (
+                      <Circle size={18} />
+                    )}
+                    {n}
+                    <ChevronRight size={16} />
+                  </button>
+                ))}
+              </article>
+              <article id="step" key={step}>
+                <h2>{steps[step]}</h2>
+                {stepContent[step]}
+                {step < 6 && (
+                  <button onClick={() => move(step + 1)}>Next step →</button>
+                )}
+              </article>
+            </div>
+          )}
+          {tab === 1 && d.owner && <article>{editor}</article>}
+          {tab === 2 && d.owner && (
+            <>
+              <article>
+                {d.demo && <strong>Local billing sandbox · no charges</strong>}
+                <p>
+                  {d.count} products · {d.orders} orders
+                </p>
+                {d.state === "trialing" && (
+                  <p>Trial ends {new Date(d.trial).toLocaleDateString()}</p>
+                )}
+                {d.grace && (
+                  <p>
+                    Grace period ends {new Date(d.grace).toLocaleDateString()}
+                  </p>
+                )}
+                <div className="bGrid">
+                  {Object.entries(d.plans).map(
+                    ([plan, [price, count, seats]]) => (
+                      <article key={plan}>
+                        <h3>{plan}</h3>
+                        <h2>${price} / mo</h2>
+                        <p>
+                          {count || "Unlimited"} products · {seats} staff
+                        </p>
+                        {d.state === "active" && d.plan === plan ? (
+                          <strong>Current plan</strong>
+                        ) : (
+                          btn("plan", "Choose " + plan, { plan })
+                        )}
+                      </article>
+                    ),
+                  )}
+                </div>
+                <div className="bRow">
+                  {d.demo ? (
+                    <>
+                      {["active", "trialing"].includes(d.state) &&
+                        btn("failPlan", "Simulate failed payment")}
+                      {d.state !== "canceled" &&
+                        btn("cancelPlan", "Cancel test subscription")}
+                    </>
+                  ) : (
+                    btn("portal", "Manage subscription and invoices")
+                  )}
+                </div>
+              </article>
+              <article>
+                <h3>Billing history</h3>
+                {d.history.map((h) => (
+                  <p key={h.id}>
+                    {new Date(h.at).toLocaleDateString()} · {money(h.amount)} ·{" "}
+                    {h.status} {h.url && <a href={h.url}>Invoice</a>}
+                  </p>
+                ))}
+              </article>
+            </>
+          )}
+          {tab === 3 && (
+            <>
+              <article>
+                <h2>Two-factor authentication</h2>
+                {d.codes && (
+                  <section className="recoverySheet">
+                    <h3>Save your recovery codes</h3>
+                    <p>
+                      Store these eight single-use codes in a password manager.
+                      After you leave this page you can only create a
+                      replacement set.
+                    </p>
+                    <pre>{d.codes.join("\n")}</pre>
+                    <button onClick={() => set({ ...d, codes: undefined })}>
+                      I saved my codes
+                    </button>
+                  </section>
+                )}
+                {d.mfa && (
+                  <>
+                    <p>{d.remaining} recovery codes remaining</p>
+                    <details>
+                      <summary>Replace recovery codes</summary>
+                      <p>Your current set will stop working immediately.</p>
+                      {form(
+                        "regenerate",
+                        security,
+                        "Generate replacement codes",
+                      )}
+                    </details>
+                  </>
+                )}
+                {d.mfa
+                  ? form("disable", security, "Disable authenticator")
+                  : d.qr
+                    ? form(
+                        "enable",
+                        <>
+                          <img alt="Authenticator QR" src={d.qr} />
+                          <code>{d.secret}</code>
+                          {security}
+                          <Field k="code" label="Six-digit code" required />
+                        </>,
+                        "Confirm authenticator",
+                      )
+                    : form("prepare", security, "Set up authenticator")}
+              </article>
+              <article>
+                <h2>Signed-in devices</h2>
+                <p>
+                  {d.sessionCount} active{" "}
+                  {d.sessionCount === 1 ? "session" : "sessions"} including this
+                  one
+                </p>
+                {form("revokeOthers", security, "Sign out other sessions")}
+              </article>
+              <article>
+                <h2>Change password</h2>
+                {form(
+                  "password",
+                  <>
+                    {security}
+                    <Field
+                      label="New password"
+                      k="next"
+                      type="password"
+                      minLength={12}
+                      required
+                    />
+                  </>,
+                  "Update password",
+                )}
+              </article>
+              {d.owner && (
+                <article>
+                  <details>
+                    <summary>Delete business</summary>
+                    {form(
+                      "delete",
+                      <>
+                        <p>
+                          This permanently removes the business and its stored
+                          records. Export records first.
+                        </p>
+                        <Field k="confirm" label={"Type " + d.slug} required />
+                        {security}
+                      </>,
+                      "Permanently delete business",
+                    )}
+                  </details>
+                </article>
+              )}
+            </>
+          )}
+          {tab === 4 && (
+            <>
+              <article>
+                <h2>Help center</h2>
+                {[
+                  [
+                    "How do I take a booking?",
+                    "List an item in Inventory, choose operating days in Settings and open your storefront. Requests hold stock until confirmed or expired.",
+                  ],
+                  [
+                    "How do I add staff?",
+                    "Choose your business in the sidebar. Under Staff select a role and send the invitation.",
+                  ],
+                  [
+                    "How do I recover payments?",
+                    "Use Subscription to open the billing portal and update your payment method. Customer payments are separate.",
+                  ],
+                  [
+                    "How do I export records?",
+                    "Open the workspace menu and expand Activity log. Choose Export workspace records.",
+                  ],
+                ].map(([q, a]) => (
+                  <details key={q}>
+                    <summary>{q}</summary>
+                    <p>{a}</p>
+                  </details>
+                ))}
+              </article>
+              <article>
+                {form(
+                  "help",
+                  <Field label="Ask support" k="topic" area required />,
+                  "Submit request",
+                )}
+                {d.tickets.map((t) => (
+                  <p key={t.id}>
+                    {t.topic} · {t.reply || "Awaiting response"}
+                  </p>
+                ))}
+              </article>
+            </>
+          )}
+          {tab === 5 && d.platform && (
+            <>
+              <article>
+                <h2>
+                  {d.businesses.length} businesses ·{" "}
+                  {money(
+                    d.businesses
+                      .filter((v) => v.state === "active" && !v.suspended)
+                      .reduce((s, v) => s + d.plans[v.plan][0] * 100, 0),
+                  )}{" "}
+                  estimated MRR
+                </h2>
+                <a href="/health">Worker health</a>
+                <p>{d.hooks.length} recent webhook failures</p>
+                {d.hooks.map((h, i) => (
+                  <small key={i}>
+                    {h.kind} · {new Date(h.at).toLocaleString()}
+                  </small>
+                ))}
+                {d.report && <pre>{JSON.stringify(d.report, null, 2)}</pre>}
+              </article>
+              <article>
+                <h2>Account recovery</h2>
+                <p>
+                  Verify identity through a trusted channel recorded before the
+                  request. Do not accept a new number or rely on email alone.
+                  Record a case reference only. Never collect passwords,
+                  authentication secrets or ID scans here.
+                </p>
+                {d.handoff && (
+                  <div className="recoverySheet">
+                    <h3>Verified callback only · {d.recipient}</h3>
+                    <p>
+                      Read this code to the verified contact now. Do not send it
+                      by email. It expires in one hour.
+                    </p>
+                    <code>{d.handoff}</code>
+                    <button onClick={() => set({ ...d, handoff: null })}>
+                      Dismiss code
+                    </button>
+                  </div>
+                )}
+                {!d.recovery.length && <p>No pending cases</p>}
+                {d.recovery.map((k) => (
+                  <details key={k.id}>
+                    <summary>
+                      {k.email} · {k.stage}
+                    </summary>
+                    <p>
+                      Case {k.id} · Expires{" "}
+                      {new Date(k.expires).toLocaleString()}
+                    </p>
+                    {k.stage === "review" &&
+                      form(
+                        "approveRecovery",
+                        <>
+                          <Field
+                            label="Verification method"
+                            k="method"
+                            opts={[
+                              "Existing verified callback",
+                              "Verified business representative",
+                            ]}
+                          />
+                          <Field
+                            label="Independent case reference"
+                            k="reference"
+                            required
+                          />
+                          <label>
+                            <input type="checkbox" name="verified" required /> I
+                            verified this individual through a pre-existing
+                            trusted channel and confirmed authority for the
+                            entire account.
+                          </label>
+                          {security}
+                        </>,
+                        "Approve verified recovery",
+                        { caseId: k.id },
+                      )}
+                    {form(
+                      "denyRecovery",
+                      <>
+                        <Field
+                          label="Denial reference"
+                          k="reference"
+                          required
+                        />
+                        {security}
+                      </>,
+                      "Deny recovery",
+                      { caseId: k.id },
+                    )}
+                  </details>
+                ))}
+              </article>
+              {d.businesses.map((v) => (
+                <article key={v.id}>
+                  <h3>
+                    {v.slug} · {v.plan} · {v.state}
+                  </h3>
+                  <p>
+                    {v.users} staff · {Math.ceil(v.bytes / 1024)} KB ·{" "}
+                    {v.failed} failed messages
+                  </p>
+                  <div className="bRow">
+                    {v.id !== d.space &&
+                      btn(
+                        v.suspended ? "restore" : "suspend",
+                        v.suspended ? "Restore" : "Suspend",
+                        { target: v.id },
+                      )}
+                    {btn(
+                      "flag",
+                      v.flag ? "Disable preview" : "Enable preview",
+                      { target: v.id, value: !v.flag },
+                    )}
+                    {Number(v.failed) > 0 &&
+                      btn("retry", "Retry failed emails", { target: v.id })}
+                  </div>
+                  {form(
+                    "inspect",
+                    <Field label="Reason for access" k="reason" required />,
+                    "Inspect activity",
+                    { target: v.id },
+                  )}
+                </article>
+              ))}
+              {d.queue.map((t) => (
+                <article key={t.id}>
+                  <b>{t.author}</b>
+                  <p>{t.topic}</p>
+                  {form(
+                    "answer",
+                    <Field
+                      label="Response"
+                      k="reply"
+                      area
+                      value={t.reply}
+                      required
+                    />,
+                    "Reply",
+                    { target: t.space, id: t.id },
+                  )}
+                </article>
+              ))}
+            </>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}

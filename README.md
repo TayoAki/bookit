@@ -1,0 +1,71 @@
+# Relay
+
+Relay is booking and storefront software for equipment rental businesses: inventory, orders, customers, a rental calendar and reports, a public storefront with cart and booking requests, Stripe payments and deposits, Starter/Growth/Pro subscription plans, staff roles, two-factor sign-in and account recovery.
+
+This repository holds the core rental app only. The marketing modules from the original Relay bundle (Social Studio, Forme Studio, Funnels, Growth outreach and Social Listening) were removed, along with their database migrations, tests and documentation. The core app does not depend on them.
+
+## Open the app
+
+Start at http://127.0.0.1:3177 and select Business. The desktop workspace uses owner@relay.local with your existing local staff password. If you haven't changed it, the original staff key file is at ~/Library/Application Support/Relay/owner. The imported Studio workspace has internal Pro access. No paid subscription was opened. Do billing experiments in a separate disposable workspace. Local simulated plan changes persist and can lock writes until you choose another test plan.
+
+New business signups get a 30-day Growth trial. In local mode, source local.sh and run npm run inbox in the source directory to see private verification links. Use a separate browser profile for each test business. The local operator can see all pending messages. Do not enable live delivery on a test database.
+
+## Owner workflows
+
+- Setup remembers the last step on the current device. Saved business details and progress are stored per workspace. Currency is USD, CAD, EUR, AUD or GBP and locks after creating inventory or orders. There is no conversion. Some older input labels and exports still assume dollars. Timed rentals use a daily opening and closing window plus operating days. Dates use local wall time. Reminder dates use the workspace time zone.
+- Add visible products or use CSV import in Inventory. Set days, fees, deposits, questions and terms in Settings. Use Workspace for payment connection and staff invitations.
+- The test booking runs the public calculation on the first visible product without committing a booking. It does not charge, simulate a time slot or send mail.
+- Storefront saves drafts separately from published content. Preview is read only. Publish enables bookings on the current host. Unpublish takes the store offline. The public catalog and branding are not a full drag-and-drop site builder. The public store uses /?store=SLUG and its metadata wrapper uses /store?shop=SLUG. The widget is an iframe. Third-party cookie policies can limit embedded sessions. Use the direct link for sign-in.
+- Subscription has local simulations of plan changes, invoices, failed payment, seven-day grace and cancellation. With Stripe configured, the hosted billing portal controls updates and cancellation. Starter supports 100 products and two staff, Growth 1,000 and five, Pro unlimited products and 15 staff. Starter blocks automation editing and new custom domains. Existing configurations and out-of-band Stripe changes need separate entitlement review. MRR uses list prices, before discounts and taxes.
+- Security supports password changes, authenticator enrollment and disabling MFA. Enrollment revokes other sessions. On enrollment Relay shows eight single-use codes once. Store them in your password manager. In Security you can replace all codes, see the number remaining and revoke other sessions. A recovery code substitutes for an authenticator code. A password reset still needs a second factor when MFA is active. A lost authenticator and lost recovery codes require the verified support procedure in SUPPORT-RECOVERY.md. Do not bypass verification. Business deletion is permanent and guarded by password, confirmation text, authenticator if enabled and checks on outstanding bookings and billing.
+- The local platform operator is owner@relay.local. After enrolling an authenticator in Security the Platform tab becomes available. On other deployments set RELAY_ADMIN to the verified operator email. The tab shows usage, estimated revenue, failed payments and webhook failures, staff counts, support, feature flags and audited inspection. The preview flag enables an extra setup inventory summary. Inspection is read-only and limited to metadata. Support replies enter the mail queue.
+
+## Deployment checklist
+
+This is a local release. No external accounts, domains, DNS records, subscriptions or payment credentials are provisioned. Run the web service and worker separately on a secured host with Node 24+, PostgreSQL 16 and PostgreSQL client tools. Never source local.sh on a hosted system. Use npm ci, apply server/schema.sql then server/commerce.sql with psql -v ON_ERROR_STOP=1 and run npm run build. Use node_modules/.bin/next start behind HTTPS and npm run worker. Keep database and merchant secrets in the host's secret store.
+
+- Supply DATABASE_URL, RELAY_ORIGIN and RELAY_ADMIN. Use a distinct migration role with role-creation permissions. Use the runtime role as described below. The rental route selects the authenticated business or public store, then sets a transaction-local role and scope. Privileged services including staff authentication, account management, billing, operator and background tasks retain direct access. Role isolation applies to the rental route. Administrative and worker access is broader and requires separate deployment review.
+- For SaaS billing use RELAY_BILLING_KEY, RELAY_BILLING_WEBHOOK and RELAY_PRICE_STARTER, RELAY_PRICE_GROWTH and RELAY_PRICE_PRO. Configure three monthly USD prices, allowed transitions, discounts, invoice history, payment retries and cancellation in Stripe. Allow promotion codes. Send customer.subscription.created, customer.subscription.updated, customer.subscription.deleted, invoice.paid and invoice.payment_failed to /plans-hook. Rental payments use separate credentials and /hooks as described below. Reconcile duplicate checkout attempts, pending refunds and failed webhook delivery with Stripe before production. Test with a real sandbox first.
+- Optional private S3 or compatible storage uses RELAY_S3_ENDPOINT, AWS_REGION, the standard AWS credential chain, RELAY_MEDIA_BUCKET and RELAY_BACKUP_BUCKET. Branding PNG/JPEG uploads use these settings with PostgreSQL fallback. Existing product photos remain inline. Enable private encrypted buckets, versioning, retention and restore testing. RELAY_BACKUPS is required for daily backup generation. Secure the backup volume and monitor disk growth. The worker can send volume dumps to object storage. Include the global PostgreSQL role relay_scoped in the recovery plan.
+- For a hosted custom domain, verify the TXT record, configure DNS and generate a candidate reverse proxy configuration with node server/domains.mjs. Review, deploy and reload it with Caddy on a host with network access and TLS issuance. No live DNS or certificates were changed. Off-site alert delivery needs RELAY_ALERT_EMAIL, RESEND_API_KEY and RELAY_FROM. Configure an independent uptime monitor against /health. Never run the fixture servers in production.
+- Policy fields are blank store-specific editors with a local cookie preference. They do not create approved legal terms, a platform privacy program, a data processing agreement or consent integration for third-party trackers. Arrange appropriate legal review, incident response, external security assessment, data retention, account recovery and cloud recovery drills before opening paid signups.
+
+## Local regression checks
+
+With Node 24+, installed dependencies, a production build, local PostgreSQL 16, Python 3 with requests, and ports 3187, 3188 and 3192 free, run `bash verify.sh`. It uses relaycoretest only. No external provider keys are required. See VERIFICATION.md for test coverage.
+
+## Storage and migration
+
+Run launch.command on the existing Mac with the older service stopped. Use the same local account. Do not run an older release against the migrated database. To roll back, restore the pre-upgrade PostgreSQL dump to a separate database first. Back up the MFA key separately from the database.
+
+Apply server/schema.sql, server/commerce.sql, server/core.sql and server/recover.sql in order with error stopping enabled. Run node server/migrate-secrets.mjs before starting the web process or worker. Locally Relay generates a private key in ~/Library/Application Support/Relay/mfa.key on first use. For hosted use supply RELAY_MFA_KEY as a stable random 32-byte key encoded as 64 hexadecimal characters via a secret manager. Never commit it.
+
+Rental records, booking lines, payments, stock movements, customer logins, sessions and verification messages live in separate PostgreSQL tables. Core attributes have typed columns. Options and variable fields still use JSONB. The compatibility layer constructs a workspace object for existing rental logic and synchronizes changed rows inside the transaction. Writes still serialize per workspace. Benchmark large catalogs before commercial deployment.
+
+The desktop service starts with RELAY_RUNTIME=1. For hosted use give the dedicated service login membership in relay_runtime with SET permission and no inherited privileges. Use RELAY_RUNTIME=1 for both web and worker. Keep the migration role separate. The rental API switches to relay_scoped for individual tenant operations. Administrative routes enforce access in application code. The desktop launcher applies server/desktop-role.sql for the local Unix socket only. The web server and worker use relay_desktop with the relay_runtime role. The database migration and backup commands use the local operator login. Do not install the desktop login on a hosted database.
+
+New businesses start private. Choose offline payments in Setup to record manual collection or use the connected payment flow. Offline selection records a preference. It cannot process cards. The local verification inbox and simulated billing are development tools only.
+
+## Launch review
+
+Create business and follow the verification link to Setup. Complete the business profile, operating days, inventory, payment choice, draft and test rental. Launch → Check launch readiness lists missing items without opening bookings. Changes to the business profile and rental settings clear the test result. Run the rehearsal again after changes. Publishing remains a separate explicit action. The readiness check does not verify live payment processing, DNS, email delivery or policy compliance.
+
+## Security operations
+
+Keep hosted signing, database and MFA secrets outside source control. The desktop database and local test inbox are intended for a trusted, private Mac. The test inbox contains verification links and customer outbox details. Hosted verification requires configured delivery. Existing pending hosted customer links from a previous raw-token build should be reissued when migrating. The hosted recovery digests and delivered message details use a different format from the desktop outbox.
+
+## Recovery and publication
+
+See SUPPORT-RECOVERY.md for the claimant, operator, denial and escalation procedures. The reviewer needs an enrolled authenticator and access to the Platform tab. The /recover page stays available without a session. All recovery actions use an isolated verification flow.
+
+In Business → Setup → Launch, run Check launch readiness. When all checks pass, verify the destination and type the store address exactly. Publish saved design opens bookings on the configured server. Publish saved changes promotes a later draft. Take offline closes the public storefront and leaves bookings and draft data in place. Unsaved edits are not included. If the saved design or workspace revision changes during confirmation, refresh and repeat the check. Publication on 127.0.0.1 does not provide Internet hosting.
+
+The verification script runs publishing tests only against disposable loopback businesses in relaycoretest. It requires Python requests, PostgreSQL 16, a built Next.js app and free ports 3187, 3188 and 3192. Never target a live database.
+
+## Styling and fonts
+
+The shared theme is in app/corbel.css. The rental dashboard styling adapts Corbel by Code and Chill. Urbanist is included under its OFL in public/urbanist-license.txt.
+
+## Running the core checks on Linux
+
+local.sh and launch.command assume a Mac with Homebrew PostgreSQL 16. On Linux, `bash verify.sh` also passes once these are in place: PostgreSQL 16 binaries on PATH, a server listening on the socket directory local.sh sets as PGHOST (port 55439), a superuser role for the current login, `USER` set in the environment (the Node PostgreSQL driver takes its login name from it), and `uuidgen` on PATH.

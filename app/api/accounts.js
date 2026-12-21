@@ -1,0 +1,507 @@
+import { hash, local } from "../../server/db.mjs";
+import { defaults } from "../templates";
+import { site, delivery } from "./delivery";
+import { book } from "./book";
+import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { total } from "../lib";
+const key = () => randomBytes(32).toString("hex");
+const check = (ok, msg) => {
+  if (!ok) throw Object.assign(Error(msg), { status: 400 });
+};
+const trim = (v, n = 150) =>
+  String(v || "")
+    .trim()
+    .slice(0, n);
+import { promisify } from "node:util";
+const derive = promisify(scrypt);
+const password = async (v, salt) => {
+  check(
+    typeof v === "string" && v.length >= 10 && v.length <= 128,
+    "Enter a password of 10–128 characters.",
+  );
+  return (await derive(v, salt, 64)).toString("hex");
+};
+export const actions = [
+  "register",
+  "signin",
+  "signout",
+  "redeem",
+  "forgot",
+  "changeEmail",
+  "profile",
+  "password",
+];
+export async function accounts(db, d, req, slug) {
+  const run = (sql, ...args) => {
+    let i = 0;
+    return db.query(
+      sql.replaceAll("?", () => "$" + ++i),
+      args,
+    );
+  };
+  const get = async (...args) => (await run(...args)).rows[0];
+  const token = hash(req.cookies.get("relay_customer_" + slug)?.value || ""),
+    now = Date.now();
+  await run("DELETE FROM visitors WHERE expires<=?", now);
+  await run("DELETE FROM messages WHERE expires<=?", now);
+  await run(
+    "DELETE FROM maildetail WHERE code NOT IN (SELECT code FROM messages)",
+  );
+  await run(
+    "INSERT INTO membership(login,customer) SELECT cid,cid FROM clients ON CONFLICT DO NOTHING",
+  );
+  const member = await get(
+    "SELECT clients.*,customer,label FROM clients JOIN membership ON login=clients.cid JOIN visitors USING(cid) WHERE token=? AND enabled=1",
+    token,
+  );
+  const s = d.settings,
+    active = s.accounts && s.accounts !== "Off",
+    person = (id) => d.people.find((p) => p.id === id);
+  const user = active && member ? person(member.customer) : null;
+  let queued;
+  async function queue(
+    cid,
+    email,
+    kind,
+    label = member?.label || person(cid)?.name || email,
+  ) {
+    if (delivery() && ["Registration", "Password reset"].includes(kind)) {
+      const last = await get(
+        "SELECT expires FROM messages WHERE email=? AND kind=?",
+        email,
+        kind,
+      );
+      if (last && last.expires > now + 3540000) return;
+    }
+    check(local() || delivery(), "Email delivery is unavailable.");
+    const code = key(),
+      stored = local() ? code : hash(code),
+      link =
+        (delivery() ? new URL(process.env.RELAY_ORIGIN).origin : "") +
+        "/?store=" +
+        slug +
+        "#" +
+        new URLSearchParams({ code, email, kind, name: label });
+    const vars = {
+      store: s.name,
+      name: label,
+      link: link + "\nExpires in one hour.",
+    };
+    const [subject, body] = (d.mail?.[kind] || defaults[kind]).map((v) =>
+      v.replace(/\{(store|link|name)\}/g, (_, k) => vars[k]),
+    );
+    await run("DELETE FROM messages WHERE email=? AND kind=?", email, kind);
+    await run(
+      "INSERT INTO messages VALUES(?,?,?,?,?)",
+      stored,
+      cid,
+      email,
+      kind,
+      now + 3600000,
+    );
+    await run(
+      "INSERT INTO maildetail VALUES(?,?,?,?)",
+      stored,
+      label,
+      subject,
+      local() ? body : "",
+    );
+    queued = { code, email, subject, body };
+  }
+  async function admin(b) {
+    if (b.op === "settings") {
+      if (!b.accounts || b.accounts === "Off")
+        await run("DELETE FROM visitors;DELETE FROM messages");
+      check(!b.captcha || site(), "Configure both reCAPTCHA keys first.");
+      if (b.subject0 !== undefined)
+        d.mail = Object.fromEntries(
+          Object.entries(defaults).map(([k, v], i) => {
+            const subject = trim(b["subject" + i], 180) || v[0],
+              body = trim(b["body" + i], 5000) || v[1];
+            check(
+              !/[\r\n]/.test(subject) &&
+                !subject.includes("{link}") &&
+                (!v[1].includes("{link}") || body.includes("{link}")),
+              k + " needs a single-line subject and a {link} in its message.",
+            );
+            return [k, [subject, body]];
+          }),
+        );
+    }
+    if (b.op === "customer" && b.id) {
+      check(
+        !b.remove ||
+          !(await get("SELECT login FROM membership WHERE customer=?", b.id)),
+        "Customers with linked logins must retain their record.",
+      );
+      if (b.remove || trim(b.email).toLowerCase() !== person(b.id)?.email)
+        await run(
+          "DELETE FROM messages WHERE cid=? AND kind='Invitation'",
+          b.id,
+        );
+    }
+    if (!["invite", "cancelInvite", "access"].includes(b.op)) return false;
+    const p = person(b.id);
+    check(active && p, "Enable accounts and save the customer first.");
+    const email = trim(b.email || p.email).toLowerCase();
+    if (b.op === "access") {
+      const login = b.login ?? p.id;
+      check(
+        await get(
+          "SELECT login FROM membership WHERE login=? AND customer=?",
+          login,
+          p.id,
+        ),
+        "Unknown account.",
+      );
+      await run(
+        "UPDATE clients SET enabled=? WHERE cid=?",
+        b.enabled ? 1 : 0,
+        login,
+      );
+      await run("DELETE FROM visitors WHERE cid=?", login);
+      await run(
+        "DELETE FROM messages WHERE cid=? AND kind!='Invitation'",
+        login,
+      );
+    } else if (b.op === "cancelInvite")
+      await run(
+        "DELETE FROM messages WHERE cid=? AND email=? AND kind='Invitation'",
+        p.id,
+        email,
+      );
+    else {
+      check(
+        /^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$/.test(email) &&
+          trim(b.label || p.name),
+        "Enter a name and valid email.",
+      );
+      check(
+        !(await get("SELECT cid FROM clients WHERE email=?", email)) &&
+          !(await get(
+            "SELECT cid FROM messages WHERE email=? AND (kind='Email address updated' OR (kind='Invitation' AND cid!=?))",
+            email,
+            p.id,
+          )),
+        "Account or invitation already exists.",
+      );
+      await run("DELETE FROM messages WHERE email=?", email);
+      await queue(p.id, email, "Invitation", trim(b.label || p.name));
+    }
+    return true;
+  }
+  async function publicAction(b) {
+    const email = trim(b.email).toLowerCase(),
+      account = await get("SELECT * FROM clients WHERE email=?", email);
+    const ok = (message, cookie) => ({ message, cookie });
+    const login = async (cid) => {
+      const t = key();
+      await run("DELETE FROM visitors WHERE token=?", token);
+      await run(
+        "INSERT INTO visitors VALUES(?,?,?)",
+        hash(t),
+        cid,
+        now + 604800000,
+      );
+      return ok(
+        "Signed in",
+        "relay_customer_" +
+          slug +
+          "=" +
+          t +
+          "; Path=/; HttpOnly; SameSite=Strict; Max-Age=604800",
+      );
+    };
+    const create = async (customer, mail, pw, label) => {
+      const id = (await get("SELECT cid FROM clients WHERE cid=?", customer))
+        ? (await get("SELECT LEAST(0,MIN(cid))-1 id FROM clients")).id
+        : customer;
+      await run(
+        "INSERT INTO membership VALUES(?,?,?,?,?)",
+        id,
+        customer,
+        label,
+        now,
+        s.terms || "",
+      );
+
+      const salt = key();
+      await run(
+        "INSERT INTO clients VALUES(?,?,?,?,1)",
+        id,
+        mail,
+        salt,
+        await password(pw, salt),
+      );
+      await run("DELETE FROM messages WHERE email=?", mail);
+      return id;
+    };
+    if (b.op === "signout") {
+      await run("DELETE FROM visitors WHERE token=?", token);
+      return ok(
+        "Signed out",
+        "relay_customer_" +
+          slug +
+          "=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0",
+      );
+    }
+    check(active, "Accounts are disabled.");
+    if (b.op === "signin") {
+      const digest = await password(b.password, account?.salt || "missing");
+      check(
+        account?.enabled &&
+          timingSafeEqual(Buffer.from(digest), Buffer.from(account.digest)),
+        "Check the email and password or contact the store.",
+      );
+      return await login(account.cid);
+    }
+    if (b.op === "changeEmail") {
+      check(
+        user && (await password(b.current, member.salt)) === member.digest,
+        "Incorrect current password.",
+      );
+      check(
+        !account &&
+          /^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$/.test(email) &&
+          !(await get("SELECT code FROM messages WHERE email=?", email)),
+        "Enter an unused email.",
+      );
+      await run(
+        "DELETE FROM messages WHERE cid=? AND kind='Email address updated'",
+        member.cid,
+      );
+      await queue(member.cid, email, "Email address updated");
+      return ok("Confirm the new address using the link or code.");
+    }
+    if (b.op === "forgot") {
+      if (account?.enabled)
+        await queue(
+          account.cid,
+          email,
+          "Password reset",
+          (await get("SELECT label FROM membership WHERE login=?", account.cid))
+            .label || email,
+        );
+      return ok(
+        delivery()
+          ? "If eligible, check your email."
+          : "If eligible, a reset code is in the store’s local outbox.",
+      );
+    }
+    if (b.op === "register") {
+      check(!s.terms || b.consent === "on", "Accept the rental terms.");
+      check(
+        !s.captcha || b.checkedCaptcha,
+        "Registration verification failed.",
+      );
+      check(s.registration, "Registration is by invitation only.");
+      const name = trim(b.name);
+      check(
+        name && /^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$/.test(email),
+        "Enter your name and email.",
+      );
+      check(
+        !account &&
+          !(await get(
+            "SELECT cid FROM messages WHERE email=? AND kind IN ('Invitation','Email address updated')",
+            email,
+          )),
+        "Use your invitation or sign in.",
+      );
+      if (s.verify) {
+        await queue(null, email, "Registration", name);
+        return ok(
+          delivery()
+            ? "Check your email to confirm your account."
+            : "Use the registration code from the store’s local outbox.",
+        );
+      }
+      const id = 1 + Math.max(0, ...d.people.map((p) => p.id));
+      await create(id, email, b.password, name);
+      d.people.push({
+        id,
+        email,
+        name,
+        phone: "",
+        address: "",
+        discount: 0,
+        tags: "",
+      });
+      return await login(id);
+    }
+    if (b.op === "redeem") {
+      const m = await get(
+        "SELECT * FROM messages LEFT JOIN maildetail USING(code) WHERE code=? AND email=?",
+        local() ? trim(b.code) : hash(trim(b.code)),
+        email,
+      );
+      check(m, "Invalid or expired code.");
+      if (m.kind === "Email address updated") {
+        const old = await get(
+          "SELECT * FROM clients WHERE cid=? AND enabled=1",
+          m.cid,
+        );
+        check(old && !account, "Invalid email change.");
+        await run("UPDATE clients SET email=? WHERE cid=?", email, m.cid);
+        const company = person(
+          (await get("SELECT customer FROM membership WHERE login=?", m.cid))
+            .customer,
+        );
+        if (company.email === old.email) company.email = email;
+      }
+      if (["Password reset", "Email address updated"].includes(m.kind)) {
+        check(
+          m.kind === "Email address updated" ||
+            (account?.enabled && m.cid === account.cid),
+          "Access disabled.",
+        );
+        const salt = key();
+        await run(
+          "UPDATE clients SET salt=?,digest=? WHERE cid=?",
+          salt,
+          await password(b.password, salt),
+          m.cid,
+        );
+        await run("DELETE FROM visitors WHERE cid=?", m.cid);
+        await run(
+          "DELETE FROM messages WHERE cid=? AND kind!='Invitation'",
+          m.cid,
+        );
+        await queue(m.cid, email, "Password updated", m.label);
+        return await login(m.cid);
+      }
+      check(
+        ["Registration", "Invitation"].includes(m.kind) &&
+          (!s.terms || b.consent === "on"),
+        "Accept the rental terms.",
+      );
+      let id = m.cid;
+      if (m.kind === "Registration") {
+        check(s.registration && trim(b.name), "Enter your name to register.");
+        id = 1 + Math.max(0, ...d.people.map((p) => p.id));
+        d.people.push({
+          id,
+          email,
+          name: trim(b.name),
+          phone: "",
+          address: "",
+          discount: 0,
+          tags: "",
+        });
+      }
+      check(
+        !account && person(id),
+        "Account details changed. Request another invitation.",
+      );
+      return await login(
+        await create(
+          id,
+          email,
+          b.password,
+          m.kind === "Invitation" ? m.label || person(id).name : trim(b.name),
+        ),
+      );
+    }
+    check(user, "Sign in first.");
+    if (b.op === "password") {
+      check(
+        timingSafeEqual(
+          Buffer.from(await password(b.current, member.salt)),
+          Buffer.from(member.digest),
+        ),
+        "Incorrect current password.",
+      );
+      const salt = key();
+      await run(
+        "UPDATE clients SET salt=?,digest=? WHERE cid=?",
+        salt,
+        await password(b.password, salt),
+        member.cid,
+      );
+      await run("DELETE FROM visitors WHERE cid=?", member.cid);
+      await run(
+        "DELETE FROM messages WHERE cid=? AND kind!='Invitation'",
+        member.cid,
+      );
+      await queue(member.cid, member.email, "Password updated");
+      return await login(member.cid);
+    }
+    check(trim(b.name), "Enter your name.");
+    Object.assign(user, {
+      ...book(b),
+      name: trim(b.name),
+      phone: trim(b.phone, 40),
+      address: trim(b.address, 400),
+    });
+    return ok("Profile saved");
+  }
+  const profile = () =>
+    user
+      ? {
+          id: user.id,
+          name: user.name,
+          email: member.email,
+          loginName: member.label,
+          phone: user.phone,
+          address: user.address,
+          discount: user.discount,
+          addresses: user.addresses,
+          marketing: user.marketing,
+          customerTax: user.customerTax,
+          customerType: user.customerType,
+          country: user.country,
+          first: user.first,
+          last: user.last,
+          depositPolicy: user.depositPolicy,
+          customerAmount: user.customerAmount,
+          orders: d.orders
+            .filter((o) => o.c === user.id && o.status !== "Draft")
+            .map((o) => ({
+              id: o.id,
+              start: o.start,
+              end: o.end,
+              fromTime: o.fromTime,
+              toTime: o.toTime,
+              status: o.status,
+              total: total(o),
+              paid: o.paid,
+              lines: o.lines.map(({ id, name, qty }) => ({ id, name, qty })),
+            })),
+        }
+      : null;
+  return {
+    user,
+    admin,
+    publicAction,
+    profile,
+    queued: () => queued,
+    staff: async () => ({
+      delivery: delivery(),
+      configuredCaptcha: !!site(),
+      outbox: (
+        await run(
+          "SELECT * FROM messages LEFT JOIN maildetail USING(code) ORDER BY expires DESC",
+        )
+      ).rows
+        .map((m) => ({ ...m, expires: Number(m.expires) }))
+        .map((m, i) =>
+          !local() || delivery()
+            ? {
+                cid: m.cid,
+                email: m.email,
+                label: m.label,
+                kind: m.kind,
+                expires: m.expires,
+                subject: m.subject,
+                code: "message-" + i,
+              }
+            : m,
+        ),
+      clients: (
+        await run(
+          "SELECT customer cid,login,email,enabled,label,accepted FROM clients JOIN membership ON login=clients.cid",
+        )
+      ).rows,
+    }),
+  };
+}
