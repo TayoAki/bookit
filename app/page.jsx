@@ -1,5 +1,5 @@
 "use client";
-import { Cards, Workspace, SignIn, endpoint } from "./Workspace";
+import { Cards, Agreement, Workspace, SignIn, endpoint } from "./Workspace";
 import Stock from "./Stock";
 import { inStock } from "./lib";
 import { CustomerTerms, Destination } from "./Customer";
@@ -12,7 +12,7 @@ import { RuleLibrary, Templates, Plans, Variants, Family } from "./Plans";
 import { priceOrder } from "./ops";
 import { Reports, CsvImport, download } from "./Advanced";
 import { Options } from "./Advanced";
-import { deposit, restriction } from "./lib";
+import { deposit, restriction, tax } from "./lib";
 import Art from "./Art";
 import { duration, billDays, spanEnd } from "./lib";
 import { terms, period, lineTotal } from "./lib";
@@ -642,10 +642,7 @@ export default function App() {
             </small>
           )}
           {!!r.discount && <small>Discount −{money(r.discount)}</small>}
-          <small>
-            Tax{" "}
-            {money(total(r) - subtotal(r) + (r.discount || 0) - (r.kept || 0))}
-          </small>
+          <small>Tax {money(tax(r))}</small>
           {!!r.kept && <small>Security deposit kept {money(r.kept)}</small>}
           {!!r.deposit && <small>Refundable deposit {money(r.deposit)}</small>}
         </div>
@@ -833,6 +830,7 @@ export default function App() {
               <Empty text="Browse equipment" action={() => confirm(null)}>
                 Request #{receipt} received. Contact {s.email} to confirm
                 pickup.
+                {d.sign && <SignAgreement sign={d.sign} />}
                 {d.card && (
                   <button
                     className="primary"
@@ -858,6 +856,7 @@ export default function App() {
                     Pay {money(d.card.amount)} by card
                   </button>
                 )}
+
               </Empty>
             ) : (
               <>
@@ -2641,6 +2640,10 @@ export default function App() {
         {!["Draft", "Canceled"].includes(x.status) && (
           <Cards d={d} o={x} total={total} />
         )}
+        {x.status !== "Draft" &&
+          (x.status !== "Canceled" || x.agreement) && (
+            <Agreement d={d} o={x} />
+          )}
         {x.payments?.map((p, i) => (
           <small key={i}>
             {p.date} · {p.method} · {money(p.amount)}
@@ -2965,5 +2968,99 @@ function ExtraLines({ rows, update }) {
         );
       })}
     </>
+  );
+}
+
+// After booking, the guest signs the rental agreement in SignuDoc's signing page,
+// framed in the store. The frame says when they are done; the store then asks Relay
+// to confirm the signature with SignuDoc, so the result never rests on the frame.
+// SignuDoc only lets the store's own page frame it, so a store that is itself shown
+// inside another site (a custom domain or an embedded widget) emails it instead.
+function SignAgreement({ sign }) {
+  const [url, show] = state("");
+  const [done, finish] = state("");
+  const framed = typeof window !== "undefined" && window.self !== window.top;
+  const post = async (op) => {
+    const r = await fetch("/agreement", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ op, ...sign }),
+    });
+    const result = await r.json();
+    if (!r.ok) throw Error(result.error);
+    return result;
+  };
+  useEffect(() => {
+    if (!url) return;
+    const from = new URL(url).origin;
+    const listen = async (event) => {
+      if (event.origin !== from) return;
+      const type = event.data?.type;
+      if (type === "signudoc:signed") {
+        show("");
+        // SignuDoc seals the PDF just after the last signature; give it a moment.
+        let r = {};
+        for (let i = 0; i < 6 && r.status !== "signed"; i++) {
+          if (i) await new Promise((done) => setTimeout(done, 1500));
+          r = await post("signed").catch(() => ({}));
+        }
+        finish(
+          r.status === "signed"
+            ? "Agreement signed. A copy is on its way by email."
+            : "Thank you. Your signature is being recorded.",
+        );
+      } else if (type === "signudoc:declined") {
+        show("");
+        finish("You declined the agreement. The store will be in touch.");
+      } else if (type === "signudoc:error") {
+        show("");
+        alert("The signing page could not continue. Please try again.");
+      }
+    };
+    window.addEventListener("message", listen);
+    return () => window.removeEventListener("message", listen);
+  }, [url]);
+  if (done) return <p role="status">{done}</p>;
+  if (url)
+    // Full screen over the store: SignuDoc's signing page fits itself to the screen.
+    return (
+      <div
+        role="dialog"
+        aria-label="Sign the rental agreement"
+        style={{
+          position: "fixed",
+          inset: 0,
+          zIndex: 1000,
+          display: "flex",
+          flexDirection: "column",
+          background: "#fff",
+        }}
+      >
+        <div className="row between" style={{ padding: "8px 16px" }}>
+          <b>Rental agreement</b>
+          <button onClick={() => show("")}>Close</button>
+        </div>
+        <iframe
+          src={url}
+          title="Sign the rental agreement"
+          style={{ flex: 1, width: "100%", border: 0 }}
+        />
+      </div>
+    );
+  return (
+    <button
+      className="primary"
+      onClick={async () => {
+        try {
+          const r = await post(framed ? "email" : "embed");
+          if (r.url) show(r.url);
+          else finish(r.message);
+        } catch (e) {
+          alert(e.message);
+        }
+      }}
+    >
+      Sign the rental agreement
+    </button>
   );
 }

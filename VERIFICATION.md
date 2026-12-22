@@ -51,6 +51,18 @@ With the payment and email fixes reverted, 25 payment and 8 email checks fail.
 
 These suites do not show that real Stripe or Resend accept the account setup, that webhooks reach a public host, or that email is delivered to inboxes. A sandbox run with real test keys is still needed.
 
+## Rental agreements
+
+bash agreement-qa.sh passed 38 checks against a real SignuDoc 0.9.9 running locally, set up from scratch through its own endpoints, with no stand-ins:
+
+- A guest books through the real storefront and signs with the store's own Sign the rental agreement button inside the store page; the store confirms it with SignuDoc. The signed PDF names the booking, customer, item and total; the certificate is a separate file naming the signer; only signed-in staff can download them.
+- An agreement the owner emails is signed from SignuDoc's own invitation email and SignuDoc's webhook alone marks it signed, with one owner email. With the webhook switched off in SignuDoc, the order stays sent until Check status records the signature.
+- A decline in SignuDoc's page shows the reason and emails the owners; an expired agreement signed after an extension is recorded; the worker voids the agreement of a canceled booking at SignuDoc; editing a signed booking marks it out of date and allows an updated one.
+- Guest limits: wrong keys and another booking's key are refused, a guest cannot restart an agreement the owner canceled, the switch turned off gives no signing handle, and a framed store emails instead.
+- Forged, stale, replayed and unrelated webhooks change nothing; refused ones are logged. The agreement PDF is byte-for-byte the same on every build, so a retried send gets the first envelope back.
+
+SignuDoc's email stayed on disk; nothing was sent. Real email delivery, a public SignuDoc host, a store on a custom domain in a real browser, and legal review of agreement terms were not tested.
+
 ## Recovery and publishing on this release
 
 In the built-in browser an isolated business login requested recovery and verified its mailbox. The test platform operator signed in, reviewed the case, recorded a simulated callback reference and confirmed with fresh MFA. The claimant opened the independent completion link. A wrong handoff code was rejected. The correct code allowed a new password and authenticator. Eight new codes were displayed. The previous password failed and the replacement credentials worked.

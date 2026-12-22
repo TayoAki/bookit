@@ -2,6 +2,7 @@ import { pathToFileURL } from "node:url";
 import { backup } from "./backup.mjs";
 import { pool, tx, one, local, beat, beats } from "./db.mjs";
 import { sweep } from "./jobs.mjs";
+import { sweepAgreements } from "./agreements.mjs";
 import { deliver, delivery, senderRejected } from "../app/api/delivery.js";
 async function alert(kind) {
   console.error("Relay needs attention", kind);
@@ -49,6 +50,9 @@ export async function run() {
       );
       if (w) await sweep(c, w, true);
     });
+  await sweepAgreements().catch(() =>
+    console.error("Rental agreement checks failed"),
+  );
   await pool.query(
     "delete from limits where expires<now();delete from sessions where expires<now();delete from tickets where expires<now();delete from jobs where sent<now()-interval '7 days' or (sent is null and due<now()-interval '7 days')",
   );

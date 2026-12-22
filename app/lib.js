@@ -122,6 +122,9 @@ export const total = (o) => {
     (o.kept || 0)
   );
 };
+// The tax on an order, as included in total().
+export const tax = (o) =>
+  total(o) - (o.kept || 0) - subtotal(o) + (o.discount || 0);
 // Card holds on online card payments last about 7 days (Stripe: "Place a hold on a
 // payment method"). A hold placed now may lapse before a rental ending later returns.
 export const HOLD_DAYS = 7;

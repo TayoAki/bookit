@@ -53,9 +53,27 @@ What owners and operators see:
 - A refund that Stripe later reports as failed is reversed on the order, can be refunded again, and the owners are emailed.
 - /health returns 503 when email is broken. Its "email" field is "rejected" while Resend refuses the API key or sender, "failing" when an email was given up on and none was accepted in the last day (for example a malformed RELAY_FROM), and "not configured" on an https site without email settings. A worker restart clears an old rejection; the next send records a fresh one. Point the uptime monitor at /health.
 
+## Rental agreements
+
+Relay can send each booking's rental agreement for e-signature through SignuDoc (https://github.com/nyllon-software/signudoc), an open-source, MIT-licensed e-signature app run as a separate service. Relay builds the agreement PDF from the order (items, dates, totals, deposit, the contract fields and the store terms) and calls SignuDoc's API; SignuDoc collects the signature, seals the PDF and keeps its audit certificate. Relay does not include SignuDoc's code.
+
+To turn it on:
+
+- Run one SignuDoc install for the platform, following its self-hosting guide, at its own https address. Name its organization Relay. Set its document retention so signed agreements are kept as long as you need them: Relay downloads them from SignuDoc on request.
+- In SignuDoc's settings, as its administrator: create an API key with write scope; list RELAY_ORIGIN under Embedded signing; add a webhook to RELAY_ORIGIN/sign-hook for signer.viewed, signer.signed, envelope.completed, envelope.declined, envelope.voided and envelope.expired.
+- Set SIGNUDOC_URL, SIGNUDOC_API_KEY and SIGNUDOC_WEBHOOK_SECRET (the webhook's signing secret) for both the Relay web service and the worker, and restart them.
+
+What owners and customers see:
+
+- The owner turns on Ask customers to sign the rental agreement after they book under Workspace → Rental agreements. A guest who books then gets Sign the rental agreement, which opens SignuDoc's signing page full screen over the store. A store shown inside another site (a custom domain or an embedded widget) emails it instead, because SignuDoc only lets the store's own page frame it. A guest can start the first agreement or come back to their open one, nothing more.
+- Owners and managers can send an order's agreement by email from its Rental agreement panel, check its status, cancel it, send a new one when the last was declined, canceled or expired, switch an unfinished in-store agreement to email, and download the signed PDF and its audit certificate. Editing a booking after its agreement was sent marks the agreement out of date and allows an updated one.
+- Status comes from SignuDoc's webhooks. Check status asks SignuDoc directly, and the worker asks about any open agreement not heard of for an hour, so a missed webhook never leaves one stuck. The worker also voids the agreement of a booking that is canceled. An expired agreement still records a signature if its deadline is extended in SignuDoc. Owners are emailed when an agreement is signed, declined or expires, and the store's contact address gets the sealed copy.
+
+Limits: one SignuDoc install serves every store, so invitations come from the platform's SignuDoc account, the API key's rate limits are shared, and downloads need SignuDoc to be up. The agreement PDF uses the bundled Urbanist font; letters it lacks (for example Cyrillic or Chinese) print as "?" in the PDF, while SignuDoc's own pages and certificate show them. These are simple electronic signatures with an audit trail and a sealed PDF. Have the agreement terms reviewed for your states before relying on them, especially waivers.
+
 ## Local regression checks
 
-With Node 24+, installed dependencies, a production build, local PostgreSQL 16, Python 3 with requests, and ports 3187, 3188 and 3192 free, run `bash verify.sh`. It uses relaycoretest only. No external provider keys are required. See VERIFICATION.md for test coverage. For the payment and email paths, also run `bash payments-qa.sh` with stripe-mock on PATH (`go install github.com/stripe/stripe-mock@latest`) and ports 3188, 3190, 3192, 3194–3197 and 3199 free. It runs payments-test.py against Stripe's official stripe-mock, which rejects any request that does not match Stripe's API, and email-test.py against a local Resend stand-in. No real Stripe or Resend account is used and no email can leave the machine.
+With Node 24+, installed dependencies, a production build, local PostgreSQL 16, Python 3 with requests, and ports 3187, 3188 and 3192 free, run `bash verify.sh`. It uses relaycoretest only. No external provider keys are required. See VERIFICATION.md for test coverage. For the payment and email paths, also run `bash payments-qa.sh` with stripe-mock on PATH (`go install github.com/stripe/stripe-mock@latest`) and ports 3188, 3190, 3192, 3194–3197 and 3199 free. It runs payments-test.py against Stripe's official stripe-mock, which rejects any request that does not match Stripe's API, and email-test.py against a local Resend stand-in. No real Stripe or Resend account is used and no email can leave the machine. For rental agreements, run `bash agreement-qa.sh` with SIGNUDOC_DIR set to a built SignuDoc checkout (and SIGNUDOC_NODE_BIN to a Node 24 bin directory if needed) and ports 3188 and 3200 free. It sets up a fresh local SignuDoc, signs agreements in its real signing page with a browser, and keeps SignuDoc's email in .data/signudoc-test.
 
 ## Storage and migration
 

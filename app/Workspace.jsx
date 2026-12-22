@@ -229,6 +229,7 @@ export function Workspace({ d, go }) {
           {w.team && (
             <>
               <Cards d={d} />
+              <Agreements d={d} />
               <a href="/console">Business setup and billing →</a>
               <h3>Launch checklist</h3>
               {[
@@ -490,6 +491,136 @@ export function Cards({ d, o, total }) {
               ),
             )}
         </>
+      )}
+    </details>
+  );
+}
+
+// Owner switch: ask guests to sign the rental agreement right after they book.
+export function Agreements({ d }) {
+  const [busy, wait] = useState(false);
+  if (!d.workspace.signing || d.workspace.kind !== "Owner") return null;
+  return (
+    <details>
+      <summary>Rental agreements</summary>
+      <label>
+        <input
+          type="checkbox"
+          disabled={busy}
+          defaultChecked={d.workspace.agreements}
+          onChange={async (e) => {
+            wait(true);
+            try {
+              await request(
+                {
+                  op: "switch",
+                  space: d.workspace.space,
+                  enabled: e.target.checked,
+                },
+                "/agreement",
+              );
+            } catch (err) {
+              alert(err.message);
+              e.target.checked = !e.target.checked;
+            } finally {
+              wait(false);
+            }
+          }}
+        />{" "}
+        Ask customers to sign the rental agreement after they book
+      </label>
+      <p>
+        The agreement lists the booking and your store terms. Customers sign it
+        in your store; you can also send it by email from any order.
+      </p>
+    </details>
+  );
+}
+const agreementText = {
+  sent: "Sent, waiting for the customer",
+  viewed: "The customer opened it",
+  signed: "Signed",
+  declined: "The customer declined",
+  voided: "Canceled",
+  expired: "Expired before it was signed",
+};
+// The order's rental agreement: status, and sending, checking or canceling it.
+export function Agreement({ d, o }) {
+  const [busy, wait] = useState(false);
+  const [message, msg] = useState("");
+  if (!d.workspace.signing || !["Owner", "Manager"].includes(d.workspace.kind))
+    return null;
+  const a = o.agreement,
+    open = a && ["sent", "viewed", "expired"].includes(a.status),
+    canceled = o.status === "Canceled",
+    inStore = open && a.status !== "expired" && a.delivery === "embedded";
+  const act = (op, label, question) => (
+    <button
+      disabled={busy}
+      onClick={async () => {
+        if (question && !confirm(question)) return;
+        wait(true);
+        try {
+          const r = await request(
+            { op, space: d.workspace.space, rev: d.rev, id: o.id },
+            "/agreement",
+          );
+          if (r.message) alert(r.message);
+          location.reload();
+        } catch (e) {
+          msg(e.message);
+        } finally {
+          wait(false);
+        }
+      }}
+    >
+      {label}
+    </button>
+  );
+  const replace = "Cancel the current agreement and email a new one?";
+  return (
+    <details>
+      <summary>Rental agreement</summary>
+      {message && <p role="alert">{message}</p>}
+      <p>
+        {!a
+          ? "Not sent yet."
+          : inStore
+            ? "Waiting for the customer to sign in the store"
+            : agreementText[a.status] +
+              (a.status === "signed" ? " on " + a.signedAt : "") +
+              (a.reason ? ": " + a.reason : "")}
+      </p>
+      {a?.outdated && (
+        <p role="alert">
+          The booking changed after this agreement was sent. Send an updated one
+          if the customer should sign the new terms.
+        </p>
+      )}
+      {!canceled && !a && act("send", "Send by email")}
+      {!canceled &&
+        a &&
+        ["declined", "voided"].includes(a.status) &&
+        act("send", "Send a new agreement by email")}
+      {!canceled && inStore && act("send", "Send by email instead", replace)}
+      {!canceled &&
+        a?.status === "expired" &&
+        act("send", "Send a new agreement by email", replace)}
+      {!canceled &&
+        a?.outdated &&
+        (a.status === "signed" ||
+          (open && !inStore && a.status !== "expired")) &&
+        act("send", "Send an updated agreement", replace)}
+      {open && act("sync", "Check status")}
+      {open && act("void", "Cancel agreement", "Cancel this agreement?")}
+      {a?.status === "signed" && (
+        <p>
+          <a href={"/agreement?file=signed&id=" + o.id}>Signed agreement</a>
+          {" · "}
+          <a href={"/agreement?file=certificate&id=" + o.id}>
+            Audit certificate
+          </a>
+        </p>
       )}
     </details>
   );

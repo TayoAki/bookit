@@ -29,6 +29,10 @@ stripe-mock -http-addr 127.0.0.1:3195 -https-addr 127.0.0.1:3197 >/dev/null 2>&1
 python3 -I stripe-proxy.py 3190 3194 & pids+=($!)
 python3 -I stripe-proxy.py 3192 3195 & pids+=($!)
 python3 -I resend-recorder.py 3199 & pids+=($!)
+# stripe-mock itself first: a proxy that is up before it answers with an empty reply.
+for url in http://127.0.0.1:3194/v1/accounts/acct_x http://127.0.0.1:3195/v1/accounts/acct_x; do
+  curl -fsS --retry 20 --retry-connrefused --retry-delay 1 -o /dev/null -H "Authorization: Bearer sk_test_123" "$url"
+done
 for url in http://127.0.0.1:3190/v1/accounts/acct_x http://127.0.0.1:3192/v1/subscriptions/sub_sample http://127.0.0.1:3199/__sent; do
   curl -fsS --retry 10 --retry-connrefused --retry-delay 1 -o /dev/null -H "Authorization: Bearer sk_test_relay_fixture" "$url"
 done

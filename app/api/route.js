@@ -24,6 +24,7 @@ import {
 } from "../pricing";
 import { inStock } from "../lib";
 import { book } from "./book";
+import { signing } from "../../server/sign.mjs";
 import { accounts, actions } from "./accounts";
 import { restriction } from "../lib";
 import { duration, billDays } from "../lib";
@@ -550,6 +551,18 @@ function mutate(d, b, publicOrder, user) {
       "Refund the difference before changing this order.",
     );
     const changed = o?.status !== r.status;
+    // What a rental agreement shows: if it changes, a sent agreement is out of date.
+    const shown = (x) =>
+      JSON.stringify([
+        x.start,
+        x.end,
+        x.fromTime,
+        x.toTime,
+        x.deposit,
+        total(x),
+        x.lines.map((l) => [l.id, l.qty]),
+      ]);
+    if (o?.agreement && shown(o) !== shown(r)) o.agreement.outdated = true;
     if (o) Object.assign(o, r);
     else orders.unshift(r);
     if (changed) trigger(d, r, r.status);
@@ -705,7 +718,7 @@ async function handle(req) {
         preview ? { ...w, config: { live: w.config.draft } } : w,
       );
       await sweep(c, w);
-      let card;
+      let card, sign;
       async function save(d, portal) {
         if (!post) return;
         for (const doc of d.documents.filter(
@@ -749,6 +762,12 @@ async function handle(req) {
             const key = token();
             order.cardKey = hash(key);
             card = { key, slug: w.slug, id: order.id, amount: total(order) };
+          }
+          // The guest signs the rental agreement in the store with this one-time key.
+          if (b.op === "request" && w.prefs.agreements && signing()) {
+            const key = token();
+            order.signKey = hash(key);
+            sign = { key, slug: w.slug, id: order.id };
           }
           await notice(
             c,
@@ -1054,6 +1073,8 @@ async function handle(req) {
               ...staffUser,
               slug: w.slug,
               connected: !!w.prefs.ready,
+              signing: signing(),
+              agreements: !!w.prefs.agreements,
               privateStore: w.config.published === false,
               plan: w.plan,
             },
@@ -1144,6 +1165,7 @@ async function handle(req) {
                 })),
               receipt: id,
               card,
+              sign,
             }
           : { ...d, ...staff },
       );
