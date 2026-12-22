@@ -1,0 +1,316 @@
+/* The contract editor (ContractEditor.jsx). The page is US Letter at 96 dpi with the
+   PDF's margins, fonts and sizes (server/contract-pdf.mjs), so lines wrap about where
+   they will print. */
+.layout dialog.contracts {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  border-radius: 0;
+  font-family: Urbanist, sans-serif;
+  background: #eef2f5;
+}
+dialog.contracts > .contractList {
+  width: min(94vw, 720px);
+  margin: 6vh auto;
+  background: white;
+  border-radius: 16px;
+}
+.contractList .line {
+  flex-wrap: wrap;
+}
+dialog.contracts > .contractWriter {
+  height: 100dvh;
+  padding: 0;
+  gap: 0;
+  display: flex;
+  flex-direction: column;
+}
+.contractHead,
+.contractTools,
+.contractFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 10px 16px;
+  background: white;
+  border-bottom: 1px solid var(--line);
+}
+.contractHead > input {
+  flex: 1 1 200px;
+  width: auto;
+  font-weight: 600;
+}
+.contractHead .check {
+  gap: 6px;
+}
+.contractBody section a {
+  color: var(--blue);
+  font-size: 13px;
+}
+.contractFoot {
+  border: 0;
+  border-top: 1px solid var(--line);
+  justify-content: flex-end;
+}
+.contractFoot label {
+  display: flex;
+  align-items: center;
+}
+.contractFoot small {
+  white-space: nowrap;
+}
+.contractFoot select {
+  width: auto;
+  max-width: 280px;
+}
+.contractTools {
+  padding-block: 6px;
+}
+.contractTools > select {
+  width: auto;
+}
+.contractTools > span,
+.contractTools > div {
+  display: flex;
+  gap: 2px;
+}
+.contractTools > div {
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.contractTools > span button {
+  border-color: transparent;
+  padding: 8px;
+  min-width: 36px;
+}
+.contractTools button[aria-pressed="true"] {
+  background: #dbe8f2;
+}
+.contractNote {
+  padding: 10px 16px;
+  background: #e8f3ee;
+  border-radius: 0;
+  font-size: 13px;
+}
+.contractNote[role="alert"] {
+  background: #fff2f2;
+}
+.contracts .contractNote ul,
+.contractBody section ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+}
+.contractBody {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.contractBody .contractDesk {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: auto;
+  padding: 24px;
+}
+.contractBody section {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px;
+  border-left: 1px solid var(--line);
+  background: white;
+}
+.contractBody iframe {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 1px solid var(--line);
+}
+
+.contractPaper {
+  width: min(816px, 100%);
+  min-height: 1056px;
+  margin: 0 auto;
+  padding: 72px;
+  background: white;
+  box-shadow: 0 1px 6px #14202a26;
+  color: #1a1f29;
+  font-size: 13.33px;
+  line-height: 1.4;
+  outline-offset: 0;
+  overflow-wrap: break-word;
+}
+.contractPaper p,
+.contractPaper li {
+  color: inherit;
+  line-height: 1.4;
+}
+.contractPaper p {
+  margin: 0 0 6.7px;
+}
+.contractPaper :is(h1, h2, h3) {
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1.25;
+}
+.contractPaper h1 {
+  font-size: 21.3px;
+  margin: 16px 0 8px;
+}
+.contractPaper h2 {
+  font-size: 17.3px;
+  margin: 13.3px 0 6.7px;
+}
+.contractPaper h3 {
+  font-size: 14.7px;
+  margin: 10.7px 0 5.3px;
+}
+.contractPaper :is(ul, ol) {
+  margin: 0;
+  padding-left: 24px;
+}
+.contractPaper hr {
+  border: 0;
+  border-top: 1px solid #b8bfcc;
+  margin: 8px 0;
+}
+/* Nested numbering as it prints: 1, a, i by depth, unless the list sets its own. */
+.contractPaper :is(ul, ol) ol {
+  list-style: lower-alpha;
+}
+.contractPaper :is(ul, ol) :is(ul, ol) ol {
+  list-style: lower-roman;
+}
+.contractPaper :is(ul, ol) :is(ul, ol) :is(ul, ol) ol {
+  list-style: decimal;
+}
+.contractPaper ol[type="1"][type] {
+  list-style: decimal !important;
+}
+.contractPaper ol[type="a" s] {
+  list-style: lower-alpha !important;
+}
+.contractPaper ol[type="A" s] {
+  list-style: upper-alpha !important;
+}
+.contractPaper ol[type="i" s] {
+  list-style: lower-roman !important;
+}
+.contractPaper ol[type="I" s] {
+  list-style: upper-roman !important;
+}
+.contractPaper ul {
+  list-style: disc;
+}
+.contractPaper table {
+  table-layout: fixed;
+  white-space: normal;
+  font-size: 12.67px;
+  margin: 0 0 10.7px;
+}
+.contractPaper :is(th, td) {
+  position: relative;
+  padding: 6.7px;
+  border: 1px solid #b8bfcc;
+  vertical-align: top;
+  font-size: inherit;
+  color: inherit;
+}
+.contractPaper th {
+  background: #f1f3f6;
+  font-weight: 700;
+}
+.contractPaper tr:hover {
+  background: none;
+  cursor: text;
+}
+.contractPaper :is(th, td) > :last-child {
+  margin-bottom: 0;
+}
+.contractPaper .selectedCell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #1d557826;
+  pointer-events: none;
+}
+.contractPaper .column-resize-handle {
+  position: absolute;
+  top: 0;
+  right: -2px;
+  bottom: 0;
+  width: 4px;
+  background: var(--blue);
+  pointer-events: none;
+}
+.contractPaper.resize-cursor {
+  cursor: col-resize;
+}
+.contractPaper [data-field] {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: #dbe8f2;
+  color: #1d5578;
+  display: inline-block;
+  line-height: 1.2;
+}
+.contractPaper .tableWrapper {
+  overflow-x: auto;
+}
+.contractPaper [data-page-break] {
+  margin: 12px -72px;
+  border-top: 2px dashed #9fb2c0;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+  cursor: default;
+}
+.contractPaper [data-page-break]::after {
+  content: "Page break";
+}
+.contractPaper .ProseMirror-selectednode {
+  outline: 2px solid var(--blue);
+}
+@media (max-width: 900px) {
+  .contractTools {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .contractTools > * {
+    flex: none !important;
+  }
+  .contractTools > div {
+    flex-wrap: nowrap;
+  }
+  .contractBody {
+    overflow: auto;
+    flex-direction: column;
+  }
+  .contractBody .contractDesk {
+    flex: none;
+    overflow: visible;
+    padding: 12px;
+  }
+  .contractBody section {
+    order: -1;
+    flex: none;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .contractBody iframe {
+    flex: none;
+    height: 60dvh;
+  }
+  .contractPaper {
+    padding: 24px;
+    min-height: 60dvh;
+  }
+  .contractPaper [data-page-break] {
+    margin-inline: -24px;
+  }
+}

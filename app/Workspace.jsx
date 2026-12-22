@@ -530,8 +530,9 @@ export function Agreements({ d }) {
         Ask customers to sign the rental agreement after they book
       </label>
       <p>
-        The agreement lists the booking and your store terms. Customers sign it
-        in your store; you can also send it by email from any order.
+        The agreement lists the booking, then your contracts (Settings →
+        Contracts) or, without one, your rental terms. Customers sign it in your
+        store; you can also send it by email from any order.
       </p>
     </details>
   );

@@ -53,7 +53,7 @@ These suites do not show that real Stripe or Resend accept the account setup, th
 
 ## Rental agreements
 
-bash agreement-qa.sh passed 70 checks against a real SignuDoc 0.9.9 running locally, with Stripe's stripe-mock for payment links, set up from scratch through its own endpoints, with no stand-ins:
+bash agreement-qa.sh passed 83 checks against a real SignuDoc 0.9.9 running locally, with Stripe's stripe-mock for payment links, set up from scratch through its own endpoints, with no stand-ins:
 
 - A guest books through the real storefront and signs with the store's own Sign the rental agreement button inside the store page; the store confirms it with SignuDoc. The signed PDF names the booking, customer, item and total; the certificate is a separate file naming the signer; only signed-in staff can download them.
 - An agreement the owner emails is signed from SignuDoc's own invitation email and SignuDoc's webhook alone marks it signed, with one owner email. With the webhook switched off in SignuDoc, the order stays sent until Check status records the signature.
@@ -68,6 +68,18 @@ bash agreement-qa.sh passed 70 checks against a real SignuDoc 0.9.9 running loca
 - With five of these safeguards removed on purpose (edited draft, changed price, canceled booking, missed webhook, wait between tries), the matching checks failed.
 
 SignuDoc's email stayed on disk; nothing was sent. Real email delivery, a public SignuDoc host, a store on a custom domain in a real browser, and legal review of agreement terms were not tested.
+
+## Contracts
+
+contract-test.py passed 33 checks (it runs in verify.sh), reading the text back out of the PDFs with pdftotext. 13 of the agreement-qa.sh checks cover contracts in a real browser (Chromium) and a real SignuDoc:
+
+- In the browser: writing a contract with headings, bold, lists, alignment, booking details, a merged table and a page break; pasting from a word processor; previewing before saving; saving with Ctrl+S; opening it again unchanged. Text typed over someone else's newer version stays on screen and overwrites nothing.
+- Leaving: repeated Escape and the browser's Back button ask first and keep the text; nobody can leave during a save, and a save that is lost leaves the text unsaved.
+- Signing: a contract written in the editor is sent, signed in SignuDoc's page and downloaded with the booking filled in. Deleting the contract afterwards leaves the signed document as it was, and a new delivery address marks it out of date.
+- Printing: contracts replace the plain terms only where they are in use, in the order of the list; a missing address or phone prints as a line and is reported; pasted spaces print as spaces; a quote for paper names its date. Contracts that would not fit in one document together are refused when saved.
+- Limits and access: bad, oversized, nested and unknown content is refused or dropped; four saves at once leave one winner; only the owner changes contracts, managers can print them, and other staff, other stores and the public store get nothing.
+
+Not tested: Safari, Firefox and real phones (phone-size screenshots only), and a legal review of the ready-made contracts.
 
 ## Recovery and publishing on this release
 

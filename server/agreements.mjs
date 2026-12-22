@@ -25,6 +25,7 @@ import {
 } from "./db.mjs";
 import { notice, notifyOwners, sweep, mailInvoices } from "./jobs.mjs";
 import { agreementPdf } from "./agreement-pdf.mjs";
+import { contractKinds } from "../app/contract.js";
 import {
   signing,
   createEnvelope,
@@ -54,6 +55,7 @@ const kinds = {
   },
   quote: { label: "quote", slug: "quote", key: "relay-quote", days: 14 },
 };
+export const quoteDays = kinds.quote.days;
 // A payment link lives 23 hours (Stripe allows 24); minutes to wait after each failure.
 const LINK_SECONDS = 23 * 3600,
   RETRY_MINUTES = [5, 15, 60, 180];
@@ -211,6 +213,7 @@ async function book(c, w, o) {
     booked = trial.orders.find((v) => v.id === o.id);
   if (w.plan === "Starter")
     Object.defineProperty(trial, "automationsDisabled", { value: true });
+  Object.defineProperty(trial, "ownContracts", { value: contractKinds(w) });
   try {
     setStatus(trial, booked, "Reserved");
   } catch (e) {

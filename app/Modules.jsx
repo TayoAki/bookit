@@ -356,9 +356,33 @@ export function ModuleForm({
         <PrintedFields order={x.order} kind={x.kind} />
         {price(x.order)}
         <p>{x.terms}</p>
-        {x.kind === "Contract" && <p>Signature ______________________</p>}
+        {x.own && (
+          <p>
+            This is a record of the booking. The store’s own{" "}
+            {x.kind === "Quote" ? "quote" : "contract"} is the one to sign.
+          </p>
+        )}
+        {x.kind === "Contract" && !x.own && (
+          <p>Signature ______________________</p>
+        )}
         <div className="actions row">
           <button onClick={() => window.print()}>Print / PDF</button>
+          {x.own && ["Owner", "Manager"].includes(d.workspace.kind) && (
+            <button
+              onClick={() =>
+                window.open(
+                  "/contract?order=" +
+                    x.order.id +
+                    "&kind=" +
+                    (x.kind === "Quote" ? "quote" : "agreement"),
+                  "_blank",
+                  "noopener",
+                )
+              }
+            >
+              {x.kind} PDF to sign
+            </button>
+          )}
           {!x.final && (
             <>
               <button

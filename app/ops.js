@@ -107,10 +107,17 @@ function issue(d, o, kind) {
     ["Invoice", "Quote", "Contract"].includes(kind),
     "Choose a document type.",
   );
+  // A store whose own contract covers this kind of document signs that one, so this
+  // record of the booking carries no terms to sign (d.ownContracts, like
+  // automationsDisabled, is set by the caller and never saved).
+  const own = d.ownContracts?.includes(
+    { Quote: "quote", Contract: "agreement" }[kind],
+  );
   const id = next(d.documents);
   d.documents.unshift({
     id,
     kind,
+    ...(own ? { own } : {}),
     created: date(),
     order: structuredClone(o),
     name: d.people.find((c) => c.id === o.c).name,
@@ -121,7 +128,7 @@ function issue(d, o, kind) {
             .join("\n")
         : "")(d.people.find((c) => c.id === o.c)),
     business: d.settings.name,
-    terms: d.settings.terms || "",
+    terms: own ? "" : d.settings.terms || "",
     final: false,
   });
 }

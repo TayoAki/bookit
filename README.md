@@ -55,7 +55,7 @@ What owners and operators see:
 
 ## Rental agreements
 
-Relay can send each booking's rental agreement for e-signature through SignuDoc (https://github.com/nyllon-software/signudoc), an open-source, MIT-licensed e-signature app run as a separate service. Relay builds the agreement PDF from the order (items, dates, totals, deposit, the contract fields and the store terms) and calls SignuDoc's API; SignuDoc collects the signature, seals the PDF and keeps its audit certificate. Relay does not include SignuDoc's code.
+Relay can send each booking's rental agreement for e-signature through SignuDoc (https://github.com/nyllon-software/signudoc), an open-source, MIT-licensed e-signature app run as a separate service. Relay builds the agreement PDF from the order (items, dates, totals, deposit, the contract fields and the store's contracts or terms) and calls SignuDoc's API; SignuDoc collects the signature, seals the PDF and keeps its audit certificate. Relay does not include SignuDoc's code.
 
 To turn it on:
 
@@ -79,9 +79,22 @@ Signed quotes:
 
 Limits: one SignuDoc install serves every store, so invitations come from the platform's SignuDoc account, the API key's rate limits are shared, and downloads need SignuDoc to be up. The agreement PDF uses the bundled Urbanist font; letters it lacks (for example Cyrillic or Chinese) print as "?" in the PDF, while SignuDoc's own pages and certificate show them. These are simple electronic signatures with an audit trail and a sealed PDF. Have the agreement terms reviewed for your states before relying on them, especially waivers.
 
+## Contracts
+
+The owner can write the contracts that rental agreements and quotes print, under Settings → Contracts (below Rental terms). The editor is Tiptap's free, MIT-licensed core; Relay's own code prints the PDF (server/contract-pdf.mjs), so there is no paid Tiptap feature or outside service involved.
+
+- Start from a ready-made rental contract or damage waiver, from the store's rental terms, or from a blank page. Headings, bold, italic, underline, strikethrough, bullet and numbered lists, alignment, tables, lines and page breaks all print. Text can be pasted from a word processor; links, pictures and other formatting are dropped.
+- Insert booking detail adds a blank that Relay fills in for each booking: store name and email, booking number, the customer's name, email, phone and address, delivery address, pickup, return, items, total, tax and security deposit. A detail the booking does not have prints as a line to fill in by hand.
+- Preview shows the PDF with a real booking or a sample one, before anything is saved. It lists what is still in [square brackets], details the booking lacks and characters the font cannot print.
+- A contract prints only where Print in is ticked. Contracts in use print after the booking details and before the signature, in place of the plain rental terms, in the order of the list. With none in use, the rental terms print as before. Customers still accept the rental terms at checkout.
+- A document that was already sent or signed keeps its text when the contract is edited or deleted. To use a new version on a booking whose agreement is out, cancel it and send it again.
+- The owner writes contracts. Managers can preview and print them. With a contract in use, an order's Contract PDF and Quote PDF buttons open the same document for signing on paper, whether or not SignuDoc is set up; a printed quote names the day its 14 days start. Contracts and quotes made under Documents or by an automation are then records of the booking: they carry no terms or signature line and point to the store's own.
+
+Limits: 20 contracts for each store, 100,000 characters and 60 printed pages. The ready-made contracts are examples, not legal advice; have a lawyer check yours for the states you rent in. Upgrading an existing install needs server/commerce.sql applied again, which adds the spaces.contracts column.
+
 ## Local regression checks
 
-With Node 24+, installed dependencies, a production build, local PostgreSQL 16, Python 3 with requests, and ports 3187, 3188 and 3192 free, run `bash verify.sh`. It uses relaycoretest only. No external provider keys are required. See VERIFICATION.md for test coverage. For the payment and email paths, also run `bash payments-qa.sh` with stripe-mock on PATH (`go install github.com/stripe/stripe-mock@latest`) and ports 3188, 3190, 3192, 3194–3197 and 3199 free. It runs payments-test.py against Stripe's official stripe-mock, which rejects any request that does not match Stripe's API, and email-test.py against a local Resend stand-in. No real Stripe or Resend account is used and no email can leave the machine. For rental agreements and quotes, run `bash agreement-qa.sh` with SIGNUDOC_DIR set to a built SignuDoc checkout (and SIGNUDOC_NODE_BIN to a Node 24 bin directory if needed) stripe-mock on PATH, and ports 3188, 3190, 3194, 3196 and 3200 free. It sets up a fresh local SignuDoc, signs agreements in its real signing page with a browser, and keeps SignuDoc's email in .data/signudoc-test.
+With Node 24+, installed dependencies, a production build, local PostgreSQL 16, Python 3 with requests, pdftotext (poppler-utils, or `brew install poppler`), and ports 3187, 3188 and 3192 free, run `bash verify.sh`. It uses relaycoretest only. No external provider keys are required. See VERIFICATION.md for test coverage. For the payment and email paths, also run `bash payments-qa.sh` with stripe-mock on PATH (`go install github.com/stripe/stripe-mock@latest`) and ports 3188, 3190, 3192, 3194–3197 and 3199 free. It runs payments-test.py against Stripe's official stripe-mock, which rejects any request that does not match Stripe's API, and email-test.py against a local Resend stand-in. No real Stripe or Resend account is used and no email can leave the machine. For rental agreements and quotes, run `bash agreement-qa.sh` with SIGNUDOC_DIR set to a built SignuDoc checkout (and SIGNUDOC_NODE_BIN to a Node 24 bin directory if needed) stripe-mock on PATH, and ports 3188, 3190, 3194, 3196 and 3200 free. It sets up a fresh local SignuDoc, writes a contract in the real editor and signs agreements in its real signing page with a browser, and keeps SignuDoc's email in .data/signudoc-test.
 
 ## Storage and migration
 
@@ -113,7 +126,7 @@ The verification script runs publishing tests only against disposable loopback b
 
 ## Styling and fonts
 
-The shared theme is in app/corbel.css. The rental dashboard styling adapts Corbel by Code and Chill. Urbanist is included under its OFL in public/urbanist-license.txt.
+The shared theme is in app/corbel.css. The rental dashboard styling adapts Corbel by Code and Chill. Urbanist is included under its OFL in public/urbanist-license.txt. The bold and italic files that contracts print with are in server/fonts, with the same license beside them.
 
 ## Running the core checks on Linux
 

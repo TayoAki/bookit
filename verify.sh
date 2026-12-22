@@ -30,4 +30,5 @@ python3 access.py
 python3 billingfixture.py
 RELAY_RUNTIME=1 node boundary.mjs
 node pricing-test.mjs
+python3 contract-test.py
 psql -f roundtrip.sql

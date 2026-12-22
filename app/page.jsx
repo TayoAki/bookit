@@ -1,6 +1,7 @@
 "use client";
 import { Cards, Agreement, Workspace, SignIn, endpoint } from "./Workspace";
 import Stock from "./Stock";
+import dynamic from "next/dynamic";
 import { inStock } from "./lib";
 import { CustomerTerms, Destination } from "./Customer";
 import { Fields, PrintedFields } from "./Fields";
@@ -17,6 +18,10 @@ import Art from "./Art";
 import { duration, billDays, spanEnd } from "./lib";
 import { terms, period, lineTotal } from "./lib";
 import { date, days, left, total, subtotal, active } from "./lib";
+// Only the owner opens this, so its editor is not part of the page everyone loads.
+const ContractEditor = dynamic(() => import("./ContractEditor"), {
+  ssr: false,
+});
 const currencyAmount = (v, currency) =>
   (v / 100).toLocaleString("en-US", {
     style: "currency",
@@ -209,6 +214,7 @@ export default function App() {
     [notice, tell] = state(""),
     [drawer, toggle] = state(false),
     [locked, lock] = state(false),
+    [writing, write] = state(false),
     [handoff, switchHandoff] = state("Today"),
     [cart, basket] = state({ lines: [], start: date(), end: date(1) }),
     [receipt, confirm] = state(null);
@@ -1608,6 +1614,21 @@ export default function App() {
         Rental terms
         <textarea name="terms" defaultValue={s.terms} />
       </label>
+      {d.workspace.kind === "Owner" && (
+        <div className="row between">
+          <small>
+            Customers accept these at checkout. For agreements and quotes, you
+            can write full contracts with headings, tables and booking details.
+          </small>
+          <button
+            type="button"
+            style={{ flexShrink: 0 }}
+            onClick={() => write(true)}
+          >
+            Contracts
+          </button>
+        </div>
+      )}
       <RuleLibrary key={"rules" + d.rev} d={d} money={money} />
       <Templates key={d.rev} d={d} money={money} />
       <AccountSettings d={d} />
@@ -1728,7 +1749,20 @@ export default function App() {
         </>
       );
     if (tab === "Settings")
-      return <article className="pad">{settingsForm}</article>;
+      return (
+        <article className="pad">
+          {settingsForm}
+          {writing && (
+            <ContractEditor
+              d={d}
+              close={() => {
+                write(false);
+                load(false);
+              }}
+            />
+          )}
+        </article>
+      );
     if (tab === "Reports")
       return (
         <>
@@ -2739,17 +2773,34 @@ export default function App() {
           )}
           {x.status === "Returned" && act("Archived", "Archive")}
           {x.status === "Archived" && act("Returned", "Restore")}
-          {["Quote", "Contract", "Invoice"].map((kind) => (
-            <button
-              key={kind}
-              disabled={busy}
-              onClick={() =>
-                send({ op: "issue", kind, id: x.id }, kind + " created")
-              }
-            >
-              Create {kind.toLowerCase()}
-            </button>
-          ))}
+          {["Quote", "Contract", "Invoice"].map((kind) => {
+            // With the store's own contract in use, open the document customers sign.
+            const own = { Quote: "quote", Contract: "agreement" }[kind];
+            return d.workspace.contracts?.includes(own) ? (
+              <button
+                key={kind}
+                onClick={() =>
+                  window.open(
+                    "/contract?order=" + x.id + "&kind=" + own,
+                    "_blank",
+                    "noopener",
+                  )
+                }
+              >
+                {kind} PDF
+              </button>
+            ) : (
+              <button
+                key={kind}
+                disabled={busy}
+                onClick={() =>
+                  send({ op: "issue", kind, id: x.id }, kind + " created")
+                }
+              >
+                Create {kind.toLowerCase()}
+              </button>
+            );
+          })}
           <button
             onClick={() =>
               show("Packing slip #" + x.id, { ...x, packing: true })

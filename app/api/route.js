@@ -33,6 +33,7 @@ import { init, operate, priceOrder, trigger, setStatus } from "../ops";
 import fs from "node:fs";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { date, days, active, left, total } from "../lib";
+import { contractKinds } from "../contract";
 export const dynamic = "force-dynamic";
 const check = (v, msg) => {
   need(v, msg, 400);
@@ -561,6 +562,7 @@ function mutate(d, b, publicOrder, user) {
         x.end,
         x.fromTime,
         x.toTime,
+        x.delivery ? x.address : "",
         x.deposit,
         total(x),
         x.lines.map((l) => [l.id, l.qty]),
@@ -763,6 +765,7 @@ async function handle(req) {
       let d = structuredClone(w.data);
       if (w.plan === "Starter")
         Object.defineProperty(d, "automationsDisabled", { value: true });
+      Object.defineProperty(d, "ownContracts", { value: contractKinds(w) });
       init(d);
       const portal = await accounts(c, d, req, w.slug);
       if (shop && actions.includes(b.op)) {
@@ -998,6 +1001,10 @@ async function handle(req) {
               connected: !!w.prefs.ready,
               signing: signing(),
               agreements: !!w.prefs.agreements,
+              // Documents that print the store's own contracts (owner and managers).
+              contracts: ["Owner", "Manager"].includes(staffUser.kind)
+                ? contractKinds(w)
+                : [],
               privateStore: w.config.published === false,
               plan: w.plan,
             },

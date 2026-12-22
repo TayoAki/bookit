@@ -266,6 +266,59 @@ check("but not a second one while it is out", code == 409, (code, body))
 code, body = staff("void", oid3)
 check("canceling voids it at SignuDoc", code == 200 and envelope(agreement(oid3)["envelope"]).get("status") == "voided", (code, body))
 
+# ------------------------------------------------------------------ The store's own contract, written in the editor
+p = subprocess.run(["node", "contract-editor.mjs", json.dumps({"url": url, "space": space, "cookies": [
+    {"name": c.name, "value": c.value, "url": url} for c in a.cookies]})], capture_output=True, text=True, timeout=120)
+wrote = json.loads(p.stdout.strip().splitlines()[-1])
+check("an owner writes a contract in the editor with no errors on the page",
+      wrote["ok"] and not wrote["problems"] and wrote.get("savedBeforeSaving") == 0, {k: v for k, v in wrote.items() if k not in ("preview", "contract")})
+flat = lambda n: n.get("text") or ("{%s}" % n["attrs"]["name"] if n["type"] == "field" else
+                                   "".join(flat(c) for c in n.get("content", [])) + ("" if n["type"] == "paragraph" else "|"))
+blocks = wrote.get("contract", {"body": {"content": []}})["body"]["content"]
+kinds = [b["type"] for b in blocks]
+check("what they typed is kept: title, bold booking detail, nested list, merged table heading, page break",
+      kinds[:6] == ["heading", "paragraph", "orderedList", "table", "pageBreak", "paragraph"]
+      and blocks[0]["attrs"] == {"level": 1, "textAlign": "center"}
+      and blocks[1]["content"][1] == {"type": "field", "attrs": {"name": "customer_name"}, "marks": [{"type": "bold"}]}
+      and blocks[2]["content"][0]["content"][1]["type"] == "orderedList"
+      and blocks[3]["content"][0]["content"][0]["attrs"]["colspan"] == 2 and "Late returnUSD 40 a day" in flat(blocks[3]).replace("|", ""), blocks[:6])
+check("pasting from a word processor keeps what prints and drops links, pictures and nesting",
+      "Pasted bold and a link" in [flat(b) for b in blocks] and "Quoted text" in [flat(b) for b in blocks]
+      and kinds.count("table") == 4 and "example.com" not in json.dumps(blocks), blocks[6:])
+shown = " ".join(text_of(base64.b64decode(wrote.get("preview", ""))).split())
+check("the preview shows it before it is saved", all(t in shown for t in ["House rules", "Agreed with Sample Customer for booking 1000.", "Even indoors", "Pasted point"]), shown)
+check("tables and page breaks cannot go inside a list", wrote.get("nestedTools") == {"table": True, "pageBreak": True})
+check("unsaved changes are asked about, and reopening and saving changes nothing",
+      wrote.get("stayed") and wrote.get("questions") == ["confirm"] * 2 and wrote.get("asked") == 2 and wrote.get("reopened") and wrote.get("sameAfterReopening"), wrote.get("questions"))
+check("pressing Escape again and again, or the browser's Back, asks too and keeps the text",
+      wrote.get("stayedAfterMany") and wrote.get("stayedAfterBack"))
+check("nobody can leave during a save, and a save that is lost leaves the text unsaved",
+      wrote.get("heldWhileSaving") and wrote.get("askedAfterLostSave"))
+check("Back goes from the contract to the list to Settings, and closing leaves no extra step",
+      wrote.get("backToSettings") and wrote.get("backLeavesSettings"))
+check("a contract changed elsewhere is not overwritten, and the text on screen stays",
+      "changed or removed somewhere else" in wrote.get("conflict", "") and wrote.get("keptMine"), wrote.get("conflict"))
+who5 = "contract-" + prefix + "@example.com"
+oid5 = book(20, who5)["sign"]["id"]
+code, body = staff("send", oid5)
+signed = browser("email", invitation(who5) or "about:blank")
+wait_for(oid5, "signed")
+copy = lambda: " ".join(text_of(a.get(url + f"/agreement?file=signed&id={oid5}").content).split())
+words = copy()
+check("the customer signs the store's contract, filled in for their booking",
+      code == 200 and signed.get("ok") and all(t in words for t in ["House rules", f"Agreed with Casey Renter for booking {oid5}.", "USD 40 a day", "After the break", "Customer signature"]),
+      (code, body, signed, words))
+contract = next(c for c in get(a, "/contract")["contracts"])
+gone = a.post(url + "/contract", json=dict(op="remove", space=space, id=contract["id"], rev=contract["rev"]))
+check("deleting the contract later leaves the signed document as it was", gone.ok and get(a, "/contract")["contracts"] == [] and copy() == words, gone.text)
+o5 = order(oid5)
+write(a, "order", id=oid5, c=o5["c"], lines=[{"id": l["id"], "qty": l["qty"]} for l in o5["lines"]], start=o5["start"], end=o5["end"])
+same_terms = agreement(oid5).get("outdated")
+write(a, "order", id=oid5, c=o5["c"], lines=[{"id": l["id"], "qty": l["qty"]} for l in o5["lines"]], start=o5["start"], end=o5["end"],
+      delivery=True, address="9 New Street")
+check("a new delivery address marks the agreement out of date; saving with no change does not", not same_terms and agreement(oid5).get("outdated") is True,
+      (same_terms, agreement(oid5)))
+
 # ------------------------------------------------------------------ Signed quotes
 # Stripe connected (onboarding finished), so an accepted quote asks for payment.
 sql(f"""update spaces set prefs = prefs || '{{"ready": true, "account": "acct_quotes"}}' where id='{space}'""")

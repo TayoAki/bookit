@@ -25,6 +25,9 @@ done
 if ! psql -d postgres -Atc 'select datname from pg_database' | grep -qx relaycoretest; then createdb relaycoretest; fi
 psql -v ON_ERROR_STOP=1 -f server/schema.sql -f server/commerce.sql -f server/core.sql -f server/recover.sql -f server/desktop-role.sql >/dev/null
 node server/migrate-secrets.mjs
+# Stores left by earlier runs have agreements in a SignuDoc that is gone (below), and the
+# worker would spend this run asking about them. Suspended stores are skipped.
+psql -v ON_ERROR_STOP=1 -qc "update spaces set suspended=true where exists (select 1 from jsonb_array_elements(core_load(id,data)->'orders') o where o ? 'agreement')"
 
 # A disposable SignuDoc database and data folder, made fresh each run.
 dropdb --if-exists --force signudoc_relaytest

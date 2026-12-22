@@ -6,3 +6,4 @@ node_modules/
 *.sqlite*
 legacy/proof/
 agreement-sign-failure.png
+contract-editor-failure.png
