@@ -1,14 +1,19 @@
 /* The contract editor (ContractEditor.jsx). The page is US Letter at 96 dpi with the
    PDF's margins, fonts and sizes (server/contract-pdf.mjs), so lines wrap about where
    they will print. */
+@font-face {
+  font-family: Urbanist;
+  src: url(/urbanist.ttf);
+  font-weight: 100 900;
+  font-display: swap;
+}
 .layout dialog.contracts {
   width: 100vw;
   max-width: none;
   height: 100dvh;
   max-height: none;
   border-radius: 0;
-  font-family: Urbanist, sans-serif;
-  background: #eef2f5;
+  background: var(--page);
 }
 dialog.contracts > .contractList {
   width: min(94vw, 720px);
@@ -18,6 +23,10 @@ dialog.contracts > .contractList {
 }
 .contractList .line {
   flex-wrap: wrap;
+}
+/* The page heading of other dialogs does not apply inside the editor. */
+dialog.contracts > .contractList > .row.between:first-child {
+  top: 0;
 }
 dialog.contracts > .contractWriter {
   height: 100dvh;
@@ -47,7 +56,7 @@ dialog.contracts > .contractWriter {
 }
 .contractBody section a {
   color: var(--blue);
-  font-size: 13px;
+  font-size: 14px;
 }
 .contractFoot {
   border: 0;
@@ -87,22 +96,22 @@ dialog.contracts > .contractWriter {
   min-width: 36px;
 }
 .contractTools button[aria-pressed="true"] {
-  background: #dbe8f2;
+  background: var(--tint);
 }
 .contractNote {
   padding: 10px 16px;
-  background: #e8f3ee;
+  background: var(--good-tint);
   border-radius: 0;
-  font-size: 13px;
+  font-size: 14px;
 }
 .contractNote[role="alert"] {
-  background: #fff2f2;
+  background: var(--bad-tint);
 }
 .contracts .contractNote ul,
 .contractBody section ul {
   margin: 6px 0 0;
   padding-left: 18px;
-  font-size: 13px;
+  font-size: 14px;
 }
 .contractBody {
   flex: 1;
@@ -140,6 +149,7 @@ dialog.contracts > .contractWriter {
   background: white;
   box-shadow: 0 1px 6px #14202a26;
   color: #1a1f29;
+  font-family: Urbanist, sans-serif;
   font-size: 13.33px;
   line-height: 1.4;
   outline-offset: 0;
@@ -254,8 +264,8 @@ dialog.contracts > .contractWriter {
 .contractPaper [data-field] {
   padding: 1px 6px;
   border-radius: 5px;
-  background: #dbe8f2;
-  color: #1d5578;
+  background: var(--tint);
+  color: var(--blue-dark);
   display: inline-block;
   line-height: 1.2;
 }

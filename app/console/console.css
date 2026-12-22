@@ -1,15 +1,13 @@
+/* Business: account, plan, launch and support. Colours and controls come from style.css. */
 .biz {
-  max-width: 1100px;
+  max-width: 1160px;
   margin: auto;
   padding: 24px;
-  color: #192943;
-  line-height: 1.55;
   overflow-wrap: anywhere;
 }
 .bBar,
 .bRow,
 .biz a,
-.biz nav button,
 .bStep {
   display: flex;
   align-items: center;
@@ -17,45 +15,59 @@
 }
 .bBar {
   padding-bottom: 18px;
-  border-bottom: 1px solid #dde4ee;
+  border-bottom: 1px solid var(--line);
 }
-.bBar a,
-.bStep svg:last-child {
+.bBar a {
   margin-right: auto;
 }
 .bRow {
-  justify-content: space-between;
   flex-wrap: wrap;
+  justify-content: space-between;
 }
 .biz a {
-  color: #2056be;
-  text-decoration: none;
   font-weight: 600;
+  text-decoration: none;
+}
+.biz a:hover {
+  text-decoration: underline;
 }
 .bLayout {
   display: grid;
-  grid-template-columns: 196px minmax(0, 1fr);
-  gap: 40px;
-  margin-top: 32px;
+  grid-template-columns: 208px minmax(0, 1fr);
+  gap: 32px;
+  margin-top: 28px;
 }
 .biz nav {
-  position: static;
   display: grid;
   align-content: start;
-  gap: 6px;
+  gap: 4px;
 }
 .biz nav button,
 .bStep {
-  width: 100%;
   justify-content: flex-start;
-  padding: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  font-weight: 600;
+  text-align: left;
   background: none;
-  border: none;
-  box-shadow: none;
+  border-color: transparent;
 }
-.biz button[aria-current="true"] {
-  background: #e5edff;
-  color: #1549ac;
+.biz nav button:hover,
+.bStep:hover {
+  background: #e6ebf3;
+  border-color: transparent;
+}
+.biz button[aria-current="true"],
+.biz button[aria-current="true"]:hover {
+  color: var(--blue-dark);
+  background: var(--tint);
+}
+.bStep svg {
+  flex-shrink: 0;
+}
+.bStep svg:last-child {
+  margin-left: auto;
 }
 .biz article,
 .biz form {
@@ -63,34 +75,21 @@
   gap: 16px;
 }
 .biz article {
-  background: white;
-  border: 1px solid #dde4ee;
-  border-radius: 15px;
-  padding: 24px;
   margin: 16px 0;
+  padding: 24px;
 }
-.biz h1,
-.biz h2,
-.biz h3,
-.biz p {
-  margin: 0;
+.biz :is(section, form, article, label) {
+  min-width: 0;
 }
 .biz progress {
   width: 100%;
-  accent-color: #285ae1;
+  height: 10px;
+  accent-color: var(--blue);
 }
 .bGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(194px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
   gap: 14px;
-}
-.biz summary {
-  cursor: pointer;
-  font-weight: 600;
-}
-.biz details > form,
-.biz details > label {
-  margin-top: 14px;
 }
 .biz pre {
   white-space: pre-wrap;
@@ -98,30 +97,56 @@
 .bMsg {
   position: sticky;
   top: 10px;
-  background: #142743;
-  color: white;
-  padding: 12px;
-  border-radius: 10px;
   z-index: 2;
+  padding: 14px 16px;
+  color: #fff;
+  background: var(--navy);
+  border-radius: var(--r);
 }
 .biz button {
   white-space: normal;
 }
-.biz input[type="color"] {
-  height: 42px;
+.biz article#step {
+  scroll-margin: 20px;
 }
-.biz section,
-.biz form,
-.biz article,
-.biz label {
-  min-width: 0;
+.biz .wizard > article:first-child {
+  gap: 4px;
 }
-.biz nav button {
-  min-height: 42px;
+.biz .wizard > article:first-child progress {
+  margin-bottom: 10px;
+}
+.biz .recoverySheet {
+  margin: 16px 0;
+  padding: 16px;
+  color: var(--good);
+  background: var(--good-tint);
+  border: 1px solid #bfe2d2;
+  border-radius: var(--r);
+}
+.biz .recoverySheet pre {
+  font:
+    500 clamp(12px, 2.6vw, 14px) / 2 ui-monospace,
+    monospace;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+@media (min-width: 945px) {
+  .biz .wizard {
+    display: grid;
+    grid-template-columns: 280px minmax(0, 1fr);
+    align-items: start;
+    gap: 18px;
+  }
+  .biz .wizard > article:first-child {
+    padding: 16px;
+  }
+  .biz .wizard > article:first-child p {
+    padding: 8px 10px;
+  }
 }
 @media (max-width: 740px) {
   .biz {
-    padding: 14px;
+    padding: 16px 14px 40px;
   }
   .bLayout {
     display: block;
@@ -131,57 +156,17 @@
     display: flex;
     overflow: auto;
     margin-bottom: 16px;
+    scrollbar-width: none;
   }
   .biz nav button {
-    width: auto;
     flex-shrink: 0;
+    width: auto;
+    white-space: nowrap;
   }
   .biz article {
-    padding: 16px;
+    padding: 18px 16px;
   }
   .bBar b {
     display: none;
   }
 }
-.biz .bStep svg:last-child {
-  margin-left: auto;
-  margin-right: 0;
-}
-.biz .bStep svg {
-  flex-shrink: 0;
-}
-.biz .bStep {
-  text-align: left;
-}
-.biz article#step {
-  scroll-margin: 20px;
-}
-.biz .wizard > article:first-child {
-  gap: 6px;
-}
-.biz .wizard > article:first-child progress {
-  margin-bottom: 10px;
-}
-.biz nav button {
-  width: auto;
-  white-space: nowrap;
-}
-@media (min-width: 945px) {
-  .biz .wizard {
-    display: grid;
-    grid-template-columns: 270px minmax(0, 1fr);
-    gap: 18px;
-    align-items: start;
-  }
-  .biz .wizard > article:first-child {
-    padding: 15px;
-  }
-  .biz .wizard > article:first-child p {
-    padding: 8px 10px;
-  }
-  .biz .bStep {
-    font-size: 13px;
-  }
-}
-.biz .recoverySheet {padding:16px;margin:16px 0;background:#f3f7f4;border:1px solid #b5cbc0;border-radius:12px;color:#173a30;min-width:0}
-.biz .recoverySheet pre {white-space:pre-wrap;overflow-wrap:anywhere;font:500 clamp(10px,2.6vw,14px)/2 ui-monospace,monospace;user-select:all}

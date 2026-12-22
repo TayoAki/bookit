@@ -621,7 +621,9 @@ export function OrderTools({ list, table, detail, orderTable, d, money }) {
     [pay, payment] = useState("All payments"),
     [start, from] = useState(""),
     [end, until] = useState(""),
-    [metrics, toggle] = useState(true);
+    [metrics, toggle] = useState(true),
+    // Phones start with the list; these filters open with a button (style.css).
+    [filters, expand] = useState(false);
   const rows = list.filter(
     (o) =>
       (!start || spanEnd(o) > start) &&
@@ -653,7 +655,7 @@ export function OrderTools({ list, table, detail, orderTable, d, money }) {
   const live = rows.filter((r) => !["Canceled", "Draft"].includes(r.status));
   return (
     <>
-      <div className="head row actions">
+      <div className={"head row actions filters" + (filters ? " open" : "")}>
         <div className="segments">
           {["All", "Upcoming", "Late", "With shortage"].map((k) => (
             <button
@@ -665,6 +667,9 @@ export function OrderTools({ list, table, detail, orderTable, d, money }) {
             </button>
           ))}
         </div>
+        <button aria-expanded={filters} onClick={() => expand(!filters)}>
+          {filters ? "Fewer filters" : "More filters"}
+        </button>
         <button onClick={() => toggle(!metrics)}>
           {metrics ? "Hide" : "Show"} metrics
         </button>

@@ -251,6 +251,8 @@ export default function Console() {
       )}
     </label>
   );
+  // Dates the store's own notice and minimum rules accept.
+  const soon = Math.max(3, (d.settings.lead || 0) + 1);
   const test = form(
     "trialOrder",
     <>
@@ -262,10 +264,16 @@ export default function Console() {
         k="start"
         label="Pickup date"
         type="date"
-        value={day(3)}
+        value={day(soon)}
         required
       />
-      <Field k="end" label="Return date" type="date" value={day(4)} required />
+      <Field
+        k="end"
+        label="Return date"
+        type="date"
+        value={day(soon + Math.max(1, d.settings.minimum || 1))}
+        required
+      />
       {c.test && (
         <p>
           {c.test.item} ·{" "}

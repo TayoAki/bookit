@@ -138,7 +138,7 @@ export default function Run({ d, money, send, busy, show, detail, who }) {
               {list.filter((v) => v.kind === "Collect").length} to collect ·{" "}
               {list.filter((v) => v.done).length} done
             </span>
-            <div className="row">
+            <div className="row actions">
               {points.length > 0 && (
                 <a
                   className="button"

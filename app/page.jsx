@@ -19,11 +19,12 @@ import { duration, billDays, spanEnd } from "./lib";
 import { terms, period, lineTotal } from "./lib";
 import { date, days, left, total, subtotal, active } from "./lib";
 import { blocked, busy as tiedUp, dueNow, freeAt, rainCheck } from "./lib";
-import { clockText, spanText } from "./lib";
+import { clockText, readable, spanText } from "./lib";
+import { Children, cloneElement } from "react";
 import { deliveryQuote, place } from "./areas";
 import { ItemTimes, OrderDelivery, rainChecks } from "./Operations";
 import Run from "./Run";
-import SignAgreement from "./Sign";
+import SignAgreement, { Secure } from "./Sign";
 // Only the owner opens this, so its editor is not part of the page everyone loads.
 const ContractEditor = dynamic(() => import("./ContractEditor"), {
   ssr: false,
@@ -101,13 +102,9 @@ function Logo() {
     </div>
   );
 }
-function Avatar({ person }) {
-  return (
-    <span className={"avatar av" + (person.id % 5)}>
-      {initials(person.name)}
-    </span>
-  );
-}
+const Avatar = ({ person }) => (
+  <span className="avatar">{initials(person.name)}</span>
+);
 function Status({ o }) {
   return (
     <span className={"status " + o.status}>
@@ -548,10 +545,7 @@ export default function App() {
     detail = (o) => show("Order #" + o.id, o),
     person = (p) => show("Customer", p),
     item = (p) =>
-      show(
-        p ? "Edit item" : "New item",
-        p || { stock: 1, visible: true, art: "camera" },
-      );
+      show(p ? "Edit item" : "New item", p || { stock: 1, visible: true });
   const add = (r, p, qty) => ({
     ...r,
     discount: 0,
@@ -561,25 +555,56 @@ export default function App() {
       ...(qty ? [{ id: p.id, name: p.name, ...terms(p), qty }] : []),
     ],
   });
-  function line(r, p, change) {
-    let qty = r.lines.find((l) => l.id === p.id)?.qty || 0,
-      max = Math.max(0, left(d, p, r.start, r.end, r.id, r)),
+  // How many of an item an order has, how many it could have, and when the next is free.
+  function room(r, p) {
+    const max = Math.max(0, left(d, p, r.start, r.end, r.id, r));
+    return {
+      qty: r.lines.find((l) => l.id === p.id)?.qty || 0,
+      max,
       // Free apart from another booking's setup, travel or cleaning time.
-      tight =
+      tight:
         !shop &&
         !p.service &&
         !r.rush &&
         left(d, p, r.start, r.end, r.id, { ...r, rush: true }) > max,
-      free = !max && !p.service && freeAt(d, p, r, shop);
+      free: !max && !p.service && freeAt(d, p, r, shop),
+    };
+  }
+  const priced = (r, p) =>
+    p.plan
+      ? [money(lineTotal({ ...p, qty: 1 }, r)), " for these times"]
+      : [money(p.rate), period(p)];
+  const steps = (r, p, change, { qty, max }) => (
+    <div className="row step">
+      <button
+        type="button"
+        aria-label={"Remove " + p.name}
+        disabled={!qty}
+        onClick={() => change(add(r, p, qty - 1))}
+      >
+        <I.Minus />
+      </button>
+      {qty}
+      <button
+        type="button"
+        aria-label={"Add " + p.name}
+        disabled={qty >= max}
+        onClick={() => change(add(r, p, qty + 1))}
+      >
+        <I.Plus />
+      </button>
+    </div>
+  );
+  function line(r, p, change) {
+    const at = room(r, p),
+      { qty, max, tight, free } = at;
     return (
       <div className="row between line" key={p.id}>
         <Art p={p} />
         <div className="grow">
           <b>{p.name}</b>
           <small>
-            {p.plan
-              ? money(lineTotal({ ...p, qty: 1 }, r)) + " for these times"
-              : money(p.rate) + period(p)}
+            {priced(r, p)}
             {!p.service &&
               " · " +
                 (max
@@ -589,35 +614,59 @@ export default function App() {
                   : "Not available then") +
                 (tight ? " · setup or cleaning time in the way" : "") +
                 (free ? " · free from " + clockText(free) : "")}
-            {qty > 0 && r.start && r.end && (
-              <> · {money(lineTotal({ ...p, qty }, r))}</>
-            )}
           </small>
         </div>
-        {shop && p.description && <small>{p.description}</small>}
-        <div className="row step">
-          <button
-            type="button"
-            aria-label={"Remove " + p.name}
-            disabled={!qty}
-            onClick={() => change(add(r, p, qty - 1))}
-          >
-            <I.Minus />
-          </button>
-          {qty}
-          <button
-            type="button"
-            aria-label={"Add " + p.name}
-            disabled={qty >= max}
-            onClick={() => {
-              change(add(r, p, qty + 1));
-              if (shop && s.direct && !m) show("Your rental");
-            }}
-          >
-            <I.Plus />
-          </button>
-        </div>
+        {steps(r, p, change, at)}
       </div>
+    );
+  }
+  // An item on the public store.
+  function offer(r, p, change) {
+    const at = room(r, p),
+      { qty, max, free } = at,
+      [cost, per] = priced(r, p);
+    return (
+      <>
+        <Art p={p} />
+        <div className="offer">
+          <h3>{p.name}</h3>
+          {p.description && <p>{p.description}</p>}
+          {!p.service && (
+            <span className={"stock" + (max ? "" : " gone")}>
+              {max
+                ? s.hideQty
+                  ? "Available"
+                  : max + " available"
+                : "Not available then" +
+                  (free ? " · free from " + clockText(free) : "")}
+            </span>
+          )}
+          <div className="row between offerEnd">
+            <span className="price">
+              <b>{cost}</b>
+              <small>{per}</small>
+            </span>
+            {qty ? (
+              steps(r, p, change, at)
+            ) : (
+              <div className="step">
+                <button
+                  type="button"
+                  className="primary"
+                  aria-label={"Add " + p.name}
+                  disabled={!max}
+                  onClick={() => {
+                    change(add(r, p, 1));
+                    if (s.direct && !m) show("Your rental");
+                  }}
+                >
+                  <I.Plus /> Add
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </>
     );
   }
   function dates(r, fn) {
@@ -706,44 +755,64 @@ export default function App() {
       </>
     );
   }
-  const price = (r) =>
-    duration(r) > 0 ? (
+  const price = (r, after) => {
+    if (!(duration(r) > 0)) return <p>Select a valid period</p>;
+    const count = r.lines.reduce((a, l) => a + l.qty, 0),
+      minus = (v) => "−" + money(v);
+    return (
       <div className="sum">
-        <div>
+        <small>
           {r.timed
-            ? Math.floor(duration(r) / 60) + "h " + (duration(r) % 60) + "m"
+            ? [
+                [Math.floor(duration(r) / 60), "hour"],
+                [duration(r) % 60, "minute"],
+              ]
+                .filter(([n]) => n)
+                .map(([n, unit]) => n + " " + unit + (n === 1 ? "" : "s"))
+                .join(" ")
             : billDays(r) +
               " rental " +
               (billDays(r) === 1 ? "day" : "days")}{" "}
-          · {r.lines.reduce((a, l) => a + l.qty, 0)}{" "}
-          {r.lines.reduce((a, l) => a + l.qty, 0) === 1 ? "item" : "items"}
-          {r.extras?.map((l, i) =>
-            l.section ? (
-              <b key={i} style={{ display: "block" }}>
-                {l.name}
-              </b>
-            ) : (
-              <small key={i}>
-                {l.qty} × {l.name} · {money(l.qty * l.amount)}
-              </small>
+          · {count} {count === 1 ? "item" : "items"}
+        </small>
+        <dl>
+          {[
+            ...r.lines.map((l) => [
+              l.qty + " × " + (l.name || prod(l.id)?.name),
+              money(lineTotal(l, r)),
+            ]),
+            ...(r.extras || []).map((l) =>
+              l.section
+                ? [<b key="b">{l.name}</b>, ""]
+                : [l.qty + " × " + l.name, money(l.qty * l.amount)],
             ),
-          )}
-          {!!r.fee && (
-            <small>
-              {r.feeName}
-              {r.area ? " to " + r.area : ""} {money(r.fee)}
-            </small>
-          )}
-          {!!r.discount && <small>Discount −{money(r.discount)}</small>}
-          <small>Tax {money(tax(r))}</small>
-          {!!r.kept && <small>Security deposit kept {money(r.kept)}</small>}
-          {!!r.deposit && <small>Refundable deposit {money(r.deposit)}</small>}
+            r.fee && [
+              r.feeName + (r.area ? " to " + r.area : ""),
+              money(r.fee),
+            ],
+            r.discount && ["Discount", minus(r.discount)],
+            ["Tax", money(tax(r))],
+            r.kept && ["Security deposit kept", money(r.kept)],
+          ]
+            .filter(Boolean)
+            .map(([name, amount], i) => (
+              <div key={i}>
+                <dt>{name}</dt>
+                <dd>{amount}</dd>
+              </div>
+            ))}
+        </dl>
+        <div className="sumTotal">
+          <b>Total</b>
+          <h2>{money(total(r))}</h2>
         </div>
-        <h2>{money(total(r))}</h2>
+        {after}
+        {!!r.deposit && (
+          <small>Plus a refundable deposit of {money(r.deposit)}</small>
+        )}
       </div>
-    ) : (
-      <p>Select a valid period</p>
     );
+  };
   const customerFields = (
     <>
       <label>
@@ -802,6 +871,10 @@ export default function App() {
     shop && cart.delivery && cart.lines.length
       ? deliveryQuote(s, cart.zip, cart)
       : null;
+  const slug = shop && new URLSearchParams(location.search).get("store"),
+    accent = shop && readable(s.siteDesign?.accent || s.brand || ""),
+    pictured = shop ? products.filter((p) => p.photo) : [],
+    picked = cart.lines.reduce((v, l) => v + l.qty, 0);
   if (shop)
     return (
       <main
@@ -812,14 +885,16 @@ export default function App() {
           (s.siteDesign?.layout || "")
         }
         style={{
-          "--blue": s.siteDesign?.accent || s.brand || "#285ae1",
+          "--blue": accent,
+          "--blue-dark": "color-mix(in srgb, " + accent + " 82%, black)",
+          "--tint": "color-mix(in srgb, " + accent + " 10%, white)",
           fontFamily:
             s.siteDesign?.font === "Editorial" ? "Georgia,serif" : undefined,
         }}
       >
-        <header className="row between">
+        <header>
           {s.siteDesign?.logo && (
-            <img height="38" alt="" src={"/files?id=" + s.siteDesign.logo} />
+            <img alt="" src={"/files?id=" + s.siteDesign.logo} />
           )}
           <b className="grow storeName">{s.name}</b>
           {s.accounts && s.accounts !== "Off" && (
@@ -827,51 +902,33 @@ export default function App() {
               {d.profile ? "My account" : "Sign in"}
             </button>
           )}
+          {!receipt && !(s.accounts === "Browse" && !d.profile) && (
+            <button
+              disabled={!s.open}
+              className={picked ? "primary" : ""}
+              onClick={() => show("Your rental")}
+            >
+              <I.ShoppingBag /> Cart ({picked})
+            </button>
+          )}
         </header>
-        {s.siteDesign?.heading && (
+        {!receipt && (
           <section className="siteHero">
-            <h1>{s.siteDesign.heading}</h1>
-            <p>{s.siteDesign.hero}</p>
+            <div>
+              <h1>{s.siteDesign?.heading || s.headline || "Rent equipment"}</h1>
+              {(s.siteDesign?.hero || s.message) && (
+                <p>{s.siteDesign?.hero || s.message}</p>
+              )}
+            </div>
+            {pictured.length > 2 && (
+              <div className="heroItems" aria-hidden="true">
+                {pictured.slice(0, 3).map((p) => (
+                  <Art key={p.id} p={p} />
+                ))}
+              </div>
+            )}
           </section>
         )}
-        <div className="tenantLinks">
-          {s.siteDesign?.links
-            ?.split("\n")
-            .filter((v) => /^https:\/\//.test(v))
-            .map((url, i) => (
-              <a key={i} href={url} rel="noreferrer" target="_blank">
-                {url.split("/")[2]}
-              </a>
-            ))}
-        </div>
-        {s.siteDesign?.about && (
-          <details>
-            <summary>About</summary>
-            {s.siteDesign.about}
-          </details>
-        )}
-        {s.siteDesign?.contact && (
-          <details>
-            <summary>Contact</summary>
-            {s.siteDesign.contact}
-          </details>
-        )}
-
-        <a
-          href={
-            "/policies?store=" +
-            new URLSearchParams(location.search).get("store")
-          }
-          onClick={(e) => {
-            e.preventDefault();
-            location.assign(
-              "/policies?store=" +
-                new URLSearchParams(location.search).get("store"),
-            );
-          }}
-        >
-          Store policies
-        </a>
         {m === "Store account" && (
           <Modal title={m} close={close}>
             <Portal
@@ -899,7 +956,7 @@ export default function App() {
           </Modal>
         )}
         {s.accounts === "Browse" && !d.profile ? (
-          <article>
+          <article className="when">
             <h2>Sign in to browse</h2>
             <p>This store is for account holders.</p>
             <button className="primary" onClick={() => show("Store account")}>
@@ -908,48 +965,32 @@ export default function App() {
           </article>
         ) : (
           <>
-            {!receipt && returned && (
-              <article role="status" className="payNote">
-                {returned === "received"
-                  ? "Thank you. Your payment is in, and a confirmation email is on its way."
-                  : "Your payment was not finished. We are still holding your request for now: use the payment link we emailed you to pay."}
-              </article>
-            )}
-            <div className="row between">
-              {s.siteDesign?.heading ? (
-                <h2>{receipt ? "Your booking" : "Choose your date"}</h2>
-              ) : (
-                <h1>{s.headline || "Rent equipment"}</h1>
-              )}
-              <button
-                disabled={!s.open || !!receipt}
-                className="primary"
-                onClick={() => show("Your rental")}
-              >
-                <I.ShoppingBag /> Cart (
-                {cart.lines.reduce((v, l) => v + l.qty, 0)})
-              </button>
-            </div>
             {!s.open ? (
-              <Empty>Bookings are paused. Contact {s.email}.</Empty>
+              <article className="when">
+                <h2>Bookings are paused</h2>
+                <p>Contact {s.email}.</p>
+              </article>
             ) : receipt ? (
-              <Empty text="Browse equipment" action={() => confirm(null)}>
-                Request #{receipt} received.{" "}
-                {d.card
-                  ? d.card.full
-                    ? "Pay the booking deposit of " +
-                      money(d.card.amount) +
-                      " to hold your date. The other " +
-                      money(d.card.full - d.card.amount) +
-                      " is due before your rental."
-                    : "Pay now to hold your date."
-                  : "Contact " +
-                    s.email +
-                    (d.owes?.now && d.owes.now < d.owes.all
-                      ? " to pay the booking deposit of " +
-                        money(d.owes.now) +
-                        " and confirm."
-                      : " to confirm" + (s.deliveryOnly ? "." : " pickup."))}
+              <article className="receipt">
+                <I.CircleCheck />
+                <h1>Request #{receipt} received.</h1>
+                <p>
+                  {d.card
+                    ? d.card.full
+                      ? "Pay the booking deposit of " +
+                        money(d.card.amount) +
+                        " to hold your date. The other " +
+                        money(d.card.full - d.card.amount) +
+                        " is due before your rental."
+                      : "Pay now to hold your date."
+                    : "Contact " +
+                      s.email +
+                      (d.owes?.now && d.owes.now < d.owes.all
+                        ? " to pay the booking deposit of " +
+                          money(d.owes.now) +
+                          " and confirm."
+                        : " to confirm" + (s.deliveryOnly ? "." : " pickup."))}
+                </p>
                 {d.sign && <SignAgreement sign={d.sign} />}
                 {d.card && (
                   <div className="row payRow">
@@ -972,37 +1013,68 @@ export default function App() {
                       ))}
                   </div>
                 )}
-              </Empty>
+                {d.card && <Secure store={s.name} />}
+                <button onClick={() => confirm(null)}>Browse equipment</button>
+              </article>
             ) : (
               <>
-                {dates(cart, (v) => basket({ ...v, discount: 0, applied: "" }))}
-                {s.message && s.message !== s.siteDesign?.hero && (
-                  <p>{s.message}</p>
-                )}
-                <p>
-                  {s.deliveryOnly
-                    ? "We deliver, set up and collect every rental."
-                    : "Rentals end at return."}{" "}
-                  {products.some(
-                    (p) =>
-                      !p.plan &&
-                      !p.service &&
-                      !["Fixed", "Free"].includes(p.basis),
-                  ) &&
-                    "Part of a day, week or hour counts as a whole one."}{" "}
-                  {s.minimum > 1 && "Minimum " + s.minimum + " days."}{" "}
-                  {s.lead > 0 &&
-                    "Book at least " +
-                      s.lead +
-                      (s.lead === 1 ? " day" : " days") +
-                      " ahead."}{" "}
-                  {s.pickup && !s.deliveryOnly && "Pickup at " + s.pickup}
-                </p>
-                {restriction(s, cart.start, cart.end, cart) && (
-                  <p role="alert">
-                    {restriction(s, cart.start, cart.end, cart)}
-                  </p>
-                )}
+                <section className="when">
+                  {returned && (
+                    <p role="status" className="payNote">
+                      {returned === "received"
+                        ? "Thank you. Your payment is in, and a confirmation email is on its way."
+                        : "Your payment was not finished. We are still holding your request for now: use the payment link we emailed you to pay."}
+                    </p>
+                  )}
+                  <h2>Choose your date</h2>
+                  <div className="whenFields">
+                    {dates(cart, (v) =>
+                      basket({ ...v, discount: 0, applied: "" }),
+                    )}
+                  </div>
+                  {restriction(s, cart.start, cart.end, cart) && (
+                    <p role="alert">
+                      {restriction(s, cart.start, cart.end, cart)}
+                    </p>
+                  )}
+                  <ul className="facts">
+                    {[
+                      s.deliveryOnly
+                        ? "We deliver, set up and collect"
+                        : s.pickup && "Pickup at " + s.pickup,
+                      s.upfront === "Nothing"
+                        ? "Nothing to pay when you book"
+                        : ["Percentage", "Fixed amount"].includes(s.upfront) &&
+                          (s.upfront === "Percentage"
+                            ? s.upfrontAmount / 100 + "%"
+                            : money(s.upfrontAmount)) +
+                            " deposit holds your date",
+                      s.minimum > 1 && "Minimum " + s.minimum + " days",
+                      s.lead > 0 &&
+                        "Book at least " +
+                          s.lead +
+                          (s.lead === 1 ? " day" : " days") +
+                          " ahead",
+                      products.some(
+                        (p) =>
+                          !p.plan &&
+                          !p.service &&
+                          !["Fixed", "Free"].includes(p.basis),
+                      ) && "Part of a day, week or hour counts as a whole one",
+                    ]
+                      .filter(Boolean)
+                      .map((text) => (
+                        <li key={text}>
+                          <I.Check size={18} /> {text}
+                        </li>
+                      ))}
+                  </ul>
+                </section>
+                {s.message &&
+                  s.siteDesign?.hero &&
+                  s.message !== s.siteDesign.hero && (
+                    <p className="shopPart">{s.message}</p>
+                  )}
                 <div className="catalog">
                   {Array.from(
                     [...products]
@@ -1028,12 +1100,7 @@ export default function App() {
                     <Family
                       key={items[0].family || items[0].id}
                       items={items}
-                      render={(p) => (
-                        <>
-                          <Art p={p} />
-                          {line(cart, p, basket)}
-                        </>
-                      )}
+                      render={(p) => offer(cart, p, basket)}
                     />
                   ))}
                 </div>
@@ -1051,9 +1118,11 @@ export default function App() {
                       form(
                         (f) => send({ ...f, ...cart, op: "request" }),
                         <>
-                          {cart.lines.map((l) =>
-                            line(cart, prod(l.id), basket),
-                          )}
+                          <div>
+                            {cart.lines.map((l) =>
+                              line(cart, prod(l.id), basket),
+                            )}
+                          </div>
                           {s.crossSell &&
                             cart.lines.length > 0 &&
                             (() => {
@@ -1303,55 +1372,73 @@ export default function App() {
                                         )}
                                       </p>
                                     )}
+                                    {d.profile && (
+                                      <>
+                                        <button
+                                          type="button"
+                                          disabled={busy}
+                                          onClick={async () => {
+                                            wait(true);
+                                            try {
+                                              const r = await fetch(
+                                                endpoint(true),
+                                                {
+                                                  method: "POST",
+                                                  headers: {
+                                                    "Content-Type":
+                                                      "application/json",
+                                                  },
+                                                  body: JSON.stringify({
+                                                    ...cart,
+                                                    op: d.hold
+                                                      ? "dropHold"
+                                                      : "cartHold",
+                                                  }),
+                                                },
+                                              );
+                                              if (!r.ok)
+                                                return error(
+                                                  (await r.json()).error,
+                                                );
+                                              await load(true);
+                                            } catch {
+                                              error("Could not update hold.");
+                                            } finally {
+                                              wait(false);
+                                            }
+                                          }}
+                                        >
+                                          {d.hold
+                                            ? "Release hold"
+                                            : "Hold items for 10 minutes"}
+                                        </button>
+                                        {d.hold && (
+                                          <small>
+                                            Original selection held until{" "}
+                                            {new Date(
+                                              d.hold.until,
+                                            ).toLocaleTimeString()}
+                                            . Changes are checked at booking.
+                                          </small>
+                                        )}
+                                      </>
+                                    )}
+                                    <div className="row between payBar">
+                                      <span>
+                                        <b>
+                                          {duration(r) > 0 ? money(all) : "—"}
+                                        </b>
+                                        <small>
+                                          {duration(r) > 0 && now < all
+                                            ? money(now) + " to pay first"
+                                            : "Total"}
+                                        </small>
+                                      </span>
+                                      {submit("Request booking")}
+                                    </div>
                                   </>
                                 );
                               })()}
-                              {d.profile && (
-                                <>
-                                  <button
-                                    type="button"
-                                    disabled={busy}
-                                    onClick={async () => {
-                                      wait(true);
-                                      try {
-                                        const r = await fetch(endpoint(true), {
-                                          method: "POST",
-                                          headers: {
-                                            "Content-Type": "application/json",
-                                          },
-                                          body: JSON.stringify({
-                                            ...cart,
-                                            op: d.hold
-                                              ? "dropHold"
-                                              : "cartHold",
-                                          }),
-                                        });
-                                        if (!r.ok)
-                                          return error((await r.json()).error);
-                                        await load(true);
-                                      } catch {
-                                        error("Could not update hold.");
-                                      } finally {
-                                        wait(false);
-                                      }
-                                    }}
-                                  >
-                                    {d.hold
-                                      ? "Release hold"
-                                      : "Hold items for 10 minutes"}
-                                  </button>
-                                  {d.hold && (
-                                    <small>
-                                      Original selection held until{" "}
-                                      {new Date(
-                                        d.hold.until,
-                                      ).toLocaleTimeString()}
-                                      . Changes are checked at booking.
-                                    </small>
-                                  )}
-                                </>
-                              )}
-                              {submit("Request booking")}
                             </>
                           ) : (
                             <Empty action={close} text="Browse equipment">
@@ -1367,6 +1454,49 @@ export default function App() {
             )}
           </>
         )}
+        {picked > 0 && !receipt && s.open && !m && (
+          <div className="cartBar">
+            <span>
+              <b>{money(subtotal(cart))}</b>
+              <small>
+                {picked} {picked === 1 ? "item" : "items"}
+                {(cart.delivery || s.tax > 0) &&
+                  ", before " +
+                    [cart.delivery && "delivery", s.tax > 0 && "tax"]
+                      .filter(Boolean)
+                      .join(" and ")}
+              </small>
+            </span>
+            <button className="primary" onClick={() => show("Your rental")}>
+              Review booking
+            </button>
+          </div>
+        )}
+        <section className="storeInfo">
+          {s.siteDesign?.about && (
+            <div>
+              <h2>About</h2>
+              <p>{s.siteDesign.about}</p>
+            </div>
+          )}
+          <div>
+            <h2>Contact</h2>
+            {s.siteDesign?.contact && <p>{s.siteDesign.contact}</p>}
+            {s.email && <a href={"mailto:" + s.email}>{s.email}</a>}
+          </div>
+          <div>
+            <h2>Good to know</h2>
+            <a href={"/policies?store=" + slug}>Store policies</a>
+            {s.siteDesign?.links
+              ?.split("\n")
+              .filter((v) => /^https:\/\//.test(v))
+              .map((url, i) => (
+                <a key={i} href={url} rel="noreferrer" target="_blank">
+                  {url.split("/")[2]}
+                </a>
+              ))}
+          </div>
+        </section>
         <footer>
           {s.siteDesign?.footer && <p>{s.siteDesign.footer}</p>}
           <small>Bookings by Relay</small>
@@ -1389,37 +1519,39 @@ export default function App() {
   const collected = recent.reduce((v, o) => v + o.paid, 0);
   const inUse = activeOrders.filter((o) => o.status === "Out");
 
+  // A store that delivers everything has no pickups or returns.
+  const handing = s.deliveryOnly
+    ? ["Deliveries", "Collections"]
+    : ["Pickups", "Returns"];
   function stats() {
     let metrics = [
-      ["Revenue", money(collected), I.Wallet, "#3264e8", "Last 30 days"],
-      ["On rent", inUse.length, I.Box, "#139b76", "Active orders"],
+      ["Revenue", money(collected), I.Wallet, "Last 30 days"],
+      ["On rent", inUse.length, I.Box, "Active orders"],
       [
-        "Pickups",
+        handing[0],
         queue.filter((o) => o.status === "Reserved").length,
         I.ArrowUpRight,
-        "#9661db",
         "Due today",
       ],
       [
-        "Returns",
+        handing[1],
         queue.filter((o) => o.status === "Out").length,
         I.ArrowDownLeft,
-        "#e18032",
         "Due or overdue",
       ],
     ];
     return (
       <section className="stats">
-        {metrics.map(([t, v, Icon, c, desc], i) => (
+        {metrics.map(([t, v, Icon, desc], i) => (
           <div key={t}>
             <span className="row">
-              <Icon size={16} style={{ color: c }} />
+              <Icon size={18} />
               {t}
             </span>
             <strong>{v}</strong>
             <small>{desc}</small>
             <Spark
-              color={["#2a6f9a", "#269478", "#df7659", "#bd9029"][i]}
+              color="#1d4fd7"
               values={Array.from({ length: 14 }, (_, j) => {
                 let a = date(j - 13);
                 return orders
@@ -1602,7 +1734,8 @@ export default function App() {
                           }}
                         >
                           <i />
-                          {o.timed && clockText(o.fromTime) + " · "}
+                          {o.timed &&
+                            clockText(o.fromTime).replace(":00", "") + " "}
                           {o.status === "Downtime" ? o.name : who(o).name}
                         </button>
                       ))}
@@ -1623,6 +1756,12 @@ export default function App() {
                 {labels[n]}
               </span>
             ))}
+            {s.times && (
+              <span className="prepKey">
+                <i />
+                Setup, travel and cleaning
+              </span>
+            )}
           </div>
           {!full && (
             <button className="link" onClick={() => go("Schedule")}>
@@ -1633,18 +1772,32 @@ export default function App() {
       </article>
     );
   }
-  function table(head, rows) {
+  // On a phone each row becomes a card, with the column's name beside the value.
+  function table(head, rows, none = "No matching records.", kind = "") {
     return rows.length ? (
       <div className="scroll">
-        <table>
+        <table className={"cards " + kind}>
           <thead>
             <tr>
               {head.map((h) => (
-                <th key={h}>{h}</th>
+                <th
+                  key={h}
+                  className={["Total", "Balance"].includes(h) ? "num" : ""}
+                >
+                  {h}
+                </th>
               ))}
             </tr>
           </thead>
-          <tbody>{rows}</tbody>
+          <tbody>
+            {rows.map((row) =>
+              cloneElement(row, {
+                children: Children.map(row.props.children, (cell, i) =>
+                  cloneElement(cell, { "data-label": head[i] }),
+                ),
+              }),
+            )}
+          </tbody>
         </table>
       </div>
     ) : (
@@ -1658,11 +1811,11 @@ export default function App() {
             : undefined
         }
       >
-        No matching records.
+        {none}
       </Empty>
     );
   }
-  function orderTable(rows) {
+  function orderTable(rows, none) {
     return table(
       ["Order", "Customer", "Rental period", "Status", "Total", "Balance"],
       rows.map((o) => (
@@ -1677,16 +1830,21 @@ export default function App() {
             {o.status === "Downtime" ? o.name : who(o).name}
           </td>
           <td>
-            {fmt(o.start)} {o.timed && o.fromTime} – {fmt(o.end)}{" "}
-            {o.timed && o.toTime}
+            {fmt(o.start)}
+            {o.timed && ", " + clockText(o.fromTime)} –{" "}
+            {o.timed && o.end === o.start
+              ? clockText(o.toTime)
+              : fmt(o.end) + (o.timed ? ", " + clockText(o.toTime) : "")}
           </td>
           <td>
             <Status o={o} />
           </td>
-          <td>{money(total(o))}</td>
-          <td>{money(total(o) - o.paid)}</td>
+          <td className="num">{money(total(o))}</td>
+          <td className="num">{money(total(o) - o.paid)}</td>
         </tr>
       )),
+      none,
+      "orders",
     );
   }
   function exportCSV() {
@@ -1726,7 +1884,9 @@ export default function App() {
       <input
         type="search"
         aria-label="Filter"
-        placeholder={"Find " + tab.toLowerCase() + "…"}
+        placeholder={
+          "Find " + (tab === "Schedule" ? "equipment" : tab.toLowerCase()) + "…"
+        }
         value={q}
         onChange={(e) => search(e.target.value)}
       />
@@ -1863,29 +2023,32 @@ export default function App() {
       return (
         <>
           {stats()}
-          <div className="cbcharts">
-            <article className="ocean">
-              <h2>Order activity</h2>
-              <div className="ringrow">
-                <div
-                  className="ring"
-                  style={{
-                    "--ratio":
-                      (100 * inUse.length) / Math.max(1, activeOrders.length) +
-                      "%",
-                  }}
-                >
-                  <strong>{activeOrders.length}</strong>
-                  <span>Active orders</span>
-                </div>
-                <div>
-                  <b>On rent</b>
-                  <strong>{inUse.length}</strong>
-                  <b>Other active</b>
-                  <strong>{activeOrders.length - inUse.length}</strong>
-                </div>
+          <article>
+            <div className="row between head">
+              <h2>To do today</h2>
+              <div className="segments">
+                {["Today", "Pickups", "Returns"].map((n) => (
+                  <button
+                    key={n}
+                    className={handoff === n ? "on" : ""}
+                    onClick={() => switchHandoff(n)}
+                  >
+                    {{ Pickups: handing[0], Returns: handing[1] }[n] || "All"}
+                  </button>
+                ))}
               </div>
-            </article>
+            </div>
+            {orderTable(
+              queue.filter(
+                (o) =>
+                  handoff === "Today" ||
+                  (handoff === "Returns") === (o.status === "Out"),
+              ),
+              "Nothing to hand over or take back.",
+            )}
+          </article>
+          {schedule()}
+          <div className="cbcharts">
             <article className="trend">
               <div className="row between">
                 <h2>Rental revenue</h2>
@@ -1918,37 +2081,35 @@ export default function App() {
               </div>
               {!collected && <p>No revenue in this period</p>}
             </article>
-          </div>
-          {schedule()}
-          <article>
-            <div className="row between head">
-              <h2>Handoffs</h2>
-              <div className="segments">
-                {["Today", "Pickups", "Returns"].map((n) => (
-                  <button
-                    key={n}
-                    className={handoff === n ? "on" : ""}
-                    onClick={() => switchHandoff(n)}
-                  >
-                    {n}
-                  </button>
-                ))}
+            <article>
+              <h2>Order activity</h2>
+              <div className="ringrow">
+                <div
+                  className="ring"
+                  style={{
+                    "--ratio":
+                      (100 * inUse.length) / Math.max(1, activeOrders.length) +
+                      "%",
+                  }}
+                >
+                  <strong>{activeOrders.length}</strong>
+                  <span>Active orders</span>
+                </div>
+                <div>
+                  <b>On rent</b>
+                  <strong>{inUse.length}</strong>
+                  <b>Other active</b>
+                  <strong>{activeOrders.length - inUse.length}</strong>
+                </div>
               </div>
-            </div>
-            {orderTable(
-              queue.filter(
-                (o) =>
-                  handoff === "Today" ||
-                  (handoff === "Returns") === (o.status === "Out"),
-              ),
-            )}
-          </article>
+            </article>
+          </div>
         </>
       );
     if (tab === "Schedule")
       return (
         <>
-          <div className="row">
+          <div className="row between viewBar">
             <div className="segments">
               {["Equipment", "Delivery run"].map((v) => (
                 <button
@@ -1960,12 +2121,10 @@ export default function App() {
                 </button>
               ))}
             </div>
+            {view === "Equipment" && lookup}
           </div>
           {view === "Equipment" ? (
-            <>
-              {lookup}
-              {schedule(true)}
-            </>
+            schedule(true)
           ) : (
             <Run {...{ d, money, send, busy, show, detail, who }} />
           )}
@@ -2038,7 +2197,7 @@ export default function App() {
               value={filter}
               onChange={(e) => choose(e.target.value)}
             >
-              <option>All</option>
+              <option value="All">All statuses</option>
               {Object.keys(labels).map((k) => (
                 <option key={k} value={k}>
                   {labels[k]}
@@ -2971,26 +3130,33 @@ export default function App() {
             {who(x).name} · {who(x).email}
           </p>
         </div>
-        <div className="row between">
-          <button className="link" onClick={() => person(who(x))}>
-            {who(x).name}
-          </button>
+        <div className="row between orderHead">
+          <div>
+            <button className="link" onClick={() => person(who(x))}>
+              {who(x).name}
+            </button>
+            {who(x).phone && <a href={"tel:" + who(x).phone}>{who(x).phone}</a>}
+          </div>
           <Status o={x} />
         </div>
-        {who(x).phone && <a href={"tel:" + who(x).phone}>{who(x).phone}</a>}
-        <p>{spanText(x)}</p>
+        <b>{spanText(x)}</b>
         {active(x) && blocked(d, x) && (
           <small>
             Equipment is tied up from {when(blocked(d, x).from)} to{" "}
             {when(blocked(d, x).until)}, with setup, travel and cleaning.
           </small>
         )}
-        {x.lines.map((l) => (
-          <div className="line row" key={l.id}>
-            <Art p={prod(l.id)} />
-            {l.qty} × {l.name} · {money(lineTotal(l, x))}
-          </div>
-        ))}
+        <div>
+          {x.lines.map((l) => (
+            <div className="line row" key={l.id}>
+              <Art p={prod(l.id)} />
+              <span className="grow">
+                {l.qty} × {l.name}
+              </span>
+              {money(lineTotal(l, x))}
+            </div>
+          ))}
+        </div>
         {x.delivery && (
           <p>
             Delivery{x.area ? " (" + x.area + ")" : ""} ·{" "}
@@ -3010,24 +3176,37 @@ export default function App() {
         )}
         {x.tags && <p>Tags · {x.tags}</p>}
         {x.note && <p>{x.note}</p>}
-        {price(x)}
-        <p>
-          {x.status !== "Canceled"
-            ? "Paid " +
-              money(x.paid) +
-              " · Balance " +
-              money(total(x) - x.paid) +
-              (!x.paid && x.upfront && x.upfront < total(x)
-                ? " · Booking deposit " + money(x.upfront) + " due now"
-                : "")
-            : rainCheck(x)
-              ? "Rain check " + money(rainCheck(x)) + " until " + x.raincheck
-              : x.paid
-                ? "Kept " +
-                  money(x.paid) +
-                  (x.raincheck ? " · rain check expired " + x.raincheck : "")
-                : "Nothing paid"}
-        </p>
+        {price(
+          x,
+          x.status === "Canceled" ? (
+            <p>
+              {rainCheck(x)
+                ? "Rain check " + money(rainCheck(x)) + " until " + x.raincheck
+                : x.paid
+                  ? "Kept " +
+                    money(x.paid) +
+                    (x.raincheck ? " · rain check expired " + x.raincheck : "")
+                  : "Nothing paid"}
+            </p>
+          ) : (
+            <dl>
+              <div>
+                <dt>Paid</dt>
+                <dd>{money(x.paid)}</dd>
+              </div>
+              {!x.paid && x.upfront > 0 && x.upfront < total(x) && (
+                <div>
+                  <dt>Booking deposit due now</dt>
+                  <dd>{money(x.upfront)}</dd>
+                </div>
+              )}
+              <div className={x.paid < total(x) ? "owed" : ""}>
+                <dt>Balance</dt>
+                <dd>{money(total(x) - x.paid)}</dd>
+              </div>
+            </dl>
+          ),
+        )}
         {(x.status === "Canceled"
           ? x.payments?.some((p) => p.remaining > 0)
           : x.status !== "Draft") && <Cards d={d} o={x} total={total} />}
@@ -3150,7 +3329,7 @@ export default function App() {
     );
   }
   return (
-    <div className="layout corbel">
+    <div className="layout">
       {drawer && (
         <button
           aria-label="Close menu"
@@ -3179,15 +3358,12 @@ export default function App() {
               <div key={n}>
                 {[0, 3, 6].includes(i) && (
                   <small>
-                    {i === 0
-                      ? "Workspace"
-                      : i === 3
-                        ? "Management"
-                        : "Channels"}
+                    {["Day to day", "Manage", "Store and tools"][i / 3]}
                   </small>
                 )}
                 <button
                   className={tab === n ? "selected" : ""}
+                  aria-current={tab === n ? "page" : undefined}
                   onClick={() => go(n)}
                 >
                   <Icon />
@@ -3198,6 +3374,10 @@ export default function App() {
               </div>
             );
           })}
+          <button onClick={() => location.assign("/console")}>
+            <I.Building2 />
+            Business
+          </button>
         </nav>
         <button className="profile" onClick={() => show("Workspace")}>
           <span className="avatar av1">
@@ -3212,31 +3392,9 @@ export default function App() {
       </aside>
       <main>
         <header>
-          <button
-            className="hamb"
-            aria-label="Navigation"
-            onClick={() => toggle(true)}
-          >
-            <I.Menu />
-          </button>
           <button className="identity" onClick={() => show("Workspace")}>
-            <I.Layers />
-            <span>
-              {s.name}
-              <small>Relay workspace</small>
-            </span>
+            <span>{s.name}</span>
           </button>
-          <div className="primarynav">
-            {names.slice(0, 6).map((n) => (
-              <button key={n} aria-pressed={tab === n} onClick={() => go(n)}>
-                {n}
-              </button>
-            ))}
-            <button onClick={() => toggle(true)}>
-              More <I.ChevronDown />
-            </button>
-          </div>
-          <div className="grow" />
           <button
             className="search"
             aria-label="Search"
@@ -3245,6 +3403,7 @@ export default function App() {
             <I.Search /> <span>Search</span>
             <kbd>⌘ K</kbd>
           </button>
+          <div className="grow" />
           <button
             className="bell"
             aria-label="Booking requests"
@@ -3261,29 +3420,6 @@ export default function App() {
             {d.workspace.email.slice(0, 2).toUpperCase()}
           </button>
         </header>
-        <div className="rail">
-          <button
-            title="All tools"
-            aria-label="All tools"
-            onClick={() => toggle(true)}
-          >
-            <I.LayoutGrid />
-          </button>
-          <button
-            title="Business"
-            aria-label="Business"
-            onClick={() => location.assign("/console")}
-          >
-            <I.Building2 />
-          </button>
-          <button
-            title="Settings"
-            aria-label="Settings"
-            onClick={() => go("Settings")}
-          >
-            <I.Settings />
-          </button>
-        </div>
         <div className="body">
           <div className="row title between">
             <div>
@@ -3341,6 +3477,31 @@ export default function App() {
           {content()}
         </div>
       </main>
+      <div className="tabbar" role="navigation" aria-label="Main">
+        {names
+          .slice(0, 3)
+          .concat("Customers")
+          .map((n) => {
+            const Icon = icons[names.indexOf(n)];
+            return (
+              <button
+                key={n}
+                aria-current={tab === n ? "page" : undefined}
+                onClick={() => go(n)}
+              >
+                <Icon />
+                {n}
+                {n === "Orders" && queued.length > 0 && (
+                  <em>{queued.length}</em>
+                )}
+              </button>
+            );
+          })}
+        <button onClick={() => toggle(true)}>
+          <I.Menu />
+          More
+        </button>
+      </div>
       {m && m !== "Workspace" && (
         <Modal key={m + "-" + x.id} title={m} close={close}>
           {dialog()}

@@ -1,3 +1,4 @@
+import { LockKeyhole } from "lucide-react";
 import { useEffect, useState as state } from "react";
 // After booking, the guest signs the rental agreement in SignuDoc's signing page,
 // framed in the store. The frame says when they are done; the store then asks Relay
@@ -92,3 +93,10 @@ export default function SignAgreement({ sign }) {
     </button>
   );
 }
+// Beside a card payment button. Stripe's own page takes the card, so this is true.
+export const Secure = ({ store }) => (
+  <small className="secure">
+    <LockKeyhole size={16} />
+    <span>Secure checkout by Stripe. {store} never sees your card number.</span>
+  </small>
+);

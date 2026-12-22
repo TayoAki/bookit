@@ -4,7 +4,7 @@
 // which browsers do not send to servers or other sites.
 import { useEffect, useState } from "react";
 import { spanText } from "../lib";
-import SignAgreement from "../Sign";
+import SignAgreement, { Secure } from "../Sign";
 const ask = async (b) => {
   const r = await fetch("/pay", {
     method: "POST",
@@ -63,7 +63,7 @@ export default function Balance() {
     <main className="entry">
       <article className="balance">
         {back === "received" && (
-          <p role="status">
+          <p role="status" className="payNote">
             Thank you. Your payment went through, and a confirmation email is on
             its way.
           </p>
@@ -76,21 +76,37 @@ export default function Balance() {
             <small>{d.store}</small>
             <h1>Booking #{d.id}</h1>
             <p>{spanText(d)}</p>
-            {d.lines.map((l, i) => (
-              <p key={i}>
-                {l.qty} × {l.name}
-              </p>
-            ))}
-            <p>
-              Total {money(d.total)} · Paid {money(d.paid)}
-            </p>
-            {closed ? (
-              <p>This booking is not open for payment.</p>
-            ) : due <= 0 ? (
-              <h2>Paid in full. Thank you.</h2>
-            ) : (
-              <h2>{money(due)} left to pay</h2>
-            )}
+            <div className="sum">
+              <dl>
+                {d.lines.map((l, i) => (
+                  <div key={i}>
+                    <dt>
+                      {l.qty} × {l.name}
+                    </dt>
+                  </div>
+                ))}
+                <div>
+                  <dt>Total</dt>
+                  <dd>{money(d.total)}</dd>
+                </div>
+                {d.paid > 0 && (
+                  <div>
+                    <dt>Paid</dt>
+                    <dd>{money(d.paid)}</dd>
+                  </div>
+                )}
+              </dl>
+              {closed ? (
+                <p>This booking is not open for payment.</p>
+              ) : due <= 0 ? (
+                <h2>Paid in full. Thank you.</h2>
+              ) : (
+                <div className="sumTotal">
+                  <b>Left to pay</b>
+                  <h2>{money(due)}</h2>
+                </div>
+              )}
+            </div>
             {d.sign && (
               <SignAgreement
                 sign={{ slug: link.slug, id: link.id, key: link.key }}
@@ -108,13 +124,16 @@ export default function Balance() {
                   : "Pay " + money(amount) + " by card"}
               </button>
             ))}
+            {d.options.length > 0 && <Secure store={d.store} />}
             {!closed && due > 0 && !d.options.length && (
               <p>
                 Contact {d.email} to pay. This store is not taking card payments
                 online right now.
               </p>
             )}
-            <small>Questions? {d.email}</small>
+            <small>
+              Questions? <a href={"mailto:" + d.email}>{d.email}</a>
+            </small>
           </>
         )}
         {!d && !message && !back && <p role="status">Loading your booking…</p>}

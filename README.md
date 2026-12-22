@@ -137,7 +137,17 @@ The verification script runs publishing tests only against disposable loopback b
 
 ## Styling and fonts
 
-The shared theme is in app/corbel.css. The rental dashboard styling adapts Corbel by Code and Chill. Urbanist is included under its OFL in public/urbanist-license.txt. The bold and italic files that contracts print with are in server/fonts, with the same license beside them.
+app/style.css holds the whole look: colours, spacing, controls, the workspace frame, dialogs, the public store and paper. app/contracts.css adds the contract editor and app/console/console.css the Business page. Change a colour in the list at the top of style.css and it changes everywhere; the public store replaces the blue with the store's own accent, darkened when needed until white text on it is readable (`readable` in app/lib.js).
+
+What the design follows, and why:
+
+- Solid backgrounds. Text on see-through or gradient layers cannot be checked for contrast, and 83.9% of the million most visited home pages have low-contrast text ([WebAIM 2026](https://webaim.org/projects/million/)). Every colour of text here reaches 4.5:1 and the edges of fields reach 3:1.
+- Navigation in view: a sidebar from 961px, a bar along the bottom below that. Hiding a menu behind an icon cut discoverability by more than 20% ([NN/g](https://www.nngroup.com/articles/hamburger-menus/)).
+- The price, what is due now and what is due later sit together and stay in view at checkout. Extra costs, distrust with card details and no total up front are among the main reasons people leave a checkout ([Baymard 2026](https://baymard.com/lists/cart-abandonment-rate)).
+- Text of 14px or more in the content, 16px in fields on phones (Safari zooms in on anything smaller), and touch targets of 44px, except the bars on the schedule.
+- On phones each row of a list becomes a card. `table()` in app/page.jsx copies the column names onto the cells for this.
+
+Text is set in Schibsted Grotesk (OFL, public/schibsted-grotesk-license.txt). It was chosen over Urbanist for the screen because its digits can be the same width and 1, l and I look different. The files are the Latin and extended Latin ones from Fontsource; in the first, the equal-width feature was limited to digits, because it also widened full stops and colons inside amounts and times. Contracts are still written and printed in Urbanist, included under its OFL in public/urbanist-license.txt, so the editor matches the PDF. The bold and italic files that contracts print with are in server/fonts, with the same license beside them.
 
 ## Running the core checks on Linux
 
