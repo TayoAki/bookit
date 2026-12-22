@@ -63,7 +63,7 @@ check("worker cycle completes", code == 0, out)
 check("queued emails sent", len(sent) == 3, sent)
 check("message shape: from, one-address to list, text, idempotency key",
       all(m["from"] == FROM and isinstance(m["to"], list) and len(m["to"]) == 1 and m.get("text")
-          and m["headers"]["Idempotency-Key"] for m in sent), sent)
+          and m["key"] for m in sent), sent)
 check("sent rows marked and bodies cleared",
       sql(f"select count(*) from jobs where id like 'shape{RUN}-%' and (sent is null or body<>'')") == "0")
 status, body = health()

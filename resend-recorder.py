@@ -6,7 +6,7 @@ Modes (POST /__mode {"mode": ...}):
   ok       - accept every valid request
   reject   - 403, what an unverified sending domain or suspended key gets
   invalid  - 422 validation error, what a message Resend cannot accept gets
-GET /__sent returns everything accepted; GET /__log returns every request and status.
+GET /__sent returns everything accepted, each with its id and idempotency key (key); GET /__log returns every request and status.
 usage: python3 -I resend-recorder.py PORT
 """
 import json, sys, threading, uuid
@@ -56,7 +56,7 @@ class Handler(BaseHTTPRequestHandler):
                 code, out = 422, {"name": "validation_error", "message": "Resend could not accept this email."}
             else:
                 code, out = 200, {"id": str(uuid.uuid4())}
-                state["sent"].append({"headers": {"Idempotency-Key": self.headers.get("Idempotency-Key")}, **msg})
+                state["sent"].append({**msg, **out, "key": self.headers.get("Idempotency-Key")})
             state["log"].append({"status": code, "to": (msg or {}).get("to"), "subject": (msg or {}).get("subject")})
         self._json(code, out)
 

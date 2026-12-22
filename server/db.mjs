@@ -91,12 +91,24 @@ export const audit = (c, id, email, op) =>
 export const local = () =>
   process.env.RELAY_LOCAL === "1" &&
   /^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.RELAY_ORIGIN);
-export const mail = (c, id, email, subject, body, key = token()) =>
+// Queues an email from Relay itself: to staff, owners or the operator. Emails to a store's
+// customers go through send() in letters.mjs. `kind` "account" is a customer's sign-in or
+// password email: it leaves under the store's name but is never kept, as it holds a code.
+export const mail = (c, id, email, subject, body, key = token(), kind = null) =>
   email &&
   c.query(
-    "insert into jobs(id,space,recipient,subject,body) values($1,$2,$3,$4,$5) on conflict do nothing",
-    [key, id, email, subject, body],
+    "insert into jobs(id,space,recipient,subject,body,kind,state) values($1,$2,$3,$4,$5,$6,case when $6::text is null then null else 'queued' end) on conflict do nothing",
+    [key, id, email, subject, body, kind],
   );
+// How often something happened in the last five minutes, counting this time.
+export const hits = async (bucket) =>
+  (
+    await one(
+      pool,
+      "insert into limits values($1,1,now()+interval '5 minutes') on conflict(bucket) do update set hits=case when limits.expires<now() then 1 else limits.hits+1 end,expires=case when limits.expires<now() then excluded.expires else limits.expires end returning hits",
+      bucket,
+    )
+  ).hits;
 export async function guard(req, b) {
   if (req.method !== "POST") return;
   need(
@@ -161,12 +173,11 @@ export async function guard(req, b) {
       sensitive && !own ? "" : req.cookies.get("relay")?.value || "",
     ]),
   );
-  const row = await one(
-    pool,
-    "insert into limits values($1,1,now()+interval '5 minutes') on conflict(bucket) do update set hits=case when limits.expires<now() then 1 else limits.hits+1 end,expires=case when limits.expires<now() then excluded.expires else limits.expires end returning hits",
-    bucket,
+  need(
+    (await hits(bucket)) <= (sensitive ? 12 : 250),
+    "Try again in five minutes.",
+    429,
   );
-  need(row.hits <= (sensitive ? 12 : 250), "Try again in five minutes.", 429);
   return bucket;
 }
 export function failure(e) {

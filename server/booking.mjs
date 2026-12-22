@@ -2,7 +2,8 @@
 // customer notice), for payments and signed quotes that arrive without a person pressing it.
 import { init, setStatus } from "../app/ops.js";
 import { contractKinds } from "../app/contract.js";
-import { notice, mailInvoices } from "./jobs.mjs";
+import { mailInvoices } from "./jobs.mjs";
+import { owed, send } from "./letters.mjs";
 
 // A broken rule (ops.js) is worded for people. Anything else is a fault in Relay: log it
 // and say something the owner can use.
@@ -33,6 +34,11 @@ export async function reserve(c, w, o) {
     orders: trial.orders.map((v) => (v === booked ? o : v)),
   });
   delete o.until;
-  await notice(c, w, o, "Reserved");
+  // A payment or an accepted quote brought us here, and its own email has the pay button.
+  await send(c, w, "reserved", {
+    o,
+    values: { update: "Booking confirmed" },
+    lines: [owed(w, o)],
+  });
   await mailInvoices(c, w, d, final);
 }

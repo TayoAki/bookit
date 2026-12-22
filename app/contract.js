@@ -161,26 +161,35 @@ export function tableGrid(rows) {
   return { placed, columns };
 }
 
+export const cleanContract = (doc) =>
+  cleanDocument(doc, {
+    noun: "contract",
+    fields: contractFields,
+    limits: CONTRACT_LIMITS,
+    holds,
+  });
 // Returns the document with only what Relay prints, or throws an Error worded for the
-// owner. Never trusts the browser: the result is built afresh from known pieces.
-export function cleanContract(doc) {
+// owner. Never trusts the browser: the result is built afresh from known pieces. The
+// store's emails (emails.js) use the same format with other fields and fewer pieces.
+export function cleanDocument(doc, { noun, fields: known, limits: L, holds }) {
   const refuse = (message) => {
     throw Object.assign(Error(message), { status: 400 });
   };
-  const L = CONTRACT_LIMITS;
   let nodes = 0,
     characters = 0,
     fields = 0;
   const visit = (node, depth) => {
     if (++nodes > L.nodes || depth > L.depth)
-      refuse("This contract is too long or too deeply nested.");
+      refuse("This " + noun + " is too long or too deeply nested.");
     const { type } = node;
     if (type === "text") {
       const text = String(node.text ?? "").replaceAll("\u0000", "");
       characters += text.length;
       if (characters > L.characters)
         refuse(
-          "This contract is too long. Keep it under " +
+          "This " +
+            noun +
+            " is too long. Keep it under " +
             L.characters.toLocaleString("en-US") +
             " characters.",
         );
@@ -188,8 +197,8 @@ export function cleanContract(doc) {
     }
     if (type === "field") {
       const name = node.attrs?.name;
-      if (!Object.hasOwn(contractFields, name))
-        refuse("This contract has a field Relay does not know. Remove it.");
+      if (!Object.hasOwn(known, name))
+        refuse("This " + noun + " has a field Relay does not know. Remove it.");
       fields++;
       return { type, attrs: { name }, ...styled(node) };
     }
@@ -199,7 +208,9 @@ export function cleanContract(doc) {
     for (const child of Array.isArray(node.content) ? node.content : []) {
       if (!child || !holds[type].includes(child.type))
         refuse(
-          "This contract has " +
+          "This " +
+            noun +
+            " has " +
             (child?.type === "table"
               ? "a table inside a table or list"
               : child?.type === "pageBreak"
@@ -224,16 +235,18 @@ export function cleanContract(doc) {
       content,
     };
   };
-  if (doc?.type !== "doc") refuse("This contract could not be read.");
+  if (doc?.type !== "doc") refuse("This " + noun + " could not be read.");
   const clean = visit(doc, 0);
-  if (!characters && !fields) refuse("Write something in the contract first.");
+  if (!characters && !fields)
+    refuse("Write something in the " + noun + " first.");
   return clean;
 }
 
 // Starting points an owner can edit. Square brackets mark what the store has to decide;
 // `blanks` finds the ones still there.
 const text = (v) => ({ type: "text", text: v });
-const inline = (parts) =>
+// Text with {field} names in it, as the pieces the editor uses.
+export const inline = (parts) =>
   parts
     .flatMap((v) => (typeof v === "string" ? v.split(/(\{\w+\})/) : [v]))
     .filter(Boolean)
@@ -244,7 +257,7 @@ const inline = (parts) =>
           ? text(v)
           : v,
     );
-const p = (...v) => ({ type: "paragraph", content: inline(v) });
+export const p = (...v) => ({ type: "paragraph", content: inline(v) });
 const h = (level, v) => ({
   type: "heading",
   attrs: { level },

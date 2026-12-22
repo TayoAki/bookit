@@ -14,14 +14,28 @@ import {
 } from "../../server/db.mjs";
 import {
   sweep,
-  notice,
   mailInvoices,
-  money,
-  payLink,
-  facts,
   notifyOwners,
   ownerEmails,
 } from "../../server/jobs.mjs";
+import {
+  facts,
+  money,
+  owed,
+  payButton,
+  payLink,
+  send,
+} from "../../server/letters.mjs";
+import {
+  contact,
+  forgetContacts,
+  join,
+  leave,
+  moveContact,
+  standing,
+} from "../../server/contacts.mjs";
+import { welcome } from "../../server/emails.mjs";
+import { getsOffers, offersText, signupView } from "../emails";
 
 import { verify, site, delivery } from "./delivery";
 import {
@@ -289,6 +303,8 @@ function mutate(d, b, publicOrder, user) {
           unit: str(b.unit, 20),
           // What one missing or broken piece costs the customer.
           replace: number(b.replace || 0),
+          // What the customer should have ready for it, for the Get ready email.
+          prep: str(b.prep, 500),
           stock: b.service ? 0 : number(b.stock, 0, 9999),
           lots: b.service
             ? []
@@ -788,6 +804,41 @@ async function handle(req) {
       );
       await sweep(c, w);
       let card, sign, owes;
+      // What people said about getting offers, kept in contacts rather than on the customer.
+      async function offers(d, portal) {
+        const store = { ...w, data: d };
+        if (b.op === "request" && b.offers && signupView(store))
+          await welcome(
+            c,
+            store,
+            await join(c, w.id, {
+              email: b.email,
+              name: b.name,
+              source: "Checkout",
+              wording: offersText(d.settings.name),
+            }),
+          );
+        // The customer's own tick on their profile. Saved unchanged, it says nothing new.
+        if (b.op === "profile" && portal.user) {
+          const { email, name } = portal.user,
+            known = await contact(c, w.id, email);
+          if (!!b.marketing !== getsOffers(store, known, standing(d, email)))
+            await (b.marketing
+              ? join(c, w.id, {
+                  email,
+                  name,
+                  source: "Customer account",
+                  wording: offersText(d.settings.name),
+                  own: true,
+                })
+              : leave(c, w.id, email, "Customer account"));
+        }
+        if (["customer", "redeem"].includes(b.op)) {
+          const was = new Map(w.data.people.map((p) => [p.id, p.email]));
+          for (const p of d.people)
+            await moveContact(c, w.id, was.get(p.id), p.email);
+        }
+      }
       async function save(d, portal) {
         if (!post) return;
         await mailInvoices(
@@ -799,10 +850,14 @@ async function handle(req) {
           ),
         );
         const m = portal.queued();
-        if (m && delivery()) await mail(c, w.id, m.email, m.subject, m.body);
-        const order = d.orders.find(
-          (o) => o.id === (b.op === "request" ? d.orders[0]?.id : b.id),
-        );
+        if (m && delivery())
+          await mail(c, w.id, m.email, m.subject, m.body, undefined, "account");
+        await offers(d, portal);
+        // A new booking goes on top: a customer's own, or one the store took by phone.
+        const order =
+          b.op === "request" || (b.op === "order" && !b.id)
+            ? d.orders[0]
+            : d.orders.find((o) => o.id === b.id);
         if (
           order &&
           ["request", "order", "status", "payment", "credit", "count"].includes(
@@ -812,30 +867,28 @@ async function handle(req) {
           if (b.op === "request")
             order.until = Date.now() + (w.prefs.hours || 24) * 3600000;
           if (order.status !== "Requested") delete order.until;
-          let extra = "";
+          const store = { ...w, data: d },
+            before = w.data.orders.find((o) => o.id === order.id);
+          const lines = [];
+          let button;
           const charge = missingCharge(order),
             // A charge the customer has not heard of yet: a count of the whole order that
             // changed nothing is no news.
-            charged =
-              charge !==
-              missingCharge(w.data.orders.find((o) => o.id === order.id) || {});
+            charged = charge !== missingCharge(before || {});
           if (charged) {
-            const due = total(order) - order.paid;
-            extra = [
+            lines.push(
               charge
                 ? "Missing or broken: " +
-                  order.missing
-                    .filter((m) => m.amount)
-                    .map(lineText)
-                    .join(", ") +
-                  "\nCharge: " +
-                  money(w, charge)
+                    order.missing
+                      .filter((m) => m.amount)
+                      .map(lineText)
+                      .join(", ") +
+                    "\nCharge: " +
+                    money(w, charge)
                 : "The charge for missing or broken items was removed.",
-              due > 0 && "Balance due: " + money(w, due),
-              w.prefs.ready && due >= 50 && "Pay by card: " + payLink(w, order),
-            ]
-              .filter(Boolean)
-              .join("\n");
+              owed(store, order),
+            );
+            button = payButton(store, order);
           }
           if (b.op === "request") {
             const all = total(order),
@@ -843,22 +896,23 @@ async function handle(req) {
             order.upfront = now;
             owes = { now, all };
             if (now && now < all)
-              extra =
+              lines.push(
                 "Booking deposit due now: " +
-                money(w, now) +
-                " of " +
-                money(w, all) +
-                ". The rest is due before the rental.";
+                  money(w, now) +
+                  " of " +
+                  money(w, all) +
+                  ". The rest is due before the rental.",
+              );
             if (w.prefs.ready && now >= 50) {
               const key = token();
               order.cardKey = hash(key);
               card = { key, slug: w.slug, id: order.id, amount: now };
               if (now < all) card.full = all;
               // The page the guest is on can pay; this link still works if they leave it.
-              extra +=
-                (extra ? "\n" : "") +
-                "Pay by card to hold your date: " +
-                payLink(w, order);
+              button = {
+                label: "Pay by card to hold your date",
+                url: payLink(w, order),
+              };
             }
           }
           // The guest signs the rental agreement in the store with this one-time key.
@@ -867,42 +921,68 @@ async function handle(req) {
             order.signKey = hash(key);
             sign = { key, slug: w.slug, id: order.id };
           }
+          const tell = (kind, update, more) =>
+            send(c, store, kind, {
+              o: order,
+              values: { update },
+              lines,
+              button,
+              ...more,
+            });
           // Handing over an order with nothing to bring back finishes it right away, so go
           // by what was done rather than where the order ended up.
           const step = b.op === "status" ? b.status : order.status;
-          // Filing a finished order away is no news to the customer.
-          const news =
-            b.op === "credit"
-              ? "Rain check applied"
-              : b.op === "payment"
-                ? b.refund
-                  ? "Refund recorded"
-                  : "Payment received"
-                : b.op === "count"
-                  ? charged && "Missing or broken items"
-                  : order.delivery && ["Out", "Returned"].includes(step)
-                    ? { Out: "Delivered", Returned: "Collected" }[step]
-                    : step === "Out"
-                      ? "Picked up"
-                      : step;
-          if (news && news !== "Archived")
-            await notice(
-              c,
-              { ...w, data: d },
-              order,
-              news,
-              undefined,
-              order.status === "Canceled" && b.op === "status" && order.paid
-                ? order.raincheck
-                  ? "Your " +
-                    money(w, order.paid) +
-                    " is saved as a rain check, good until " +
-                    order.raincheck +
-                    ". Contact us to choose a new date."
-                  : money(w, order.paid) +
-                    " you already paid will not be refunded."
-                : extra,
-            );
+          if (b.op === "request") await tell("requested");
+          else if (b.op === "credit")
+            await tell("credit", "", {
+              lines: [owed(store, order) || "This booking is paid in full."],
+              button: payButton(store, order),
+            });
+          else if (b.op === "payment") {
+            const what =
+              (b.refund ? "Refund: " : "Payment received: ") +
+              money(w, Number(b.amount));
+            await tell(b.refund ? "refund" : "paid", what, {
+              lines: [what, !b.refund && owed(store, order)],
+            });
+          } else if (b.op === "count") {
+            if (charged) await tell("missing");
+          } else if (step === "Reserved") {
+            // Saving a booking again without changing it is no news.
+            const shown = (o) => facts(store, o) + total(o) + o.paid;
+            if (before?.status !== "Reserved" || shown(before) !== shown(order))
+              await tell(
+                "reserved",
+                before?.status === "Reserved"
+                  ? "Booking updated"
+                  : "Booking confirmed",
+                {
+                  lines: [owed(store, order)],
+                  button: payButton(store, order),
+                },
+              );
+          } else if (step === "Out")
+            await tell("out", order.delivery ? "Delivered" : "Picked up");
+          // Filing a finished order away, or taking it out again, is no news either.
+          else if (step === "Returned" && before?.status !== "Archived")
+            await tell("returned", order.delivery ? "Collected" : "Returned", {
+              back: true,
+            });
+          else if (step === "Canceled")
+            await tell("canceled", "", {
+              lines: order.paid
+                ? [
+                    order.raincheck
+                      ? "Your " +
+                        money(w, order.paid) +
+                        " is saved as a rain check, good until " +
+                        order.raincheck +
+                        ". Contact us to choose a new date."
+                      : money(w, order.paid) +
+                        " you already paid will not be refunded.",
+                  ]
+                : [],
+            });
           if (b.crew && order.missing?.length && b.op === "status") {
             const short = shortages(
               d,
@@ -1251,6 +1331,7 @@ async function handle(req) {
             "delete from jobs where space=$1 and recipient=any($2::text[]) and subject not like 'Relay · %'",
             [w.id, emails],
           );
+          await forgetContacts(c, w.id, emails);
           d.people = d.people.map((v) =>
             v.id === b.id
               ? {
@@ -1281,6 +1362,12 @@ async function handle(req) {
         d.rev++;
       }
       const profile = shop ? portal.profile() : null;
+      if (profile)
+        profile.marketing = getsOffers(
+          w,
+          await contact(c, w.id, portal.user.email),
+          standing(d, portal.user.email),
+        );
       const staff = shop
         ? null
         : {
@@ -1298,6 +1385,8 @@ async function handle(req) {
                 ? contractKinds(w)
                 : [],
               privateStore: w.config.published === false,
+              // The Emails page; its own route checks this too (server/email-pages.mjs).
+              emails: ["Owner", "Manager"].includes(staffUser.kind),
               plan: w.plan,
             },
           };
@@ -1324,6 +1413,7 @@ async function handle(req) {
                 siteDesign,
                 siteKey: d.settings.captcha ? site() : "",
               },
+              signup: signupView({ ...w, data: d }),
               profile,
               kits: d.settings.crossSell
                 ? d.kits
@@ -1346,6 +1436,7 @@ async function handle(req) {
                     barcode,
                     internal,
                     replace,
+                    prep,
                     related,
                     relatedKits,
                     lots,

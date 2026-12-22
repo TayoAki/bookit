@@ -40,6 +40,8 @@ done
 growth=$(curl -fsS -H "Authorization: Bearer sk_test_relay_fixture" http://127.0.0.1:3192/v1/subscriptions/sub_sample \
   | python3 -I -c "import json,sys;print(json.load(sys.stdin)['items']['data'][0]['price']['id'])")
 
+# What Resend would sign its delivery reports with (emails-test.py does here).
+export RESEND_WEBHOOK_SECRET="whsec_$(python3 -I -c 'import base64,os;print(base64.b64encode(os.urandom(24)).decode())')"
 export RELAY_TEST_ADMIN="review-$(python3 -I -c 'import uuid;print(uuid.uuid4())')@example.com"
 RELAY_BILLING_KEY=sk_test_billing_fixture RELAY_BILLING_WEBHOOK=whsec_billing \
 RELAY_PRICE_STARTER=price_starter RELAY_PRICE_GROWTH="$growth" RELAY_PRICE_PRO=price_pro \
@@ -49,4 +51,5 @@ curl -fsS --retry 15 --retry-connrefused --retry-delay 1 -o /dev/null http://127
 status=0
 python3 payments-test.py || status=1
 RELAY_RUNTIME=1 python3 email-test.py || status=1
+RELAY_RUNTIME=1 python3 emails-test.py || status=1
 exit $status

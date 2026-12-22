@@ -31,6 +31,9 @@ import Count from "./Count";
 import CountBack from "./Returns";
 import ItemType, { KeptStock } from "./ItemType";
 import SignAgreement, { Secure } from "./Sign";
+import Emails, { EmailHistory } from "./Emails";
+import { SignupForm, SignupPopup } from "./Signup";
+import { offersText } from "./emails";
 // Only the owner opens this, so its editor is not part of the page everyone loads.
 const ContractEditor = dynamic(() => import("./ContractEditor"), {
   ssr: false,
@@ -61,6 +64,7 @@ const names = [
   "Reports",
   "Storefront",
   "Settings",
+  "Emails",
   "Coupons",
   "Documents",
   "Automations",
@@ -74,6 +78,7 @@ const icons = [
   I.ChartNoAxesColumn,
   I.Store,
   I.Settings2,
+  I.Mail,
   I.TicketPercent,
   I.Files,
   I.Workflow,
@@ -1320,6 +1325,12 @@ export default function App() {
                                   </label>
                                 </>
                               )}
+                              {d.signup && !d.profile?.marketing && (
+                                <label className="check">
+                                  <input type="checkbox" name="offers" />
+                                  {offersText(s.name)}
+                                </label>
+                              )}
                               {(() => {
                                 const r = {
                                   ...cart,
@@ -1465,6 +1476,18 @@ export default function App() {
               Review booking
             </button>
           </div>
+        )}
+        {d.signup?.footer && !receipt && (
+          <section className="signupFoot">
+            <SignupForm v={d.signup} slug={slug} source="Sign-up form" />
+          </section>
+        )}
+        {d.signup?.popup && (
+          <SignupPopup
+            v={d.signup}
+            slug={slug}
+            busy={!!m || !!receipt || !!d.profile?.marketing}
+          />
         )}
         <section className="storeInfo">
           {s.siteDesign?.about && (
@@ -2139,6 +2162,19 @@ export default function App() {
           )}
         </article>
       );
+    if (tab === "Emails")
+      return d.workspace.emails ? (
+        <Emails
+          {...{ d, tell, go }}
+          open={(id) => {
+            const o = orders.find((v) => v.id === id);
+            if (o) detail(o);
+            else tell("Order #" + id + " is not in Relay any more");
+          }}
+        />
+      ) : (
+        <Empty>Owners and managers look after emails.</Empty>
+      );
     if (tab === "Reports")
       return (
         <>
@@ -2459,6 +2495,7 @@ export default function App() {
                     {rainCheck(o) > 0 && " · Rain check " + money(rainCheck(o))}
                   </button>
                 ))}
+              <EmailHistory customer={x.id} />
             </>
           )}
         </>,
@@ -2735,6 +2772,19 @@ export default function App() {
               </small>
             </label>
           )}
+          <label>
+            What the customer should have ready
+            <textarea
+              name="prep"
+              maxLength={500}
+              placeholder="A flat, clear space of 15 by 15 feet and a power outlet within 50 feet"
+              defaultValue={x.prep}
+            />
+            <small>
+              Relay emails this a few days before the event, with the rest of
+              the booking.
+            </small>
+          </label>
           <details>
             <summary>Cross-sell</summary>
             <p>
@@ -3407,6 +3457,7 @@ export default function App() {
           </button>
           <button onClick={() => window.print()}>Print invoice</button>
         </div>
+        <EmailHistory order={x.id} />
         {warning}
       </>
     );
@@ -3437,6 +3488,7 @@ export default function App() {
         <nav>
           {names.map((n, i) => {
             let Icon = icons[i];
+            if (n === "Emails" && !d.workspace.emails) return null;
             return (
               <div key={n}>
                 {[0, 3, 6].includes(i) && (
@@ -3519,9 +3571,13 @@ export default function App() {
               )}
             </div>
             {!(
-              ["Settings", "Documents", "Coupons", "Automations"].includes(
-                tab,
-              ) ||
+              [
+                "Settings",
+                "Emails",
+                "Documents",
+                "Coupons",
+                "Automations",
+              ].includes(tab) ||
               (tab === "Inventory" && inventory !== "Products")
             ) && (
               <button

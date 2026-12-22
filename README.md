@@ -43,7 +43,9 @@ Rental card payments use Stripe Connect. Each business connects its own Stripe E
 
 Subscription billing uses Stripe Billing. Besides the settings in the checklist above, add a second webhook destination for events from Your account, Snapshot payload, the same API version and the URL RELAY_ORIGIN/plans-hook, and put its secret in RELAY_BILLING_WEBHOOK. Save the customer portal configuration in each mode and offer only the three RELAY_PRICE_* prices there: a subscription on any other price is refused by /plans-hook. Create promotion codes in Stripe if you want the checkout's code field to do anything.
 
-Email uses Resend. Verify a sending domain in Resend with its SPF and DKIM records, and add a DMARC record. Set RESEND_API_KEY, RELAY_FROM on that domain, and an https RELAY_ORIGIN: Relay sends nothing over plain http. Optionally set RELAY_ALERT_EMAIL.
+Email uses Resend. Verify a sending domain in Resend with its SPF and DKIM records, and add a DMARC record. Set RESEND_API_KEY, RELAY_FROM on that domain, and an https RELAY_ORIGIN: Relay sends nothing over plain http. Optionally set RELAY_ALERT_EMAIL, and RELAY_FROM_OFFERS to send offers from another verified address, so that spam reports about them count less against booking emails.
+
+To learn whether email arrived, add a webhook in Resend for the URL RELAY_ORIGIN/mail-hook with the events email.delivered, email.bounced, email.complained, email.failed and email.suppressed, and put its signing secret in RESEND_WEBHOOK_SECRET. Without it, "Sent" is the last step a store sees and addresses that bounce are not noticed.
 
 What owners and operators see:
 
@@ -63,6 +65,18 @@ Settings holds three sections that decide when equipment is free, what delivery 
 - **Cancellations.** When staff cancel a paid order they can refund it, keep the money, or save it as a rain check that the same customer can use on another booking until it expires.
 
 Owners get an email for each new booking request and each card payment. A payment link sent by email also offers the rental agreement when it is not signed yet.
+
+## Emails to customers
+
+Emails to a store's customers leave under the store's name, and replies go to the store's own email. Owners and managers see them on the Emails page; owners change them.
+
+- **Automatic emails.** Each has a switch, its own wording with booking details to insert, a preview with a real booking, and Send me a test. Those that go out ahead of a date have a number of days or hours to choose. They cover the booking (request received, finish your booking, confirmed, payment received, balance due), the event (get ready, delivery or pickup tomorrow, handed over, collection or return tomorrow, overdue, returned), changes and refunds, and offers (quote follow-up, rain check ending, review request, welcome). "Get ready" lists what each item needs, from "What the customer should have ready" on the item.
+- **Hours.** Reminders and offers go out within the hours the store picks, 9 AM to 6 PM at first, in its time zone. Confirmations and receipts go at once. Booking emails always leave before offers, and one store sends at most ten offers in each round of the worker, so it cannot hold up the others.
+- **History.** Each order and customer lists the emails about it, with whether each one arrived. Relay keeps them for two years without the links in them, which open a customer's payment page. An address that bounces gets no more email until someone corrects it or tries it again, and the owners are told once.
+- **Offers and consent.** An offer is an email that asks for business. Offers need the Growth or Pro plan and the store's postal address and country, start switched off, carry an unsubscribe link and the one-click header, and nobody gets more than one a week from a store. The country decides who may get them: in the United States anyone who has not unsubscribed; in Canada people who signed up, rented in the last two years or asked for a quote in the last six months; elsewhere only people who signed up. Relay keeps when, where and with what wording someone agreed. Staff cannot bring back someone who unsubscribed. After three spam reports that make up more than 0.1% of the last 30 days' offers, Relay pauses the store's offers until the operator allows them again under Platform. This is not legal advice.
+- **Sign-up form.** A store can show a card to visitors after a few seconds, a form at the foot of the page, or both, and thank people with a coupon that the Welcome email delivers. The card never covers the cart or checkout, and someone who closes it does not see it for 30 days. Checkout and the customer's account then have a box for offers, unticked until the customer ticks it. The list can be searched and exported as CSV.
+
+An existing database needs `server/commerce.sql` and `server/core.sql` applied again before the new version starts.
 
 ## Items, bundles, returns and crews
 
@@ -115,7 +129,7 @@ Limits: 20 contracts for each store, 100,000 characters and 60 printed pages. Th
 
 ## Local regression checks
 
-With Node 24+, installed dependencies, a production build, local PostgreSQL 16, Python 3 with requests, pdftotext (poppler-utils, or `brew install poppler`), and ports 3187, 3188 and 3192 free, run `bash verify.sh`. It uses relaycoretest only. No external provider keys are required. See VERIFICATION.md for test coverage. For the payment and email paths, also run `bash payments-qa.sh` with stripe-mock on PATH (`go install github.com/stripe/stripe-mock@latest`) and ports 3188, 3190, 3192, 3194–3197 and 3199 free. It runs payments-test.py against Stripe's official stripe-mock, which rejects any request that does not match Stripe's API, and email-test.py against a local Resend stand-in. No real Stripe or Resend account is used and no email can leave the machine. For rental agreements and quotes, run `bash agreement-qa.sh` with SIGNUDOC_DIR set to a built SignuDoc checkout (and SIGNUDOC_NODE_BIN to a Node 24 bin directory if needed) stripe-mock on PATH, and ports 3188, 3190, 3194, 3196 and 3200 free. It sets up a fresh local SignuDoc, writes a contract in the real editor and signs agreements in its real signing page with a browser, and keeps SignuDoc's email in .data/signudoc-test.
+With Node 24+, installed dependencies, a production build, local PostgreSQL 16, Python 3 with requests, pdftotext (poppler-utils, or `brew install poppler`), and ports 3187, 3188 and 3192 free, run `bash verify.sh`. It uses relaycoretest only. No external provider keys are required. See VERIFICATION.md for test coverage. For the payment and email paths, also run `bash payments-qa.sh` with stripe-mock on PATH (`go install github.com/stripe/stripe-mock@latest`) and ports 3188, 3190, 3192, 3194–3197 and 3199 free. It runs payments-test.py against Stripe's official stripe-mock, which rejects any request that does not match Stripe's API, and email-test.py and emails-test.py against a local Resend stand-in. No real Stripe or Resend account is used and no email can leave the machine. For rental agreements and quotes, run `bash agreement-qa.sh` with SIGNUDOC_DIR set to a built SignuDoc checkout (and SIGNUDOC_NODE_BIN to a Node 24 bin directory if needed) stripe-mock on PATH, and ports 3188, 3190, 3194, 3196 and 3200 free. It sets up a fresh local SignuDoc, writes a contract in the real editor and signs agreements in its real signing page with a browser, and keeps SignuDoc's email in .data/signudoc-test.
 
 ## Storage and migration
 

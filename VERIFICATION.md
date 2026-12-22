@@ -24,11 +24,11 @@ All account interactions ran on isolated loopback fixtures. No real emails were 
 
 ## Automated regression
 
-The final production build and bash verify.sh passed. The script covers enrollment expiry, single-use recovery, credential rollback, changed session identifiers, invalidated peer sessions, role checks, private support tickets, invalid origins, frame restrictions, expired plans, pending invitations, product ceilings, trial restoration, private storefront access, billing provider callbacks and duplicate delivery. It also checks 26 tables for cross-workspace exposure under the scoped role, 13 pricing assertions and a rollback-only read/write comparison across 50 local test workspaces.
+The final production build and bash verify.sh passed. The script covers enrollment expiry, single-use recovery, credential rollback, changed session identifiers, invalidated peer sessions, role checks, private support tickets, invalid origins, frame restrictions, expired plans, pending invitations, product ceilings, trial restoration, private storefront access, billing provider callbacks and duplicate delivery. It also checks 27 tables for cross-workspace exposure under the scoped role, 13 pricing assertions and a rollback-only read/write comparison across 50 local test workspaces.
 
 ## Payments and email
 
-bash payments-qa.sh runs two suites. It passed with 86 payment and 13 email checks.
+bash payments-qa.sh runs three suites. It passed with 86 payment, 13 email delivery and 102 customer email checks. The last are described under Emails to customers.
 
 payments-test.py drives /pay, /hooks, /business and /plans-hook against Stripe's official stripe-mock, which rejects any request that does not match Stripe's API for the version the Stripe library pins. stripe-proxy.py supplies the documented states stripe-mock cannot hold, such as a completed Checkout Session, a lapsed hold or a refusal to cancel one. Webhook events wrap stripe-mock's sample objects and are signed as Stripe documents. The suite covers:
 
@@ -51,6 +51,26 @@ With the payment and email fixes reverted, 25 payment and 8 email checks fail.
 
 These suites do not show that real Stripe or Resend accept the account setup, that webhooks reach a public host, or that email is delivered to inboxes. A sandbox run with real test keys is still needed.
 
+## Emails to customers
+
+emails-test.py runs the real server and worker against the Resend stand-in, which also signs the delivery reports as Resend documents. It passed 102 checks:
+
+- The store's name as sender and its address for replies, wording with booking details, the plain and HTML text, tests and previews
+- Every reminder once, inside the store's hours and time zone, and none for bookings it no longer fits
+- Delivered, bounced and spam reports, also twice, out of order or with a forged signature; no email to an address that bounced; pausing a store's offers after spam reports and the operator allowing them again
+- Who may get offers in the United States, Canada and elsewhere, one offer a week, booking emails before offers, and a limit for each store
+- Unsubscribing from the page and with the mail program's own button, joining again, and staff not being able to undo it
+- The sign-up form, its coupon and Welcome email, its limits against abuse, the list, its search and its export
+- What each role and plan may see and change, history without payment links, erasing a customer and closing a store
+
+agreement-test.py checks the reminders for quotes and unsigned agreements with a real SignuDoc: none on the day they are sent, one two days later and one before a quote runs out, none to people who do not want offers, and that the link in the reminder can be signed.
+
+The new pages were used in Chromium at desktop and iPhone size: every button on the Emails page, the editor and its Back button, the history on orders and customers, the card, foot-of-page form and box at checkout, and the unsubscribe page. At 320 pixels wide axe-core found no accessibility problems on them and nothing scrolled sideways. This found that the buttons beside a customer's email history were refused by the server; they work now and have a check.
+
+A database made by the previous version, with an email waiting and one sent, was updated twice in a row and kept both.
+
+These checks do not show how real mail programs display the emails, whether they reach the inbox rather than spam, or that Resend's live webhooks arrive.
+
 ## Setup time, delivery and deposits
 
 bash verify.sh runs operations-rules-test.mjs (the rules in app/lib.js and app/areas.js) and operations-test.py, which passed with 47 checks against a running server: gaps around timed and whole-day rentals, an item's own times, staff allowing less time, delivery areas, fees and minimums, stores that only deliver, canceling with and without a rain check, and the owner's new booking email. payments-test.py covers booking deposits, payment links, balance reminders and rain checks against stripe-mock.
@@ -63,7 +83,7 @@ A made-up bounce-house business was also run through a busy weekend in Chromium:
 
 ## Rental agreements
 
-bash agreement-qa.sh passed 85 checks against a real SignuDoc 0.9.9 running locally, with Stripe's stripe-mock for payment links, set up from scratch through its own endpoints, with no stand-ins:
+bash agreement-qa.sh passed 93 checks against a real SignuDoc 0.9.9 running locally, with Stripe's stripe-mock for payment links, set up from scratch through its own endpoints, with no stand-ins:
 
 - A guest books through the real storefront and signs with the store's own Sign the rental agreement button inside the store page; the store confirms it with SignuDoc. The signed PDF names the booking, customer, item and total; the certificate is a separate file naming the signer; only signed-in staff can download them.
 - An agreement the owner emails is signed from SignuDoc's own invitation email and SignuDoc's webhook alone marks it signed, with one owner email. With the webhook switched off in SignuDoc, the order stays sent until Check status records the signature.
@@ -71,7 +91,7 @@ bash agreement-qa.sh passed 85 checks against a real SignuDoc 0.9.9 running loca
 - Guest limits: wrong keys and another booking's key are refused, a guest cannot restart an agreement the owner canceled, the switch turned off gives no signing handle, and a framed store emails instead.
 - Forged, stale, replayed and unrelated webhooks change nothing; refused ones are logged. The agreement PDF is byte-for-byte the same on every build, so a retried send gets the first envelope back.
 
-- Signed quotes: a draft sent as a quote and signed from SignuDoc's email is reserved; the customer gets one Reserved notice and, from the real worker, one Stripe payment link for exactly the signed total; the owners are told; the signed PDF reads as a quote with its validity. The same acceptance arriving twice changes nothing.
+- Signed quotes: a draft sent as a quote and signed from SignuDoc's email is reserved; the customer gets one Booking confirmed email and, from the real worker, one Stripe payment link for exactly the signed total; the owners are told; the signed PDF reads as a quote with its validity. The same acceptance arriving twice changes nothing.
 - Quotes that cannot be booked as signed are recorded, not reserved, and the owner's email gives the reason: the draft was edited, tax changed, the item was booked by someone else (named), a one-use coupon was spent, the booking was canceled. A draft with out-of-date prices is refused.
 - The store reserving, canceling or replacing while a quote is out; a signature whose webhook was missed, recorded when the store tries to cancel or replace the quote; an earlier signed quote still downloadable; declined and expired quotes; a store without card payments.
 - Stripe refusing the payment link: the booking stays reserved, the worker waits between tries, a later try succeeds, and after five the owner is told. A booking canceled first gets no link.

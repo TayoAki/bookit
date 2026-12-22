@@ -23,7 +23,9 @@ import {
   audit,
   hash,
 } from "./db.mjs";
-import { notice, notifyOwners, payLink, sweep } from "./jobs.mjs";
+import { notifyOwners, sweep } from "./jobs.mjs";
+import { money, payLink, send } from "./letters.mjs";
+import { followUp, followUpEmail, offerProblem } from "./emails.mjs";
 import { reserve, reason } from "./booking.mjs";
 import { agreementPdf } from "./agreement-pdf.mjs";
 import {
@@ -31,6 +33,7 @@ import {
   createEnvelope,
   envelope,
   voidEnvelope,
+  remindSigner,
   embedLink,
   file,
   agreementStatus,
@@ -59,8 +62,6 @@ export const quoteDays = kinds.quote.days;
 // A payment link lives 23 hours (Stripe allows 24); minutes to wait after each failure.
 const LINK_SECONDS = 23 * 3600,
   RETRY_MINUTES = [5, 15, 60, 180];
-const money = (w, v) =>
-  (w.data.settings.currency || "USD") + " " + (Number(v || 0) / 100).toFixed(2);
 
 async function save(c, w, o, action, actor) {
   w.data.rev++;
@@ -228,12 +229,7 @@ async function accept(c, w, o) {
   if (problem) {
     a.accepted = "unconfirmed";
     a.problem = problem;
-    await notice(
-      c,
-      w,
-      o,
-      "Quote accepted: the store will contact you to confirm your booking",
-    );
+    await send(c, w, "accepted", { o });
     return;
   }
   a.accepted = "reserved";
@@ -566,32 +562,21 @@ export async function quotePayment(id, oid) {
       return;
     if (!due) b.payment = "none";
     else if (session) {
-      await offerLink(
-        c,
-        w,
-        o,
-        session,
-        due,
-        false,
-        "Thank you for accepting the quote. Booking #" +
-          o.id +
-          " (" +
-          o.start +
-          " – " +
-          o.end +
-          ") is reserved.\nPay " +
-          (due < total(o) - o.paid
-            ? "the booking deposit of " +
+      await offerLink(c, w, o, session, due, false, {
+        lines: [
+          "Thank you for accepting the quote. Your booking is reserved.",
+          due < total(o) - o.paid
+            ? "Booking deposit due now: " +
               money(w, due) +
               " (the other " +
               money(w, total(o) - o.paid - due) +
               " is due before the rental)"
-            : "the balance of " + money(w, due)) +
-          " by card:\n" +
-          session.url +
-          "\nThat link works for about 23 hours. After that, pay here: " +
+            : "Balance due: " + money(w, due),
+        ],
+        after:
+          "The button works for about 23 hours. After that, pay here: " +
           payLink(w, o),
-      );
+      });
       b.payment = "sent";
     } else {
       b.payTries = (b.payTries || 0) + 1;
@@ -702,19 +687,52 @@ export async function hook(req) {
   }
 }
 
-// Worker pass: voids agreements on canceled bookings, and asks SignuDoc about open ones
-// not heard of for an hour, so a missed webhook resolves on its own. At most `limit`
-// SignuDoc calls per pass.
+// Reminds a customer about a quote or agreement they were emailed and have not signed.
+// SignuDoc sends its own email with the link again first, so what ours says about it is
+// true; if ours is then lost to a fault, SignuDoc's limit of one a day stops a repeat.
+async function nudge(id, oid) {
+  const w = await one(pool, "select * from spaces where id=$1", id),
+    o = w?.data.orders.find((v) => v.id === oid),
+    which = o && followUp(w, o),
+    email = w?.data.people.find((p) => p.id === o?.c)?.email;
+  if (!which || !email || !valid(w)) return;
+  if (which !== "sign" && (await offerProblem(pool, w, email))) return;
+  const a = o.agreement;
+  let sent = true;
+  try {
+    await remindSigner(a.envelope);
+  } catch (e) {
+    // 429: they were reminded less than a day ago, so our email still makes sense.
+    sent = e.status === 429;
+  }
+  await commit(
+    id,
+    oid,
+    a,
+    async (c, w, o) => {
+      if (sent && followUp(w, o) === which) await followUpEmail(c, w, o, which);
+      else o.agreement.nudgeAt = Date.now() + 3600000;
+    },
+    sent ? "Reminder sent" : "Reminder not sent",
+    "Relay",
+  );
+}
+
+// Worker pass: voids agreements on canceled bookings, reminds customers about unsigned
+// ones, and asks SignuDoc about open ones not heard of for an hour, so a missed webhook
+// resolves on its own. At most `limit` of each per pass.
 export async function sweepAgreements(limit = 20) {
   if (!signing()) return;
   const due = [],
-    payments = [];
+    payments = [],
+    nudges = [];
   // Orders live in their own tables; core_load assembles them, as one() does.
   const { rows } = await pool.query(
-    "select id, core_load(id, data) as data from spaces where not suspended",
+    "select id, prefs, emails, core_load(id, data) as data from spaces where not suspended",
   );
-  for (const { id, data } of rows)
+  for (const { id, data, ...w } of rows)
     for (const o of data.orders || []) {
+      if (followUp(w, o)) nudges.push([id, o.id]);
       if (
         open(o.agreement) &&
         (o.status === "Canceled" ||
@@ -726,6 +744,10 @@ export async function sweepAgreements(limit = 20) {
   for (const [id, oid] of payments.slice(0, limit))
     await quotePayment(id, oid).catch(() =>
       console.error("Quote payment link failed", id, oid),
+    );
+  for (const [id, oid] of nudges.slice(0, limit))
+    await nudge(id, oid).catch(() =>
+      console.error("Agreement reminder failed", id, oid),
     );
   for (const { id, o } of due.slice(0, limit)) {
     const a = o.agreement;

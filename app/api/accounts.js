@@ -446,7 +446,6 @@ export async function accounts(db, d, req, slug) {
           address: user.address,
           discount: user.discount,
           addresses: user.addresses,
-          marketing: user.marketing,
           customerTax: user.customerTax,
           customerType: user.customerType,
           country: user.country,

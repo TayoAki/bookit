@@ -32,7 +32,21 @@ export async function verify(token, host) {
 // Resend refused the API key (401) or the sender (403: e.g. domain not verified), as
 // opposed to a problem with one message or a temporary outage.
 export const senderRejected = (e) => [401, 403].includes(e?.resendStatus);
-// Throws an Error carrying Resend's HTTP status as resendStatus (0 when Resend could not
+// Who an email to a store's customer comes from: the store's name, at the address Relay may
+// send from. Offers can have an address of their own (RELAY_FROM_OFFERS), so that a spam
+// report about one never holds up a booking email.
+export function sender(name, offer) {
+  const from =
+      (offer && process.env.RELAY_FROM_OFFERS) || process.env.RELAY_FROM,
+    address = from.match(/<([^<>]+)>\s*$/)?.[1] || from.trim(),
+    shown = String(name || "")
+      .replace(/[\p{Cc}"\\<>]/gu, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 70);
+  return shown ? `"${shown}" <${address}>` : from;
+}
+// Sends one email and returns Resend's id for it. Throws an Error carrying Resend's HTTP status as resendStatus (0 when Resend could not
 // be reached). Not `status`: that would be shown to a browser by failure().
 export async function deliver(m) {
   if (!m || !delivery()) return;
@@ -46,15 +60,20 @@ export async function deliver(m) {
         "Idempotency-Key": encodeURIComponent(m.code),
       },
       body: JSON.stringify({
-        from: process.env.RELAY_FROM,
+        from: m.from || process.env.RELAY_FROM,
         to: [m.email],
         subject: m.subject,
         text: m.body,
+        ...(m.html ? { html: m.html } : {}),
+        ...(m.reply ? { reply_to: m.reply } : {}),
+        ...(m.headers ? { headers: m.headers } : {}),
       }),
       signal: AbortSignal.timeout(9000),
     });
     status = r.status;
-    if (!r.ok || !(await r.json()).id) throw Error();
+    const id = r.ok && (await r.json()).id;
+    if (!id) throw Error();
+    return id;
   } catch {
     throw Object.assign(
       Error(

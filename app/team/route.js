@@ -341,7 +341,6 @@ async function handle(req) {
             ...w.prefs,
             hours: b.hours,
             zone: b.zone,
-            notify: !!b.notify,
           };
           await c.query("update spaces set prefs=$2 where id=$1", [
             space,

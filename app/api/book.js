@@ -24,6 +24,5 @@ export function book(b) {
     first: clean(b.first, 80),
     last: clean(b.last, 80),
     addresses,
-    marketing: b.marketing === "on",
   };
 }

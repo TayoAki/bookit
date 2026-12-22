@@ -278,14 +278,6 @@ export function Workspace({ d, go }) {
                     required
                   />
                 </label>
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    name="notify"
-                    defaultChecked={w.prefs.notify !== false}
-                  />
-                  Booking emails and reminders
-                </label>
                 <button disabled={busy}>Save preferences</button>
               </form>
               <h3>Staff</h3>

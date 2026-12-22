@@ -132,9 +132,15 @@ async function handle(req) {
             [w.id, s.email, clean(b.topic, 2000)],
           );
         } else if (
-          ["suspend", "restore", "flag", "answer", "inspect", "retry"].includes(
-            op,
-          )
+          [
+            "suspend",
+            "restore",
+            "flag",
+            "answer",
+            "inspect",
+            "retry",
+            "resumeOffers",
+          ].includes(op)
         ) {
           need(platform);
           const target = await one(
@@ -167,7 +173,7 @@ async function handle(req) {
                 slug: target.slug,
                 settings: target.data.settings.name,
                 errors: await rows(
-                  "select subject,tries from jobs where space=$1 and tries>0 and sent is null",
+                  "select subject,tries from jobs where space=$1 and tries>0 and sent is null and coalesce(state,'queued')='queued'",
                   target.id,
                 ),
                 activity: await rows(
@@ -184,6 +190,11 @@ async function handle(req) {
           else if (op === "retry")
             await c.query(
               "update jobs set tries=0,due=now() where space=$1 and tries>=6 and sent is null",
+              [target.id],
+            );
+          else if (op === "resumeOffers")
+            await c.query(
+              "update spaces set emails=emails-'paused' where id=$1",
               [target.id],
             );
           else {
@@ -500,7 +511,7 @@ async function handle(req) {
                   "select kind,at from failed_hooks order by at desc limit 30",
                 ),
                 businesses: await rows(
-                  "select id,slug,plan,state,suspended,trial,config->'previewFeatures' as flag,pg_column_size(data)+coalesce((select sum(coalesce(bytes,octet_length(src))) from media where space=spaces.id),0) as bytes,(select count(*) from roles where space=spaces.id) as users,(select count(*) from jobs where space=spaces.id and tries>=6 and sent is null) as failed from spaces order by slug",
+                  "select id,slug,plan,state,suspended,trial,config->'previewFeatures' as flag,pg_column_size(data)+coalesce((select sum(coalesce(bytes,octet_length(src))) from media where space=spaces.id),0) as bytes,(select count(*) from roles where space=spaces.id) as users,(select count(*) from jobs where space=spaces.id and tries>=6 and sent is null and coalesce(state,'queued')='queued') as failed,emails->>'paused' as paused from spaces order by slug",
                 ),
                 queue: await rows(
                   "select * from support order by id desc limit 100",

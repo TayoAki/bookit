@@ -286,6 +286,124 @@ dialog.contracts > .contractWriter {
 .contractPaper .ProseMirror-selectednode {
   outline: 2px solid var(--blue);
 }
+/* The email editor (EmailEditor.jsx): subject and message beside the finished email. */
+.contractHead > .grow h2 {
+  font-size: 18px;
+}
+.mailBody {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.mailWrite,
+.mailBody > section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 20px 24px;
+  overflow: auto;
+}
+.mailBody > section {
+  background: white;
+  border-left: 1px solid var(--line);
+}
+.mailWrite > button {
+  align-self: flex-start;
+}
+.mailLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.mailLine > b {
+  flex: 1;
+}
+.mailLine > select {
+  flex: 0 1 260px;
+  width: auto;
+  min-width: 0;
+}
+.mailTiming {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 12px 16px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+.mailTiming label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+}
+.mailTiming input {
+  width: 76px;
+}
+.mailWrite .contractTools {
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+.contractPaper:is(.mailText, .mailSubject) {
+  width: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 11px 14px;
+  font:
+    400 16px/1.5 "Schibsted Grotesk",
+    system-ui,
+    sans-serif;
+  border: 1px solid var(--edge);
+  border-radius: var(--r);
+  box-shadow: none;
+}
+.contractPaper.mailText {
+  min-height: 220px;
+}
+.contractPaper:is(.mailText, .mailSubject) p {
+  margin-bottom: 0;
+  line-height: 1.5;
+}
+.contractPaper.mailText p + p {
+  margin-top: 12px;
+}
+.contractPaper.mailText :is(ul, ol) p {
+  margin: 0;
+}
+.mailFrom {
+  display: grid;
+  color: var(--ink);
+}
+.mailBody iframe {
+  flex: 1 0 420px;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+@media (max-width: 900px) {
+  .mailBody {
+    display: block;
+    overflow: auto;
+  }
+  .mailWrite,
+  .mailBody > section {
+    padding: 16px;
+    overflow: visible;
+  }
+  .mailBody > section {
+    border: 0;
+    border-top: 1px solid var(--line);
+  }
+  .mailBody iframe {
+    flex: none;
+    height: 70dvh;
+  }
+}
 @media (max-width: 900px) {
   .contractTools {
     flex-wrap: nowrap;

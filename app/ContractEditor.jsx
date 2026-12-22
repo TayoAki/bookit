@@ -3,7 +3,7 @@
 // customer signs. Loaded only when opened, to keep the editor out of the storefront.
 import { useEffect, useRef, useState } from "react";
 import { Node, mergeAttributes } from "@tiptap/core";
-import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
+import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import TextAlign from "@tiptap/extension-text-align";
 import {
@@ -20,6 +20,7 @@ import {
   contractUses,
   termsContract,
 } from "./contract";
+import { Tools, ask, fieldNode, useFullScreen } from "./editor";
 import "./contracts.css";
 
 // Tables and page breaks sit between paragraphs only, never inside a list or a cell.
@@ -41,32 +42,7 @@ const extensions = [
   TableRow,
   TableHeader,
   TableCell,
-  // A blank that Relay fills in from the booking.
-  Node.create({
-    name: "field",
-    group: "inline",
-    inline: true,
-    atom: true,
-    addAttributes: () => ({
-      name: {
-        parseHTML: (el) => el.getAttribute("data-field"),
-        renderHTML: ({ name }) => ({ "data-field": name }),
-      },
-    }),
-    parseHTML: () => [
-      {
-        tag: "span[data-field]",
-        getAttrs: (el) =>
-          Object.hasOwn(contractFields, el.getAttribute("data-field")) && null,
-      },
-    ],
-    renderHTML: ({ node, HTMLAttributes }) => [
-      "span",
-      HTMLAttributes,
-      contractFields[node.attrs.name] || "",
-    ],
-    renderText: ({ node }) => contractFields[node.attrs.name] || "",
-  }),
+  fieldNode(contractFields),
   Node.create({
     name: "pageBreak",
     group: "layout",
@@ -79,26 +55,7 @@ const extensions = [
   }),
 ];
 
-async function request(body) {
-  const lost =
-    "Relay could not be reached. Check your connection, then try again.";
-  const r = await fetch(
-    "/contract",
-    body
-      ? {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-          signal: AbortSignal.timeout(60000),
-        }
-      : { cache: "no-store" },
-  ).catch(() => {
-    throw Error(lost);
-  });
-  const result = await r.json().catch(() => ({}));
-  if (!r.ok) throw Error(result.error || lost);
-  return result;
-}
+const request = (body) => ask("/contract", body);
 const usedIn = (c) =>
   c.uses.length
     ? "Prints in " +
@@ -121,32 +78,8 @@ export default function ContractEditor({ d, close }) {
       .then((r) => set(r.contracts))
       .catch((e) => fail(e.message));
   };
-  useEffect(() => {
-    const el = box.current;
-    el.showModal();
-    load();
-    const leaving = (e) => dirty.current && e.preventDefault();
-    window.addEventListener("beforeunload", leaving);
-    // The editor has its own place in the browser's history, so Back asks about unsaved
-    // text, then goes to the list, then closes. Closing always goes through here.
-    const here = location.href,
-      stay = () => history.pushState(null, "", here);
-    stay();
-    const went = () => {
-      const { open, close } = now.current;
-      if (!mayLeave()) return stay();
-      if (!open || location.href !== here) return close();
-      stay();
-      toList();
-    };
-    window.addEventListener("popstate", went);
-    return () => {
-      window.removeEventListener("beforeunload", leaving);
-      window.removeEventListener("popstate", went);
-      el.close();
-    };
-  }, []);
-  now.current = { open, close };
+  useEffect(load, []);
+  useFullScreen(box, now);
   // Not while a save is on its way: its result would have nowhere to show.
   const mayLeave = () => {
     if (saving.current) return false;
@@ -164,6 +97,7 @@ export default function ContractEditor({ d, close }) {
   };
   const back = () => mayLeave() && toList();
   const shut = () => history.back();
+  now.current = { dirty, mayLeave, close, back: open && toList };
   const start = (name, body, uses = []) =>
     edit({ key: crypto.randomUUID(), name, body, uses });
   const change = async (c, op) => {
@@ -439,7 +373,7 @@ function Writer({ d, open, dirty, saving, back, saved }) {
           {busy === "save" ? "Saving…" : "Save"}
         </button>
       </div>
-      {editor && <Tools editor={editor} />}
+      {editor && <Tools editor={editor} fields={contractFields} tables />}
       {message && (
         <div className="contractNote" role={message.bad ? "alert" : "status"}>
           {message.text}
@@ -462,7 +396,9 @@ function Writer({ d, open, dirty, saving, back, saved }) {
               </span>
             </div>
             <Notes notes={preview.notes} />
+            {/* A new frame each time, or Back would step through old previews. */}
             <iframe
+              key={preview.url}
               src={preview.url + "#navpanes=0&view=FitH"}
               title="Contract preview"
             />
@@ -501,155 +437,3 @@ const Notes = ({ notes }) =>
       ))}
     </ul>
   ) : null;
-
-function Tools({ editor }) {
-  const on = useEditorState({
-    editor,
-    selector: ({ editor: e }) => ({
-      bold: e.isActive("bold"),
-      italic: e.isActive("italic"),
-      underline: e.isActive("underline"),
-      strike: e.isActive("strike"),
-      bulletList: e.isActive("bulletList"),
-      orderedList: e.isActive("orderedList"),
-      left:
-        !e.isActive({ textAlign: "center" }) &&
-        !e.isActive({ textAlign: "right" }),
-      center: e.isActive({ textAlign: "center" }),
-      right: e.isActive({ textAlign: "right" }),
-      block: e.isActive("heading")
-        ? String(e.getAttributes("heading").level)
-        : "0",
-      table: e.isActive("table"),
-      nested: e.isActive("table") || e.isActive("listItem"),
-      merge: e.can().mergeCells(),
-      split: e.can().splitCell(),
-      undo: e.can().undo(),
-      redo: e.can().redo(),
-    }),
-  });
-  const go = () => editor.chain().focus();
-  const tool = (label, Icon, act, { pressed, disabled } = {}) => (
-    <button
-      key={label}
-      type="button"
-      title={label}
-      aria-label={label}
-      aria-pressed={pressed}
-      disabled={disabled}
-      // Keeps the selection in the text.
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={() => act(go()).run()}
-    >
-      {Icon ? <Icon /> : label}
-    </button>
-  );
-  return (
-    <div className="contractTools" role="toolbar" aria-label="Formatting">
-      <select
-        aria-label="Text style"
-        value={on.block}
-        onChange={(e) => {
-          const level = Number(e.target.value);
-          (level ? go().setHeading({ level }) : go().setParagraph()).run();
-        }}
-      >
-        <option value="0">Text</option>
-        <option value="1">Title</option>
-        <option value="2">Heading</option>
-        <option value="3">Small heading</option>
-      </select>
-      <span>
-        {tool("Bold", I.Bold, (c) => c.toggleBold(), { pressed: on.bold })}
-        {tool("Italic", I.Italic, (c) => c.toggleItalic(), {
-          pressed: on.italic,
-        })}
-        {tool("Underline", I.Underline, (c) => c.toggleUnderline(), {
-          pressed: on.underline,
-        })}
-        {tool("Strikethrough", I.Strikethrough, (c) => c.toggleStrike(), {
-          pressed: on.strike,
-        })}
-      </span>
-      <span>
-        {tool("Bullet list", I.List, (c) => c.toggleBulletList(), {
-          pressed: on.bulletList,
-        })}
-        {tool("Numbered list", I.ListOrdered, (c) => c.toggleOrderedList(), {
-          pressed: on.orderedList,
-        })}
-      </span>
-      <span>
-        {tool("Align left", I.AlignLeft, (c) => c.unsetTextAlign(), {
-          pressed: on.left,
-        })}
-        {tool("Align center", I.AlignCenter, (c) => c.setTextAlign("center"), {
-          pressed: on.center,
-        })}
-        {tool("Align right", I.AlignRight, (c) => c.setTextAlign("right"), {
-          pressed: on.right,
-        })}
-      </span>
-      <span>
-        {tool(
-          "Table",
-          I.Table,
-          (c) => c.insertTable({ rows: 3, cols: 2, withHeaderRow: true }),
-          { disabled: on.nested },
-        )}
-        {tool("Line", I.Minus, (c) => c.setHorizontalRule())}
-        {tool(
-          "Page break",
-          I.SeparatorHorizontal,
-          (c) => c.insertContent({ type: "pageBreak" }),
-          { disabled: on.nested },
-        )}
-      </span>
-      <select
-        aria-label="Insert a booking detail"
-        value=""
-        onChange={(e) => {
-          // In the style of the text around it, which carries on after it.
-          const { storedMarks, selection } = editor.state,
-            marks = storedMarks || selection.$from.marks();
-          go()
-            .insertContent({
-              type: "field",
-              attrs: { name: e.target.value },
-              marks: marks.map((m) => m.toJSON()),
-            })
-            .run();
-        }}
-      >
-        <option value="" disabled>
-          Insert booking detail…
-        </option>
-        {Object.entries(contractFields).map(([k, label]) => (
-          <option key={k} value={k}>
-            {label}
-          </option>
-        ))}
-      </select>
-      <span>
-        {tool("Undo", I.Undo2, (c) => c.undo(), { disabled: !on.undo })}
-        {tool("Redo", I.Redo2, (c) => c.redo(), { disabled: !on.redo })}
-      </span>
-      {on.table && (
-        <div role="group" aria-label="Table">
-          {tool("Add row", null, (c) => c.addRowAfter())}
-          {tool("Add column", null, (c) => c.addColumnAfter())}
-          {tool("Delete row", null, (c) => c.deleteRow())}
-          {tool("Delete column", null, (c) => c.deleteColumn())}
-          {tool("Heading row", null, (c) => c.toggleHeaderRow())}
-          {tool("Merge cells", null, (c) => c.mergeCells(), {
-            disabled: !on.merge,
-          })}
-          {tool("Split cell", null, (c) => c.splitCell(), {
-            disabled: !on.split,
-          })}
-          {tool("Delete table", null, (c) => c.deleteTable())}
-        </div>
-      )}
-    </div>
-  );
-}

@@ -20,7 +20,7 @@ export default {
         ],
       },
       {
-        source: "/:area(console|recover|balance)/:path*",
+        source: "/:area(console|recover|balance|unsubscribe)/:path*",
         headers: [{ key: "X-Frame-Options", value: "DENY" }],
       },
       {

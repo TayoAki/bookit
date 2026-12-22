@@ -1,0 +1,581 @@
+// The emails a store's customers get, shared by the Emails page (Emails.jsx), the server
+// that sends them (server/letters.mjs) and the worker that decides who is due one
+// (server/emails.mjs). An owner can switch each one off, change its timing and rewrite its
+// subject and message. Relay always adds the booking details, the button and, on offers,
+// the postal address and the unsubscribe link, so no wording can lose them.
+import { cleanDocument, inline, p } from "./contract.js";
+import { date } from "./lib.js";
+
+// Blanks Relay fills in.
+const booking = {
+  first_name: "First name",
+  customer_name: "Customer name",
+  store_name: "Store name",
+  store_email: "Store email",
+  booking_number: "Booking number",
+  event_day: "Event day",
+  start: "Start",
+  end: "End",
+  items: "Items",
+  place: "Delivery address or pickup",
+  total: "Total",
+  paid: "Paid so far",
+  balance: "Left to pay",
+};
+const happened = { update: "What happened" };
+export const emailGroups = [
+  "Before they book",
+  "The booking",
+  "The event",
+  "Afterwards",
+  "If plans change",
+];
+const days = (value, min, max, text) => ({
+  value,
+  min,
+  max,
+  unit: "days",
+  text,
+});
+
+// In the order a customer gets them. `offer` marks the ones that ask for business: they
+// start off, need permission in some countries and carry an unsubscribe link.
+export const emailKinds = {
+  welcome: {
+    name: "Welcome",
+    group: 0,
+    offer: true,
+    when: "Right after someone joins your email list",
+    fields: {
+      first_name: booking.first_name,
+      store_name: booking.store_name,
+      store_email: booking.store_email,
+    },
+    subject: "Welcome to {store_name}",
+    body: [
+      "Hi {first_name},",
+      "Thank you for joining our list. We will write when there is something worth knowing: new items, open dates and offers.",
+    ],
+  },
+  quote: {
+    name: "Quote follow-up",
+    group: 0,
+    offer: true,
+    when: "While a quote is waiting for an answer",
+    timing: {
+      after: days(2, 1, 14, "after you send it"),
+      before: days(2, 1, 10, "before it runs out"),
+    },
+    fields: { ...booking, quote_until: "Quote open until" },
+    subject: "Your quote for {event_day}",
+    body: [
+      "Hi {first_name},",
+      "We are checking in about your quote. It is open until {quote_until}.",
+      "We have just sent it to you again in a separate email, with a button to accept it. Is there a question, or something to change? Reply to this email.",
+    ],
+  },
+  requested: {
+    name: "Booking request received",
+    group: 1,
+    when: "When a customer books in your store",
+    fields: booking,
+    subject: "We got your booking request #{booking_number}",
+    body: [
+      "Hi {first_name},",
+      "Thank you for your booking request with {store_name}. Here is what you asked for.",
+    ],
+  },
+  finish: {
+    name: "Finish your booking",
+    group: 1,
+    when: "When a payment or a signature is still missing",
+    timing: {
+      hours: {
+        value: 6,
+        min: 1,
+        max: 48,
+        unit: "hours",
+        text: "before an unpaid hold ends",
+      },
+      days: days(5, 1, 30, "before the event, if the agreement is not signed"),
+    },
+    fields: { ...booking, ...happened },
+    subject: "{update}: booking #{booking_number}",
+    body: [
+      "Hi {first_name},",
+      "Your booking with {store_name} still needs one step from you.",
+    ],
+  },
+  reserved: {
+    name: "Booking confirmed",
+    group: 1,
+    when: "When a booking is confirmed, or changed after that",
+    fields: { ...booking, ...happened },
+    subject: "{update}: {event_day}",
+    body: ["Hi {first_name},", "{update}. Here is what we have down for you."],
+  },
+  paid: {
+    name: "Payment received",
+    group: 1,
+    when: "When a payment comes in",
+    fields: { ...booking, ...happened },
+    subject: "{update}",
+    body: ["Hi {first_name},", "Thank you. We received your payment."],
+  },
+  balance: {
+    name: "Balance due",
+    group: 1,
+    when: "The number of days before the rental that you chose under Settings, or when you press Email the balance",
+    fields: { ...booking, ...happened },
+    subject: "{update} for booking #{booking_number}",
+    body: ["Hi {first_name},", "Here is what is left to pay for your booking."],
+  },
+  ready: {
+    name: "Get ready",
+    group: 2,
+    when: "Before the event, with what each item needs",
+    timing: { days: days(3, 2, 14, "before the event") },
+    fields: booking,
+    subject: "Your rental is coming up on {event_day}",
+    body: [
+      "Hi {first_name},",
+      "Your booking is almost here. Please check the details below, and reply if anything has changed.",
+    ],
+  },
+  tomorrow: {
+    name: "Pickup or delivery tomorrow",
+    group: 2,
+    when: "The day before the rental starts",
+    fields: { ...booking, ...happened },
+    subject: "{update}: booking #{booking_number}",
+    body: ["Hi {first_name},", "See you tomorrow. Here are the details."],
+  },
+  out: {
+    name: "Picked up or delivered",
+    group: 2,
+    when: "When you hand the order over",
+    fields: { ...booking, ...happened },
+    subject: "{update}: booking #{booking_number}",
+    body: [
+      "Hi {first_name},",
+      "Your order is with you now. We hope it goes well.",
+    ],
+  },
+  back: {
+    name: "Return or collection tomorrow",
+    group: 2,
+    when: "The day before the rental ends",
+    fields: { ...booking, ...happened },
+    subject: "{update}: booking #{booking_number}",
+    body: [
+      "Hi {first_name},",
+      "Your rental ends tomorrow. Please have everything ready.",
+    ],
+  },
+  overdue: {
+    name: "Return overdue",
+    group: 2,
+    when: "Every day until a late pickup order is back",
+    fields: booking,
+    subject: "Return overdue: booking #{booking_number}",
+    body: [
+      "Hi {first_name},",
+      "Your rental was due back on {end}. Please bring it back today, or reply to tell us when you can.",
+    ],
+  },
+  returned: {
+    name: "Returned or collected",
+    group: 3,
+    when: "When the order is back with you",
+    fields: { ...booking, ...happened },
+    subject: "{update}: booking #{booking_number}",
+    body: ["Hi {first_name},", "Thank you for renting with {store_name}."],
+  },
+  missing: {
+    name: "Missing or broken items",
+    group: 3,
+    when: "When you set or change a charge for them",
+    fields: booking,
+    subject: "Missing or broken items: booking #{booking_number}",
+    body: ["Hi {first_name},", "Here is an update on the items you returned."],
+  },
+  review: {
+    name: "Thank you, please review us",
+    group: 3,
+    offer: true,
+    when: "Once everything is back and paid",
+    timing: { days: days(1, 1, 7, "after everything is back") },
+    fields: booking,
+    subject: "How was it, {first_name}?",
+    body: [
+      "Hi {first_name},",
+      "Thank you for renting with {store_name}. Would you leave us a short review? It helps other people find us.",
+    ],
+  },
+  rain: {
+    name: "Rain check ending",
+    group: 3,
+    when: "Before an unused rain check runs out",
+    timing: { days: days(30, 7, 90, "before it runs out") },
+    fields: {
+      ...booking,
+      rain_amount: "Rain check left",
+      rain_until: "Rain check ends",
+    },
+    subject: "Your rain check ends on {rain_until}",
+    body: [
+      "Hi {first_name},",
+      "You still have {rain_amount} to use with {store_name}. Choose a new date before {rain_until}.",
+    ],
+  },
+  canceled: {
+    name: "Booking canceled",
+    group: 4,
+    when: "When a booking is canceled",
+    fields: booking,
+    subject: "Booking #{booking_number} is canceled",
+    body: ["Hi {first_name},", "Your booking has been canceled."],
+  },
+  lapsed: {
+    name: "Hold ended",
+    group: 4,
+    when: "When an unpaid request runs out of time",
+    fields: booking,
+    subject: "Your hold for {event_day} has ended",
+    body: [
+      "Hi {first_name},",
+      "We could not keep holding booking #{booking_number}, so its items are open to other customers again. Still want them? Reply and we will see what we can do.",
+    ],
+  },
+  refund: {
+    name: "Refund",
+    group: 4,
+    when: "When you refund a payment",
+    fields: { ...booking, ...happened },
+    subject: "{update}",
+    body: [
+      "Hi {first_name},",
+      "We have refunded you. Card refunds usually take a few business days to arrive.",
+    ],
+  },
+  credit: {
+    name: "Rain check used",
+    group: 4,
+    when: "When you use a rain check for a booking",
+    fields: booking,
+    subject: "Rain check applied to booking #{booking_number}",
+    body: ["Hi {first_name},", "We used your rain check for this booking."],
+  },
+  // Not on the Emails page: these answer something a person just did, so they have no
+  // switch, and the store follows up the last one in person.
+  link: {
+    name: "Payment link",
+    hidden: true,
+    always: true,
+    fields: booking,
+    subject: "Payment link for booking #{booking_number}",
+    body: ["Hi {first_name},", "You can pay by card with the button below."],
+  },
+  invoice: {
+    name: "Invoice",
+    hidden: true,
+    always: true,
+    fields: { ...booking, ...happened },
+    subject: "{update} from {store_name}",
+    body: ["Hi {first_name},", "Here is your invoice."],
+  },
+  kept: {
+    name: "Security deposit kept",
+    hidden: true,
+    fields: { ...booking, ...happened },
+    subject: "{update}: booking #{booking_number}",
+    body: [
+      "Hi {first_name},",
+      "We kept this amount from your security deposit. Reply to this email if you have a question about it.",
+    ],
+  },
+  accepted: {
+    name: "Quote accepted, not confirmed",
+    hidden: true,
+    fields: booking,
+    subject:
+      "Quote accepted: the store will contact you to confirm your booking",
+    body: [
+      "Hi {first_name},",
+      "Thank you for accepting our quote. We will contact you to confirm your booking.",
+    ],
+  },
+};
+const defaults = (k) => ({
+  subject: inline([emailKinds[k].subject]),
+  body: { type: "doc", content: emailKinds[k].body.map((v) => p(v)) },
+});
+
+export const HOURS = { from: 9, to: 18 };
+export const SIGNUP = {
+  title: "Hear about open dates and offers",
+  text: "Join our email list. We write now and then, and you can leave at any time.",
+  button: "Sign me up",
+  delay: 15,
+};
+// "2 days after you send it, and 2 days before it runs out".
+export const timingText = (kind, timing) =>
+  Object.entries(emailKinds[kind].timing || {})
+    .map(([k, { unit, text }]) => {
+      const n = timing[k];
+      return n + " " + (n === 1 ? unit.replace(/s$/, "") : unit) + " " + text;
+    })
+    .join(", and ");
+// One email as this store has it: Relay's own version with the owner's changes over it.
+export function emailSetup(w, kind) {
+  const known = emailKinds[kind],
+    own = w.emails?.kinds?.[kind] || {},
+    timing = Object.fromEntries(
+      Object.entries(known.timing || {}).map(([k, v]) => [
+        k,
+        own.timing?.[k] ?? v.value,
+      ]),
+    );
+  return {
+    ...defaults(kind),
+    ...(own.subject ? { subject: own.subject, body: own.body } : {}),
+    edited: !!own.subject,
+    timing,
+    on: known.offer
+      ? !!own.on
+      : !!known.always || (w.prefs?.notify !== false && (own.on ?? true)),
+  };
+}
+
+const LIMITS = { characters: 5000, nodes: 600, depth: 8 };
+const blocks = ["paragraph", "heading", "bulletList", "orderedList"];
+const words = ["text", "hardBreak", "field"];
+const holds = {
+  doc: blocks,
+  paragraph: words,
+  heading: words,
+  bulletList: ["listItem"],
+  orderedList: ["listItem"],
+  listItem: ["paragraph", "bulletList", "orderedList"],
+};
+// Checks an owner's wording and returns it built from known pieces only.
+export function cleanEmail(kind, { subject, body }, coupons = []) {
+  const refuse = (message) => {
+    throw Object.assign(Error(message), { status: 400 });
+  };
+  const { fields, name } = emailKinds[kind],
+    noun = "message";
+  const clean = {
+    subject: cleanDocument(
+      { type: "doc", content: [{ type: "paragraph", content: subject }] },
+      {
+        noun: "subject",
+        fields,
+        limits: { characters: 150, nodes: 60, depth: 4 },
+        holds: { doc: ["paragraph"], paragraph: ["text", "field"] },
+      },
+    ).content[0].content.map(({ marks, ...v }) =>
+      v.type === "text" ? { ...v, text: v.text.replace(/\s+/g, " ") } : v,
+    ),
+    body: cleanDocument(body, { noun, fields, limits: LIMITS, holds }),
+  };
+  // Google takes down reviews that were given for a reward, and can act against the store.
+  if (kind === "review") {
+    const said = (
+      plain(clean.subject, {}) +
+      " " +
+      emailText(clean.body, {})
+    ).toLowerCase();
+    if (
+      /\b(coupon|discount|voucher|gift card|promo code)\b|% off/.test(said) ||
+      coupons.some((c) =>
+        said.split(/[^\p{L}\p{N}_-]+/u).includes(String(c).toLowerCase()),
+      )
+    )
+      refuse(
+        "“" +
+          name +
+          "” cannot offer a coupon or discount. Google removes reviews that were given for a reward.",
+      );
+  }
+  return clean;
+}
+
+// Text with its fields filled in. A field with nothing in it takes the space before it
+// along, so "Hi {first_name}," reads "Hi," when the name is not known.
+export const plain = (nodes, values) =>
+  (nodes || [])
+    .map((n) =>
+      n.type === "text"
+        ? n.text
+        : n.type === "hardBreak"
+          ? "\n"
+          : (values[n.attrs.name] ?? "") || "\u0000",
+    )
+    .join("")
+    .replace(/ ?\u0000/g, "")
+    .trim();
+export function emailText(doc, values) {
+  const block = (n, indent = "") => {
+    if (n.type === "bulletList" || n.type === "orderedList")
+      return n.content
+        .map(
+          (item, i) =>
+            indent +
+            (n.type === "orderedList"
+              ? (n.attrs?.start ?? 1) + i + ". "
+              : "- ") +
+            item.content
+              .map((v) => block(v, indent + "  "))
+              .join("\n")
+              .trimStart(),
+        )
+        .join("\n");
+    return indent + plain(n.content, values);
+  };
+  return doc.content.map((n) => block(n)).join("\n\n");
+}
+const escape = (v) =>
+  String(v ?? "").replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
+  );
+export { escape as escapeHtml };
+export function emailHtml(doc, values) {
+  const tags = { bold: "strong", italic: "em", underline: "u", strike: "s" };
+  const run = (nodes) =>
+    (nodes || [])
+      .map((n) => {
+        const text =
+          n.type === "hardBreak"
+            ? "<br>"
+            : n.type === "field"
+              ? escape(values[n.attrs.name] || "\u0000")
+              : escape(n.text);
+        return (n.marks || []).reduce(
+          (v, m) =>
+            tags[m.type] ? `<${tags[m.type]}>${v}</${tags[m.type]}>` : v,
+          text,
+        );
+      })
+      .join("")
+      .replace(/ ?((?:<[^>]+>)*)\u0000/g, "$1");
+  const block = (n) => {
+    const align = n.attrs?.textAlign ? `text-align:${n.attrs.textAlign};` : "";
+    if (n.type === "heading")
+      return `<p style="margin:0 0 12px;font-size:19px;line-height:1.35;font-weight:700;${align}">${run(n.content)}</p>`;
+    if (n.type === "paragraph")
+      return `<p style="margin:0 0 14px;${align}">${run(n.content)}</p>`;
+    const tag = n.type === "orderedList" ? "ol" : "ul";
+    return `<${tag}${n.attrs?.start > 1 ? ` start="${n.attrs.start}"` : ""} style="margin:0 0 14px;padding-left:22px">${n.content
+      .map((item) => `<li>${item.content.map(block).join("")}</li>`)
+      .join("")}</${tag}>`;
+  };
+  return doc.content.map(block).join("");
+}
+
+// ---- Offers: who may get them, by the country the store is in.
+// Sources: the FTC's CAN-SPAM guide; Canada's Act S.C. 2010, c. 23, sections 6 and 10
+// (a purchase or lease within two years, an inquiry within six months); the ICO's guide
+// to electronic mail marketing. Everywhere else only people who agreed.
+export const offerRules = {
+  "United States": "anyone who has not unsubscribed",
+  Canada:
+    "people who signed up, people who rented in the last two years, and people who asked for a quote in the last six months",
+};
+// The country as the list above spells it: a business may have typed "USA".
+export const countryName = (v) => {
+  const name = String(v || "").trim();
+  return /^(u\.?s\.?(a\.?)?|united states of america|america)$/i.test(name)
+    ? "United States"
+    : /^(ca|can)$/i.test(name)
+      ? "Canada"
+      : name;
+};
+export const offerRule = (country) =>
+  offerRules[countryName(country)] || "people who signed up";
+// Why this store cannot send any offer now, or "".
+export const storeStop = (w) =>
+  w.plan === "Starter"
+    ? "Offers need the Growth or Pro plan."
+    : !w.config?.address || !w.config?.country
+      ? "Add your postal address and country first."
+      : w.emails?.paused
+        ? "Relay paused this store's offers after spam reports."
+        : "";
+// Why this address may not get an offer now, or "" when it may. `rented` and `asked` are
+// the latest days they rented something and asked for a quote.
+export function offerStop(w, contact, { rented, asked } = {}, today = date()) {
+  const stop = storeStop(w);
+  if (stop) return stop;
+  if (contact?.unsubscribed) return "They unsubscribed.";
+  if (contact?.bounced) return "Email to this address bounces.";
+  const country = countryName(w.config.country);
+  if (contact?.consent || country === "United States") return "";
+  const months = (n) => {
+    const d = new Date(today + "T12:00:00Z");
+    d.setUTCMonth(d.getUTCMonth() - n);
+    return d.toISOString().slice(0, 10);
+  };
+  if (
+    country === "Canada" &&
+    ((rented && rented > months(24)) || (asked && asked > months(6)))
+  )
+    return "";
+  return "They have not signed up for offers.";
+}
+
+// ---- The sign-up form in the store.
+// What a store's coupon gives, in words, or "" when it cannot be used now.
+export function couponText(d, code, today = date()) {
+  const v = (d.coupons || []).find((c) => c.name === code);
+  if (
+    !code ||
+    !v?.enabled ||
+    d.settings.noCodes ||
+    (v.end && v.end < today) ||
+    (v.limit && d.orders?.filter((o) => o.code === code).length >= v.limit)
+  )
+    return "";
+  return v.kind === "Percentage"
+    ? v.value / 100 + "% off"
+    : (d.settings.currency || "USD") +
+        " " +
+        (v.value / 100).toFixed(v.value % 100 ? 2 : 0) +
+        " off";
+}
+// What sits beside the box people tick at checkout or on their account.
+export const offersText = (store) =>
+  "Email me offers and news from " + store + ". I can unsubscribe any time.";
+// Whether this address gets offers as things stand, for the box on a customer's account.
+export const getsOffers = (w, contact, standing) =>
+  contact?.consent && !contact.unsubscribed
+    ? true
+    : offerStop(w, contact, standing) === "";
+export const consentText = (store) =>
+  "By signing up you agree to get offers and news from " +
+  store +
+  " by email. You can unsubscribe at any time.";
+// What the public store page shows, or null when the store does not collect sign-ups.
+export function signupView(w) {
+  const s = w.emails?.signup;
+  if (!s || (!s.popup && !s.footer) || storeStop(w)) return null;
+  const { title, text, button, delay } = { ...SIGNUP, ...s };
+  return {
+    popup: !!s.popup,
+    footer: !!s.footer,
+    title,
+    text,
+    button,
+    delay,
+    offer: couponText(w.data, s.coupon),
+    consent: consentText(w.data.settings.name),
+  };
+}
+export const validEmail = (v) =>
+  typeof v === "string" &&
+  v.length <= 150 &&
+  /^[^\s@,<>"]+@[^\s@,<>"]+\.[^\s@,<>"]+$/.test(v);

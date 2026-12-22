@@ -97,14 +97,6 @@ export function AddressBook({ person }) {
           Add address
         </button>
       )}
-      <label className="check">
-        <input
-          type="checkbox"
-          name="marketing"
-          defaultChecked={person.marketing}
-        />
-        Subscribed to marketing emails
-      </label>
     </>
   );
 }

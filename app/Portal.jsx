@@ -16,6 +16,7 @@ async function challenge(key) {
   return window.grecaptcha.execute(key, { action: "register" });
 }
 import { AddressBook } from "./Customer";
+import { offersText } from "./emails";
 import { useState } from "react";
 export function AccountSettings({ d }) {
   const s = d.settings;
@@ -339,6 +340,14 @@ export function Portal({ link, d, reload, money, close, again }) {
               <input name="phone" defaultValue={u.phone} />
             </label>
             <AddressBook person={u} />
+            <label className="check">
+              <input
+                type="checkbox"
+                name="marketing"
+                defaultChecked={u.marketing}
+              />
+              {offersText(s.name)}
+            </label>
           </>
         )}
         {mode === "redeem" && (

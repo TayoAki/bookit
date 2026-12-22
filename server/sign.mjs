@@ -1,8 +1,8 @@
 // SignuDoc (https://github.com/nyllon-software/signudoc, MIT) is the signing engine
 // behind Relay's rental agreements. Relay talks to one SignuDoc install through its
 // documented API (/api/v1) and receives its Standard Webhooks deliveries.
-import { createHmac, timingSafeEqual } from "node:crypto";
 import { need } from "./db.mjs";
+import { signedEvent } from "./signed.mjs";
 
 const base = () => (process.env.SIGNUDOC_URL || "").replace(/\/+$/, "");
 export const signing = () =>
@@ -92,6 +92,9 @@ export async function createEnvelope({
 }
 export const envelope = async (envelopeId) =>
   (await call("/api/v1/envelopes/" + segment(envelopeId))).json();
+// Emails the signer their link again. SignuDoc allows one a day and answers 429 sooner.
+export const remindSigner = (envelopeId) =>
+  json(`/api/v1/envelopes/${segment(envelopeId)}/remind`, "POST", {});
 export const voidEnvelope = (envelopeId, reason) =>
   json(`/api/v1/envelopes/${segment(envelopeId)}/void`, "POST", { reason });
 export const embedLink = async (envelopeId, signerId, origin) =>
@@ -114,35 +117,8 @@ export function agreementStatus(env) {
   return env.signers?.some((s) => s.viewedAt) ? "viewed" : "sent";
 }
 
-// Standard Webhooks check: base64 HMAC-SHA256 of "id.timestamp.body", keyed with the
-// bytes after "whsec_", in a "v1,<signature>" list; deliveries older than 5 minutes
-// are refused. Returns the parsed event, or null.
-export function webhookEvent(headers, raw) {
-  const msgId = headers.get("webhook-id"),
-    stamp = headers.get("webhook-timestamp"),
-    sigs = headers.get("webhook-signature");
-  if (!msgId || !stamp || !sigs || !signing()) return null;
-  if (!(Math.abs(Date.now() / 1000 - Number(stamp)) <= 300)) return null;
-  const secret = Buffer.from(
-    process.env.SIGNUDOC_WEBHOOK_SECRET.replace(/^whsec_/, ""),
-    "base64",
-  );
-  const expected = createHmac("sha256", secret)
-    .update(`${msgId}.${stamp}.${raw}`)
-    .digest();
-  const ok = sigs.split(" ").some((part) => {
-    const [version, value] = part.split(",");
-    const given = Buffer.from(value || "", "base64");
-    return (
-      version === "v1" &&
-      given.length === expected.length &&
-      timingSafeEqual(given, expected)
-    );
-  });
-  if (!ok) return null;
-  try {
-    return { ...JSON.parse(raw), id: msgId };
-  } catch {
-    return null;
-  }
-}
+// The event in a delivery from SignuDoc, or null when it is not signed with our secret.
+export const webhookEvent = (headers, raw) =>
+  signing()
+    ? signedEvent(headers, raw, process.env.SIGNUDOC_WEBHOOK_SECRET)
+    : null;

@@ -317,7 +317,7 @@ DO $$ DECLARE t text; BEGIN
  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='relay_runtime') THEN
   CREATE ROLE relay_runtime NOINHERIT NOLOGIN NOSUPERUSER NOBYPASSRLS;
  END IF;
- FOREACH t IN ARRAY ARRAY['spaces','products','customers','orders','payments','inventory_movements','booking_lines','r_kits','r_rules','r_tasks','r_blocks','r_groups','r_coupons','r_rulesets','r_documents','r_templates','r_holds','support','invoices','media','audit','jobs'] LOOP
+ FOREACH t IN ARRAY ARRAY['spaces','products','customers','orders','payments','inventory_movements','booking_lines','r_kits','r_rules','r_tasks','r_blocks','r_groups','r_coupons','r_rulesets','r_documents','r_templates','r_holds','support','invoices','media','audit','jobs','contacts'] LOOP
   EXECUTE format('DROP POLICY IF EXISTS service ON %I',t);
   EXECUTE format('CREATE POLICY service ON %I TO relay_runtime USING (true) WITH CHECK (true)',t);
   EXECUTE format('GRANT SELECT,INSERT,UPDATE,DELETE ON %I TO relay_runtime',t);
@@ -335,4 +335,8 @@ CREATE TABLE IF NOT EXISTS recovery_codes (
 );
 GRANT SELECT,INSERT,DELETE ON recovery_codes TO relay_runtime;
 CREATE INDEX IF NOT EXISTS session_owner ON sessions(who,expires);
+-- "Subscribed to marketing emails" was a tick on the customer with no date. It becomes
+-- a contact, which keeps when and where they agreed from now on.
+INSERT INTO contacts(space,email,name,consent,source) SELECT space,lower(f_email),coalesce(f_name,''),now(),'Ticked before Relay kept dates' FROM customers WHERE record->>'marketing'='true' AND f_email LIKE '%@%' ON CONFLICT DO NOTHING;
+UPDATE customers SET record=record-'marketing' WHERE record ? 'marketing';
 INSERT INTO core_version VALUES(1) ON CONFLICT DO NOTHING;COMMIT;

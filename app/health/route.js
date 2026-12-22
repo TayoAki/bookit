@@ -14,9 +14,9 @@ export async function GET() {
     const result = await one(
       pool,
       `select exists(select 1 from heartbeat where id=$1 and at>now()-interval '2 minutes') as worker,
-        (select count(*)::int from jobs where sent is null and tries>=6) as failed,
+        (select count(*)::int from jobs where sent is null and tries>=6 and coalesce(state,'queued')='queued') as failed,
         exists(select 1 from heartbeat where id=$3 and at>coalesce((select at from heartbeat where id=$2),'-infinity')) as rejected,
-        exists(select 1 from jobs where sent is null and tries>=6 and due>now()-interval '1 day')
+        exists(select 1 from jobs where sent is null and tries>=6 and coalesce(state,'queued')='queued' and due>now()-interval '1 day')
           and not exists(select 1 from heartbeat where id=$2 and at>now()-interval '1 day') as failing`,
       beats.worker,
       beats.mailAccepted,

@@ -8,18 +8,11 @@ import {
   guard,
   failure,
   audit,
-  mail,
   local,
   hash,
 } from "./db.mjs";
-import {
-  notice,
-  notifyOwners,
-  sweep,
-  money,
-  balanceEmail,
-  facts,
-} from "./jobs.mjs";
+import { notifyOwners, sweep, balanceEmail } from "./jobs.mjs";
+import { facts, money, owed, send } from "./letters.mjs";
 import { signing } from "./sign.mjs";
 import { reserve } from "./booking.mjs";
 import {
@@ -62,16 +55,18 @@ function ledger(o, entry) {
   o.cardPaid = (o.cardPaid || 0) + entry.amount;
   (o.payments ??= []).push({ date: today(), method: "Stripe", ...entry });
 }
-async function record(c, w, o, pi, amount, extra = {}, label) {
+async function record(c, w, o, pi, amount, extra = {}) {
   ledger(o, { amount, pi, remaining: Math.max(0, amount), ...extra });
-  await notice(
-    c,
-    w,
+  const [kind, what] = extra.deposit
+    ? ["kept", "Security deposit kept"]
+    : amount > 0
+      ? ["paid", "Payment received"]
+      : ["refund", "Refund issued"];
+  await send(c, w, kind, {
     o,
-    (label || (amount > 0 ? "Payment received" : "Refund issued")) +
-      " · " +
-      money(w, amount),
-  );
+    values: { update: what + ": " + money(w, amount) },
+    lines: [what + ": " + money(w, amount), kind === "paid" && owed(w, o)],
+  });
 }
 // The card payment that a refund was taken from.
 const sourcePayment = (o, pi) =>
@@ -274,18 +269,22 @@ export async function offerLink(
   session,
   amount,
   hold,
-  body,
-  quiet = false,
+  { quiet = false, lines, after } = {},
 ) {
   o.checkout = { id: session.id, url: session.url, amount, hold };
   if (quiet) return;
-  await mail(
-    c,
-    w.id,
-    w.data.people.find((p) => p.id === o.c)?.email,
-    "Payment link · " + w.data.settings.name,
-    body || "Order #" + o.id + "\n" + session.url,
-  );
+  await send(c, w, "link", {
+    o,
+    lines: lines || [
+      hold
+        ? "Security deposit: " +
+          money(w, amount) +
+          ". It is held on your card, not charged."
+        : "To pay now: " + money(w, amount),
+    ],
+    button: { label: "Pay by card", url: session.url },
+    after,
+  });
 }
 // What a pay link may charge: the whole balance or, before anything is paid, just the
 // booking deposit. A booking that is closed or paid has nothing to charge.
@@ -467,7 +466,7 @@ export async function pay(req) {
       if (b.op === "remind") {
         const email = w.data.people.find((p) => p.id === o.c)?.email;
         need(total(o) - o.paid >= 50, "Nothing is due on this order.", 409);
-        result.link = await balanceEmail(c, w, o);
+        result.link = await balanceEmail(c, w, o, { force: true });
         result.message = email
           ? "Emailed to " + email + ". You can also copy the link and text it:"
           : "This customer has no email address. Copy the link and send it:";
@@ -492,7 +491,7 @@ export async function pay(req) {
           opts,
           b.link ? "/balance" : "/",
         );
-        await offerLink(c, w, o, session, amount, hold, "", !!b.link);
+        await offerLink(c, w, o, session, amount, hold, { quiet: !!b.link });
         result.url = session.url;
         if (hold && holdMayLapse(o))
           result.message =
@@ -579,15 +578,7 @@ export async function pay(req) {
               409,
             );
             o.kept = (o.kept || 0) + amount;
-            await record(
-              c,
-              w,
-              o,
-              pi,
-              amount,
-              { deposit: true },
-              "Security deposit kept",
-            );
+            await record(c, w, o, pi, amount, { deposit: true });
             // It pays for missing or broken pieces first, if any were charged.
             cover(o);
           } else await stripe.paymentIntents.cancel(pi, {}, opts);

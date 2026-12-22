@@ -893,6 +893,7 @@ export default function Console() {
                   <p>
                     {v.users} staff · {Math.ceil(v.bytes / 1024)} KB ·{" "}
                     {v.failed} failed messages
+                    {v.paused && " · offers paused after spam reports"}
                   </p>
                   <div className="bRow">
                     {v.id !== d.space &&
@@ -908,6 +909,10 @@ export default function Console() {
                     )}
                     {Number(v.failed) > 0 &&
                       btn("retry", "Retry failed emails", { target: v.id })}
+                    {v.paused &&
+                      btn("resumeOffers", "Allow offers again", {
+                        target: v.id,
+                      })}
                   </div>
                   {form(
                     "inspect",

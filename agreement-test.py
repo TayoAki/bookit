@@ -432,7 +432,7 @@ check("customer signs the quote from SignuDoc's email", signed.get("ok"), signed
 check("SignuDoc's webhook records the acceptance", wait_for(q1, "signed"), agreement(q1))
 o, aq = order(q1), agreement(q1)
 check("accepting the quote reserves the booking", o["status"] == "Reserved" and aq.get("accepted") == "reserved", (o["status"], aq))
-check("the customer is told once that the booking is reserved", len(mails(who, "Reserved")) == 1, mails(who, "Reserved"))
+check("the customer is told once that the booking is reserved", len(mails(who, "Booking confirmed")) == 1, mails(who, "Booking confirmed"))
 check("the owner is told it was accepted and is reserved",
       len(owner_mail(q1, "accepted")) == 1 and "now reserved" in owner_mail(q1, "accepted")[0], owner_mail(q1, "accepted"))
 check("the payment link waits for the worker", aq.get("payment") == "pending" and not o.get("checkout"), aq)
@@ -453,7 +453,7 @@ run_worker()
 check("a second worker pass sends no second link", len(mails(who, "Payment link")) == 1)
 webhook("envelope.completed", envelope(aq["envelope"]))
 check("the same acceptance arriving again changes nothing",
-      len(owner_mail(q1, "accepted")) == 1 and len(mails(who, "Reserved")) == 1 and agreement(q1).get("payment") == "sent", agreement(q1))
+      len(owner_mail(q1, "accepted")) == 1 and len(mails(who, "Booking confirmed")) == 1 and agreement(q1).get("payment") == "sent", agreement(q1))
 flat = " ".join(quote_pdf.split())
 check("the signed quote reads as a quote with its validity", "Quote" in flat and "valid for 14 days" in flat
       and "accepts it and books the rental" in flat and "Rental agreement" not in flat, flat[:400])
@@ -504,7 +504,7 @@ def held(oid, who, why):
     return (ag.get("status") == "signed" and ag.get("accepted") == "unconfirmed" and why in ag.get("problem", "")
             and order(oid)["status"] == "Draft" and not ag.get("payment")
             and len(told) == 1 and why in told[0] and "now reserved" not in told[0]
-            and len(mails(who, "the store will contact you")) == 1 and not mails(who, "Reserved"))
+            and len(mails(who, "the store will contact you")) == 1 and not mails(who, "Booking confirmed"))
 
 
 signed = done[q6]
@@ -540,12 +540,12 @@ check("a draft whose prices are out of date cannot be quoted until it is saved a
 # --- The store acts while the quote is out
 signed = done[q12]
 check("reserved by hand first: the signature is recorded, the customer is told once and gets the payment link",
-      reserved == 200 and agreement(q12).get("accepted") == "reserved" and len(mails(who12, "Reserved")) == 1
+      reserved == 200 and agreement(q12).get("accepted") == "reserved" and len(mails(who12, "Booking confirmed")) == 1
       and agreement(q12).get("payment") == "sent" and len(mails(who12, "Payment link")) == 1, (reserved, signed, agreement(q12)))
 signed = done[q13]
 check("signed after the store canceled: nothing is booked and the owner is told",
       canceled13 == 200 and signed.get("ok") and order(q13)["status"] == "Canceled" and agreement(q13).get("accepted") == "unconfirmed"
-      and "canceled before" in (owner_mail(q13, "accepted") or [""])[0] and not mails(who13, "Reserved"), (canceled13, signed, agreement(q13)))
+      and "canceled before" in (owner_mail(q13, "accepted") or [""])[0] and not mails(who13, "Booking confirmed"), (canceled13, signed, agreement(q13)))
 
 # --- A missed webhook
 signudoc_webhook(False)
@@ -585,6 +585,69 @@ code, body = call(guest, "embed", slug=h1["slug"], id=oid_link, key=pay_key)
 check("the key in an emailed payment link opens that booking's agreement for signing",
       code == 200 and body.get("url", "").startswith(SIGNUDOC + "/embed/sign/"), (code, body))
 check("that key cannot open another booking's agreement", call(guest, "embed", slug=h1["slug"], id=h2["id"], key=pay_key)[0] == 403)
+
+# --- Reminders about a quote or an agreement nobody has answered
+def invites(who):
+    """How many emails with a signing link SignuDoc sent this address."""
+    n = 0
+    for name in glob.glob(os.path.join(OUTBOX, "**", "*.json"), recursive=True):
+        text = open(name).read()
+        n += who in text and "/sign/" in text
+    return n
+
+
+def aged(oid, **kw):
+    """Changes what the order remembers about its agreement, as if days had passed."""
+    sql(f"update orders set record=jsonb_set(record,'{{agreement}}',record->'agreement'||'{json.dumps(kw)}') where space='{space}' and id={oid}")
+
+
+def ago(n):
+    return str(datetime.date.today() - datetime.timedelta(days=n))
+
+
+def followed(who):
+    return [mails(who, "Your quote for"), mails(who, "Sign your rental agreement")]
+
+
+r = a.post(url + "/emails", json={"op": "settings", "space": space, "notify": True, "from": 0, "to": 24,
+                                  "address": "12 Harbour St, Tampa, FL", "country": "United States", "review": ""})
+r2 = a.post(url + "/emails", json={"op": "set", "space": space, "kind": "quote", "on": True})
+assert r.status_code == r2.status_code == 200, (r.text, r2.text)
+q18, who18 = quoted(90, "waiting")
+q19, who19 = quoted(92, "no-offers")
+who20 = "unsigned-" + prefix + "@example.com"
+oid20 = book(-4, who20)["sign"]["id"]  # three days from now
+code, body = staff("send", oid20)
+assert code == 200, body
+run_worker()
+check("no reminder goes out on the day a quote or agreement is sent",
+      [followed(w) for w in (who18, who19, who20)] == [[[], []]] * 3 and invites(who18) == 1, [followed(w) for w in (who18, who19, who20)])
+key19 = sql(f"insert into contacts(space,email,name,unsubscribed,via) values('{space}','{who19}','',now(),'test') on conflict (space,email) do update set unsubscribed=now() returning key").split()[0]
+for oid in (q18, q19):
+    aged(oid, sentAt=ago(2))
+aged(oid20, sentAt=ago(1))
+run_worker()
+check("nor for a booking the store has not confirmed yet", order(oid20)["status"] == "Requested" and followed(who20) == [[], []], (order(oid20)["status"], followed(who20)))
+r = a.post(url + "/api", json={"op": "status", "workspace": space, "rev": get(a, "/api")["rev"], "id": oid20, "status": "Reserved"})
+assert r.status_code == 200, r.text
+run_worker()
+run_worker()
+got = followed(who18)
+check("two days on, a quote is sent again by SignuDoc with a note from the store, once",
+      len(got[0]) == 1 and invites(who18) == 2 and "Quote total:" in got[0][0] and "Unsubscribe" in got[0][0], (got, invites(who18)))
+check("not to someone who does not want offers", followed(who19) == [[], []] and invites(who19) == 1, (followed(who19), invites(who19), key19))
+got = followed(who20)
+check("an unsigned agreement close to the event is sent again with a note, once, and without an unsubscribe link",
+      len(got[1]) == 1 and invites(who20) == 2 and "nsubscribe" not in got[1][0], (got, invites(who20)))
+aged(q18, validUntil=ago(-2))
+run_worker()
+check("nobody gets a second offer within a week", len(followed(who18)[0]) == 1, followed(who18))
+sql(f"update jobs set created=created-interval '8 days' where space='{space}' and recipient='{who18}' and offer")
+run_worker()
+run_worker()
+check("a last reminder goes out before the quote runs out", len(followed(who18)[0]) == 2, followed(who18))
+signed = sign_all((q18, who18))[q18]
+check("the link SignuDoc sent with the reminder accepts the quote", signed.get("ok") and order(q18)["status"] == "Reserved", (signed, order(q18)["status"]))
 
 # --- A store without card payments
 sql(f"""update spaces set prefs = prefs || '{{"ready": false}}' where id='{space}'""")

@@ -393,7 +393,7 @@ check("booking deposit: any other amount is refused", public("online", id=c["id"
 code, body = pays(c, 5000, "pi_part_1")
 o = order(c["id"])
 check("booking deposit: paying it reserves the booking", code == 200 and o["paid"] == 5000 and o["status"] == "Reserved", (code, body, o["status"]))
-check("booking deposit: the customer hears it is reserved", jobs("deposit@example.com", "%Reserved") == 1)
+check("booking deposit: the customer hears it is reserved", jobs("deposit@example.com", "Booking confirmed%") == 1)
 
 emailed = link(request_mail)
 code, body = public("balance", id=emailed["id"], key=emailed["key"])
@@ -435,7 +435,8 @@ check("a payment that cannot be reserved is recorded and the owner told", o["pai
       and jobs(email, "%Paid, not reserved%") == 1, (o["paid"], o["status"]))
 tent = next(p for p in get(guest, path)["products"] if p["name"] == "Frame tent")
 
-# The balance email goes out by itself once, from the worker.
+# The balance email goes out by itself once, from the worker, whatever the time is now.
+sql(f"update spaces set emails='{{\"hours\":{{\"from\":0,\"to\":24}}}}' where id='{space}'")
 c = book(39, "auto@example.com")
 pays(c, 5000, "pi_auto_1")
 subprocess.run(["node", "server/worker.mjs", "--once"], env={**os.environ, "RELAY_RUNTIME": "1"}, capture_output=True, timeout=120)

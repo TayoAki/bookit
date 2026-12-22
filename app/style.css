@@ -182,6 +182,23 @@ fieldset {
 fieldset label {
   margin-block: 8px;
 }
+/* A whole form that some roles can only read, laid out like any other form. */
+fieldset.sheet {
+  display: grid;
+  gap: 18px;
+  max-height: none;
+  padding: 0;
+  border: 0;
+}
+.sheet label {
+  margin-block: 0;
+}
+.sheet legend {
+  margin-bottom: 12px;
+  padding: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
 legend {
   padding: 0 6px;
   font-weight: 600;
@@ -1780,6 +1797,212 @@ form > .gear {
   display: none;
 }
 
+/* ---------------------------------------------------------------- Emails */
+/* Read by screen readers, or meant for nobody (the field that catches robots). */
+.offscreen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0 !important;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.signup {
+  gap: 12px;
+}
+.signup h2 {
+  font-size: 22px;
+  line-height: 1.2;
+}
+.signup > div p {
+  margin-top: 6px;
+}
+.signupDone {
+  display: flex;
+  gap: 10px;
+  color: var(--ink);
+}
+.signupDone svg {
+  flex: none;
+  color: var(--good);
+}
+.signupCard {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 7;
+  width: min(380px, calc(100vw - 24px));
+  max-height: calc(100dvh - 48px);
+  margin: 0 !important;
+  padding: 24px;
+  overflow: auto;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: var(--lift);
+  animation: signupIn 0.25s ease-out;
+}
+.signupCard h2,
+.signupCard .signupDone {
+  padding-right: 40px;
+}
+.signupCard.still {
+  position: static;
+  z-index: auto;
+  max-height: none;
+  width: 100%;
+  animation: none;
+}
+@keyframes signupIn {
+  from {
+    opacity: 0;
+    translate: 0 16px;
+  }
+}
+.signupClose {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  justify-content: center;
+  background: none;
+  border-color: transparent;
+}
+.signupFoot {
+  margin-block: 32px;
+  padding: 28px;
+  background: var(--tint);
+  border-radius: 18px;
+}
+.signupFoot .signup {
+  grid-template-columns: minmax(0, 1fr) minmax(200px, 300px) auto;
+  align-items: end;
+  gap: 12px 20px;
+}
+.signupFoot .signup > :is(small, [role="alert"]) {
+  grid-column: 1/-1;
+}
+.signupSetup {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 400px);
+  align-items: start;
+  gap: 32px;
+}
+.signupPreview {
+  display: grid;
+  gap: 10px;
+  padding: 20px;
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--card-r);
+}
+.mailRow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.mailRow small,
+.mail summary small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.mailRow .kind {
+  margin-left: 8px;
+  padding: 1px 8px;
+  font-size: 13px;
+}
+.mails {
+  display: grid;
+  gap: 10px;
+}
+.mail {
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+.mail summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  font-weight: 400;
+}
+.mail pre {
+  margin: 0 0 14px;
+  padding: 14px 16px;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--sunken);
+  border-radius: var(--r);
+}
+.mail > button {
+  margin-bottom: 14px;
+}
+.mailState {
+  flex: none;
+  padding: 3px 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+  background: #edf1f7;
+  border-radius: 7px;
+}
+.mailState.good {
+  color: var(--good);
+  background: var(--good-tint);
+}
+.mailState.bad {
+  color: var(--bad);
+  background: var(--bad-tint);
+}
+.mailWhy {
+  margin-bottom: 10px;
+  color: var(--ink);
+}
+.offersBox {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px;
+  background: var(--sunken);
+  border-radius: var(--r);
+}
+.offersBox small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.offersBox .row {
+  flex-wrap: wrap;
+}
+.offersBox .row input {
+  flex: 1 1 260px;
+}
+.mailPane {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.mailPane > .row {
+  flex-wrap: wrap;
+}
+.mailPane > .row .lookup {
+  flex: 1 1 220px;
+}
+.mailPane > div:has(> :is(.mail, .mailRow)) {
+  border-bottom: 1px solid var(--line);
+}
+.pad:has(.signupSetup) {
+  max-width: 980px;
+}
+
 /* ---------------------------------------------------------------- Tablets and phones */
 @media (max-width: 1180px) {
   .spark {
@@ -1917,6 +2140,24 @@ form > .gear {
   }
   .cbcharts {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .signupSetup,
+  .signupFoot .signup {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .signupFoot {
+    padding: 22px 20px;
+  }
+  /* The whole width of the phone, above the bar with the cart when that shows. */
+  .signupCard:not(.still) {
+    inset: auto 0 0;
+    width: 100%;
+    max-height: 80dvh;
+    padding: 22px 20px calc(20px + env(safe-area-inset-bottom));
+    border-radius: 18px 18px 0 0;
+  }
+  .shop:has(.cartBar) .signupCard {
+    bottom: calc(76px + env(safe-area-inset-bottom));
   }
 }
 /* Fingers need bigger targets than a mouse, whatever the width. */
@@ -2267,6 +2508,7 @@ form > .gear {
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
+    animation: none !important;
   }
 }
 
