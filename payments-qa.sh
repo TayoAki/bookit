@@ -12,7 +12,9 @@ test -z "${DATABASE_URL:-}"
 test "$PGDATABASE" = relaycoretest
 # Never reach real providers, buckets or the desktop backup folder from a test run.
 unset RELAY_BILLING_KEY RELAY_BILLING_WEBHOOK RESEND_API_KEY RELAY_FROM RELAY_ALERT_EMAIL \
-  RELAY_MEDIA_BUCKET RELAY_BACKUP_BUCKET RELAY_BACKUPS RELAY_CAPTCHA_SECRET
+  RELAY_MEDIA_BUCKET RELAY_BACKUP_BUCKET RELAY_BACKUPS RELAY_CAPTCHA_SECRET \
+  INTUIT_CLIENT_ID INTUIT_CLIENT_SECRET INTUIT_ENV RESEND_DOMAINS_KEY UMAMI_URL UMAMI_API_KEY \
+  RELAY_IP_HEADER RELAY_DOMAIN_TARGET RELAY_DOMAIN_IP
 test -f .next/BUILD_ID
 command -v stripe-mock >/dev/null || { echo "Install stripe-mock: go install github.com/stripe/stripe-mock@latest"; exit 1; }
 for port in 3188 3190 3192 3194 3195 3196 3197 3199; do

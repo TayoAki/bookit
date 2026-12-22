@@ -313,6 +313,9 @@ a.button.primary:hover {
 .actions {
   flex-wrap: wrap;
 }
+.actions:empty {
+  display: none;
+}
 .danger,
 [role="alert"] {
   color: var(--bad);
@@ -739,6 +742,12 @@ em {
   color: #3d2300;
   background: #ffc46b;
   border-radius: 99px;
+}
+em.dot {
+  position: relative;
+  min-width: 10px;
+  height: 10px;
+  padding: 0;
 }
 .profile {
   margin-top: 14px;
@@ -1797,6 +1806,60 @@ form > .gear {
   display: none;
 }
 
+/* ---------------------------------------------------------------- Connections */
+.connections {
+  display: grid;
+  gap: 18px;
+}
+.connection {
+  display: grid;
+  gap: 14px;
+  scroll-margin-top: 80px;
+}
+.connection h2 svg {
+  flex: none;
+  color: var(--muted);
+}
+.todo {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  padding: 20px 24px;
+}
+/* One DNS record. Its values are long and have no spaces, so they wrap anywhere. */
+.record {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  box-shadow: none;
+}
+.record dl,
+.record dl > div {
+  display: grid;
+  gap: 12px;
+}
+.record dl > div {
+  gap: 4px;
+}
+.record dt {
+  font-size: 14px;
+  color: var(--muted);
+}
+.record dd {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0;
+}
+.record code {
+  overflow-wrap: anywhere;
+}
+.record small {
+  grid-column: 1/-1;
+  overflow-wrap: anywhere;
+}
+
 /* ---------------------------------------------------------------- Emails */
 /* Read by screen readers, or meant for nobody (the field that catches robots). */
 .offscreen {
@@ -1963,6 +2026,11 @@ form > .gear {
 .mailState.bad {
   color: var(--bad);
   background: var(--bad-tint);
+}
+/* Beside the name of a closed section it moves to the next line in one piece. */
+.fold > summary .mailState {
+  display: inline-block;
+  margin-left: 4px;
 }
 .mailWhy {
   margin-bottom: 10px;
@@ -2522,6 +2590,7 @@ form > .gear {
   .tabbar,
   dialog button,
   .toast,
+  .fold,
   .screenFields {
     display: none !important;
   }

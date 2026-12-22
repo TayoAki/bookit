@@ -1,0 +1,82 @@
+#!/bin/bash
+# The SQL files on a database that an earlier version made and filled: applied twice, every
+# value that was there stays, and both the earlier and the new code can sign staff in.
+# UPGRADE_DUMP=<file> tries a dump (pg_dump -Fc) of a real database instead of the samples.
+set -euo pipefail
+cd "$(dirname "$0")"
+source envtest.sh
+test -z "${DATABASE_URL:-}"
+from=${UPGRADE_FROM:-a15d017}
+files="schema commerce core recover desktop-role"
+if ! git cat-file -e "$from:server/schema.sql" 2>/dev/null;then
+ echo "SKIPPED the upgrade test: commit $from is not in this copy of the repository";exit 0
+fi
+export PGDATABASE=relayupgradetest PGOPTIONS='-c client_min_messages=warning'
+dir=$(mktemp -d)
+trap 'rm -rf "$dir";dropdb --if-exists relayupgradetest' EXIT
+dropdb --if-exists relayupgradetest;createdb relayupgradetest
+run(){ psql -X -q -v ON_ERROR_STOP=1 "$@"; }
+new(){ for f in $files;do run -f "server/$f.sql" >/dev/null;done; }
+
+# An empty database first, twice.
+new;new
+dropdb relayupgradetest;createdb relayupgradetest
+
+if [ -n "${UPGRADE_DUMP:-}" ];then pg_restore --no-owner -d relayupgradetest "$UPGRADE_DUMP"
+else
+ for f in $files;do git show "$from:server/$f.sql" >"$dir/$f.sql";run -f "$dir/$f.sql" >/dev/null;done
+ run <<'SQL'
+insert into spaces(id,slug,domain,config,emails,data) select ('00000000-0000-0000-0000-00000000000'||n)::uuid,'upgrade-'||n,'rent'||n||'.example.com',
+ jsonb_build_object('live',jsonb_build_object('logo','10000000-0000-0000-0000-00000000000'||n)),'{"reply":"hello@example.com"}',
+ '{"rev":3,"settings":{"name":"Upgrade","accounts":"Off","areas":[{"name":"Near","codes":["337"],"fee":2500,"minimum":0}],"question":"Which surface?"},
+ "products":[{"id":1,"name":"Tent","visible":true,"photo":"data:image/png;base64,AAAA","log":[{"qty":4}]},{"id":2,"name":"Chair","visible":false}],
+ "people":[{"id":1,"name":"Pat","email":"pat@example.com"}],
+ "orders":[{"id":1024,"c":1,"lines":[{"id":1,"qty":1,"rate":9000}],"status":"Reserved","start":"2027-01-01","end":"2027-01-02","zip":"33701","payKeys":["0123456789abcdef"],"pays":[{"amount":500}]}]}'::jsonb from generate_series(1,2) n;
+insert into staff(id,email,digest) values('20000000-0000-0000-0000-000000000001','owner@example.com','x'),('20000000-0000-0000-0000-000000000002','crew@example.com','x');
+insert into roles(space,who,kind) values('00000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','Owner'),('00000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','Crew');
+insert into sessions(token,who,space) values('owner','20000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000001'),('crew','20000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000001');
+insert into media(id,space,mime,src) select ('10000000-0000-0000-0000-00000000000'||n)::uuid,('00000000-0000-0000-0000-00000000000'||n)::uuid,'image/png','\x01' from generate_series(1,2) n;
+insert into media(id,space,mime,object_key,bytes) values('10000000-0000-0000-0000-000000000009','00000000-0000-0000-0000-000000000001','application/pdf','store/contract',10);
+insert into contacts(space,email,name,consent) values('00000000-0000-0000-0000-000000000001','pat@example.com','Pat',now());
+insert into jobs(id,space,recipient,subject,body,kind,booking) values('a','00000000-0000-0000-0000-000000000001','pat@example.com','Hello','Hello','reserved',1024);
+SQL
+fi
+# Every table with the columns it has now, so that the same values can be read afterwards.
+run -At -o "$dir/values.sql" <<'SQL'
+select format('select %L,count(*),md5(coalesce(string_agg(x::text,chr(10) order by x::text),'''')) from (select %s from %I) x;',table_name,string_agg(quote_ident(column_name),',' order by ordinal_position),table_name)
+from information_schema.columns join information_schema.tables using(table_schema,table_name) where table_schema='public' and table_type='BASE TABLE' group by table_name order by table_name;
+select 'select ''the app''''s document'',count(*),md5(string_agg(core_load(id,data)::text,chr(10) order by id)) from spaces;';
+SQL
+run -At -f "$dir/values.sql" >"$dir/before"
+new;new
+run -At -f "$dir/values.sql" >"$dir/after"
+diff "$dir/before" "$dir/after"
+# The query behind every staff request, as the earlier version has it and as it is now.
+query(){ sed -n 's/^ *"\(select s\.who,s\.space.*\)",$/\1/p'; }
+git show "$from:server/db.mjs" | query >"$dir/earlier";query <server/db.mjs >"$dir/now"
+for v in earlier now;do
+ test -s "$dir/$v"
+ test "$(run -At -c "prepare signed(text) as $(cat "$dir/$v")" -c "execute signed('$(run -Atc 'select token from sessions join roles using(space,who) where expires>now() order by kind desc limit 1')')" | grep -c '|')" = 1
+done
+if [ -z "${UPGRADE_DUMP:-}" ];then
+ run <<'SQL' >/dev/null
+create function expect(ok boolean,what text) returns void language plpgsql as $$ begin if ok is not true then raise exception 'Upgrade: %',what;end if;end $$;
+select expect((select count(*)=3 from media where purpose='brand' and booking is null),'the files a store already has are its brand');
+insert into media(space,purpose,booking,kind,object_key) values('00000000-0000-0000-0000-000000000001','order',1024,'setup','store/setup');
+begin;
+select set_config('relay.space','00000000-0000-0000-0000-000000000001',true);
+set local role relay_scoped;
+update spaces set data=jsonb_set(core_load(id,data),'{rev}','4');
+commit;
+select expect((select count(*)=1 from media where booking=1024),'saving the store keeps the files of its orders');
+begin;
+update spaces set data=jsonb_set(core_load(id,data),'{orders}','[]') where slug='upgrade-1';
+commit;
+select expect((select count(*)=0 from media where booking=1024),'an order that goes takes its files with it');
+select expect((select array_agg(key)=array['store/setup'] from media_trash),'and the worker is told to delete them');
+delete from sessions;delete from roles;
+delete from media where space='00000000-0000-0000-0000-000000000001';
+select expect((select count(*)=2 from media_trash),'only files in S3 are put in the trash');
+SQL
+fi
+echo "Upgrade from $from: $(wc -l <"$dir/before" | tr -d ' ') tables and documents unchanged after applying the SQL twice"

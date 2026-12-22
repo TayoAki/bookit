@@ -1,25 +1,12 @@
+import { csv } from "./csv";
 import { billDays, lineTotal } from "./lib";
 import { useState } from "react";
 import { date, days, total, left } from "./lib";
 import { TimeSettings, DeliverySettings, DepositSettings } from "./Operations";
 export function download(name, headers, rows) {
-  const csv = [headers, ...rows]
-    .map((row) =>
-      row
-        .map(
-          (x) =>
-            '"' +
-            String(x ?? "")
-              .replace(/^[=+@-]/, "'$&")
-              .replaceAll('"', '""') +
-            '"',
-        )
-        .join(","),
-    )
-    .join("\r\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(
-    new Blob([csv], { type: "text/csv;charset=utf-8" }),
+    new Blob([csv([headers, ...rows])], { type: "text/csv;charset=utf-8" }),
   );
   a.download = name + ".csv";
   a.click();

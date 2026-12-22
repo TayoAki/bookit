@@ -1,0 +1,931 @@
+// Exact examples for checkout questions, quote requests and the jobs limit (app/questions.js,
+// app/quotes.js, app/limit.js), and what they say while a store uses none of them.
+import assert from "node:assert/strict";
+import { date, dueNow, subtotal, tax, total } from "./app/lib.js";
+import { priceOrder } from "./app/ops.js";
+import { postalIn } from "./app/areas.js";
+import {
+  answerCharge,
+  answerLines,
+  answerRows,
+  answersOf,
+  answerText,
+  answerWords,
+  applies,
+  cleanQuestions,
+  questionsOf,
+  readAnswers,
+  sampleAnswers,
+} from "./app/questions.js";
+import { quoteText, quoteUntil, waiting } from "./app/quotes.js";
+import {
+  cleanLimit,
+  countsBy,
+  limitProblem,
+  limitView,
+  mostOn,
+  nearTimes,
+  nextOpen,
+  places,
+} from "./app/limit.js";
+import { KINDS, photoUrl, pictures } from "./app/photos.js";
+const refused = (fn, words) =>
+  assert.throws(
+    fn,
+    (e) => e.status === 400 && (!words || e.message === words),
+    words,
+  );
+
+// ---------------------------------------------------------------- Questions
+// Today's one question, and none.
+assert.deepEqual(questionsOf({}), []);
+assert.deepEqual(questionsOf(undefined), []);
+const old = { question: "Any stairs?", required: true };
+assert.deepEqual(questionsOf(old), [
+  {
+    id: "q1",
+    ask: "Any stairs?",
+    kind: "Short text",
+    required: true,
+    when: "Always",
+    items: [],
+    charge: null,
+    options: [],
+  },
+]);
+// An empty list turns questions off, also when the old one is still there.
+assert.deepEqual(questionsOf({ ...old, questions: [] }), []);
+const before = { question: "Any stairs?", answer: "Two steps" };
+assert.deepEqual(answersOf(before, old), [
+  {
+    q: "q1",
+    ask: "Any stairs?",
+    kind: "Short text",
+    value: "Two steps",
+    text: "Two steps",
+  },
+]);
+assert.equal(answersOf(before, { question: "Another one" })[0].q, "old");
+assert.equal(answersOf(before)[0].q, "old");
+assert.deepEqual(answersOf({ question: "Any stairs?", answer: "" }), []);
+assert.deepEqual(answersOf({}), []);
+assert.equal(answerText(before), "Any stairs? Two steps");
+assert.deepEqual(answerLines(answersOf(before), []), []);
+// The old post with one answer: kept, cut, and needed when it is required.
+const line = (id, qty, more = {}) => ({
+  id,
+  qty,
+  name: id === 1 ? "Chair" : "Tent",
+  rate: 200,
+  basis: "Daily",
+  ...more,
+});
+const chairs = { delivery: false, lines: [line(1, 10)] };
+assert.equal(
+  readAnswers(old, chairs, [{ q: "q1", value: " Two steps " }], {
+    need: true,
+  })[0].text,
+  "Two steps",
+);
+refused(
+  () => readAnswers(old, chairs, undefined, { need: true }),
+  "Answer “Any stairs?”",
+);
+assert.deepEqual(readAnswers(old, chairs, undefined, {}), []);
+
+const products = [{ id: 1 }, { id: 2 }];
+const s = {
+  questions: cleanQuestions(
+    [
+      {
+        id: "stairs",
+        ask: " Are there stairs? ",
+        kind: "Yes or no",
+        when: "Always",
+        charge: { amount: 2500 },
+      },
+      {
+        id: "setup",
+        ask: "Set them up for you?",
+        kind: "Yes or no",
+        when: "Items",
+        items: [1, 1, 99],
+        charge: { amount: 150, each: true },
+      },
+      {
+        id: "floor",
+        ask: "Which floor?",
+        kind: "Choose one",
+        when: "Delivery",
+        options: [
+          { id: "a", label: "Ground" },
+          { id: "b", label: "Upstairs", charge: { amount: 4000, each: true } },
+        ],
+      },
+      {
+        id: "steps",
+        ask: "How many steps?",
+        kind: "Number",
+        charge: { amount: 100 },
+      },
+      {
+        id: "say",
+        ask: "Anything else?",
+        kind: "Short text",
+        charge: { amount: 5 },
+      },
+      { id: "yard", ask: "Your yard", kind: "Photo", required: true },
+    ],
+    products,
+  ),
+};
+assert.deepEqual(
+  s.questions.map((q) => [q.ask, q.required, q.items, q.charge]),
+  [
+    // Nobody may skip a question that costs money.
+    ["Are there stairs?", true, [], { amount: 2500, each: false }],
+    ["Set them up for you?", true, [1], { amount: 150, each: true }],
+    ["Which floor?", true, [], null],
+    ["How many steps?", true, [], { amount: 100, each: false }],
+    ["Anything else?", false, [], null],
+    ["Your yard", true, [], null],
+  ],
+);
+// By the piece only makes sense with chosen items.
+assert.deepEqual(s.questions[2].options[1].charge, {
+  amount: 4000,
+  each: false,
+});
+assert.deepEqual(cleanQuestions([], products), []);
+const one = (more) => ({ ask: "Size?", kind: "Yes or no", ...more });
+refused(() => cleanQuestions("x", products));
+refused(
+  () => cleanQuestions([one({ ask: "  " })], products),
+  "Write each question.",
+);
+refused(
+  () => cleanQuestions(Array(13).fill(one()), products),
+  "You can ask up to 12 questions.",
+);
+refused(
+  () => cleanQuestions([one({ kind: "Essay" })], products),
+  "Choose the kind of answer for “Size?”.",
+);
+refused(
+  () => cleanQuestions([one({ when: "Items", items: [99] })], products),
+  "Choose the items “Size?” is about.",
+);
+for (const amount of [-1, 1.5, 10000001, "5", NaN])
+  refused(() => cleanQuestions([one({ charge: { amount } })], products));
+const choice = (...labels) => [
+  one({ kind: "Choose one", options: labels.map((label) => ({ label })) }),
+];
+refused(
+  () => cleanQuestions(choice("Small"), products),
+  "Give “Size?” at least two choices.",
+);
+refused(() => cleanQuestions(choice("Small", "small "), products));
+refused(() => cleanQuestions(choice("Small", ""), products));
+refused(() =>
+  cleanQuestions(
+    choice(...Array.from({ length: 13 }, (_, i) => "S" + i)),
+    products,
+  ),
+);
+// Ids: kept when they are good, never twice, never the word for a question that is gone.
+{
+  const ids = cleanQuestions(
+    [
+      one({ id: "abc" }),
+      one({ id: "abc" }),
+      one({ id: "old" }),
+      one({ id: "A B" }),
+      one(),
+    ],
+    products,
+  ).map((q) => q.id);
+  assert.equal(ids[0], "abc");
+  assert.equal(new Set(ids).size, 5);
+  assert.ok(ids.slice(1).every((id) => /^[a-f0-9]{8}$/.test(id)));
+}
+
+// Which are asked.
+assert.deepEqual(
+  s.questions.filter((q) => applies(q, chairs)).map((q) => q.id),
+  ["stairs", "setup", "steps", "say", "yard"],
+);
+assert.ok(applies(s.questions[2], { ...chairs, delivery: true }));
+assert.ok(!applies(s.questions[1], { lines: [line(2, 1)] }));
+
+const photo = "0b0f5d7a-5d0c-4a3e-9d61-0f3f6a1f2b3c";
+const post = (more = {}) =>
+  answerRows({
+    stairs: "Yes",
+    setup: "Yes",
+    steps: "3",
+    yard: { ids: [photo] },
+    ...more,
+  });
+const book = (rows, r = chairs, options = { need: true }) =>
+  readAnswers(s, r, rows, options);
+{
+  const answers = book(post());
+  assert.deepEqual(
+    answerLines(answers, chairs.lines).map((l) => [
+      l.name,
+      l.qty,
+      l.amount,
+      l.answer,
+    ]),
+    [
+      ["Are there stairs? Yes", 1, 2500, "stairs"],
+      ["Set them up for you? Yes", 10, 150, "setup"],
+      ["How many steps? 3", 3, 100, "steps"],
+    ],
+  );
+  assert.equal(answerCharge(answers, chairs.lines), 2500 + 1500 + 300);
+  // By the piece follows the quantity, and nothing doubles however often it is made again.
+  for (const qty of [10, 20, 0])
+    assert.equal(
+      answerLines(answers, [line(1, qty), line(2, 5)]).find(
+        (l) => l.answer === "setup",
+      )?.qty ?? 0,
+      qty,
+    );
+  const o = { lines: chairs.lines, extras: [], answers };
+  for (let i = 0; i < 3; i++)
+    o.extras = [
+      ...o.extras.filter((l) => !l.answer),
+      ...answerLines(o.answers, o.lines),
+    ];
+  assert.equal(o.extras.length, 3);
+  assert.deepEqual(answers.at(-1), {
+    q: "yard",
+    ask: "Your yard",
+    kind: "Photo",
+    value: "",
+    text: "1 photo",
+    files: [photo],
+  });
+  assert.equal(
+    answerText({ answers }),
+    "Are there stairs? Yes\nSet them up for you? Yes\nHow many steps? 3\nYour yard 1 photo",
+  );
+}
+// "No" and 0 cost nothing.
+assert.equal(
+  answerCharge(
+    book(post({ stairs: "No", setup: "No", steps: "0" })),
+    chairs.lines,
+  ),
+  0,
+);
+// Nothing a visitor sends sets a price or answers a question that is not asked.
+{
+  const rows = [
+    { q: "stairs", value: "Yes", amount: 0, charge: { amount: 0 } },
+    { q: "stairs", value: "No" },
+    { q: "floor", value: "b" },
+    { q: "made up", value: "Yes" },
+    null,
+    ...post().slice(1),
+  ];
+  const answers = book(rows);
+  assert.deepEqual(
+    answers.map((a) => a.q),
+    ["stairs", "setup", "steps", "yard"],
+  );
+  assert.equal(answers[0].charge.amount, 2500);
+}
+refused(() => book(post({ stairs: "" })), "Answer “Are there stairs?”");
+refused(() => book(post({ stairs: "Maybe" })), "Answer “Are there stairs?”");
+refused(
+  () => book(post({ steps: "2.5" })),
+  "Enter a whole number for “How many steps?”.",
+);
+refused(() => book(post({ steps: "1000" })));
+refused(() => book(post({ steps: "-1" })));
+refused(() => book(post({ yard: {} })), "Add a photo for “Your yard”.");
+refused(() => book(post({ yard: { ids: ["../etc"] } })));
+refused(() =>
+  book(
+    post({
+      yard: { ids: Array.from({ length: 4 }, () => crypto.randomUUID()) },
+    }),
+  ),
+);
+refused(
+  () => book(post({ floor: "gone" }), { ...chairs, delivery: true }),
+  "The choices for “Which floor?” changed. Refresh and choose again.",
+);
+assert.equal(
+  book(post({ floor: "b" }), { ...chairs, delivery: true }).find(
+    (a) => a.q === "floor",
+  ).text,
+  "Upstairs",
+);
+assert.deepEqual(book(post({ yard: { later: true } })).at(-1), {
+  q: "yard",
+  ask: "Your yard",
+  kind: "Photo",
+  value: "",
+  text: "Will be sent later",
+  files: [],
+  later: true,
+});
+assert.equal(
+  book(post({ say: "x".repeat(900) })).find((a) => a.q === "say").text.length,
+  500,
+);
+// Half typed, in a price check: counts as nothing.
+assert.deepEqual(
+  book(answerRows({ stairs: "Yes", steps: "2." }), chairs, {}).map((a) => a.q),
+  ["stairs"],
+);
+// More than 10 photos on one booking.
+{
+  const many = {
+      questions: Array.from({ length: 4 }, (_, i) => ({
+        ...s.questions[5],
+        id: "p" + i,
+      })),
+    },
+    rows = (...counts) =>
+      many.questions.map((q, i) => ({
+        q: q.id,
+        value: {
+          ids: Array.from({ length: counts[i] }, () => crypto.randomUUID()),
+        },
+      }));
+  assert.equal(
+    readAnswers(many, chairs, rows(3, 3, 3, 1), { need: true }).length,
+    4,
+  );
+  refused(
+    () => readAnswers(many, chairs, rows(3, 3, 3, 2), { need: true }),
+    "A booking can have 10 photos. Remove some.",
+  );
+}
+// A long question is shortened, never the answer.
+{
+  const [l] = answerLines(
+    [
+      {
+        q: "x",
+        ask: "Q".repeat(150),
+        kind: "Choose one",
+        text: "T".repeat(60),
+        charge: { amount: 1, each: false, items: [] },
+      },
+    ],
+    [],
+  );
+  assert.equal(l.name.length, 150);
+  assert.ok(l.name.endsWith("… " + "T".repeat(60)));
+}
+
+// Staff edit the order.
+{
+  const had = book(post()),
+    staff = (rows, settings = s, r = chairs, was = had) =>
+      readAnswers(settings, r, rows, { staff: true, old: was }),
+    of = (list, q) => list.find((a) => a.q === q),
+    dearer = structuredClone(s);
+  dearer.questions[0].charge.amount = 9900;
+  // Nothing sent: nothing changes, also when the price went up since.
+  assert.deepEqual(staff(undefined, dearer), had);
+  assert.deepEqual(staff([{ q: "stairs", value: "Yes" }], dearer), had);
+  // Changed to No and back: today's price.
+  const no = staff([{ q: "stairs", value: "No" }], dearer);
+  assert.equal(of(no, "stairs").charge, undefined);
+  assert.equal(
+    of(staff([{ q: "stairs", value: "Yes" }], dearer, chairs, no), "stairs")
+      .charge.amount,
+    9900,
+  );
+  // Waived, and still waived after an edit about something else.
+  const waived = staff([{ q: "stairs", value: "Yes", amount: 0 }]);
+  assert.equal(answerCharge(waived, chairs.lines), 1800);
+  assert.equal(
+    answerCharge(
+      staff([{ q: "say", value: "Hi" }], dearer, chairs, waived),
+      chairs.lines,
+    ),
+    1800,
+  );
+  assert.equal(
+    answerCharge(
+      staff([{ q: "stairs", value: "Yes" }], dearer, chairs, waived),
+      chairs.lines,
+    ),
+    1800,
+  );
+  refused(() => staff([{ q: "stairs", value: "Yes", amount: -5 }]));
+  // No amount can be put on an answer that has no charge.
+  assert.equal(
+    of(staff([{ q: "say", value: "Hi", amount: 700 }]), "say").charge,
+    undefined,
+  );
+  // Emptied: gone, without a complaint that it is required.
+  assert.equal(of(staff([{ q: "stairs", value: "" }]), "stairs"), undefined);
+  // The item it was about left the order: the charge goes with it. Photos stay.
+  const tent = { ...chairs, lines: [line(2, 1)] };
+  assert.deepEqual(
+    staff(undefined, s, tent).map((a) => a.q),
+    ["stairs", "steps", "yard"],
+  );
+  // Delivery switched off.
+  const there = book(post({ floor: "b" }), { ...chairs, delivery: true });
+  assert.ok(of(there, "floor"));
+  assert.equal(of(staff(undefined, s, chairs, there), "floor"), undefined);
+  // The question was removed from Settings: the answer and its charge stay until staff
+  // change them.
+  const none = { questions: [] };
+  assert.deepEqual(staff(undefined, none, chairs), had);
+  assert.equal(
+    of(staff([{ q: "steps", value: "5" }], none), "steps").charge.amount,
+    100,
+  );
+  assert.equal(
+    of(staff([{ q: "stairs", value: "" }], none), "stairs"),
+    undefined,
+  );
+  refused(() => staff([{ q: "floor", value: "a" }], none, chairs, there));
+  // An order from before, saved again: the same words, now as an answer.
+  assert.deepEqual(
+    readAnswers(old, chairs, undefined, {
+      staff: true,
+      old: answersOf(before, old),
+    }),
+    answersOf(before, old),
+  );
+}
+assert.deepEqual(
+  sampleAnswers(s, { ...chairs, delivery: true }).map((v) => v.value),
+  ["Yes", "Yes", "a", "1", "Rehearsal answer"],
+);
+assert.equal(
+  readAnswers(
+    { questions: s.questions.slice(0, 5) },
+    chairs,
+    sampleAnswers(s, chairs),
+    { need: true },
+  ).length,
+  4,
+);
+// Words about the event: the question itself only when the answer is Yes.
+assert.deepEqual(
+  answerWords({
+    answers: [
+      { ask: "Is it a wedding?", text: "Yes" },
+      { ask: "Is it a funeral?", text: "No" },
+      { ask: "Kind of party", text: "Birthday" },
+    ],
+  }),
+  ["Is it a wedding?", "No", "Birthday"],
+);
+
+// What a charge does to the money. 10 chairs at $2 for a day, stairs $25, tax 10%.
+{
+  const priced = (more = {}, setup = {}) => {
+    const answers = setup.answers || book(post({ setup: "No", steps: "0" })),
+      r = {
+        c: 1,
+        start: "2027-06-04",
+        end: "2027-06-05",
+        lines: [line(1, 10)],
+        fee: 0,
+        ...more,
+      };
+    r.extras = answerLines(answers, r.lines);
+    priceOrder(
+      {
+        products: [{ id: 1 }],
+        orders: [],
+        groups: [],
+        settings: { tax: 10, policy: "No deposit" },
+        coupons: [
+          {
+            id: 1,
+            name: "TEN",
+            enabled: true,
+            scope: "All products",
+            kind: "Percentage",
+            value: 1000,
+            minimum: 4000,
+          },
+        ],
+        people: [{ id: 1, discount: setup.discount || 0 }],
+      },
+      r,
+    );
+    return r;
+  };
+  const plain = priced();
+  assert.deepEqual(
+    [subtotal(plain), tax(plain), total(plain)],
+    [4500, 450, 4950],
+  );
+  assert.equal(total(priced({ lines: [line(1, 10, { exempt: true })] })), 4750);
+  // The charge counts toward the coupon's minimum, but the coupon is off the chairs only.
+  assert.equal(total(priced({ code: "TEN" })), 4730);
+  assert.equal(total(priced({}, { discount: 1000 })), 4455);
+  assert.equal(
+    dueNow({ upfront: "Percentage", upfrontAmount: 5000 }, plain),
+    2475,
+  );
+  const setup = book(post({ stairs: "No", steps: "0" }));
+  assert.equal(subtotal(priced({}, { answers: setup })), 2000 + 1500);
+  assert.equal(
+    subtotal(priced({ lines: [line(1, 20)] }, { answers: setup })),
+    4000 + 3000,
+  );
+}
+
+// ---------------------------------------------------------------- Quotes
+{
+  const today = "2026-06-02",
+    draft = { status: "Draft", start: "2026-06-20" },
+    asked = { ...draft, asked: "2026-06-01T10:00:00Z" },
+    text = (o) => quoteText(o, today);
+  // An ordinary draft, and one with a quote out through SignuDoc, read as today.
+  assert.equal(text(draft), "");
+  assert.equal(
+    text({ ...draft, agreement: { kind: "quote", status: "sent" } }),
+    "",
+  );
+  assert.equal(waiting(draft, today), false);
+  assert.equal(text(asked), "Quote request");
+  assert.equal(waiting(asked, today), true);
+  assert.equal(waiting({ ...asked, start: today }, today), true);
+  assert.equal(waiting({ ...asked, start: "2026-06-01" }, today), false);
+  assert.equal(waiting({ ...asked, status: "Reserved" }, today), false);
+  assert.equal(text({ ...asked, status: "Canceled" }), "");
+  const sent = { ...asked, quote: { status: "sent", until: today } };
+  assert.equal(waiting(sent, today), false);
+  assert.equal(text(sent), "Quote sent");
+  assert.equal(quoteText(sent, "2026-06-03"), "Quote ended");
+  assert.equal(
+    text({ ...draft, quote: { status: "accepted" } }),
+    "Quote accepted, not reserved",
+  );
+  assert.equal(
+    text({ ...asked, agreement: { status: "viewed" } }),
+    "Quote sent",
+  );
+  assert.equal(
+    text({ ...asked, agreement: { status: "declined" } }),
+    "Quote ended",
+  );
+  assert.equal(
+    waiting({ ...asked, agreement: { status: "sent" } }, today),
+    false,
+  );
+  assert.equal(quoteUntil(draft, today), "2026-06-16");
+  assert.equal(quoteUntil({ start: "2026-06-05" }, today), "2026-06-05");
+}
+
+// ---------------------------------------------------------------- Jobs limit
+// No limit: nothing to say anywhere.
+{
+  const d = { settings: {}, products: [], orders: [{ id: 1 }] };
+  assert.equal(limitView(d), null);
+  assert.equal(limitProblem(null, chairs), "");
+  assert.deepEqual(countsBy(d), {});
+  assert.deepEqual(places(null, chairs), []);
+  assert.equal(mostOn(null, "2026-06-06"), null);
+}
+const today = "2026-06-01",
+  sat = "2026-06-06",
+  sun = "2026-06-07";
+for (const raw of [null, "", {}, { day: "", slot: null, dates: [] }])
+  assert.equal(cleanLimit(raw, today), null);
+assert.deepEqual(cleanLimit({ day: "8" }, today), {
+  counts: "Deliveries",
+  back: false,
+  day: 8,
+  slot: null,
+  minutes: 60,
+  dates: [],
+});
+for (const raw of [
+  { day: 0 },
+  { day: 2.5 },
+  { day: 1000 },
+  { slot: 100 },
+  { dates: [{ from: "2026-06-31", most: 1 }] },
+  { dates: [{ from: sun, to: sat, most: 1 }] },
+  { dates: [{ from: sat, to: sat, most: "" }] },
+  { dates: [{ from: sat, to: sat, most: -1 }] },
+  { dates: Array(61).fill({ from: sat, to: sat, most: 1 }) },
+])
+  refused(() => cleanLimit(raw, today));
+refused(
+  () =>
+    cleanLimit(
+      {
+        dates: [
+          { from: sat, to: sun, most: 1 },
+          { from: "2026-06-05", to: sat, most: 0 },
+        ],
+      },
+      today,
+    ),
+  "Sat, Jun 6 is in two special dates.",
+);
+const limit = (more) => ({
+  counts: "Bookings",
+  back: false,
+  day: null,
+  slot: null,
+  minutes: 60,
+  dates: [],
+  ...more,
+});
+// Past special days are dropped, and a special day replaces the day's number.
+assert.equal(
+  cleanLimit(
+    { dates: [{ from: "2026-05-30", to: "2026-05-31", most: 1 }] },
+    today,
+  ),
+  null,
+);
+{
+  const l = limit({ day: 8, dates: [{ from: sat, to: sun, most: 0 }] });
+  assert.deepEqual(
+    ["2026-06-05", sat, sun, "2026-06-08"].map((v) => mostOn(l, v)),
+    [8, 0, 0, 8],
+  );
+}
+// What counts as a job.
+const job = (more) => ({
+  status: "Reserved",
+  start: sat,
+  end: sat,
+  timed: true,
+  fromTime: "10:00",
+  toTime: "16:00",
+  delivery: true,
+  lines: [line(1, 1)],
+  ...more,
+});
+{
+  const l = (more) => limit({ counts: "Deliveries", ...more }),
+    kept = line(1, 1, { keep: true });
+  assert.deepEqual(places(l(), job()), [{ day: sat, time: "10:00" }]);
+  assert.deepEqual(places(l(), job({ delivery: false })), []);
+  assert.equal(places(limit(), job({ delivery: false })).length, 1);
+  assert.deepEqual(places(l(), job({ timed: false })), [
+    { day: sat, time: null },
+  ]);
+  assert.deepEqual(places(l({ back: true }), job({ end: sun })), [
+    { day: sat, time: "10:00" },
+    { day: sun, time: "16:00", back: true },
+  ]);
+  assert.equal(places(l(), job({ end: sun })).length, 1);
+  assert.equal(places(l({ back: true }), job()).length, 1);
+  assert.equal(
+    places(l({ back: true }), job({ end: sun, lines: [kept] })).length,
+    1,
+  );
+  // A cart hold has only an item's id, so the item says whether it stays.
+  const hold = job({ end: sun, lines: [{ id: 1, qty: 1 }] });
+  assert.equal(
+    places(l({ back: true }), hold, new Map([[1, { keep: true }]])).length,
+    1,
+  );
+  assert.equal(places(l({ back: true }), hold, new Map([[1, {}]])).length, 2);
+}
+const store = (settings, orders = [], holds = []) => ({
+  settings: { currency: "USD", ...settings },
+  products: [{ id: 1, stock: 99 }],
+  orders: orders.map((o, i) => ({ id: i + 1, ...o })),
+  holds,
+});
+const see = (d, more) => limitView(d, { today, ...more });
+{
+  const d = store({ limit: limit({ day: 2 }) }, [
+    job(),
+    job({ status: "Requested" }),
+    job({ status: "Draft" }),
+    job({ status: "Canceled" }),
+    job({ start: "2026-05-20", end: "2026-05-20" }),
+  ]);
+  assert.deepEqual(countsBy(d, { since: today }), { [sat]: 2 });
+  const view = see(d);
+  assert.deepEqual(view, {
+    counts: "Bookings",
+    back: false,
+    pickup: true,
+    full: [sat],
+    closed: [],
+    busy: {},
+  });
+  assert.equal(
+    limitProblem(view, job()),
+    "Sat, Jun 6 is fully booked. Choose another day.",
+  );
+  assert.equal(limitProblem(view, job({ start: sun, end: sun })), "");
+  // The order being changed keeps its place; so do places it already had.
+  assert.deepEqual(see(d, { omit: 1 }).full, []);
+  assert.equal(
+    limitProblem(view, job(), undefined, [{ day: sat, time: "10:00" }]),
+    "",
+  );
+  // One that began before today still brings its things back today, and only that counts.
+  const returning = store({ limit: limit({ day: 1, back: true }) }, [
+    job({ start: "2026-05-31", end: today }),
+  ]);
+  assert.deepEqual(countsBy(returning, { since: today }), { [today]: 1 });
+  // Holds count while they last.
+  const held = store(
+    { limit: limit({ day: 1 }) },
+    [],
+    [{ ...job(), until: Date.now() + 1000 }],
+  );
+  assert.deepEqual(see(held).full, [sat]);
+  held.holds[0].until = Date.now() - 1;
+  assert.deepEqual(see(held).full, []);
+}
+// In the customer's words.
+{
+  const full = [sat, sun],
+    view = (more) => ({
+      counts: "Deliveries",
+      back: true,
+      pickup: true,
+      full,
+      closed: [],
+      busy: {},
+      ...more,
+    });
+  assert.equal(
+    limitProblem(view(), job()),
+    "No deliveries left on Sat, Jun 6. Choose another day, or pick up your order.",
+  );
+  assert.equal(
+    limitProblem(view({ pickup: false }), job()),
+    "No deliveries left on Sat, Jun 6. Choose another day.",
+  );
+  assert.equal(limitProblem(view(), job({ delivery: false })), "");
+  assert.equal(
+    limitProblem(view({ full: [sun] }), job({ end: sun })),
+    "No collections left on Sun, Jun 7. Choose another return day.",
+  );
+  assert.equal(
+    limitProblem(
+      view({ counts: "Bookings", full: [], closed: [{ from: sat, to: sat }] }),
+      job(),
+    ),
+    "We take no bookings for Sat, Jun 6. Choose another day.",
+  );
+}
+// Close together: with one job an hour, 10:00 takes 9:01 to 10:59. With two, 10:00 and 10:30
+// take 9:31 to 10:59.
+{
+  const taken = (slot, ...times) =>
+      see(
+        store(
+          { limit: limit({ slot }) },
+          times.map((fromTime) => job({ fromTime })),
+        ),
+      ),
+    free = (view, ...times) =>
+      times.filter((fromTime) => !limitProblem(view, job({ fromTime })));
+  assert.deepEqual(taken(1, "10:00").busy, { [sat]: [[540, 660]] });
+  assert.deepEqual(
+    free(taken(1, "10:00"), "09:00", "09:01", "10:59", "11:00"),
+    ["09:00", "11:00"],
+  );
+  assert.deepEqual(
+    free(taken(2, "10:30", "10:00"), "09:30", "09:31", "10:59", "11:00"),
+    ["09:30", "11:00"],
+  );
+  assert.deepEqual(taken(2, "10:00").busy, {});
+  // An hour block would let 9:59 and 10:01 both through.
+  assert.deepEqual(free(taken(1, "09:59"), "10:01"), []);
+  // Exactly an hour apart is not within the hour.
+  assert.deepEqual(taken(2, "10:00", "11:00").busy, {});
+  assert.deepEqual(taken(1, "10:00", "10:30", "13:00").busy, {
+    [sat]: [
+      [540, 690],
+      [720, 840],
+    ],
+  });
+  assert.equal(
+    limitProblem(taken(1, "10:00"), job()),
+    "10:00 AM on Sat, Jun 6 is taken.",
+  );
+  // Two hours apart leaves exactly the hour between them.
+  assert.deepEqual(free(taken(1, "10:00", "12:00"), "11:00", "11:01"), [
+    "11:00",
+  ]);
+  // Rentals by the day have no time.
+  assert.equal(limitProblem(taken(1, "10:00"), job({ timed: false })), "");
+  // Free times beside a taken one, with the end moved along and inside opening hours.
+  // These days lie ahead, because a day that has passed is never offered.
+  const soon = date(30),
+    near = (settings, more) =>
+      nearTimes(
+        settings,
+        { ...taken(1, "10:00"), busy: { [soon]: [[540, 660]] } },
+        job({ start: soon, end: soon, ...more }),
+      );
+  assert.deepEqual(near({}), [
+    { fromTime: "09:00", end: soon, toTime: "15:00" },
+    { fromTime: "11:00", end: soon, toTime: "17:00" },
+  ]);
+  assert.deepEqual(near({ opens: "10:00", closes: "20:00" }), [
+    { fromTime: "11:00", end: soon, toTime: "17:00" },
+  ]);
+  assert.deepEqual(near({}, { fromTime: "10:10", toTime: "23:30" })[1], {
+    fromTime: "11:00",
+    end: date(31),
+    toTime: "00:20",
+  });
+  assert.deepEqual(near({}, { timed: false }), []);
+  assert.deepEqual(near({}, { start: date(-3), end: date(-3) }), []);
+}
+// The next open day passes full, closed and non-working days.
+{
+  const start = date(30),
+    on = (n) => date(n, start),
+    r = job({ start, end: on(1), timed: false }),
+    view = {
+      counts: "Bookings",
+      back: false,
+      pickup: true,
+      full: [start, on(1)],
+      closed: [{ from: on(2), to: on(3) }],
+      busy: {},
+    },
+    weekday = (n) => new Date(on(n) + "T12:00:00").getDay(),
+    week = [0, 1, 2, 3, 4, 5, 6].filter((n) => n !== weekday(4));
+  assert.deepEqual(nextOpen({}, view, r), { start: on(4), end: on(5) });
+  assert.deepEqual(nextOpen({ week }, view, r), { start: on(5), end: on(6) });
+  assert.equal(
+    nextOpen({}, { ...view, closed: [{ from: start, to: on(200) }] }, r),
+    null,
+  );
+}
+// Quick with many orders, and nothing in it tells how many or who.
+{
+  const d = store(
+    { limit: limit({ counts: "Deliveries", day: 3, slot: 2, back: true }) },
+    Array.from({ length: 20000 }, (_, i) =>
+      job({
+        start: date(i % 300, today),
+        end: date((i % 300) + 1, today),
+        fromTime: String(8 + (i % 9)).padStart(2, "0") + ":00",
+        name: "Dana Reyes",
+        address: "4 Oak St",
+      }),
+    ),
+  );
+  const began = performance.now(),
+    view = see(d),
+    took = performance.now() - began;
+  assert.ok(took < 200, "limitView took " + Math.round(took) + " ms");
+  assert.equal(view.full.length, 301);
+  assert.deepEqual(Object.keys(view).sort(), [
+    "back",
+    "busy",
+    "closed",
+    "counts",
+    "full",
+    "pickup",
+  ]);
+  assert.ok(!/Dana|Oak|"id"/.test(JSON.stringify(view)));
+}
+
+// ---------------------------------------------------------------- Postal codes and photos
+for (const [address, code] of [
+  ["12 Oak St, Tampa, FL 33602", "33602"],
+  ["12 Oak St, Tampa, FL 33602-1234, USA", "33602-1234"],
+  ["1 King St W, Toronto ON M5H 1A1", "M5H 1A1"],
+  ["1 King St W, Toronto ON M5H1A1, Canada", "M5H1A1"],
+  ["10 Downing St, London SW1A 2AA", "SW1A 2AA"],
+  ["5 High St, Leeds ls1 4ap, United Kingdom", "ls1 4ap"],
+  ["7 George St, Sydney NSW 2000", "2000"],
+  ["7 St Georges Tce, Perth WA 6000, Australia", "6000"],
+  ["12 Oak St, Suite 2000", ""],
+  ["12 Oak St, Unit B2 2nd", ""],
+  ["12345 Oak St, Tampa FL", ""],
+  ["", ""],
+  [undefined, ""],
+])
+  assert.equal(postalIn(address), code, address);
+assert.deepEqual(pictures({}), []);
+assert.deepEqual(pictures({ photo: "data:x", photos: [] }), [
+  { src: "data:x", small: "data:x", alt: "" },
+]);
+assert.deepEqual(
+  pictures({ photo: "data:x", photos: [{ id: "a", alt: "Red" }, { id: "b" }] }),
+  [
+    { id: "a", src: "/files?id=a", small: "/files?id=a&s=1", alt: "Red" },
+    { id: "b", src: "/files?id=b", small: "/files?id=b&s=1", alt: "" },
+  ],
+);
+assert.equal(photoUrl("a"), "/files?id=a");
+assert.equal(KINDS.certificate, "Certificate of insurance");
+console.log("checkout rules: all assertions passed");

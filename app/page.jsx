@@ -31,7 +31,11 @@ import Count from "./Count";
 import CountBack from "./Returns";
 import ItemType, { KeptStock } from "./ItemType";
 import SignAgreement, { Secure } from "./Sign";
-import Emails, { EmailHistory } from "./Emails";
+import Emails, { EmailHistory, OrderMessages } from "./Emails";
+import Connections from "./Connections";
+import Todo from "./Todo";
+import Fold from "./Fold";
+import { answersOf } from "./questions";
 import { SignupForm, SignupPopup } from "./Signup";
 import { offersText } from "./emails";
 // Only the owner opens this, so its editor is not part of the page everyone loads.
@@ -68,6 +72,7 @@ const names = [
   "Coupons",
   "Documents",
   "Automations",
+  "Connections",
 ];
 const icons = [
   I.LayoutDashboard,
@@ -82,6 +87,7 @@ const icons = [
   I.TicketPercent,
   I.Files,
   I.Workflow,
+  I.Cable,
 ];
 const labels = {
   Out: "Checked out",
@@ -197,7 +203,7 @@ export default function App() {
   const [inventory, inv] = state("Products");
   const [d, set] = state(null),
     [shop, store] = state(false),
-    [tab, page] = state("Overview"),
+    [wanted, page] = state("Overview"),
     [m, modal] = state(""),
     [x, edit] = state({}),
     [q, search] = state(""),
@@ -214,6 +220,14 @@ export default function App() {
     [view, look] = state("Equipment"),
     [receipt, confirm] = state(null);
   const money = (v) => currencyAmount(v, d?.settings?.currency || "USD");
+  // Pages that not everyone has: the server says who.
+  const hidden = (n) =>
+      ({
+        Emails: !d.workspace.emails,
+        Connections: !d.workspace.connections,
+      })[n],
+    tab = d && wanted === "Connections" && hidden(wanted) ? "Overview" : wanted,
+    trouble = d?.workspace?.connections?.trouble || [];
   // What the store asks of every rental (clock times, delivery) applies to the cart too.
   const cart = {
     ...chosen,
@@ -1864,37 +1878,20 @@ export default function App() {
       "orders",
     );
   }
-  function exportCSV() {
-    let a = document.createElement("a");
-    a.download = "relay-orders.csv";
-    a.href = URL.createObjectURL(
-      new Blob(
-        [
-          [
-            "Order,Customer,Start,Return,Status,Total,Paid",
-            ...orders.map((o) =>
-              [
-                o.id,
-                '"' +
-                  who(o)
-                    .name.replace(/^[=+@-]/, "'$&")
-                    .replaceAll('"', '""') +
-                  '"',
-                o.start,
-                o.end,
-                o.status,
-                total(o) / 100,
-                o.paid / 100,
-              ].join(","),
-            ),
-          ].join("\n"),
-        ],
-        { type: "text/csv" },
-      ),
+  const exportCSV = () =>
+    download(
+      "relay-orders",
+      ["Order", "Customer", "Start", "Return", "Status", "Total", "Paid"],
+      orders.map((o) => [
+        o.id,
+        who(o).name,
+        o.start,
+        o.end,
+        o.status,
+        total(o) / 100,
+        o.paid / 100,
+      ]),
     );
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 500);
-  }
   const lookup = (
     <label className="lookup">
       <I.Search />
@@ -2040,6 +2037,16 @@ export default function App() {
       return (
         <>
           {stats()}
+          <Todo
+            rows={trouble.map((n) => ({
+              rank: 1,
+              text:
+                n +
+                (n === "Texts" ? " need" : " needs") +
+                " attention. Open Connections.",
+              open: () => go("Connections"),
+            }))}
+          />
           <article>
             <div className="row between head">
               <h2>To do today</h2>
@@ -2175,6 +2182,8 @@ export default function App() {
       ) : (
         <Empty>Owners and managers look after emails.</Empty>
       );
+    if (tab === "Connections")
+      return <Connections {...{ d, money, tell, go }} />;
     if (tab === "Reports")
       return (
         <>
@@ -3254,6 +3263,7 @@ export default function App() {
             {when(blocked(d, x).until)}, with setup, travel and cleaning.
           </small>
         )}
+        {x.status === "Draft" && <Agreement d={d} o={x} />}
         <div>
           {x.lines.map((l) => (
             <div className="line row" key={l.id}>
@@ -3275,25 +3285,25 @@ export default function App() {
             </span>
           </div>
         )}
-        {x.delivery && (
-          <p>
-            Delivery{x.area ? " (" + x.area + ")" : ""} ·{" "}
-            {place(x) || "No address yet"}
+        {answersOf(x, s).map((a) => (
+          <p key={a.q}>
+            {a.ask} — {a.text}
           </p>
-        )}
+        ))}
         <div className="screenFields">
           <PrintedFields order={x} />
         </div>
         <div className="printOnly">
           <PrintedFields order={x} kind="Invoice" />
         </div>
-        {x.answer && (
-          <p>
-            {x.question} — {x.answer}
-          </p>
-        )}
         {x.tags && <p>Tags · {x.tags}</p>}
         {x.note && <p>{x.note}</p>}
+        {x.delivery && (
+          <p>
+            Delivery{x.area ? " (" + x.area + ")" : ""} ·{" "}
+            {place(x) || "No address yet"}
+          </p>
+        )}
         {price(
           x,
           x.status === "Canceled" ? (
@@ -3325,15 +3335,14 @@ export default function App() {
             </dl>
           ),
         )}
-        {(x.status === "Canceled"
-          ? x.payments?.some((p) => p.remaining > 0)
-          : x.status !== "Draft") && <Cards d={d} o={x} total={total} />}
-        {(x.status !== "Canceled" || x.agreement) && <Agreement d={d} o={x} />}
         {x.payments?.map((p, i) => (
           <small key={i}>
             {p.date} · {p.method} · {money(p.amount)}
           </small>
         ))}
+        {(x.status === "Canceled"
+          ? x.payments?.some((p) => p.remaining > 0)
+          : x.status !== "Draft") && <Cards d={d} o={x} total={total} />}
         <div className="row actions">
           {["Requested", "Draft"].includes(x.status) &&
             act("Reserved", "Confirm reservation")}
@@ -3420,45 +3429,52 @@ export default function App() {
           )}
           {x.status === "Returned" && act("Archived", "Archive")}
           {x.status === "Archived" && act("Returned", "Restore")}
-          {["Quote", "Contract", "Invoice"].map((kind) => {
-            // With the store's own contract in use, open the document customers sign.
-            const own = { Quote: "quote", Contract: "agreement" }[kind];
-            return d.workspace.contracts?.includes(own) ? (
-              <button
-                key={kind}
-                onClick={() =>
-                  window.open(
-                    "/contract?order=" + x.id + "&kind=" + own,
-                    "_blank",
-                    "noopener",
-                  )
-                }
-              >
-                {kind} PDF
-              </button>
-            ) : (
-              <button
-                key={kind}
-                disabled={busy}
-                onClick={() =>
-                  send({ op: "issue", kind, id: x.id }, kind + " created")
-                }
-              >
-                Create {kind.toLowerCase()}
-              </button>
-            );
-          })}
-          <button
-            onClick={() =>
-              show("Packing slip #" + x.id, { ...x, packing: true })
-            }
-          >
-            Packing slip
-          </button>
-          <button onClick={() => window.print()}>Print invoice</button>
         </div>
-        <EmailHistory order={x.id} />
         {warning}
+        {x.status !== "Draft" && (x.status !== "Canceled" || x.agreement) && (
+          <Agreement d={d} o={x} />
+        )}
+        <OrderMessages order={x.id} />
+        <Fold title="Documents">
+          <div className="row actions">
+            {["Quote", "Contract", "Invoice"].map((kind) => {
+              // With the store's own contract in use, open the document customers sign.
+              const own = { Quote: "quote", Contract: "agreement" }[kind];
+              return d.workspace.contracts?.includes(own) ? (
+                <button
+                  key={kind}
+                  onClick={() =>
+                    window.open(
+                      "/contract?order=" + x.id + "&kind=" + own,
+                      "_blank",
+                      "noopener",
+                    )
+                  }
+                >
+                  {kind} PDF
+                </button>
+              ) : (
+                <button
+                  key={kind}
+                  disabled={busy}
+                  onClick={() =>
+                    send({ op: "issue", kind, id: x.id }, kind + " created")
+                  }
+                >
+                  Create {kind.toLowerCase()}
+                </button>
+              );
+            })}
+            <button
+              onClick={() =>
+                show("Packing slip #" + x.id, { ...x, packing: true })
+              }
+            >
+              Packing slip
+            </button>
+            <button onClick={() => window.print()}>Print invoice</button>
+          </div>
+        </Fold>
       </>
     );
   }
@@ -3488,7 +3504,7 @@ export default function App() {
         <nav>
           {names.map((n, i) => {
             let Icon = icons[i];
-            if (n === "Emails" && !d.workspace.emails) return null;
+            if (hidden(n)) return null;
             return (
               <div key={n}>
                 {[0, 3, 6].includes(i) && (
@@ -3505,6 +3521,11 @@ export default function App() {
                   {n}
                   {i === 1 && queued.length > 0 && <em>{queued.length}</em>}
                   {i === 6 && <I.ArrowUpRight size={15} />}
+                  {n === "Connections" && trouble.length > 0 && (
+                    <em className="dot">
+                      <span className="offscreen">needs attention</span>
+                    </em>
+                  )}
                 </button>
               </div>
             );
@@ -3577,6 +3598,7 @@ export default function App() {
                 "Documents",
                 "Coupons",
                 "Automations",
+                "Connections",
               ].includes(tab) ||
               (tab === "Inventory" && inventory !== "Products")
             ) && (

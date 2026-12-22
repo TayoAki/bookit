@@ -1,9 +1,10 @@
 // Reserves a booking the way the Reserved button does (stock, store rules, automations,
 // customer notice), for payments and signed quotes that arrive without a person pressing it.
-import { init, setStatus } from "../app/ops.js";
+import { init, priceOrder, setStatus } from "../app/ops.js";
 import { contractKinds } from "../app/contract.js";
-import { mailInvoices } from "./jobs.mjs";
-import { owed, send } from "./letters.mjs";
+import { total } from "../app/lib.js";
+import { mailInvoices, sweep } from "./jobs.mjs";
+import { clock, money, owed, send } from "./letters.mjs";
 
 // A broken rule (ops.js) is worded for people. Anything else is a fault in Relay: log it
 // and say something the owner can use.
@@ -13,23 +14,33 @@ export function reason(e) {
   return "Relay could not reserve the booking. Reserve it by hand.";
 }
 
+// What else happens when a customer sends a booking in, and when a booking is reserved: by
+// staff, a payment or an accepted quote. Both run after the customer's email is queued and
+// before the store is saved. `b` is what the customer sent. `before` is the booking as it
+// was: missing for a new one, and reserved already when staff only changed it.
+export async function onRequested(c, w, d, o, { b, req }) {}
+export async function onReserved(c, w, d, o, { before }) {}
+
 // Returns why not, if it cannot. Works on a copy, so a failure part-way leaves nothing
-// behind, automations included; `o` stays the same object either way.
-export async function reserve(c, w, o) {
-  const d = w.data;
+// behind, automations included; `o` stays the same object either way, and so do its
+// agreement and quote, which the caller goes on to write to. `extra` goes to the email.
+export async function reserve(c, w, o, extra = {}) {
+  const d = w.data,
+    before = { ...o };
   init(d);
   const trial = structuredClone(d),
     booked = trial.orders.find((v) => v.id === o.id);
   if (w.plan === "Starter")
     Object.defineProperty(trial, "automationsDisabled", { value: true });
   Object.defineProperty(trial, "ownContracts", { value: contractKinds(w) });
+  Object.defineProperty(trial, "today", { value: clock(w).today });
   try {
     setStatus(trial, booked, "Reserved");
   } catch (e) {
     return reason(e);
   }
   const final = new Set(d.documents.filter((v) => v.final).map((v) => v.id));
-  Object.assign(o, booked, { agreement: o.agreement });
+  Object.assign(o, booked, { agreement: o.agreement, quote: o.quote });
   Object.assign(d, trial, {
     orders: trial.orders.map((v) => (v === booked ? o : v)),
   });
@@ -39,6 +50,45 @@ export async function reserve(c, w, o) {
     o,
     values: { update: "Booking confirmed" },
     lines: [owed(w, o)],
+    ...extra,
   });
+  await onReserved(c, w, d, o, { before });
   await mailInvoices(c, w, d, final);
+}
+
+// The order priced as reserving it would price it now, without changing the order.
+export function reprice(d, o) {
+  init(d);
+  const priced = structuredClone(o);
+  try {
+    priceOrder(d, priced);
+  } catch (e) {
+    priced.problem = reason(e);
+  }
+  return priced;
+}
+
+// Reserves a draft whose quote was accepted, with the same checks and automations as the
+// Reserved button, at the price the customer accepted: `quoted` is its total and deposit,
+// `outdated` that the draft changed since. Returns why not, if it cannot.
+export async function bookQuoted(c, w, o, { quoted, outdated }, extra) {
+  if (outdated)
+    return "The draft changed after this quote was sent, so the customer accepted the earlier version. Send an updated quote.";
+  await sweep(c, w); // release lapsed requests first, as the Reserved button does
+  const priced = reprice(w.data, o),
+    deposit = priced.deposit || 0;
+  if (priced.problem) return priced.problem;
+  if (total(priced) !== quoted.total || deposit !== quoted.deposit)
+    return (
+      "Prices changed after the quote was sent. The customer accepted a total of " +
+      money(w, quoted.total) +
+      " and a deposit of " +
+      money(w, quoted.deposit) +
+      "; reserving now would make them " +
+      money(w, total(priced)) +
+      " and " +
+      money(w, deposit) +
+      ". Save the draft and send an updated quote."
+    );
+  return reserve(c, w, o, extra);
 }

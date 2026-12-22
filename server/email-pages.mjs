@@ -608,7 +608,7 @@ export async function list(req) {
       return new Response(null, { status: 200 });
     }
     const b = await req.json();
-    await guard(req, b);
+    await guard(req, b, { shop: true });
     if (b.op === "signup") return await signup(b);
     return await tx(async (c) => {
       const v = await one(

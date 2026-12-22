@@ -46,8 +46,9 @@ export async function one(c, sql, ...args) {
 export function need(ok, message = "Access denied", status = 403) {
   if (!ok) throw Object.assign(Error(message), { status });
 }
-// heartbeat rows: when the worker last ran, and Resend's latest verdicts on email.
-export const beats = { worker: 1, mailAccepted: 2, mailRejected: 3 };
+// heartbeat rows: when the worker last ran, Resend's latest verdicts on email, and when
+// the worker last looked for files nothing uses.
+export const beats = { worker: 1, mailAccepted: 2, mailRejected: 3, tidy: 4 };
 export const beat = (db, id) =>
   db.query(
     "insert into heartbeat values($1,now()) on conflict(id) do update set at=excluded.at",
@@ -76,12 +77,17 @@ export async function password(value, known) {
   }
   return salt + "." + raw.toString("hex");
 }
-export const session = (c, r) =>
-  one(
+// Who is signed in, in which store and as what. `crew` is there only for a Crew login that
+// belongs to one crew: these fields are sent to the browser as they are.
+export async function session(c, r) {
+  const s = await one(
     c,
-    "select s.who,s.space,f.email,r.kind from sessions s join staff f on f.id=s.who join roles r using(space,who) join spaces w on w.id=s.space where token=$1 and expires>now() and (r.kind='Owner' or (not w.suspended and (select count(*) from roles rr where rr.space=s.space and (rr.kind='Owner' or rr.who<=s.who))<=case w.plan when 'Starter' then 2 when 'Growth' then 5 else 15 end)) for share of s,r",
+    "select s.who,s.space,f.email,r.kind,r.crew from sessions s join staff f on f.id=s.who join roles r using(space,who) join spaces w on w.id=s.space where token=$1 and expires>now() and (r.kind='Owner' or (not w.suspended and (select count(*) from roles rr where rr.space=s.space and (rr.kind='Owner' or rr.who<=s.who))<=case w.plan when 'Starter' then 2 when 'Growth' then 5 else 15 end)) for share of s,r",
     hash(r.cookies.get("relay")?.value || ""),
   );
+  if (s && !s.crew) delete s.crew;
+  return s;
+}
 export const audit = (c, id, email, op) =>
   c.query("insert into audit(space,actor,action) values($1,$2,$3)", [
     id,
@@ -109,10 +115,33 @@ export const hits = async (bucket) =>
       bucket,
     )
   ).hits;
-export async function guard(req, b) {
+// The visitor's address, for limits: the last one in X-Forwarded-For, which the proxy in
+// front of Relay writes, or the header the host names in RELAY_IP_HEADER. Null on the
+// desktop app and in tests: Next fills in this computer's own address there, and one limit
+// would count everybody.
+export function visitorIp(req) {
+  const ip = (
+    req.headers.get(process.env.RELAY_IP_HEADER || "x-forwarded-for") || ""
+  )
+    .split(",")
+    .pop()
+    .trim()
+    .replace(/^::ffff:/i, "");
+  return local() && ["", "::1", "127.0.0.1"].includes(ip)
+    ? null
+    : ip || "127.0.0.1";
+}
+// The origin a request may come from, or null.
+export async function originOk(req) {
+  const origin = req.headers.get("origin");
+  return origin && origin === process.env.RELAY_ORIGIN ? origin : null;
+}
+// `shop`: a request from a store's own pages, which may also be on the store's domain.
+export async function guard(req, b, { shop = false } = {}) {
   if (req.method !== "POST") return;
   need(
-    req.headers.get("origin") === process.env.RELAY_ORIGIN &&
+    (req.headers.get("origin") === process.env.RELAY_ORIGIN ||
+      (shop && (await originOk(req)))) &&
       req.headers.get("content-type")?.startsWith("application/json"),
     "Invalid origin",
   );
@@ -153,6 +182,8 @@ export async function guard(req, b) {
     "delete",
     "changeEmail",
   ].includes(b.op);
+  const store = req.nextUrl.searchParams.get("store") || "",
+    cookie = req.cookies.get("relay")?.value || "";
   const bucket = hash(
     JSON.stringify([
       req.nextUrl.pathname,
@@ -167,10 +198,13 @@ export async function guard(req, b) {
               .trim()
               .toLowerCase()
               .slice(0, 150),
-      req.nextUrl.pathname === "/api"
-        ? req.nextUrl.searchParams.get("store") || ""
-        : "",
-      sensitive && !own ? "" : req.cookies.get("relay")?.value || "",
+      ...(sensitive
+        ? [req.nextUrl.pathname === "/api" ? store : "", own ? cookie : ""]
+        : // One visitor can use up only their own tries, and only at one store.
+          [
+            store || String(b.slug || "").slice(0, 150),
+            cookie || visitorIp(req) || "",
+          ]),
     ]),
   );
   need(

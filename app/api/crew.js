@@ -7,16 +7,21 @@ const pick = (from, keys) =>
     keys.filter((k) => from[k] !== undefined).map((k) => [k, from[k]]),
   );
 // The jobs a crew can see and act on: confirmed or requested ones, from a week ago on, and
-// anything still out.
-export const crewOrders = (d) =>
+// anything still out. `staff` is the session, which says which crew the login belongs to
+// (roles.crew), if any.
+export const crewOrders = (d, staff) =>
   d.orders.filter(
     (o) =>
       o.status === "Out" ||
       (["Requested", "Reserved", "Returned"].includes(o.status) &&
         o.end >= date(-7)),
   );
-export function crewView(d, workspace) {
-  const orders = crewOrders(d),
+// Whether this login may act on one leg of an order: bring it ("out") or fetch it ("back").
+export const crewSees = (d, staff, o, leg) => crewOrders(d, staff).includes(o);
+// Later features each fill a key of their own: `route` is the order of the day's stops,
+// `files` the photos of each order and `texts` who can be sent a text.
+export function crewView(d, { workspace, staff, route, files, texts }) {
+  const orders = crewOrders(d, staff),
     items = new Set(orders.flatMap((o) => o.lines.map((l) => l.id))),
     customers = new Set(orders.map((o) => o.c));
   return {

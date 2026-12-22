@@ -1,6 +1,7 @@
 // Writes the emails a store's customers get and puts them in the queue: the store's own
 // wording (app/emails.js), then the booking's details, a button and, on offers, the postal
 // address and unsubscribe link. worker.mjs sends them under the store's name.
+import { randomInt } from "node:crypto";
 import { hash, token } from "./db.mjs";
 import {
   comesBack,
@@ -23,6 +24,8 @@ import {
 } from "../app/emails.js";
 import { ensureContact } from "./contacts.mjs";
 
+const LETTERS =
+  "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 export const money = (w, amount) =>
   (w.data.settings.currency || "USD") +
   " " +
@@ -48,10 +51,15 @@ const where = (s, o) =>
     : s.pickup && "Pickup at " + s.pickup;
 // A link the customer can pay from at any time until the booking is paid: the page shows
 // what is due now and starts a Stripe checkout when they press Pay. It can be used to sign
-// the rental agreement too. Earlier links keep working, so an old email is never a dead end.
-export function payLink(w, o) {
-  const key = token();
-  o.payKeys = [...(o.payKeys || []), hash(key)].slice(-12);
+// the rental agreement too. Earlier links keep working, so an old email is never a dead
+// end; that is also why it always opens on Relay's own address, not on the store's domain,
+// which can end. Call it only for a message that leaves: an order keeps its last 60 links.
+// `short` is for a text message.
+export function payLink(w, o, { short } = {}) {
+  const key = short
+    ? Array.from({ length: 12 }, () => LETTERS[randomInt(62)]).join("")
+    : token();
+  o.payKeys = [...(o.payKeys || []), hash(key)].slice(-60);
   return (
     process.env.RELAY_ORIGIN +
     "/balance?store=" +
@@ -65,10 +73,21 @@ export function payLink(w, o) {
 // What is left to pay on a booking, for emails about something else, and a button for it.
 export const owed = (w, o) =>
   total(o) > o.paid ? "Left to pay: " + money(w, total(o) - o.paid) : "";
+// The link is made when the email is written, so one that is switched off makes none.
+export const payTo = (w, o, label) => {
+  let url;
+  return {
+    label,
+    get url() {
+      return (url ??= payLink(w, o));
+    },
+  };
+};
 export const payButton = (w, o) =>
-  w.prefs.ready &&
-  total(o) - o.paid >= 50 && { label: "Pay by card", url: payLink(w, o) };
-export const storeLink = (w) => process.env.RELAY_ORIGIN + "/?store=" + w.slug;
+  w.prefs.ready && total(o) - o.paid >= 50 && payTo(w, o, "Pay by card");
+// Where a store's own pages are, for links that carry no key.
+export const home = (w) => process.env.RELAY_ORIGIN;
+export const storeLink = (w) => home(w) + "/?store=" + w.slug;
 
 // The store's clock: its date today and minutes since midnight.
 export function clock(w, at = Date.now()) {

@@ -317,15 +317,18 @@ DO $$ DECLARE t text; BEGIN
  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='relay_runtime') THEN
   CREATE ROLE relay_runtime NOINHERIT NOLOGIN NOSUPERUSER NOBYPASSRLS;
  END IF;
- FOREACH t IN ARRAY ARRAY['spaces','products','customers','orders','payments','inventory_movements','booking_lines','r_kits','r_rules','r_tasks','r_blocks','r_groups','r_coupons','r_rulesets','r_documents','r_templates','r_holds','support','invoices','media','audit','jobs','contacts'] LOOP
+ FOREACH t IN ARRAY ARRAY['spaces','products','customers','orders','payments','inventory_movements','booking_lines','r_kits','r_rules','r_tasks','r_blocks','r_groups','r_coupons','r_rulesets','r_documents','r_templates','r_holds','support','invoices','media','audit','jobs','contacts','carts','announcements','connections','texts','text_consents','store_domains','quickbooks','quickbooks_bookings'] LOOP
   EXECUTE format('DROP POLICY IF EXISTS service ON %I',t);
   EXECUTE format('CREATE POLICY service ON %I TO relay_runtime USING (true) WITH CHECK (true)',t);
   EXECUTE format('GRANT SELECT,INSERT,UPDATE,DELETE ON %I TO relay_runtime',t);
  END LOOP;
 END $$;
 GRANT USAGE ON SCHEMA public TO relay_runtime;
-GRANT SELECT,INSERT,UPDATE,DELETE ON staff,sessions,roles,tickets,limits,events,heartbeat,failed_hooks,alert_log TO relay_runtime;
+GRANT SELECT,INSERT,UPDATE,DELETE ON staff,sessions,roles,tickets,limits,events,heartbeat,failed_hooks,alert_log,senders_gone,stats_gone TO relay_runtime;
 GRANT USAGE ON SEQUENCE audit_id_seq,support_id_seq TO relay_runtime;
+GRANT SELECT,INSERT,DELETE ON media_trash TO relay_runtime;
+-- Item photos still kept inside the item, for the worker to move to media.
+CREATE INDEX IF NOT EXISTS photos_to_move ON products(space,id) WHERE record->>'photo' LIKE 'data:image/%' AND NOT record ? 'photoStuck';
 GRANT relay_scoped TO relay_runtime WITH INHERIT FALSE;
 GRANT relay_runtime TO CURRENT_USER WITH INHERIT FALSE;
 ALTER TABLE staff ADD COLUMN IF NOT EXISTS pending_until timestamptz;

@@ -3,6 +3,7 @@ import { seal } from "../../server/secrets.mjs";
 import { remove } from "../../server/object.mjs";
 import {
   one,
+  pool,
   tx,
   session,
   need,
@@ -31,12 +32,31 @@ const clean = (v, n = 300) =>
   String(v || "")
     .trim()
     .slice(0, n);
+// Runs what an operation left for after its commit, all at once: calls to other services,
+// which would hold the business locked. Nobody waits longer than nine seconds for them, and
+// a failure is only logged, as the operation itself is done.
+const finish = (after) =>
+  Promise.all(
+    after.map((fn) => {
+      const signal = AbortSignal.timeout(9000);
+      return Promise.race([
+        fn(signal),
+        new Promise((_, no) =>
+          signal.addEventListener("abort", () => no(signal.reason)),
+        ),
+      ]).catch((e) =>
+        console.error("Not finished after saving", e.code || e.name),
+      );
+    }),
+  );
 async function handle(req) {
   try {
     const b = req.method === "POST" ? await req.json() : {},
-      op = b.op;
+      op = b.op,
+      // async (signal) => …, pushed by an operation. See finish().
+      after = [];
     await guard(req, b);
-    return await tx(async (c) => {
+    const response = await tx(async (c) => {
       const s = await session(c, req);
       need(s, "Sign in first.", 401);
       const rows = async (q, ...args) => (await c.query(q, args)).rows;
@@ -404,11 +424,20 @@ async function handle(req) {
             );
             await password(b.password, u.digest);
             await otp(c, u, b.code);
-            for (const file of await rows(
-              "select object_key from media where space=$1 and object_key is not null",
+            // Deleting the rows puts the keys in media_trash, in case S3 does not answer.
+            const files = await rows(
+              "select object_key as key from media where space=$1 and object_key is not null",
               w.id,
-            ))
-              await remove(file.object_key);
+            );
+            if (files.length)
+              after.push(async () => {
+                for (const { key } of files) {
+                  await remove(key);
+                  await pool.query("delete from media_trash where key=$1", [
+                    key,
+                  ]);
+                }
+              });
             for (const table of [
               "jobs",
               "sessions",
@@ -536,6 +565,8 @@ async function handle(req) {
         },
       );
     });
+    if (response.ok) await finish(after);
+    return response;
   } catch (e) {
     return failure(e);
   }

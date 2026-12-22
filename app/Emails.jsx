@@ -7,6 +7,7 @@ import * as I from "lucide-react";
 import countries from "./countries.json";
 import { consentText, emailGroups, emailKinds, timingText } from "./emails";
 import { SignupForm } from "./Signup";
+import Fold from "./Fold";
 const EmailEditor = dynamic(() => import("./EmailEditor"), { ssr: false });
 
 async function ask(path, body) {
@@ -92,7 +93,8 @@ function Letter({ m, to, open }) {
 }
 
 // The emails about one order, or to one customer with what they said about offers.
-export function EmailHistory({ order, customer }) {
+// `loaded` hears the list each time it comes in.
+export function EmailHistory({ order, customer, loaded }) {
   const [v, set] = useState(null),
     [error, fail] = useState(""),
     [how, note] = useState(null),
@@ -103,6 +105,7 @@ export function EmailHistory({ order, customer }) {
       (r) => {
         set(r);
         fail("");
+        loaded?.(r.list);
       },
       (e) => fail(e.message),
     );
@@ -221,6 +224,23 @@ export function EmailHistory({ order, customer }) {
         <p>No emails yet.</p>
       )}
     </section>
+  );
+}
+
+// What was sent about an order, closed until someone wants it.
+export function OrderMessages({ order }) {
+  const [list, set] = useState([]),
+    lost = list.filter((m) =>
+      ["bounced", "failed", "blocked"].includes(m.state),
+    ).length;
+  return (
+    <Fold
+      title="Emails and texts"
+      count={list.length}
+      alert={lost > 0 && lost + " did not arrive"}
+    >
+      <EmailHistory order={order} loaded={set} />
+    </Fold>
   );
 }
 

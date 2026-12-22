@@ -39,6 +39,21 @@ async function alert(kind) {
       if (senderRejected(e)) await beat(pool, beats.mailRejected);
     });
 }
+// One part of a round. A fault in it is logged under its name and never stops the parts
+// after it. `fn` gets a signal that ends after `ms`, to pass to every call it makes to
+// another service; it starts nothing new once that has ended.
+async function step(name, ms, fn) {
+  let ok = true;
+  try {
+    await fn(ms ? AbortSignal.timeout(ms) : undefined);
+  } catch (e) {
+    ok = false;
+    console.error("Worker step failed:", name, e.code || e.message);
+  }
+  await beat(pool, beats.worker);
+  return ok;
+}
+// Returns whether every part went well.
 export async function run() {
   if (
     (
@@ -54,6 +69,21 @@ export async function run() {
   if (!["relaytest", "relaycoretest"].includes(process.env.PGDATABASE))
     await backup().catch((e) => alert("PostgreSQL backup failed"));
 
+  // What customers wait for goes first, then what calls slower services, each with its own
+  // time, so that none of them holds up the others for long.
+  const went = [
+    await step("stores", 0, stores),
+    await step("booking emails", 0, sendEmails),
+    // Place for texts, 15000.
+    await step("agreements", 0, () => sweepAgreements()),
+    // Places for: quickbooks, 15000; store domains, 10000; email domains, 10000;
+    // visitor sites, 10000; old photos, 10000; tidy (beats.tidy).
+    await step("cleanups", 0, cleanUp),
+  ];
+  return went.every(Boolean);
+}
+async function stores() {
+  let fault;
   for (const { id } of (await pool.query("select id from spaces")).rows)
     await tx(async (c) => {
       const w = await one(
@@ -64,10 +94,15 @@ export async function run() {
       if (!w) return;
       await sweep(c, w);
       await remind(c, w);
+      // Place for announcements.
+    }).catch((e) => {
+      // The stores after it still get their turn.
+      fault = e;
+      console.error("Worker store failed:", id, e.code || e.message);
     });
-  await sweepAgreements().catch(() =>
-    console.error("Rental agreement checks failed"),
-  );
+  if (fault) throw fault;
+}
+async function cleanUp() {
   await pool.query(
     "delete from limits where expires<now();delete from sessions where expires<now();delete from tickets where expires<now()",
   );
@@ -79,17 +114,21 @@ export async function run() {
      update jobs set state='failed',detail='Relay could not send it for a week.',body=${unlinked},html=null
        where not ${passing} and sent is null and state='queued' and due<now()-interval '7 days'`,
   );
+}
+async function sendEmails() {
   if (delivery()) {
     // Booking emails go before any store's offers, and one store's offers cannot fill a
-    // round: each store gets a few, and the rest wait for the next.
+    // round: each store gets a few, and the rest wait for the next. What could not leave
+    // for a week is not sent any more; cleanUp gives up on it.
     const offers = {};
     for (let n = 0; n < 50; n++) {
+      if (n && n % 10 === 0) await beat(pool, beats.worker);
       const did = await tx(async (c) => {
         const m = await one(
           c,
           `select j.*,s.data->'settings'->>'name' as store,s.data->'settings'->>'email' as reply,s.emails->>'paused' as paused
              from jobs j left join spaces s on s.id=j.space
-             where j.sent is null and j.tries<6 and j.due<=now() and coalesce(j.state,'queued')='queued'
+             where j.sent is null and j.tries<6 and j.due<=now() and j.due>=now()-interval '7 days' and coalesce(j.state,'queued')='queued'
                and not (j.offer and j.space=any($1::uuid[]))
              order by j.offer,j.due limit 1 for update of j skip locked`,
           Object.keys(offers).filter((k) => offers[k] >= OFFERS_A_ROUND),
@@ -165,7 +204,8 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     await pool.query("delete from heartbeat where id=$1", [beats.mailRejected]);
     do {
       try {
-        await run();
+        if (!(await run()) && process.argv.includes("--once"))
+          process.exitCode = 1;
       } catch (e) {
         console.error("Worker error", e.code);
         if (process.argv.includes("--once")) throw e;

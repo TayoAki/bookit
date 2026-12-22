@@ -7,11 +7,19 @@ const plain = (v) =>
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, "");
 export const postal = (v) => plain(v).slice(0, 12);
-// The postal code at the end of a US or Canadian address, to save typing it again.
-export const postalIn = (address) =>
-  String(address || "").match(
-    /\b(\d{5}(?:-\d{4})?|[A-Z]\d[A-Z] ?\d[A-Z]\d)[\s,.]*(?:USA?|United States|Canada)?[\s.]*$/i,
-  )?.[1] || "";
+// The postal code at the end of a US, Canadian, British or Australian address, to save
+// typing it again. Four digits count only after an Australian state: "Suite 2000" is not
+// one, and neither is "Unit B2 2nd".
+export const postalIn = (address) => {
+  const end = String(address || "").match(
+    /(?:\b(NSW|VIC|QLD|SA|WA|TAS|ACT|NT),? )?\b(\d{4}|\d{5}(?:-\d{4})?|[A-Z]\d[A-Z] ?\d[A-Z]\d|[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2})[\s,.]*(?:USA?|United States|Canada|UK|United Kingdom|Great Britain|England|Scotland|Wales|Northern Ireland|Australia)?[\s.]*$/i,
+  );
+  return !end ||
+    (end[2].length === 4 && /^\d+$/.test(end[2]) && !end[1]) ||
+    /\d(st|nd|rd|th)$/.test(end[2])
+    ? ""
+    : end[2];
+};
 // Where a delivered order goes, with the postal code unless the address already has it.
 export const place = (o) =>
   !o.delivery

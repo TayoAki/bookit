@@ -19,13 +19,16 @@ import {
   ownerEmails,
 } from "../../server/jobs.mjs";
 import {
+  clock,
   facts,
   money,
   owed,
   payButton,
-  payLink,
+  payTo,
   send,
 } from "../../server/letters.mjs";
+import { onRequested, onReserved } from "../../server/booking.mjs";
+import { attention } from "../../server/connections.mjs";
 import {
   contact,
   forgetContacts,
@@ -59,7 +62,7 @@ import {
   setStatus,
   shortages,
 } from "../ops";
-import { crewOrders, crewView } from "./crew";
+import { crewOrders, crewSees, crewView } from "./crew";
 
 import fs from "node:fs";
 import { randomBytes, timingSafeEqual } from "node:crypto";
@@ -75,7 +78,7 @@ import {
   lineText,
   missingCharge,
 } from "../lib";
-import { cleanAreas, deliveryQuote } from "../areas";
+import { cleanAreas, deliveryQuote, postalIn } from "../areas";
 import { contractKinds } from "../contract";
 export const dynamic = "force-dynamic";
 const check = (v, msg) => {
@@ -94,6 +97,8 @@ const number = (v, min = 0, max = 10000000) => {
   return n;
 };
 const next = (a) => Math.max(0, ...a.map((x) => x.id)) + 1;
+// The settings a store page gets. What only the store itself should know is left out here.
+const storeSettings = ({ start, crews, limit, ...s }) => s;
 // A setup, travel or cleaning length: whole minutes, up to 30 days.
 const minutes = (v) => number(v || 0, 0, 43200);
 function mutate(d, b, publicOrder, user) {
@@ -724,7 +729,7 @@ async function handle(req) {
             b.op,
           )
         : req.nextUrl.searchParams.has("shop");
-    const bucket = await guard(req, b);
+    const bucket = await guard(req, b, { shop });
     if (b.op === "logout")
       return Response.json(
         { error: "Sign out from workspace settings" },
@@ -780,6 +785,9 @@ async function handle(req) {
         (shop && b.op === "request") || (b.crew && b.missing)
           ? await ownerEmails(c, idForStore)
           : [];
+      // Owners and managers also see things the role below may not read.
+      const connections =
+        staffUser && (await attention(c, idForStore, staffUser.kind));
       await scope(c, idForStore);
       const w = await one(
         c,
@@ -909,10 +917,7 @@ async function handle(req) {
               card = { key, slug: w.slug, id: order.id, amount: now };
               if (now < all) card.full = all;
               // The page the guest is on can pay; this link still works if they leave it.
-              button = {
-                label: "Pay by card to hold your date",
-                url: payLink(w, order),
-              };
+              button = payTo(w, order, "Pay by card to hold your date");
             }
           }
           // The guest signs the rental agreement in the store with this one-time key.
@@ -932,8 +937,10 @@ async function handle(req) {
           // Handing over an order with nothing to bring back finishes it right away, so go
           // by what was done rather than where the order ended up.
           const step = b.op === "status" ? b.status : order.status;
-          if (b.op === "request") await tell("requested");
-          else if (b.op === "credit")
+          if (b.op === "request") {
+            await tell("requested");
+            await onRequested(c, w, d, order, { b, req });
+          } else if (b.op === "credit")
             await tell("credit", "", {
               lines: [owed(store, order) || "This booking is paid in full."],
               button: payButton(store, order),
@@ -961,6 +968,7 @@ async function handle(req) {
                   button: payButton(store, order),
                 },
               );
+            await onReserved(c, w, d, order, { before });
           } else if (step === "Out")
             await tell("out", order.delivery ? "Delivered" : "Picked up");
           // Filing a finished order away, or taking it out again, is no news either.
@@ -1087,7 +1095,16 @@ async function handle(req) {
         )
       ) {
         const o = w.data.orders.find((o) => o.id === b.id);
-        need(!b.crew || crewOrders(w.data).includes(o), "Order unavailable.");
+        need(
+          !b.crew || crewOrders(w.data, staffUser).includes(o),
+          "Order unavailable.",
+        );
+        need(
+          !b.crew ||
+            b.op !== "status" ||
+            crewSees(w.data, staffUser, o, b.status === "Out" ? "out" : "back"),
+          "Another crew has this job.",
+        );
         need(
           !o?.checkout &&
             (!o?.authorization ||
@@ -1115,6 +1132,8 @@ async function handle(req) {
       if (w.plan === "Starter")
         Object.defineProperty(d, "automationsDisabled", { value: true });
       Object.defineProperty(d, "ownContracts", { value: contractKinds(w) });
+      // The store's own date, which is not always the server's.
+      Object.defineProperty(d, "today", { value: clock(w).today });
       init(d);
       const portal = await accounts(c, d, req, w.slug);
       if (shop && actions.includes(b.op)) {
@@ -1291,69 +1310,104 @@ async function handle(req) {
         }
         if (b.op === "erase" && !shop) {
           need(staffUser.kind === "Owner");
-          const p = d.people.find((v) => v.id === b.id);
+          const p = d.people.find((v) => v.id === b.id),
+            address = (v) => str(v, 300).toLowerCase(),
+            // A guest who booked three times is on the list three times.
+            theirs = d.people.filter(
+              (v) =>
+                v === p ||
+                (address(p?.email) && address(v.email) === address(p.email)),
+            ),
+            ids = theirs.map((v) => v.id),
+            logins = (
+              await c.query(
+                "select cid,email from clients join membership on login=cid where customer=any($1::int[])",
+                [ids],
+              )
+            ).rows,
+            values = (list) => [...new Set(list.filter(Boolean))],
+            // Everything this person is known by. Whatever else is kept about customers
+            // is deleted by these.
+            gone = {
+              ids,
+              orders: d.orders.filter((o) => ids.includes(o.c)),
+              emails: values(
+                [...theirs, ...logins].map((v) => address(v.email)),
+              ),
+              phones: values(theirs.map((v) => v.phone)),
+            };
           need(
             p &&
-              !d.holds?.some((h) => h.c === b.id) &&
-              !d.orders.some(
+              !d.holds?.some((h) => gone.ids.includes(h.c)) &&
+              !gone.orders.some(
                 (o) =>
-                  o.c === b.id &&
-                  (active(o) ||
-                    o.checkout ||
-                    o.held ||
-                    (o.status === "Canceled"
-                      ? rainCheck(o) > 0
-                      : o.paid > 0 && o.status !== "Returned")),
+                  active(o) ||
+                  o.checkout ||
+                  o.held ||
+                  (o.status === "Canceled"
+                    ? rainCheck(o) > 0
+                    : o.paid > 0 && o.status !== "Returned"),
               ),
             "Resolve open bookings and balances first.",
             409,
           );
-          const emails = (
+          const cids = logins.map((v) => v.cid);
+          await c.query(
+            "delete from messages where cid=any($1::int[]) or lower(email)=any($2::text[])",
+            [[...cids, ...gone.ids], gone.emails],
+          );
+          for (const table of ["visitors", "clients"])
             await c.query(
-              "select email from clients join membership on login=cid where customer=$1",
-              [b.id],
-            )
-          ).rows.map((m) => m.email);
-          if (p.email) emails.push(p.email);
-          for (const table of ["messages", "visitors", "clients"])
-            await c.query(
-              "delete from " +
-                table +
-                " where cid in(select login from membership where customer=$1)",
-              [b.id],
+              "delete from " + table + " where cid=any($1::int[])",
+              [cids],
             );
-          await c.query("delete from messages where cid=$1", [b.id]);
-          await c.query("delete from membership where customer=$1", [b.id]);
+          await c.query(
+            "delete from membership where customer=any($1::int[])",
+            [gone.ids],
+          );
           await c.query(
             "delete from maildetail where code not in(select code from messages)",
           );
+          // Also what went to an address they had before.
           await c.query(
-            "delete from jobs where space=$1 and recipient=any($2::text[]) and subject not like 'Relay · %'",
-            [w.id, emails],
+            "delete from jobs where space=$1 and (lower(recipient)=any($2::text[]) or customer=any($3::int[])) and subject not like 'Relay · %'",
+            [w.id, gone.emails, gone.ids],
           );
-          await forgetContacts(c, w.id, emails);
+          await forgetContacts(c, w.id, gone.emails);
           d.people = d.people.map((v) =>
-            v.id === b.id
+            gone.ids.includes(v.id)
               ? {
-                  id: b.id,
-                  name: "Removed customer " + b.id,
+                  id: v.id,
+                  name: "Removed customer " + v.id,
                   email: "",
                   phone: "",
                   discount: 0,
                 }
               : v,
           );
-          for (const o of d.orders.filter((o) => o.c === b.id))
+          for (const o of gone.orders) {
             Object.assign(o, {
+              // Past sales are still counted by the place they were delivered to.
+              zip: o.zip || postalIn(o.address),
               address: "",
               answer: "",
               fields: [],
               note: "",
               tags: "",
               cardKey: null,
+              signKey: null,
+              // Links they were sent stop working.
+              payKeys: [],
             });
+            for (const k of ["quote", "declined"])
+              if (o[k]) {
+                const { name, message, ...kept } = o[k];
+                o[k] = kept;
+              }
+            if (o.quote?.status === "sent") o.quote.status = "withdrawn";
+          }
           d.documents = d.documents.filter(
-            (v) => v.order.c !== b.id || v.final,
+            (v) => !gone.ids.includes(v.order.c) || v.final,
           );
         } else if (shop || !(await portal.admin(b)))
           id = mutate(d, b, shop, portal.user);
@@ -1376,6 +1430,8 @@ async function handle(req) {
               : { clients: [], outbox: [] }),
             workspace: {
               ...staffUser,
+              // The Connections page, for those who have it: what needs attention there.
+              connections,
               slug: w.slug,
               connected: !!w.prefs.ready,
               signing: signing(),
@@ -1395,7 +1451,7 @@ async function handle(req) {
       if (blocked)
         return reply({
           settings: {
-            ...d.settings,
+            ...storeSettings(d.settings),
             siteDesign,
             siteKey: d.settings.captcha ? site() : "",
           },
@@ -1409,7 +1465,7 @@ async function handle(req) {
         shop
           ? {
               settings: {
-                ...d.settings,
+                ...storeSettings(d.settings),
                 siteDesign,
                 siteKey: d.settings.captcha ? site() : "",
               },
@@ -1491,7 +1547,7 @@ async function handle(req) {
               sign,
             }
           : staffUser.kind === "Crew"
-            ? crewView(d, staff.workspace)
+            ? crewView(d, { workspace: staff.workspace, staff: staffUser })
             : { ...d, ...staff },
       );
     });

@@ -38,6 +38,7 @@ export async function backup() {
       path.basename(name),
       await fs.readFile(tmp),
       "application/octet-stream",
+      600000, // a whole database takes longer than a picture
     );
   await fs.rename(tmp, name);
 }

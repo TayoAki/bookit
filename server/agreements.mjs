@@ -10,7 +10,7 @@
 // agreement is still the one it started from.
 import { valid } from "./commercial.mjs";
 import { active, dueNow, total } from "../app/lib.js";
-import { init, priceOrder } from "../app/ops.js";
+import { QUOTE_DAYS } from "../app/quotes.js";
 import { checkoutSession, offerLink } from "./cards.mjs";
 import {
   need,
@@ -23,10 +23,10 @@ import {
   audit,
   hash,
 } from "./db.mjs";
-import { notifyOwners, sweep } from "./jobs.mjs";
+import { notifyOwners } from "./jobs.mjs";
 import { money, payLink, send } from "./letters.mjs";
 import { followUp, followUpEmail, offerProblem } from "./emails.mjs";
-import { reserve, reason } from "./booking.mjs";
+import { bookQuoted, reprice } from "./booking.mjs";
 import { agreementPdf } from "./agreement-pdf.mjs";
 import {
   signing,
@@ -56,7 +56,12 @@ const kinds = {
     key: "relay-agreement",
     days: 30,
   },
-  quote: { label: "quote", slug: "quote", key: "relay-quote", days: 14 },
+  quote: {
+    label: "quote",
+    slug: "quote",
+    key: "relay-quote",
+    days: QUOTE_DAYS,
+  },
 };
 export const quoteDays = kinds.quote.days;
 // A payment link lives 23 hours (Stripe allows 24); minutes to wait after each failure.
@@ -154,18 +159,6 @@ function replace(o, next) {
   o.agreement = next;
 }
 
-// The order priced as reserving it would price it now, without changing the order.
-function reprice(d, o) {
-  init(d);
-  const priced = structuredClone(o);
-  try {
-    priceOrder(d, priced);
-  } catch (e) {
-    priced.problem = reason(e);
-  }
-  return priced;
-}
-
 // What an accepted quote's payment link should ask for: the booking deposit the store
 // takes to hold a date, or the balance once something is paid. 0 when none is due.
 function payable(w, o) {
@@ -179,32 +172,6 @@ function payable(w, o) {
     : 0;
 }
 
-// Reserves a draft whose quote was signed, with the same checks and automations as the
-// Reserved button, at the price the customer signed. Returns why not, if it cannot.
-async function book(c, w, o) {
-  const d = w.data,
-    { quoted, outdated } = o.agreement;
-  if (outdated)
-    return "The draft changed after this quote was sent, so the customer accepted the earlier version. Send an updated quote.";
-  await sweep(c, w); // release lapsed requests first, as the Reserved button does
-  const priced = reprice(d, o),
-    deposit = priced.deposit || 0;
-  if (priced.problem) return priced.problem;
-  if (total(priced) !== quoted.total || deposit !== quoted.deposit)
-    return (
-      "Prices changed after the quote was sent. The customer accepted a total of " +
-      money(w, quoted.total) +
-      " and a deposit of " +
-      money(w, quoted.deposit) +
-      "; reserving now would make them " +
-      money(w, total(priced)) +
-      " and " +
-      money(w, deposit) +
-      ". Save the draft and send an updated quote."
-    );
-  return reserve(c, w, o);
-}
-
 // Applies a signed quote. When the booking cannot be reserved, the draft is left as it
 // was, the acceptance stays on record, the customer is told the store will confirm, and
 // the owners are told why (in apply).
@@ -213,7 +180,7 @@ async function accept(c, w, o) {
   let problem;
   if (["Canceled", "Archived"].includes(o.status))
     problem = "The booking was canceled before the customer accepted.";
-  else if (o.status === "Draft") problem = await book(c, w, o);
+  else if (o.status === "Draft") problem = await bookQuoted(c, w, o, a);
   else if (
     // The store reserved it by hand while the quote was out.
     a.outdated ||
@@ -305,8 +272,8 @@ async function commit(id, oid, before, change, action, actor) {
 export async function agreement(req) {
   try {
     const b = await req.json();
-    await guard(req, b);
     const guest = ["embed", "email", "signed"].includes(b.op);
+    await guard(req, b, { shop: guest });
     // 1. Read: who is asking, and the order as it stands. No lock is held.
     const { w, s } = await tx(async (c) => {
       const s = guest ? null : await session(c, req);

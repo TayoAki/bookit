@@ -78,7 +78,7 @@ export function around(d, p, o) {
     after: whole(travel + (own.clean || 0)),
   };
 }
-const shiftStamp = (at, minutes) =>
+export const shiftStamp = (at, minutes) =>
   minutes
     ? new Date(Date.parse(at + "Z") + minutes * 60000)
         .toISOString()
@@ -253,10 +253,20 @@ export function cover(o) {
   o.covered = Math.min(o.covered || 0, most);
   o.covered += Math.max(0, Math.min(total(o) - o.paid, most - o.covered));
 }
+// The delivery charge of an order. Staff can also give this one line another name, and then
+// it is an ordinary charge.
+export const isDelivery = (o) =>
+  !!Number(o.fee) && /^delivery\b/i.test(o.feeName || "");
+// Whether a store leaves that charge out of sales tax. An order keeps the answer it was
+// priced with (o.feeExempt); without one its delivery is taxed.
+export const untaxedFee = (s, o) => s.taxDelivery === false && isDelivery(o);
 export const total = (o) => {
   const gross = subtotal(o),
     net = gross - (o.discount || 0),
-    exempt = o.lines.reduce((a, l) => a + (l.exempt ? lineTotal(l, o) : 0), 0);
+    exempt = o.lines.reduce(
+      (a, l) => a + (l.exempt ? lineTotal(l, o) : 0),
+      o.feeExempt ? Number(o.fee || 0) : 0,
+    );
   return (
     net +
     Math.round((net * (gross ? 1 - exempt / gross : 0) * o.tax) / 100) +

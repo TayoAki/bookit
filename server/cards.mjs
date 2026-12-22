@@ -306,7 +306,7 @@ const linkedOrder = (w, b) => {
 export async function pay(req) {
   try {
     const b = await req.json();
-    await guard(req, b);
+    await guard(req, b, { shop: ["balance", "online"].includes(b.op) });
     // The pay page (app/balance) asks what its link is for.
     if (b.op === "balance")
       return await tx(async (c) => {
