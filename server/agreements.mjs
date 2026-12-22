@@ -9,8 +9,8 @@
 // reads the order, makes the call, then locks the row and applies the result only if the
 // agreement is still the one it started from.
 import { valid } from "./commercial.mjs";
-import { active, total } from "../app/lib.js";
-import { init, setStatus, priceOrder } from "../app/ops.js";
+import { active, dueNow, total } from "../app/lib.js";
+import { init, priceOrder } from "../app/ops.js";
 import { checkoutSession, offerLink } from "./cards.mjs";
 import {
   need,
@@ -23,9 +23,9 @@ import {
   audit,
   hash,
 } from "./db.mjs";
-import { notice, notifyOwners, sweep, mailInvoices } from "./jobs.mjs";
+import { notice, notifyOwners, payLink, sweep } from "./jobs.mjs";
+import { reserve, reason } from "./booking.mjs";
 import { agreementPdf } from "./agreement-pdf.mjs";
-import { contractKinds } from "../app/contract.js";
 import {
   signing,
   createEnvelope,
@@ -165,17 +165,10 @@ function reprice(d, o) {
   return priced;
 }
 
-// A broken rule (ops.js) is worded for people. Anything else is a fault in Relay: log it
-// and say something the owner can use.
-function reason(e) {
-  if (e.status) return e.message;
-  console.error("Quote acceptance failed", e);
-  return "Relay could not reserve the booking. Reserve it by hand.";
-}
-
-// The balance an accepted quote's payment link should ask for; 0 when none is due.
+// What an accepted quote's payment link should ask for: the booking deposit the store
+// takes to hold a date, or the balance once something is paid. 0 when none is due.
 function payable(w, o) {
-  const due = total(o) - o.paid;
+  const due = o.paid ? total(o) - o.paid : dueNow(w.data.settings, o);
   return valid(w) &&
     w.prefs.ready &&
     !o.checkout &&
@@ -208,24 +201,7 @@ async function book(c, w, o) {
       money(w, deposit) +
       ". Save the draft and send an updated quote."
     );
-  // On a copy, so a failure part-way leaves nothing behind, automations included.
-  const trial = structuredClone(d),
-    booked = trial.orders.find((v) => v.id === o.id);
-  if (w.plan === "Starter")
-    Object.defineProperty(trial, "automationsDisabled", { value: true });
-  Object.defineProperty(trial, "ownContracts", { value: contractKinds(w) });
-  try {
-    setStatus(trial, booked, "Reserved");
-  } catch (e) {
-    return reason(e);
-  }
-  const final = new Set(d.documents.filter((v) => v.final).map((v) => v.id));
-  Object.assign(o, booked, { agreement: o.agreement });
-  Object.assign(d, trial, {
-    orders: trial.orders.map((v) => (v === booked ? o : v)),
-  });
-  await notice(c, w, o, "Reserved");
-  await mailInvoices(c, w, d, final);
+  return reserve(c, w, o);
 }
 
 // Applies a signed quote. When the booking cannot be reserved, the draft is left as it
@@ -300,7 +276,7 @@ async function apply(c, w, o, env) {
         (a.accepted === "reserved"
           ? " The booking is now reserved." +
             (a.payment === "pending"
-              ? " Relay is emailing the customer a payment link for the balance."
+              ? " Relay is emailing the customer a payment link."
               : "")
           : "") +
         (a.accepted === "unconfirmed"
@@ -381,7 +357,11 @@ export async function agreement(req) {
       );
     else need(b.op !== "quote", "Quotes are for draft bookings.", 409);
     if (guest) {
-      need(o.signKey && o.signKey === hash(String(b.key)), "Access denied");
+      // The key from the store page after booking, or from a payment link's page.
+      need(
+        [o.signKey, ...(o.payKeys || [])].includes(hash(String(b.key))),
+        "Access denied",
+      );
       need(
         b.op === "signed" || (w.prefs.agreements && active(o)),
         "This store is not taking agreements for this booking.",
@@ -541,7 +521,7 @@ export async function agreement(req) {
     return failure(e);
   }
 }
-// Emails the customer of an accepted quote a Stripe payment link for the balance. Only the
+// Emails the customer of an accepted quote a Stripe payment link for what is due. Only the
 // worker runs this, after the acceptance is saved, so a Stripe problem can neither lose the
 // acceptance nor hold up SignuDoc's webhook. Each attempt (payAt) has its own idempotency
 // key and expiry, so running one twice gives the same link and a retry is a fresh request.
@@ -599,13 +579,18 @@ export async function quotePayment(id, oid) {
           o.start +
           " – " +
           o.end +
-          ") is reserved.\nPay the balance of " +
-          money(w, due) +
+          ") is reserved.\nPay " +
+          (due < total(o) - o.paid
+            ? "the booking deposit of " +
+              money(w, due) +
+              " (the other " +
+              money(w, total(o) - o.paid - due) +
+              " is due before the rental)"
+            : "the balance of " + money(w, due)) +
           " by card:\n" +
           session.url +
-          "\nThe link works for about 23 hours. After that, ask " +
-          (w.data.settings.email || w.data.settings.name) +
-          " for a new one.",
+          "\nThat link works for about 23 hours. After that, pay here: " +
+          payLink(w, o),
       );
       b.payment = "sent";
     } else {

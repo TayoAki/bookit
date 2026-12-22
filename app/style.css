@@ -643,7 +643,8 @@ textarea {
   display: flex;
   align-items: center;
 }
-input[type="checkbox"] {
+input:is([type="checkbox"], [type="radio"]) {
+  flex: none;
   width: 18px;
   min-height: 18px;
 }
@@ -1061,7 +1062,7 @@ table td button {
     height: auto;
     min-height: 65px;
   }
-  .shop header b {
+  .shop header b:not(.storeName) {
     max-width: 52%;
   }
   .stats strong {
@@ -1262,4 +1263,155 @@ details[open] > p {
 }
 .tenant .tenantLinks a {
   color: var(--blue);
+}
+.length input {
+  min-width: 0;
+  flex: 1;
+}
+.length select {
+  width: auto;
+}
+.area {
+  display: grid;
+  gap: 10px;
+  margin: 10px 0;
+  padding: 14px;
+}
+.fields {
+  display: grid;
+  gap: 12px;
+}
+.fields[hidden] {
+  display: none;
+}
+.storeName {
+  font-size: 22px;
+}
+.shop footer {
+  text-align: center;
+}
+.shop .empty .row,
+.shop .empty button {
+  margin-top: 10px;
+}
+.sheet > .row {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.sheet input[type="date"] {
+  width: 150px;
+}
+.payRow {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.payNote,
+.dueNow {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #e8f4ee;
+}
+/* Setup, travel and cleaning around a booking, behind its bar on the schedule. */
+.prep {
+  position: absolute;
+  height: 34px;
+  border-radius: 7px;
+  background: repeating-linear-gradient(
+    135deg,
+    #dfe4ec 0 5px,
+    #f1f3f7 5px 10px
+  );
+}
+.stops {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.stops li {
+  display: flex;
+  gap: 18px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.stops li.done {
+  opacity: 0.6;
+}
+.stops p {
+  margin: 6px 0;
+}
+.stops .actions {
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.stops .paid {
+  color: #0f7a55;
+}
+.stopTime {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  width: 96px;
+  flex-shrink: 0;
+}
+.kind {
+  justify-self: start;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  background: #e3ecfb;
+  color: #22529c;
+}
+.kind.Collect {
+  background: #fbeadb;
+  color: #8f4a12;
+}
+a.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  text-decoration: none;
+}
+.balance {
+  display: grid;
+  gap: 10px;
+}
+@media (max-width: 720px) {
+  .stops li {
+    flex-direction: column;
+    gap: 8px;
+  }
+  .stopTime {
+    width: auto;
+    grid-auto-flow: column;
+    align-items: center;
+    justify-content: start;
+  }
+  .stops .actions > * {
+    flex: 1 1 46%;
+    min-height: 44px;
+    justify-content: center;
+  }
+}
+@media print {
+  .layout:not(:has(dialog)):has(.sheet) > main {
+    display: block !important;
+  }
+  .layout:has(.sheet) > main > header,
+  .sheet button:not(.link),
+  .sheet .button,
+  .sheet input,
+  .layout:has(.sheet) .segments {
+    display: none !important;
+  }
 }

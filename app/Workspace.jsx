@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { HOLD_DAYS, holdMayLapse } from "./lib";
+import { HOLD_DAYS, holdMayLapse, dueNow } from "./lib";
 export const endpoint = (pub) =>
   pub
     ? "/api?shop&store=" +
@@ -374,7 +374,8 @@ export function Workspace({ d, go }) {
 export function Cards({ d, o, total }) {
   const [message, msg] = useState(""),
     [busy, wait] = useState(false);
-  const button = (op, label, max, pi) => (
+  // `start` is the amount the prompt offers first; `max` is the most it can be.
+  const button = (op, label, max, pi, start = max) => (
     <button
       type="button"
       key={op + (pi || "")}
@@ -384,7 +385,7 @@ export function Cards({ d, o, total }) {
         if (max && op !== "hold") {
           const input = prompt(
             "Amount in " + (d.settings.currency || "USD"),
-            (max / 100).toFixed(2),
+            (start / 100).toFixed(2),
           );
           if (!input) return;
           amount = Math.round(Number(input) * 100);
@@ -402,7 +403,10 @@ export function Cards({ d, o, total }) {
             "/pay",
           );
           if (op === "connect" && result.url) location.assign(result.url);
-          else {
+          else if (result.link) {
+            prompt(result.message, result.link);
+            location.reload();
+          } else {
             if (result.message) alert(result.message);
             location.reload();
           }
@@ -417,6 +421,15 @@ export function Cards({ d, o, total }) {
     </button>
   );
   if (d.workspace.kind !== "Owner") return null;
+  const canceled = o?.status === "Canceled",
+    remind = o && !canceled && !o.checkout?.hold && total(o) - o.paid >= 50 && (
+      <>
+        {button("remind", "Email a payment link")}
+        <small>
+          The customer can pay from it any time until the booking is paid.
+        </small>
+      </>
+    );
   return (
     <details>
       <summary>Stripe payments</summary>
@@ -437,23 +450,35 @@ export function Cards({ d, o, total }) {
         </>
       ) : o.checkout ? (
         <>
+          {remind}
           <a href={o.checkout.url} target="_blank" rel="noreferrer">
-            Open payment link ↗
+            Open the current checkout ↗
           </a>
           {button("sync", "Check payment status")}
           {button("expire", "Expire link")}
         </>
       ) : (
         <>
-          {total(o) > o.paid &&
-            button("charge", "Create payment link", total(o) - o.paid)}
-          {!!o.deposit && !o.held && holdMayLapse(o) && (
+          {!canceled && total(o) - o.paid >= 50 && (
+            <>
+              {remind}
+              {button(
+                "charge",
+                "Take a card payment now (30 minutes)",
+                total(o) - o.paid,
+                undefined,
+                o.paid ? undefined : dueNow(d.settings, o) || undefined,
+              )}
+            </>
+          )}
+          {!canceled && !!o.deposit && !o.held && holdMayLapse(o) && (
             <p>
               Card holds last about {HOLD_DAYS} days and this rental ends{" "}
               {o.end}, so a hold placed now may lapse before the return.
             </p>
           )}
-          {!!o.deposit &&
+          {!canceled &&
+            !!o.deposit &&
             !o.held &&
             button("hold", "Authorize deposit", o.deposit)}
           {o.authorization && (
@@ -552,8 +577,8 @@ const quoteText = {
   signed: "Accepted",
 };
 const paymentText = {
-  pending: "A payment link for the balance is on its way to the customer.",
-  sent: "A payment link for the balance was emailed to the customer.",
+  pending: "A payment link is on its way to the customer.",
+  sent: "A payment link was emailed to the customer.",
   failed:
     "The payment link could not be created. Create one under Stripe payments.",
 };

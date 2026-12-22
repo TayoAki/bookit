@@ -577,6 +577,15 @@ webhook("envelope.expired", {**envelope(agreement(q16)["envelope"]), "expired": 
 check("an expired quote leaves the draft as it was and tells the owner", agreement(q16)["status"] == "expired"
       and order(q16)["status"] == "Draft" and len(owner_mail(q16, "expired")) == 1, agreement(q16))
 
+# --- A customer who left the store page signs from the payment link in their email
+who_link = "link-" + prefix + "@example.com"
+oid_link = book(86, who_link)["sign"]["id"]
+pay_key = re.search(r"/balance\?store=[\w-]+#\d+\.(\w+)", mails(who_link, "")[0]).group(1)
+code, body = call(guest, "embed", slug=h1["slug"], id=oid_link, key=pay_key)
+check("the key in an emailed payment link opens that booking's agreement for signing",
+      code == 200 and body.get("url", "").startswith(SIGNUDOC + "/embed/sign/"), (code, body))
+check("that key cannot open another booking's agreement", call(guest, "embed", slug=h1["slug"], id=h2["id"], key=pay_key)[0] == 403)
+
 # --- A store without card payments
 sql(f"""update spaces set prefs = prefs || '{{"ready": false}}' where id='{space}'""")
 q17, who17 = quoted(88, "no-cards")

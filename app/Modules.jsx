@@ -701,7 +701,11 @@ export function OrderTools({ list, table, detail, orderTable, d, money }) {
           {Object.entries({
             Orders: rows.length,
             Items: live.flatMap((o) => o.lines).reduce((n, l) => n + l.qty, 0),
-            Revenue: money(live.reduce((n, o) => n + o.paid, 0)),
+            Revenue: money(
+              rows
+                .filter((o) => o.status !== "Draft")
+                .reduce((n, o) => n + o.paid, 0),
+            ),
             Due: money(live.reduce((n, o) => n + total(o) - o.paid, 0)),
           }).map(([k, v]) => (
             <div key={k}>

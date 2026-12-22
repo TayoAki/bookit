@@ -1,6 +1,23 @@
 export default function Art({ p }) {
   if (p.photo) return <img className="gear" src={p.photo} alt="" />;
   const kind = p.art;
+  // No photo yet: the item's initial, since a stock picture would show the wrong thing.
+  if (!kind)
+    return (
+      <svg className="gear" viewBox="0 0 90 72" aria-hidden="true">
+        <rect x="9" y="4" width="72" height="64" rx="12" fill="#e4eaf1" />
+        <text
+          x="45"
+          y="47"
+          textAnchor="middle"
+          fontSize="32"
+          fontWeight="600"
+          fill="#6b7a8c"
+        >
+          {(p.name || "?").trim()[0]?.toUpperCase()}
+        </text>
+      </svg>
+    );
   return (
     <svg className="gear" viewBox="0 0 90 72" aria-hidden="true">
       <defs>

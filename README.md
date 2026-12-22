@@ -53,6 +53,17 @@ What owners and operators see:
 - A refund that Stripe later reports as failed is reversed on the order, can be refunded again, and the owners are emailed.
 - /health returns 503 when email is broken. Its "email" field is "rejected" while Resend refuses the API key or sender, "failing" when an email was given up on and none was accepted in the last day (for example a malformed RELAY_FROM), and "not configured" on an https site without email settings. A worker restart clears an old rejection; the next send records a fresh one. Point the uptime monitor at /health.
 
+## Setup time, delivery and deposits
+
+Settings holds three sections that decide when equipment is free, what delivery costs and what a customer pays to hold a date.
+
+- **Setup, travel and cleaning time.** The store picks each length in minutes, hours or days, and an item can have its own setup and cleaning time. Relay keeps the item unavailable for that time around every rental. Travel counts on delivered orders only. Rentals booked by whole days count whole days of these lengths. Staff can allow less time on one order.
+- **Delivery.** A store can deliver every order, set areas by postal code with a fee and an order minimum each, and refuse addresses outside them. A postal code entry can be a prefix, so `337` covers 33701 to 33799. Schedule, Delivery run lists the day's deliveries and collections with the time to arrive, the time to leave, the balance due, and links to call, text and open the route in Google Maps. Relay does not measure driving time: it uses the travel time from Settings for every drive.
+- **Booking deposit.** The customer pays the full amount, a percentage, a fixed amount or nothing when booking. The rest is due before the rental. A paid booking can reserve itself, and Relay can email a reminder with a payment link a set number of days before the rental. The security deposit is separate and refundable.
+- **Cancellations.** When staff cancel a paid order they can refund it, keep the money, or save it as a rain check that the same customer can use on another booking until it expires.
+
+Owners get an email for each new booking request and each card payment. A payment link sent by email also offers the rental agreement when it is not signed yet.
+
 ## Rental agreements
 
 Relay can send each booking's rental agreement for e-signature through SignuDoc (https://github.com/nyllon-software/signudoc), an open-source, MIT-licensed e-signature app run as a separate service. Relay builds the agreement PDF from the order (items, dates, totals, deposit, the contract fields and the store's contracts or terms) and calls SignuDoc's API; SignuDoc collects the signature, seals the PDF and keeps its audit certificate. Relay does not include SignuDoc's code.

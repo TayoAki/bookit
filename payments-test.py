@@ -328,6 +328,103 @@ o = order(d10["id"])
 check("order can still be edited after a capture, kept deposit and balance intact",
       code == 200 and o.get("kept") == 2000 and balance(o) == due_before, (code, body, o.get("kept"), balance(o)))
 
+# ------------------------------------------------------------------ Booking deposits, pay links and rain checks
+def configure(**kw):
+    write(a, "settings", name="Studio", open=True, minimum=1, lead=0, amount=0, deliveryFee=0, tax=0, email=email,
+          accounts="Optional", registration=True, **{**{"day" + str(i): True for i in range(7)}, **kw})
+
+
+def public(op, **kw):
+    return call(guest, op, "/pay", slug=prefix, **kw)
+
+
+def pays(c, amount, pi, **kw):
+    """The customer opens a checkout for `amount` and Stripe confirms it."""
+    code, body = public("online", id=c["id"], key=c["key"], amount=amount, **kw)
+    if code == 200:
+        sid = order(c["id"])["checkout"]["id"]
+        deliver("/hooks", RENTAL_SECRET, event("checkout.session.completed", completed(c["id"], sid, amount, pi), acct))
+    return code, body
+
+
+mail = lambda who, like: sql(f"select body from jobs where space='{space}' and recipient='{who}' and subject ilike '{like}' "
+                             "order by due desc limit 1")
+link = lambda text: dict(zip(("id", "key"), text.split("/balance?store=" + prefix + "#")[1].split()[0].split(".")))
+expired = {"method": "GET", "path": r"^/v1/checkout/sessions/[^/]+$", "fields": {"status": "open"}}
+configure(upfront="Percentage", upfrontAmount=2500, upfrontMinimum=5000, autoReserve=True, balanceDays=60)
+c = book(30, "deposit@example.com")
+check("booking deposit: a quarter of $100 is raised to the $50 minimum", (c["amount"], c.get("full")) == (5000, 10000), c)
+request_mail = mail("deposit@example.com", "%request%")
+check("booking deposit: the request email says what is due and links to it", "USD 50.00" in request_mail and "/balance?store=" in request_mail, request_mail)
+check("booking deposit: any other amount is refused", public("online", id=c["id"], key=c["key"], amount=6000)[0] == 403)
+code, body = pays(c, 5000, "pi_part_1")
+o = order(c["id"])
+check("booking deposit: paying it reserves the booking", code == 200 and o["paid"] == 5000 and o["status"] == "Reserved", (code, body, o["status"]))
+check("booking deposit: the customer hears it is reserved", jobs("deposit@example.com", "%Reserved") == 1)
+
+emailed = link(request_mail)
+code, body = public("balance", id=emailed["id"], key=emailed["key"])
+check("pay page: shows the balance left", code == 200 and body["options"] == [5000] and body["paid"] == 5000 and body["total"] == 10000, (code, body))
+check("pay page: shows nothing private", set(body) == {"store", "email", "currency", "id", "status", "start", "end", "fromTime", "toTime",
+                                                        "timed", "lines", "total", "paid", "options", "sign"}, body)
+heard = sql(f"select string_agg(body, '|') from jobs where space='{space}' and recipient='{email}' and subject like '%Payment received%booking #{c['id']}'")
+check("the owner is emailed the payment and what is still due", "USD 50.00 paid by card, USD 50.00 still due." in heard, heard)
+check("pay page: a wrong key is refused", public("balance", id=emailed["id"], key="0" * 64)[0] == 404)
+check("pay page: another booking's key is refused", public("balance", id=oid, key=emailed["key"])[0] == 404)
+code, body = owner("remind", c["id"])
+check("owner emails a pay link and can copy it", code == 200 and jobs("deposit@example.com", "Balance due%") == 1 and "/balance?store=" in body["link"], (code, body))
+second_link = link(body["link"])
+code, body = pays({"id": int(second_link["id"]), "key": second_link["key"]}, 5000, "pi_part_2", link=True)
+o = order(c["id"])
+check("pay page: the balance is paid by card", code == 200 and o["paid"] == 10000, (code, body, o["paid"]))
+code, body = public("balance", id=emailed["id"], key=emailed["key"])
+check("pay page: the first link still opens and has nothing to charge", code == 200 and body["options"] == [], (code, body))
+
+c = book(33, "full@example.com")
+overlay(expired)
+code, body = public("online", id=c["id"], key=c["key"], amount=5000)
+opened = order(c["id"])["checkout"]
+code2, body2 = public("online", id=c["id"], key=c["key"], amount=10000)
+changed = order(c["id"])["checkout"]
+check("changing from deposit to full price replaces the open checkout", code == code2 == 200 and (opened["amount"], changed["amount"]) == (5000, 10000), (code, code2, body2))
+overlay()
+
+# Someone takes the last tent while a customer is paying: the payment is kept, the owner is told.
+write(a, "product", name="Only one", rate=8000, stock=1, visible=True)
+write(a, "trialOrder", start=str(start), end=str(start + datetime.timedelta(days=1)))
+publish(run("preflight"))
+tent = next(p for p in get(guest, path)["products"] if p["name"] == "Only one")
+c = book(36, "late@example.com")
+sql(f"update products set f_stock = 0 where space='{space}' and f_name = 'Only one'")
+code, body = pays(c, 5000, "pi_late_1")
+o = order(c["id"])
+check("a payment that cannot be reserved is recorded and the owner told", o["paid"] == 5000 and o["status"] == "Requested"
+      and jobs(email, "%Paid, not reserved%") == 1, (o["paid"], o["status"]))
+tent = next(p for p in get(guest, path)["products"] if p["name"] == "Frame tent")
+
+# The balance email goes out by itself once, from the worker.
+c = book(39, "auto@example.com")
+pays(c, 5000, "pi_auto_1")
+subprocess.run(["node", "server/worker.mjs", "--once"], env={**os.environ, "RELAY_RUNTIME": "1"}, capture_output=True, timeout=120)
+subprocess.run(["node", "server/worker.mjs", "--once"], env={**os.environ, "RELAY_RUNTIME": "1"}, capture_output=True, timeout=120)
+check("the balance email goes out once by itself", jobs("auto@example.com", "Balance due%") == 1, jobs("auto@example.com", "Balance due%"))
+
+# A canceled booking's card payment follows the rain check, so it can still be refunded.
+call(a, "status", "/api", workspace=space, rev=get(a, "/api")["rev"], id=c["id"], status="Canceled", keep="Rain check")
+who = order(c["id"])["c"]
+write(a, "order", c=who, lines=[{"id": tent["id"], "qty": 1}], start=str(start + datetime.timedelta(days=45)), end=str(start + datetime.timedelta(days=46)))
+moved = get(a, "/api")["orders"][0]["id"]
+write(a, "credit", id=moved, **{"from": c["id"]})
+code, body = owner("refund", moved, amount=2000, pi="pi_auto_1")
+check("a rain check used on a new booking can be refunded to the card", code == 200 and order(moved)["paid"] == 3000, (code, body))
+code, body = owner("refund", c["id"], amount=2000, pi="pi_auto_1")
+check("and not a second time from the canceled one", code >= 400, (code, body))
+code, body = owner("charge", c["id"], amount=5000)
+check("a canceled booking cannot be charged", code == 409, (code, body))
+code, body = public("balance", **link(mail("auto@example.com", "Balance due%")))
+check("its pay page has nothing to charge", code == 200 and body["status"] == "Canceled" and body["options"] == [], (code, body))
+configure()
+
 # ------------------------------------------------------------------ Expire an open link
 card5 = book(9, "rent5@example.com")
 call(guest, "online", "/pay", slug=prefix, id=card5["id"], key=card5["key"], amount=card5["amount"])

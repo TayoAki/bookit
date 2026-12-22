@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import countries from "./countries.json";
+import { postalIn } from "./areas";
 function Country(props) {
   return (
     <label>
@@ -183,8 +184,15 @@ export function CustomerTerms({ person }) {
     </>
   );
 }
-export function Destination({ profile }) {
+// Where a storefront order goes. When the store prices delivery by area, the postal code
+// is asked for too, and filled in from the address when it ends with one.
+export function Destination({ profile, zip, setZip }) {
   const [address, set] = useState(profile?.address || "");
+  useEffect(() => {
+    const found = postalIn(address);
+    if (setZip && found && found !== zip) setZip(found);
+    // Only a new address changes the code; a code typed by hand stays.
+  }, [address]);
   return (
     <>
       {!!profile?.addresses?.length && (
@@ -214,10 +222,23 @@ export function Destination({ profile }) {
         <input
           required
           name="address"
+          autoComplete="street-address"
           value={address}
           onChange={(e) => set(e.target.value)}
         />
       </label>
+      {setZip && (
+        <label>
+          Postal code
+          <input
+            required
+            maxLength={12}
+            autoComplete="postal-code"
+            value={zip || ""}
+            onChange={(e) => setZip(e.target.value)}
+          />
+        </label>
+      )}
     </>
   );
 }

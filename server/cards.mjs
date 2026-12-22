@@ -12,8 +12,17 @@ import {
   local,
   hash,
 } from "./db.mjs";
-import { notice, notifyOwners, sweep } from "./jobs.mjs";
-import { HOLD_DAYS, holdMayLapse } from "../app/lib.js";
+import {
+  notice,
+  notifyOwners,
+  sweep,
+  money,
+  balanceEmail,
+  facts,
+} from "./jobs.mjs";
+import { signing } from "./sign.mjs";
+import { reserve } from "./booking.mjs";
+import { HOLD_DAYS, holdMayLapse, active, dueNow, total } from "../app/lib.js";
 export function gateway() {
   const key = process.env.STRIPE_SECRET_KEY;
   need(
@@ -39,10 +48,6 @@ async function save(c, w, o, action, actor) {
   await audit(c, w.id, actor, action + (o ? " #" + o.id : ""));
 }
 const today = () => new Date().toISOString().slice(0, 10);
-const money = (w, amount) =>
-  (w.data.settings.currency || "USD") +
-  " " +
-  (Math.abs(amount) / 100).toFixed(2);
 const connected = (w) => ({ stripeAccount: w.prefs.account });
 // Every Stripe money movement on an order goes through this ledger.
 function ledger(o, entry) {
@@ -128,6 +133,44 @@ async function settle(c, w, o, session, state, stripe) {
       409,
     );
     await record(c, w, o, session.payment_intent, pending.amount);
+    let problem;
+    // The payment holds the date, if the store reserves on payment (Settings).
+    if (o.status === "Requested" && w.data.settings.autoReserve) {
+      problem = await reserve(c, w, o);
+      if (problem)
+        await notifyOwners(
+          c,
+          w,
+          "Paid, not reserved · booking #" + o.id,
+          "The customer paid " +
+            money(w, pending.amount) +
+            " for booking #" +
+            o.id +
+            " (" +
+            o.start +
+            " – " +
+            o.end +
+            "), but Relay could not reserve it: " +
+            problem +
+            " Open the order to confirm it or refund the payment.",
+        );
+    }
+    if (!problem)
+      await notifyOwners(
+        c,
+        w,
+        "Payment received · booking #" + o.id,
+        money(w, pending.amount) +
+          " paid by card" +
+          (total(o) > o.paid
+            ? ", " + money(w, total(o) - o.paid) + " still due."
+            : ". The booking is paid in full.") +
+          (o.status === "Requested"
+            ? " It is waiting for you to reserve it."
+            : "") +
+          "\n\n" +
+          facts(w, o),
+      );
     return "paid";
   }
   o.authorization = session.payment_intent;
@@ -165,8 +208,17 @@ async function refresh(c, w, o, stripe) {
 }
 // Creates a Stripe Checkout session on the business's connected account for a payment or,
 // with `hold`, a security-deposit hold. Only talks to Stripe: offerLink records it.
-export function checkoutSession(w, o, amount, hold, expiresAt, opts) {
-  const origin = process.env.RELAY_ORIGIN,
+// `page` is where the customer comes back to.
+export function checkoutSession(
+  w,
+  o,
+  amount,
+  hold,
+  expiresAt,
+  opts,
+  page = "/",
+) {
+  const back = process.env.RELAY_ORIGIN + page + "?store=" + w.slug,
     metadata = { business: w.id, order: String(o.id) };
   return gateway().checkout.sessions.create(
     {
@@ -178,8 +230,8 @@ export function checkoutSession(w, o, amount, hold, expiresAt, opts) {
         capture_method: hold ? "manual" : "automatic",
       },
       expires_at: expiresAt,
-      success_url: origin + "/?store=" + w.slug + "&card=received",
-      cancel_url: origin + "/?store=" + w.slug + "&card=canceled",
+      success_url: back + "&card=received",
+      cancel_url: back + "&card=canceled",
       line_items: [
         {
           price_data: {
@@ -187,7 +239,13 @@ export function checkoutSession(w, o, amount, hold, expiresAt, opts) {
             unit_amount: amount,
             product_data: {
               name:
-                (hold ? "Security deposit" : "Rental payment") + " #" + o.id,
+                (hold
+                  ? "Security deposit"
+                  : o.paid || amount === total(o)
+                    ? "Rental payment"
+                    : "Booking deposit") +
+                " #" +
+                o.id,
             },
           },
           quantity: 1,
@@ -197,9 +255,20 @@ export function checkoutSession(w, o, amount, hold, expiresAt, opts) {
     opts,
   );
 }
-// Keeps a checkout session on the order as its open payment link and emails it.
-export async function offerLink(c, w, o, session, amount, hold, body) {
+// Keeps a checkout session on the order as its open payment link and emails it, unless
+// the customer came from a pay link they already have.
+export async function offerLink(
+  c,
+  w,
+  o,
+  session,
+  amount,
+  hold,
+  body,
+  quiet = false,
+) {
   o.checkout = { id: session.id, url: session.url, amount, hold };
+  if (quiet) return;
   await mail(
     c,
     w.id,
@@ -208,10 +277,57 @@ export async function offerLink(c, w, o, session, amount, hold, body) {
     body || "Order #" + o.id + "\n" + session.url,
   );
 }
-export async function pay(req, total) {
+// What a pay link may charge: the whole balance or, before anything is paid, just the
+// booking deposit. A booking that is closed or paid has nothing to charge.
+function payOptions(w, o) {
+  const balance = total(o) - o.paid,
+    first = o.paid ? balance : (o.upfront ?? dueNow(w.data.settings, o));
+  if (["Draft", "Canceled"].includes(o.status) || balance < 50) return [];
+  return [...new Set([first, balance])].filter((v) => v >= 50 && v <= balance);
+}
+const linkedOrder = (w, b) => {
+  const o = w?.data.orders.find((v) => v.id === Number(b.id));
+  need(
+    o?.payKeys?.includes(hash(String(b.key))),
+    "This payment link is not valid. Ask the store for a new one.",
+    404,
+  );
+  return o;
+};
+export async function pay(req) {
   try {
     const b = await req.json();
     await guard(req, b);
+    // The pay page (app/balance) asks what its link is for.
+    if (b.op === "balance")
+      return await tx(async (c) => {
+        const w = await one(c, "select * from spaces where slug=$1", b.slug),
+          o = linkedOrder(w, b),
+          s = w.data.settings;
+        return Response.json({
+          store: s.name,
+          email: s.email,
+          currency: s.currency || "USD",
+          id: o.id,
+          status: o.status,
+          start: o.start,
+          end: o.end,
+          fromTime: o.fromTime,
+          toTime: o.toTime,
+          timed: o.timed,
+          lines: o.lines.map(({ qty, name }) => ({ qty, name })),
+          total: total(o),
+          paid: o.paid,
+          options: valid(w) && w.prefs.ready ? payOptions(w, o) : [],
+          // The rental agreement can be signed from the same page (agreements.mjs).
+          sign:
+            valid(w) &&
+            !!w.prefs.agreements &&
+            signing() &&
+            active(o) &&
+            o.agreement?.status !== "signed",
+        });
+      });
     return await tx(async (c) => {
       const online = b.op === "online";
       const s = online ? { email: "Store" } : await session(c, req);
@@ -226,7 +342,8 @@ export async function pay(req, total) {
               !online &&
               ["expire", "sync", "refund", "release"].includes(b.op))),
       );
-      if (online) need(w.config.published !== false, "Store offline", 404);
+      if (online && !b.link)
+        need(w.config.published !== false, "Store offline", 404);
       await sweep(c, w);
       const stripe = gateway(),
         origin = process.env.RELAY_ORIGIN;
@@ -264,27 +381,62 @@ export async function pay(req, total) {
       need(w.prefs.ready, "Connect Stripe first.", 409);
       const o = w.data.orders.find((v) => v.id === b.id);
       if (online) {
+        if (b.link) {
+          linkedOrder(w, b);
+          need(
+            payOptions(w, o).includes(b.amount) || o.checkout,
+            "The amount due changed. Refresh this page.",
+            409,
+          );
+        } else
+          need(
+            o?.status === "Requested" &&
+              o.cardKey &&
+              o.cardKey === hash(String(b.key)) &&
+              !o.paid &&
+              payOptions(w, o).includes(b.amount),
+          );
         need(
-          o?.status === "Requested" &&
-            o.cardKey &&
-            o.cardKey === hash(String(b.key)) &&
-            !o.paid &&
-            total(o) === b.amount,
+          !o.checkout?.hold,
+          "The store is waiting for your security deposit first. Use the link it emailed you, or contact " +
+            w.data.settings.email +
+            ".",
+          409,
         );
-        if (o.checkout && !o.checkout.hold) {
+        if (o.checkout) {
           // Reuse the open link; if it finished without us hearing, apply that first.
           const outcome = await refresh(c, w, o, stripe);
-          if (outcome === "open") return Response.json({ url: o.checkout.url });
+          if (outcome === "open") {
+            if (o.checkout.amount === b.amount)
+              return Response.json({ url: o.checkout.url });
+            // They chose the other amount: close that checkout so only one can be paid.
+            await stripe.checkout.sessions.expire(
+              o.checkout.id,
+              {},
+              connected(w),
+            );
+            delete o.checkout;
+          }
           if (outcome === "paid") {
             await save(c, w, o, "Checked Stripe payment", "Store");
             return Response.json({ message: "Payment received. Thank you." });
           }
+          need(
+            payOptions(w, o).includes(b.amount),
+            "The amount due changed. Refresh this page.",
+            409,
+          );
         }
         b.op = "charge";
         b.rev = w.data.rev;
       }
       need(
-        o && w.data.rev === b.rev && !["Canceled", "Draft"].includes(o.status),
+        o &&
+          w.data.rev === b.rev &&
+          // A canceled booking may still hold a kept payment or a rain check to refund.
+          (b.op === "refund"
+            ? o.status !== "Draft"
+            : !["Canceled", "Draft"].includes(o.status)),
         "Refresh this order.",
         409,
       );
@@ -294,7 +446,14 @@ export async function pay(req, total) {
         idempotencyKey: hash([w.id, o.id, b.op, b.rev, amount, b.pi].join("/")),
       };
       const metadata = { business: w.id, order: String(o.id) };
-      if (["charge", "hold"].includes(b.op)) {
+      if (b.op === "remind") {
+        const email = w.data.people.find((p) => p.id === o.c)?.email;
+        need(total(o) - o.paid >= 50, "Nothing is due on this order.", 409);
+        result.link = await balanceEmail(c, w, o);
+        result.message = email
+          ? "Emailed to " + email + ". You can also copy the link and text it:"
+          : "This customer has no email address. Copy the link and send it:";
+      } else if (["charge", "hold"].includes(b.op)) {
         const hold = b.op === "hold";
         need(
           !o.checkout &&
@@ -313,8 +472,9 @@ export async function pay(req, total) {
           hold,
           Math.floor(Date.now() / 1000) + 1860,
           opts,
+          b.link ? "/balance" : "/",
         );
-        await offerLink(c, w, o, session, amount, hold);
+        await offerLink(c, w, o, session, amount, hold, "", !!b.link);
         result.url = session.url;
         if (hold && holdMayLapse(o))
           result.message =

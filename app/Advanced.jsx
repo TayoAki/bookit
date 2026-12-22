@@ -1,6 +1,7 @@
 import { billDays, lineTotal } from "./lib";
 import { useState } from "react";
 import { date, days, total, left } from "./lib";
+import { TimeSettings, DeliverySettings, DepositSettings } from "./Operations";
 export function download(name, headers, rows) {
   const csv = [headers, ...rows]
     .map((row) =>
@@ -192,12 +193,16 @@ export function Reports({ d, money, table, exportCSV }) {
   const [type, choose] = useState("Equipment performance"),
     [start, from] = useState(""),
     [end, until] = useState("");
+  const within = (o) =>
+    (!start || o.start >= start) && (!end || o.start <= end);
   const orders = d.orders.filter(
-    (o) =>
-      !["Canceled", "Requested", "Draft"].includes(o.status) &&
-      (!start || o.start >= start) &&
-      (!end || o.start <= end),
-  );
+      (o) =>
+        !["Canceled", "Requested", "Draft"].includes(o.status) && within(o),
+    ),
+    // Payments kept, or owed as rain checks, on canceled bookings are money received.
+    canceled = d.orders.filter(
+      (o) => o.status === "Canceled" && o.paid > 0 && within(o),
+    );
   let columns, rows;
   if (type === "Equipment performance") {
     columns = ["Equipment", "Orders", "Unit days", "Rental charges"];
@@ -238,7 +243,12 @@ export function Reports({ d, money, table, exportCSV }) {
       return [
         p.name,
         a.length,
-        money(a.reduce((v, o) => v + o.paid, 0)),
+        money(
+          [...a, ...canceled.filter((o) => o.c === p.id)].reduce(
+            (v, o) => v + o.paid,
+            0,
+          ),
+        ),
         money(a.reduce((v, o) => v + total(o) - o.paid, 0)),
       ];
     });
@@ -349,6 +359,8 @@ export function Options({ s }) {
         </div>
         {check("manual", "Apply restrictions to staff orders")}
       </details>
+      <TimeSettings s={s} />
+      <DeliverySettings s={s} />
       <details>
         <summary>Pricing and security deposits</summary>
         <label>
@@ -375,6 +387,7 @@ export function Options({ s }) {
           />
         </label>
       </details>
+      <DepositSettings s={s} />
       <details>
         <summary>Storefront and checkout</summary>
         <label>
@@ -423,17 +436,6 @@ export function Options({ s }) {
         <label>
           Pickup address
           <input name="pickup" defaultValue={s.pickup} />
-        </label>
-        {check("delivery", "Offer delivery")}
-        <label>
-          Delivery charge ($)
-          <input
-            type="number"
-            name="deliveryFee"
-            min="0"
-            step=".01"
-            defaultValue={(s.deliveryFee || 0) / 100}
-          />
         </label>
       </details>
     </>

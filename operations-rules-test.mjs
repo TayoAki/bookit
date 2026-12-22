@@ -1,0 +1,190 @@
+// Exact examples for the rules in app/lib.js and app/areas.js.
+import assert from "node:assert/strict";
+import { left, busy, blocked, dueNow, rainCheck } from "./app/lib.js";
+import { cleanAreas, deliveryQuote, postalIn, place } from "./app/areas.js";
+const H = 60,
+  p = { id: 1, stock: 1 },
+  t = (day, a, b, x = {}) => ({
+    start: day,
+    end: day,
+    timed: true,
+    fromTime: a,
+    toTime: b,
+    ...x,
+  });
+const booked = (o) => ({
+  id: 9,
+  status: "Reserved",
+  lines: [{ id: 1, qty: 1 }],
+  ...o,
+});
+const d = (times, ...orders) => ({
+  settings: { times },
+  products: [p],
+  orders,
+});
+const S = "2027-05-15";
+const free = (D, o, P = p) => left(D, P, o.start, o.end, null, o);
+const store = { setup: 1 * H, travel: 30, clean: 2 * H };
+const D = d(store, booked(t(S, "10:00", "12:00", { delivery: true })));
+// 12:00 + 30 travel + 2h clean = 14:30; next needs 30+60 before => earliest 16:00
+assert.equal(free(D, t(S, "16:00", "18:00", { delivery: true })), 1);
+assert.equal(free(D, t(S, "15:59", "18:00", { delivery: true })), 0);
+assert.equal(free(D, t(S, "15:30", "18:00")), 1); // collected, no travel
+assert.equal(free(D, t(S, "15:29", "18:00")), 0);
+// before: end + clean(2h)+30 <= 10:00-1:30=8:30 => end by 6:00
+assert.equal(free(D, t(S, "04:00", "06:00", { delivery: true })), 1);
+assert.equal(free(D, t(S, "04:00", "06:01", { delivery: true })), 0);
+// rush
+assert.equal(
+  free(D, t(S, "12:00", "13:00", { delivery: true, rush: true })),
+  1,
+);
+assert.equal(
+  free(D, t(S, "11:59", "13:00", { delivery: true, rush: true })),
+  0,
+);
+// product override
+assert.equal(
+  free(D, t(S, "12:30", "13:00"), { ...p, times: { setup: 0, clean: 0 } }),
+  1,
+);
+// no settings at all unchanged
+assert.equal(
+  free(
+    { products: [p], orders: [booked(t(S, "10:00", "12:00"))] },
+    t(S, "12:00", "13:00"),
+  ),
+  1,
+);
+// by-day: hours ignored, whole days count
+const day = (a, b, x = {}) => ({ start: a, end: b, ...x });
+assert.equal(
+  free(
+    d({ setup: 300, clean: 600 }, booked(day(S, "2027-05-16"))),
+    day("2027-05-16", "2027-05-17"),
+  ),
+  1,
+);
+assert.equal(
+  free(
+    d({ setup: 0, clean: 1440 }, booked(day(S, "2027-05-16"))),
+    day("2027-05-16", "2027-05-17"),
+  ),
+  0,
+);
+assert.equal(
+  free(
+    d({ setup: 0, clean: 1440 }, booked(day(S, "2027-05-16"))),
+    day("2027-05-17", "2027-05-18"),
+  ),
+  1,
+);
+assert.equal(
+  free(
+    d({ setup: 0, clean: 1440 }, booked(day(S, "2027-05-16"))),
+    day("2027-05-14", "2027-05-15"),
+  ),
+  0,
+);
+// stock of 2 peak counting with overlap in the buffers only
+const two = { id: 1, stock: 2 };
+const T = d(store, booked(t(S, "08:00", "10:00")), {
+  ...booked(t(S, "15:00", "17:00")),
+  id: 10,
+});
+assert.equal(free(T, t(S, "11:00", "13:00"), two), 1);
+// downtime is not widened
+const B = {
+  ...d(store),
+  blocks: [{ id: 1, start: S, end: "2027-05-16", lines: [{ id: 1, qty: 1 }] }],
+};
+assert.equal(free(B, t("2027-05-16", "01:00", "05:00")), 1);
+assert.equal(free(B, t("2027-05-16", "00:59", "05:00")), 0);
+// overnight drying crosses midnight
+const N = d({ setup: 0, clean: 14 * H }, booked(t(S, "10:00", "18:00")));
+assert.equal(free(N, t("2027-05-16", "08:00", "10:00")), 1);
+assert.equal(free(N, t("2027-05-16", "07:59", "10:00")), 0);
+assert.deepEqual(busy(D, p, t(S, "10:00", "12:00", { delivery: true })), {
+  from: S + "T08:30",
+  until: S + "T14:30",
+});
+assert.equal(blocked(d({}), booked(t(S, "10:00", "12:00"))), null);
+// due now
+const o = {
+  lines: [{ id: 1, qty: 1, rate: 30000 }],
+  start: S,
+  end: "2027-05-16",
+  tax: 0,
+};
+for (const [s, v] of [
+  [{}, 30000],
+  [{ upfront: "Percentage", upfrontAmount: 2500 }, 7500],
+  [{ upfront: "Percentage", upfrontAmount: 1500, upfrontMinimum: 5000 }, 5000],
+  [{ upfront: "Fixed amount", upfrontAmount: 7500 }, 7500],
+  [{ upfront: "Fixed amount", upfrontAmount: 99900 }, 30000],
+  [{ upfront: "Nothing" }, 0],
+  [{ upfront: "Fixed amount", upfrontAmount: 29980 }, 30000],
+  [{ upfront: "Percentage", upfrontAmount: 0 }, 0],
+])
+  assert.equal(dueNow(s, o), v, JSON.stringify(s));
+// areas
+const areas = cleanAreas([
+  { name: "St Pete", codes: "337, 33701", fee: 0, minimum: 0 },
+  { name: "Tampa", codes: "336 33602-1234", fee: 4500, minimum: 20000 },
+]);
+const s = { delivery: true, areas, deliveryFee: 9900, currency: "USD" };
+const r = { ...o };
+assert.deepEqual(deliveryQuote(s, "33710", r), { fee: 0, area: "St Pete" });
+assert.deepEqual(deliveryQuote(s, "33602-1234", r), {
+  fee: 4500,
+  area: "Tampa",
+});
+assert.deepEqual(deliveryQuote(s, "34201", r), { fee: 9900, area: "" });
+assert.match(
+  deliveryQuote({ ...s, areasOnly: true }, "34201", r).problem,
+  /do not deliver to 34201/,
+);
+assert.match(
+  deliveryQuote(s, "33602", { ...r, lines: [{ id: 1, qty: 1, rate: 10000 }] })
+    .problem,
+  /Tampa starts at \$200\.00/,
+);
+assert.ok(deliveryQuote(s, "", r).missing);
+assert.throws(
+  () =>
+    cleanAreas([
+      { name: "A", codes: "337" },
+      { name: "B", codes: "337" },
+    ]),
+  /both A and B/,
+);
+assert.equal(postalIn("12345 Oak St, Tampa FL"), "");
+assert.equal(postalIn("12 Oak St, Tampa FL 33602"), "33602");
+assert.equal(postalIn("1 King St, Toronto M5V 2T6, Canada"), "M5V 2T6");
+assert.equal(
+  place({ delivery: true, address: "12 Oak St, Tampa FL 33602", zip: "33602" }),
+  "12 Oak St, Tampa FL 33602",
+);
+assert.equal(
+  place({ delivery: true, address: "12 Oak St", zip: "33602" }),
+  "12 Oak St 33602",
+);
+assert.equal(place({ delivery: false, address: "x" }), "");
+assert.equal(
+  rainCheck(
+    { status: "Canceled", raincheck: "2027-01-01", paid: 500 },
+    "2027-01-01",
+  ),
+  500,
+);
+assert.equal(
+  rainCheck(
+    { status: "Canceled", raincheck: "2027-01-01", paid: 500 },
+    "2027-01-02",
+  ),
+  0,
+);
+console.log(
+  "Setup, travel and cleaning gaps, booking deposits, delivery areas and rain-check expiry: assertions passed",
+);

@@ -1,4 +1,5 @@
 import {
+  active,
   date,
   days,
   deposit,
@@ -7,6 +8,7 @@ import {
   total,
   restriction,
   inStock,
+  rainCheck,
 } from "./lib.js";
 // A broken rule, worded for whoever pressed the button: status 400 lets it reach them.
 function check(v, msg) {
@@ -199,6 +201,52 @@ export function trigger(d, o, event) {
     }
   }
 }
+// Puts a rain check toward another booking. The money moves with its card payments, so it
+// is counted once and can still be refunded to the card from the booking that has it.
+function spendCredit(d, o, from) {
+  const old = d.orders.find((v) => v.id === from);
+  check(
+    o && ["Draft", "Requested", "Reserved", "Out"].includes(o.status),
+    "Choose an open booking.",
+  );
+  check(
+    old && old.c === o.c && rainCheck(old) > 0,
+    "This rain check is no longer available.",
+  );
+  const amount = Math.min(rainCheck(old), total(o) - o.paid);
+  check(amount > 0, "This booking is already paid.");
+  let rest = amount;
+  o.payments ??= [];
+  for (const p of old.payments || []) {
+    const part = Math.min(p.remaining || 0, rest);
+    if (!p.pi || p.deposit || part <= 0) continue;
+    p.remaining -= part;
+    rest -= part;
+    old.cardPaid -= part;
+    o.cardPaid = (o.cardPaid || 0) + part;
+    o.payments.push({
+      date: date(),
+      method: "Rain check from #" + old.id,
+      amount: part,
+      pi: p.pi,
+      remaining: part,
+    });
+  }
+  if (rest)
+    o.payments.push({
+      date: date(),
+      method: "Rain check from #" + old.id,
+      amount: rest,
+    });
+  old.payments.push({
+    date: date(),
+    method: "Moved to #" + o.id,
+    amount: -amount,
+  });
+  old.paid -= amount;
+  o.paid += amount;
+  trigger(d, o, "Payment");
+}
 export function operate(d, b) {
   const op = b.op,
     o = d.orders.find((o) => o.id === b.id);
@@ -210,6 +258,10 @@ export function operate(d, b) {
   if (op === "deposit") {
     check(o?.deposit && o.status !== "Canceled", "No deposit available.");
     o.held = !o.held;
+    return true;
+  }
+  if (op === "credit") {
+    spendCredit(d, o, b.from);
     return true;
   }
   if (op === "task") {
@@ -258,6 +310,8 @@ export function operate(d, b) {
             p,
             b.start,
             b.end,
+            undefined,
+            { rush: true },
           ),
       "Not enough unreserved stock for downtime.",
     );
@@ -361,7 +415,7 @@ export function operate(d, b) {
 // Moves an order to a new status with every check the status buttons make (stock,
 // store restrictions, deposits, refunds) and runs the store's automations. Used by the
 // API and by accepted quotes.
-export function setStatus(d, o, status) {
+export function setStatus(d, o, status, keep) {
   const { products, orders } = d;
   check(
     (
@@ -387,8 +441,20 @@ export function setStatus(d, o, status) {
     priceOrder(d, o);
     check(total(o) >= o.paid, "Check paid amount.");
   }
-  if (status === "Canceled")
-    check(!o.paid, "Record a refund before cancellation.");
+  if (status === "Canceled" && o.paid) {
+    // Money already taken is refunded first, or the store decides here to keep it (a
+    // non-refundable deposit) or to owe it as a rain check for another booking.
+    check(
+      ["Keep", "Rain check"].includes(keep),
+      "Refund the payment first, or choose to keep it or give a rain check.",
+    );
+    if (keep === "Rain check") {
+      const until = new Date(date() + "T12:00:00");
+      until.setMonth(until.getMonth() + (d.settings.rainMonths || 12));
+      o.raincheck = date(0, until.toISOString().slice(0, 10));
+    }
+  }
+  const held = active(o);
   if (status === "Reserved")
     for (let l of o.lines)
       check(
@@ -398,14 +464,18 @@ export function setStatus(d, o, status) {
           o.start,
           o.end,
           o.id,
-          o,
+          // A request already holds its setup and cleaning time.
+          held ? { ...o, rush: true } : o,
         ) >= l.qty,
         "Insufficient availability: " + l.name + ".",
       );
   if (status === "Out") {
+    // Crews often deliver the evening before.
     check(
-      o.start <= date() && o.end >= date(),
-      "Pickup must be within the rental dates.",
+      (o.delivery ? date(-1, o.start) : o.start) <= date() && o.end >= date(),
+      o.delivery
+        ? "Delivery can be marked from the day before the rental."
+        : "Pickup must be within the rental dates.",
     );
     for (let l of o.lines.filter((l) => !l.service))
       check(

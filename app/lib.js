@@ -34,12 +34,100 @@ export function inStock(
     p.stock,
   );
 }
+// How long an item is tied up around a rental, in minutes: setup and the drive there
+// before it, the drive back and cleaning after it. The store sets the lengths
+// (settings.times) and an item can have its own setup and cleaning (product.times).
+// Travel counts on delivered orders. A rental booked by day has no clock time to count
+// from, so only whole days of these lengths apply to it.
+export function around(d, p, o) {
+  const store = d.settings?.times || {},
+    own = p.times || store,
+    travel = o.delivery ? store.travel || 0 : 0,
+    whole = (n) => (o.timed ? n : Math.floor(n / 1440) * 1440);
+  return {
+    before: whole((own.setup || 0) + travel),
+    after: whole(travel + (own.clean || 0)),
+  };
+}
+const shiftStamp = (at, minutes) =>
+  minutes
+    ? new Date(Date.parse(at + "Z") + minutes * 60000)
+        .toISOString()
+        .slice(0, 16)
+    : at;
+// The stretch an item is unavailable for a rental, setup to cleaning, as stamps.
+export function busy(d, p, o) {
+  const { before, after } = around(d, p, o);
+  return {
+    from: shiftStamp(stamp(o.start, o.timed && o.fromTime), -before),
+    until: shiftStamp(stamp(o.end, o.timed && o.toTime), after),
+  };
+}
+// The longest setup-to-cleaning stretch of any item on an order, or null without one.
+export function blocked(d, o) {
+  const spans = o.lines
+    .map((l) => d.products.find((p) => p.id === l.id))
+    .filter((p) => p && !p.service)
+    .map((p) => busy(d, p, o));
+  if (!spans.length) return null;
+  const from = spans.map((v) => v.from).sort()[0],
+    until = spans
+      .map((v) => v.until)
+      .sort()
+      .at(-1);
+  return from < stamp(o.start, o.timed && o.fromTime) ||
+    until > stamp(o.end, o.timed && o.toTime)
+    ? { from, until }
+    : null;
+}
+// "2:30 PM" from "14:30".
+export const clockText = (time) =>
+  time
+    ? new Date("2000-01-01T" + time + "Z")
+        .toLocaleTimeString("en-US", {
+          hour: "numeric",
+          minute: "2-digit",
+          timeZone: "UTC",
+        })
+        // Some versions put a narrow space before AM, which emails show as a box.
+        .replace(/\s/g, " ")
+    : "";
+// A rental period for people: "Sat, Dec 26, 2026, 10:00 AM to 4:00 PM".
+export function spanText(o) {
+  const day = (v) =>
+      new Date(v + "T12:00:00Z").toLocaleDateString("en-US", {
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+        timeZone: "UTC",
+      }),
+    at = (v, time) => day(v) + (o.timed && time ? ", " + clockText(time) : "");
+  return (
+    at(o.start, o.fromTime) +
+    " to " +
+    (o.timed && o.start === o.end ? clockText(o.toTime) : at(o.end, o.toTime))
+  );
+}
+// Units of `p` free for a whole rental period. `slot` is the rental being checked (its
+// times and whether it is delivered); slot.rush leaves setup, travel and cleaning out of
+// the count, for staff who know a tighter turnaround works.
 export function left(d, p, start, end, omit, slot = {}) {
-  start = stamp(start, slot.timed && slot.fromTime);
-  end = stamp(end, slot.timed && slot.toTime);
-  if (start >= end) return 0;
-
+  const wanted = { ...slot, start, end };
+  if (
+    stamp(start, slot.timed && slot.fromTime) >=
+    stamp(end, slot.timed && slot.toTime)
+  )
+    return 0;
   if (p.service) return 9999;
+  const span = (o) =>
+    slot.rush || o.downtime
+      ? {
+          from: stamp(o.start, o.timed && o.fromTime),
+          until: stamp(o.end, o.timed && o.toTime),
+        }
+      : busy(d, p, o);
+  ({ from: start, until: end } = span(wanted));
   const events = new Map();
   function shift(t, q) {
     if (t < end) {
@@ -60,16 +148,16 @@ export function left(d, p, start, end, omit, slot = {}) {
       ...v,
       id: "block" + v.id,
       status: "Reserved",
+      downtime: true,
     })),
   ]) {
-    const a = stamp(o.start, o.timed && o.fromTime),
-      b = stamp(o.end, o.timed && o.toTime);
-    if ((omit != null && o.id === omit) || !active(o) || b <= start || a >= end)
-      continue;
+    if ((omit != null && o.id === omit) || !active(o)) continue;
     for (const l of o.lines)
       if (l.id === p.id) {
-        shift(a, l.qty);
-        shift(b, -l.qty);
+        const { from, until } = span(o);
+        if (until <= start || from >= end) continue;
+        shift(from, l.qty);
+        shift(until, -l.qty);
       }
   }
   let peak = events.get(start) || 0,
@@ -125,6 +213,36 @@ export const total = (o) => {
 // The tax on an order, as included in total().
 export const tax = (o) =>
   total(o) - (o.kept || 0) - subtotal(o) + (o.discount || 0);
+// A canceled booking whose payment became a rain check: what is left of it to use on
+// another booking for the same customer, or 0 once it has expired.
+export const rainCheck = (o, today = date()) =>
+  o.status === "Canceled" && o.raincheck >= today
+    ? Math.max(0, o.paid - (o.kept || 0))
+    : 0;
+// What a new booking pays to hold its date (the "booking deposit", which counts toward
+// the total, unlike the refundable security deposit). Card payments need at least 50
+// cents, so a part that would leave less than that on either side becomes the full amount.
+export const upfrontModes = [
+  "Full amount",
+  "Percentage",
+  "Fixed amount",
+  "Nothing",
+];
+export function dueNow(s, o) {
+  const all = total(o),
+    part =
+      s.upfront === "Nothing"
+        ? 0
+        : s.upfront === "Fixed amount"
+          ? s.upfrontAmount || 0
+          : s.upfront === "Percentage"
+            ? Math.max(
+                Math.round((all * (s.upfrontAmount || 0)) / 10000),
+                s.upfrontMinimum || 0,
+              )
+            : all;
+  return part && (part < 50 || all - part < 50) ? all : part;
+}
 // Card holds on online card payments last about 7 days (Stripe: "Place a hold on a
 // payment method"). A hold placed now may lapse before a rental ending later returns.
 export const HOLD_DAYS = 7;
@@ -173,5 +291,42 @@ export function restriction(s, start, end, slot = {}) {
     )
   )
     return "Choose an open pickup and return day.";
+  return "";
+}
+// The next start that day, in steps of 15 minutes, from which `p` is free for as long as
+// `r` lasts, or "" when there is none. `open` keeps to the store's days and hours.
+export function freeAt(d, p, r, open) {
+  if (!r.timed || !r.start || !(duration(r) > 0)) return "";
+  // Buffers reach 30 days at most, so older and later orders cannot matter.
+  const near = date(-31, r.start),
+    far = date(31, r.end),
+    small = {
+      ...d,
+      orders: d.orders.filter(
+        (o) =>
+          active(o) &&
+          o.end >= near &&
+          o.start <= far &&
+          o.lines.some((l) => l.id === p.id),
+      ),
+    };
+  for (
+    let m = (Math.floor(minute(r.fromTime) / 15) + 1) * 15;
+    m < 1440;
+    m += 15
+  ) {
+    const from = shiftStamp(stamp(r.start), m),
+      to = shiftStamp(from, duration(r)),
+      slot = {
+        ...r,
+        start: from.slice(0, 10),
+        end: to.slice(0, 10),
+        fromTime: from.slice(11),
+        toTime: to.slice(11),
+      };
+    if (open && restriction(d.settings, slot.start, slot.end, slot)) continue;
+    if (left(small, p, slot.start, slot.end, r.id, slot) > 0)
+      return slot.fromTime;
+  }
   return "";
 }

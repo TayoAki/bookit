@@ -1,0 +1,505 @@
+import { useEffect, useState } from "react";
+import { clockText, upfrontModes, rainCheck } from "./lib";
+import { deliveryQuote, postalIn } from "./areas";
+const units = { minutes: 1, hours: 60, days: 1440 };
+const split = (m) =>
+  !m
+    ? ["", "hours"]
+    : m % 1440 === 0
+      ? [m / 1440, "days"]
+      : m >= 60 && m % 15 === 0
+        ? [m / 60, "hours"]
+        : [m, "minutes"];
+// "1 h 30 min" from minutes.
+export const lengthText = (m) =>
+  [
+    [Math.floor(m / 1440), "d"],
+    [Math.floor((m % 1440) / 60), "h"],
+    [m % 60, "min"],
+  ]
+    .filter(([n]) => n)
+    .map(([n, unit]) => n + " " + unit)
+    .join(" ") || "none";
+// A length of time typed as a number and a unit, kept as whole minutes.
+function Length({ label, name, value, change }) {
+  const [[amount, unit], set] = useState(() => split(value));
+  const minutes = (n, u) => Math.round((Number(n) || 0) * units[u]);
+  function update(n, u) {
+    set([n, u]);
+    change(minutes(n, u));
+  }
+  return (
+    <label>
+      {label}
+      <span className="row length">
+        <input
+          type="number"
+          min="0"
+          step="any"
+          max={43200 / units[unit]}
+          placeholder="0"
+          aria-label={label}
+          value={amount}
+          onChange={(e) => update(e.target.value, unit)}
+        />
+        <select
+          aria-label={label + " unit"}
+          value={unit}
+          onChange={(e) => update(amount, e.target.value)}
+        >
+          {Object.keys(units).map((u) => (
+            <option key={u}>{u}</option>
+          ))}
+        </select>
+      </span>
+      {name && (
+        <input type="hidden" name={name} value={minutes(amount, unit)} />
+      )}
+    </label>
+  );
+}
+export function TimeSettings({ s }) {
+  const [t, set] = useState({ setup: 0, travel: 0, clean: 0, ...s.times });
+  const gap = t.travel + t.clean + t.travel + t.setup,
+    next = 14 * 60 + gap,
+    field = (key, label, name) => (
+      <Length
+        label={label}
+        name={name}
+        value={t[key]}
+        change={(v) => set((old) => ({ ...old, [key]: v }))}
+      />
+    );
+  return (
+    <details open={!!gap}>
+      <summary>Setup, travel and cleaning time</summary>
+      <p>
+        Relay keeps an item unavailable for these times around every rental, so
+        you never have to block them by hand. An item can have its own setup and
+        cleaning time.
+      </p>
+      <div className="two">
+        {field("setup", "Setup before a rental", "setupTime")}
+        {field("travel", "Travel each way (delivered orders)", "travelTime")}
+      </div>
+      <div className="two">
+        {field(
+          "clean",
+          "Takedown, cleaning and drying after a rental",
+          "cleanTime",
+        )}
+        <span />
+      </div>
+      {gap > 0 && (
+        <p role="status">
+          Example: after a delivered rental ends at 2:00 PM, the same item can
+          start its next delivered rental at{" "}
+          <b>
+            {clockText(
+              String(Math.floor(next / 60) % 24).padStart(2, 0) +
+                ":" +
+                String(next % 60).padStart(2, 0),
+            )}
+            {next >= 2880
+              ? ", " + Math.floor(next / 1440) + " days later"
+              : next >= 1440
+                ? " the next day"
+                : ""}
+          </b>
+          .
+        </p>
+      )}
+      <label className="check">
+        <input name="clock" type="checkbox" defaultChecked={!!s.clock} />
+        Customers must choose a start and end time
+      </label>
+      <small>
+        Rentals booked by day, without times, only use lengths of a day or more:
+        1 day of cleaning keeps the item free the day after.
+      </small>
+    </details>
+  );
+}
+export function ItemTimes({ x, patch, s }) {
+  const store = { setup: 0, clean: 0, ...s.times };
+  return (
+    <>
+      <label>
+        Setup and cleaning time
+        <select
+          value={x.times ? "own" : "store"}
+          onChange={(e) =>
+            patch({
+              times:
+                e.target.value === "own"
+                  ? { setup: store.setup, clean: store.clean }
+                  : null,
+            })
+          }
+        >
+          <option value="store">
+            Same as the store (setup {lengthText(store.setup)}, cleaning{" "}
+            {lengthText(store.clean)})
+          </option>
+          <option value="own">Different for this item</option>
+        </select>
+      </label>
+      {x.times && (
+        <div className="two">
+          <Length
+            label="Setup before a rental"
+            value={x.times.setup}
+            change={(setup) => patch({ times: { ...x.times, setup } })}
+          />
+          <Length
+            label="Takedown, cleaning and drying"
+            value={x.times.clean}
+            change={(clean) => patch({ times: { ...x.times, clean } })}
+          />
+        </div>
+      )}
+    </>
+  );
+}
+export function DeliverySettings({ s }) {
+  const [mode, choose] = useState(
+      s.deliveryOnly ? "always" : s.delivery ? "offer" : "",
+    ),
+    [only, limit] = useState(!!s.areasOnly),
+    [rows, set] = useState(() =>
+      (s.areas || []).map((a) => ({
+        name: a.name,
+        codes: a.codes.join(", "),
+        fee: a.fee / 100,
+        minimum: a.minimum ? a.minimum / 100 : "",
+      })),
+    );
+  const change = (i, delta) =>
+    set(rows.map((r, j) => (i === j ? { ...r, ...delta } : r)));
+  return (
+    <details open={!!mode}>
+      <summary>Delivery</summary>
+      <label>
+        How customers get their rental
+        <select value={mode} onChange={(e) => choose(e.target.value)}>
+          <option value="">They pick it up</option>
+          <option value="offer">Pickup, or delivery if they ask for it</option>
+          <option value="always">We deliver every rental</option>
+        </select>
+      </label>
+      {mode && (
+        <input
+          type="hidden"
+          name={mode === "always" ? "deliveryOnly" : "delivery"}
+          value="on"
+        />
+      )}
+      <div className="fields" hidden={!mode}>
+        <p>
+          Set a price for each area you deliver to. List postal codes separated
+          by commas; “337” covers every code that starts with 337.
+        </p>
+        {rows.map((r, i) => (
+          <article key={i} className="area">
+            <div className="two">
+              <label>
+                Area name
+                <input
+                  required={!!mode}
+                  maxLength={60}
+                  value={r.name}
+                  placeholder="St. Petersburg"
+                  onChange={(e) => change(i, { name: e.target.value })}
+                />
+              </label>
+              <label>
+                Postal codes
+                <input
+                  required={!!mode}
+                  value={r.codes}
+                  placeholder="33701, 33702, 337"
+                  onChange={(e) => change(i, { codes: e.target.value })}
+                />
+              </label>
+            </div>
+            <div className="two">
+              <label>
+                Delivery fee ($, 0 for free)
+                <input
+                  required={!!mode}
+                  type="number"
+                  min="0"
+                  step=".01"
+                  value={r.fee}
+                  onChange={(e) => change(i, { fee: e.target.value })}
+                />
+              </label>
+              <label>
+                Smallest order ($, optional)
+                <input
+                  type="number"
+                  min="0"
+                  step=".01"
+                  value={r.minimum}
+                  onChange={(e) => change(i, { minimum: e.target.value })}
+                />
+              </label>
+            </div>
+            <button
+              type="button"
+              onClick={() => set(rows.filter((_, j) => i !== j))}
+            >
+              Remove area
+            </button>
+          </article>
+        ))}
+        <button
+          type="button"
+          onClick={() =>
+            set([...rows, { name: "", codes: "", fee: 0, minimum: "" }])
+          }
+        >
+          Add delivery area
+        </button>
+        <label hidden={rows.length > 0 && only}>
+          {rows.length ? "Fee everywhere else ($)" : "Delivery charge ($)"}
+          <input
+            type="number"
+            name="deliveryFee"
+            min="0"
+            step=".01"
+            defaultValue={(s.deliveryFee || 0) / 100}
+          />
+        </label>
+        {rows.length > 0 && (
+          <label className="check">
+            <input
+              name="areasOnly"
+              type="checkbox"
+              checked={only}
+              onChange={(e) => limit(e.target.checked)}
+            />
+            Deliver only to the areas above
+          </label>
+        )}
+      </div>
+      <input
+        type="hidden"
+        name="areas"
+        value={JSON.stringify(
+          rows.map((r) => ({
+            ...r,
+            fee: Math.round(+r.fee * 100),
+            minimum: Math.round(+r.minimum * 100),
+          })),
+        )}
+      />
+    </details>
+  );
+}
+export function DepositSettings({ s }) {
+  const [mode, choose] = useState(s.upfront || "Full amount"),
+    [later, set] = useState(s.balanceDays != null);
+  const percent = mode === "Percentage",
+    part = percent || mode === "Fixed amount";
+  return (
+    <details open={mode !== "Full amount" || later}>
+      <summary>Booking deposit, balance and cancellations</summary>
+      <p>
+        What a customer pays to hold their date. It counts toward the total.
+        (The refundable security deposit is set separately above.)
+      </p>
+      <div className="two">
+        <label>
+          Due when booking
+          <select
+            name="upfront"
+            value={mode}
+            onChange={(e) => choose(e.target.value)}
+          >
+            {upfrontModes.map((m) => (
+              <option key={m} value={m}>
+                {m === "Nothing"
+                  ? "Nothing until later"
+                  : m === "Percentage"
+                    ? "Part of the total (%)"
+                    : m}
+              </option>
+            ))}
+          </select>
+        </label>
+        {part && (
+          <label>
+            {percent ? "Booking deposit (%)" : "Booking deposit ($)"}
+            <input
+              key={mode}
+              required
+              name="upfrontAmount"
+              type="number"
+              min={percent ? 1 : 0.5}
+              max={percent ? 100 : 100000}
+              step=".01"
+              defaultValue={
+                mode === s.upfront ? s.upfrontAmount / 100 : percent ? 25 : 50
+              }
+            />
+          </label>
+        )}
+      </div>
+      {percent && (
+        <label>
+          But at least ($)
+          <input
+            name="upfrontMinimum"
+            type="number"
+            min="0"
+            step=".01"
+            defaultValue={(s.upfrontMinimum || 0) / 100}
+          />
+        </label>
+      )}
+      <label className="check">
+        <input
+          name="autoReserve"
+          type="checkbox"
+          defaultChecked={!!s.autoReserve}
+        />
+        Reserve the booking as soon as this payment arrives
+      </label>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={later}
+          onChange={(e) => set(e.target.checked)}
+        />
+        Email customers to pay the balance before the rental
+      </label>
+      {later && (
+        <label>
+          Days before the rental
+          <input
+            required
+            name="balanceDays"
+            type="number"
+            min="0"
+            max="90"
+            defaultValue={s.balanceDays ?? 7}
+          />
+        </label>
+      )}
+      <label>
+        Rain checks last (months)
+        <input
+          required
+          name="rainMonths"
+          type="number"
+          min="1"
+          max="60"
+          defaultValue={s.rainMonths || 12}
+        />
+      </label>
+      <small>
+        When you cancel a paid booking, you choose to refund it, keep the
+        payment, or turn it into a rain check for another date.
+      </small>
+    </details>
+  );
+}
+// Delivery on an order the staff write themselves. The fee follows the store's areas and
+// can be changed; an address outside them is a warning here, not a stop.
+export function OrderDelivery({ x, edit, s, person }) {
+  const custom = x.fee && x.feeName && x.feeName !== "Delivery";
+  const quote = x.delivery
+    ? deliveryQuote({ ...s, delivery: true }, x.zip, x)
+    : null;
+  function apply(delta) {
+    const next = { ...x, ...delta };
+    if (custom) return edit(next);
+    const q = next.delivery
+      ? deliveryQuote({ ...s, delivery: true }, next.zip, next)
+      : {};
+    edit({
+      ...next,
+      area: q.area || "",
+      fee: q.fee || 0,
+      feeName: q.fee ? "Delivery" : "",
+      feeKey: (x.feeKey || 0) + 1,
+    });
+  }
+  // A returning customer's address, once they are chosen.
+  useEffect(() => {
+    if (x.delivery && !x.address && person?.address)
+      apply({ address: person.address, zip: postalIn(person.address) });
+  }, [person?.id]);
+  return (
+    <>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={!!x.delivery}
+          onChange={(e) => {
+            const address = x.address || person?.address || "";
+            apply({
+              delivery: e.target.checked,
+              ...(e.target.checked
+                ? { address, zip: x.zip || postalIn(address) }
+                : {}),
+            });
+          }}
+        />
+        Deliver this order
+      </label>
+      {x.delivery && (
+        <>
+          <label>
+            Delivery address
+            <input
+              value={x.address || ""}
+              onChange={(e) => {
+                const zip = postalIn(e.target.value);
+                if (zip && zip !== x.zip)
+                  apply({ address: e.target.value, zip });
+                else edit({ ...x, address: e.target.value });
+              }}
+            />
+          </label>
+          <div className="two">
+            <label>
+              Postal code
+              <input
+                maxLength={12}
+                value={x.zip || ""}
+                onChange={(e) => apply({ zip: e.target.value })}
+              />
+            </label>
+            {!custom && (
+              <label>
+                Delivery fee ($)
+                <input
+                  key={x.feeKey || 0}
+                  type="number"
+                  min="0"
+                  step=".01"
+                  defaultValue={(x.fee || 0) / 100}
+                  onChange={(e) => {
+                    const fee = Math.round(+e.target.value * 100);
+                    edit({ ...x, fee, feeName: fee ? "Delivery" : "" });
+                  }}
+                />
+              </label>
+            )}
+          </div>
+          {(quote.area || (quote.problem && x.zip)) && (
+            <small>
+              {quote.area && "Delivery area: " + quote.area + ". "}
+              {quote.problem}
+            </small>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+// Rain checks this customer can still use, from their canceled bookings.
+export const rainChecks = (orders, c) =>
+  orders.filter((o) => o.c === c && rainCheck(o) > 0);
