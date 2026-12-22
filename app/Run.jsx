@@ -1,6 +1,14 @@
 import { useState } from "react";
 import * as I from "lucide-react";
-import { clockText, date, days, total } from "./lib";
+import {
+  clockText,
+  comesBack,
+  date,
+  days,
+  lineText,
+  returnable,
+  total,
+} from "./lib";
 import { place } from "./areas";
 const maps = "https://www.google.com/maps/";
 const at = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
@@ -30,7 +38,8 @@ export function stops(d, day) {
       0,
       ...o.lines.map((l) => {
         const p = d.products.find((p) => p.id === l.id);
-        return p?.service ? 0 : (p?.times || store).setup || 0;
+        // Something made for the customer takes time to put up, like a rental.
+        return p?.service && !p.keep ? 0 : (p?.times || store).setup || 0;
       }),
     );
     if (o.start === day) {
@@ -44,7 +53,7 @@ export function stops(d, day) {
         there: ready == null ? null : ready - setup,
       });
     }
-    if (o.end === day && o.status !== "Requested") {
+    if (o.end === day && o.status !== "Requested" && returnable(o)) {
       const ready = o.timed ? at(o.toTime) : null;
       list.push({
         o,
@@ -166,7 +175,8 @@ export default function Run({ d, money, send, busy, show, detail, who }) {
           <ol className="stops">
             {list.map(({ o, kind, done, ready, there, leave, clash }) => {
               const c = who(o) || {},
-                due = total(o) - o.paid,
+                // A crew is only sent what is left to collect (app/api/crew.js).
+                due = o.due ?? total(o) - o.paid,
                 phone = (c.phone || "").replace(/[^\d+]/g, "");
               return (
                 <li key={kind + o.id} className={done ? "done" : ""}>
@@ -200,7 +210,10 @@ export default function Run({ d, money, send, busy, show, detail, who }) {
                       </small>
                     )}
                     <p>
-                      {o.lines.map((l) => l.qty + " × " + l.name).join(", ")}
+                      {o.lines
+                        .filter((l) => kind === "Deliver" || comesBack(l))
+                        .map(lineText)
+                        .join(", ")}
                     </p>
                     {place(o) ? (
                       <a
@@ -267,7 +280,7 @@ export default function Run({ d, money, send, busy, show, detail, who }) {
                           </a>
                         </>
                       )}
-                      {kind === "Deliver" && due > 0 && !done && (
+                      {due > 0 && (
                         <button onClick={() => show("Payment", o)}>
                           Add payment
                         </button>
@@ -280,22 +293,17 @@ export default function Run({ d, money, send, busy, show, detail, who }) {
                             className="primary"
                             disabled={busy}
                             onClick={() =>
-                              send(
-                                {
-                                  op: "status",
-                                  id: o.id,
-                                  status:
-                                    kind === "Deliver" ? "Out" : "Returned",
-                                },
-                                kind === "Deliver"
-                                  ? "Marked delivered"
-                                  : "Marked collected",
-                              )
+                              kind === "Deliver"
+                                ? send(
+                                    { op: "status", id: o.id, status: "Out" },
+                                    "Marked delivered",
+                                  )
+                                : show("Count back in #" + o.id, o)
                             }
                           >
                             {kind === "Deliver"
                               ? "Mark delivered"
-                              : "Mark collected"}
+                              : "Count and collect"}
                           </button>
                         )}
                     </div>

@@ -1,6 +1,18 @@
 // Exact examples for the rules in app/lib.js and app/areas.js.
 import assert from "node:assert/strict";
-import { left, busy, blocked, dueNow, rainCheck } from "./app/lib.js";
+import {
+  left,
+  busy,
+  blocked,
+  dueNow,
+  rainCheck,
+  cover,
+  lineText,
+  period,
+  tax,
+  total,
+  unitText,
+} from "./app/lib.js";
 import { cleanAreas, deliveryQuote, postalIn, place } from "./app/areas.js";
 const H = 60,
   p = { id: 1, stock: 1 },
@@ -185,6 +197,78 @@ assert.equal(
   ),
   0,
 );
+// Units: how an amount and a price read.
+for (const [n, unit, text] of [
+  [1, "foot", "foot"],
+  [12, "foot", "feet"],
+  [2, "square foot", "square feet"],
+  [2, "sq ft", "sq ft"],
+  [40, "person", "people"],
+  [3, "box", "boxes"],
+  [2, "canopy", "canopies"],
+  [2, "day", "days"],
+  [4, "yards", "yards"],
+])
+  assert.equal(unitText(n, unit), text);
+assert.equal(lineText({ qty: 150, name: "Chair" }), "150 × Chair");
+assert.equal(
+  lineText({ qty: 12, unit: "foot", name: "Garland" }),
+  "12 feet × Garland",
+);
+assert.equal(period({ basis: "Fixed", unit: "foot" }), " / foot");
+assert.equal(period({ unit: "chair" }), " / chair / day");
+assert.equal(period({ basis: "Fixed" }), " / order");
+assert.equal(period({ basis: "Fixed", keep: true }), " each");
+// What the customer keeps is used up: a promise on one day counts on every later day, and
+// against an earlier rental that would leave too few. Stock that arrives between them helps.
+{
+  const kept = { id: 1, stock: 10, keep: true },
+    on = (day, qty, x = {}) =>
+      booked({ start: day, end: "2027-05-30", lines: [{ id: 1, qty, ...x }] }),
+    ask = (D, day, P = kept) =>
+      left(D, P, day, "2027-06-30", null, { delivery: true });
+  assert.equal(ask(d(store, on("2027-05-10", 6)), "2027-05-20"), 4);
+  assert.equal(ask(d(store, on("2027-05-10", 6)), "2027-05-01"), 4);
+  assert.equal(ask(d(store, on("2027-05-10", 6, { gone: true })), S), 10);
+  const more = { ...kept, lots: [{ qty: 5, start: "2027-05-12T00:00" }] };
+  assert.equal(ask(d(store, on("2027-05-10", 6)), "2027-05-20", more), 9);
+  assert.equal(ask(d(store, on("2027-05-20", 6)), "2027-05-01", more), 9);
+  assert.equal(ask(d(store, on("2027-05-10", 6)), "2027-05-01", more), 4);
+}
+// Missing pieces and a kept deposit: outside tax, and counted once when one pays the other.
+{
+  const o = {
+    start: S,
+    end: "2027-05-16",
+    tax: 10,
+    paid: 11000,
+    lines: [{ id: 1, qty: 1, rate: 10000, basis: "Daily" }],
+  };
+  const due = () => (cover(o), total(o) - o.paid);
+  assert.equal(due(), 0);
+  o.missing = [
+    { id: 1, qty: 2, amount: 1200 },
+    { id: 2, qty: 1, amount: null },
+  ];
+  assert.deepEqual([due(), tax(o)], [2400, 1000]);
+  // Captured: the money comes in and the same amount is recorded as kept.
+  const capture = (n) => {
+    o.kept = (o.kept || 0) + n;
+    o.paid += n;
+  };
+  capture(1000);
+  assert.deepEqual([due(), o.covered], [1400, 1000]);
+  capture(5000);
+  assert.deepEqual([due(), o.covered, tax(o)], [0, 2400, 1000]);
+  capture(-6000);
+  assert.deepEqual([due(), o.covered], [2400, 0]);
+  // Paid in cash first: a deposit kept after that is for something else.
+  o.paid += 2400;
+  capture(5000);
+  assert.deepEqual([due(), o.covered], [0, 0]);
+  o.missing = [];
+  assert.equal(total(o), 16000);
+}
 console.log(
-  "Setup, travel and cleaning gaps, booking deposits, delivery areas and rain-check expiry: assertions passed",
+  "Setup, travel and cleaning gaps, booking deposits, delivery areas, rain-check expiry, units, kept items and missing pieces: assertions passed",
 );

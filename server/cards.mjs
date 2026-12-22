@@ -22,7 +22,14 @@ import {
 } from "./jobs.mjs";
 import { signing } from "./sign.mjs";
 import { reserve } from "./booking.mjs";
-import { HOLD_DAYS, holdMayLapse, active, dueNow, total } from "../app/lib.js";
+import {
+  HOLD_DAYS,
+  holdMayLapse,
+  active,
+  cover,
+  dueNow,
+  total,
+} from "../app/lib.js";
 export function gateway() {
   const key = process.env.STRIPE_SECRET_KEY;
   need(
@@ -71,7 +78,10 @@ const sourcePayment = (o, pi) =>
   o.payments?.find((p) => p.pi === pi && p.amount > 0 && !p.note);
 async function refunded(c, w, o, pi, amount, refund, deposit) {
   await record(c, w, o, pi, -amount, { refund });
-  if (deposit) o.kept -= amount;
+  if (deposit) {
+    o.kept -= amount;
+    cover(o);
+  }
 }
 async function refundFailed(c, w, o, pi, amount) {
   const p = sourcePayment(o, pi);
@@ -315,7 +325,15 @@ export async function pay(req) {
           fromTime: o.fromTime,
           toTime: o.toTime,
           timed: o.timed,
-          lines: o.lines.map(({ qty, name }) => ({ qty, name })),
+          lines: o.lines.map(({ qty, name, unit }) => ({ qty, name, unit })),
+          missing: (o.missing || [])
+            .filter((m) => m.amount)
+            .map(({ qty, name, unit, amount }) => ({
+              qty,
+              name,
+              unit,
+              amount,
+            })),
           total: total(o),
           paid: o.paid,
           options: valid(w) && w.prefs.ready ? payOptions(w, o) : [],
@@ -570,6 +588,8 @@ export async function pay(req) {
               { deposit: true },
               "Security deposit kept",
             );
+            // It pays for missing or broken pieces first, if any were charged.
+            cover(o);
           } else await stripe.paymentIntents.cancel(pi, {}, opts);
           delete o.authorization;
           o.held = false;
@@ -654,7 +674,10 @@ export async function webhook(req) {
             remaining: 0,
             note: "Refund failed",
           });
-          if (sourcePayment(o, done.pi)?.deposit) o.kept -= done.amount;
+          if (sourcePayment(o, done.pi)?.deposit) {
+            o.kept -= done.amount;
+            cover(o);
+          }
           await refundFailed(c, w, o, done.pi, -done.amount);
         } else return Response.json({});
       } else if (e.type === "payment_intent.canceled") {

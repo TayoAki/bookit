@@ -9,6 +9,10 @@ import {
   restriction,
   inStock,
   rainCheck,
+  comesBack,
+  returnable,
+  lineText,
+  cover,
 } from "./lib.js";
 // A broken rule, worded for whoever pressed the button: status 400 lets it reach them.
 function check(v, msg) {
@@ -247,6 +251,93 @@ function spendCredit(d, o, from) {
   o.paid += amount;
   trigger(d, o, "Payment");
 }
+// Takes `n` pieces out of an item's stock, from the base count first and then from stock
+// added later that is not temporary. A negative `n` puts pieces back. Returns how many
+// were moved, so the same number can be put back.
+function takeStock(p, n) {
+  if (n <= 0) {
+    p.stock -= n;
+    return n;
+  }
+  let rest = n - Math.min(p.stock, n);
+  p.stock -= n - rest;
+  for (const lot of p.lots || []) {
+    if (lot.temporary || lot.start?.slice(0, 10) > date()) continue;
+    const part = Math.min(lot.qty, rest);
+    lot.qty -= part;
+    rest -= part;
+  }
+  p.lots = p.lots?.filter((lot) => lot.qty);
+  return n - rest;
+}
+// Counts a finished rental back in. `rows` says per item how many pieces are missing or
+// broken and what to charge for each; items left out all came back. Those pieces leave the
+// stock, and go back into it if a later count finds them. A crew member's count
+// (`priced` false) sets no charge: that is left for the office to decide.
+export function countBack(d, o, rows, priced) {
+  check(Array.isArray(rows), "Count the items again.");
+  const before = o.missing || [];
+  for (const l of o.lines.filter(comesBack)) {
+    const row = rows.find((r) => r.id === l.id);
+    check(
+      !row || amount(row.qty) <= l.qty,
+      "Only " + lineText(l) + " went out on this order.",
+    );
+  }
+  o.missing = o.lines.filter(comesBack).flatMap((l) => {
+    const row = rows.find((r) => r.id === l.id),
+      old = before.find((m) => m.id === l.id),
+      qty = amount(row?.qty),
+      out =
+        (old?.out || 0) +
+        takeStock(
+          d.products.find((p) => p.id === l.id),
+          qty - (old?.out || 0),
+        );
+    return qty
+      ? [
+          {
+            id: l.id,
+            name: l.name,
+            unit: l.unit || "",
+            qty,
+            amount: priced ? amount(row.amount) : (old?.amount ?? null),
+            out,
+          },
+        ]
+      : [];
+  });
+  o.counted = date();
+  cover(o);
+  check(
+    total(o) >= o.paid,
+    "The customer already paid for these pieces. Refund that first, then change the count.",
+  );
+}
+// Upcoming orders that need more of these items than the store will have for them.
+export const shortages = (d, ids) =>
+  d.orders
+    .filter((o) => active(o) && o.status !== "Out")
+    .flatMap((o) =>
+      o.lines
+        .filter((l) => ids.includes(l.id) && !l.service)
+        .map((line) => ({
+          o,
+          line,
+          have: Math.max(
+            0,
+            left(
+              d,
+              d.products.find((p) => p.id === line.id),
+              o.start,
+              o.end,
+              o.id,
+              { ...o, rush: true },
+            ),
+          ),
+        }))
+        .filter((v) => v.have < v.line.qty),
+    );
 export function operate(d, b) {
   const op = b.op,
     o = d.orders.find((o) => o.id === b.id);
@@ -262,6 +353,14 @@ export function operate(d, b) {
   }
   if (op === "credit") {
     spendCredit(d, o, b.from);
+    return true;
+  }
+  if (op === "count") {
+    check(
+      o?.status === "Returned" && returnable(o),
+      "Only a returned order can be counted again.",
+    );
+    countBack(d, o, b.missing, true);
     return true;
   }
   if (op === "task") {
@@ -360,6 +459,15 @@ export function operate(d, b) {
       "Choose eligible items.",
     );
     r.ids = scope === "All products" ? [] : ids;
+    // How many of each item a bundle holds; bundles saved before this hold one of each.
+    if (op === "kits")
+      r.counts = Object.fromEntries(
+        ids.map((id) => {
+          const n = amount(b.counts?.[id] ?? 1, 9999);
+          check(n, "A bundle needs at least one of each item in it.");
+          return [id, n];
+        }),
+      );
     if (op === "coupons") {
       r.name = r.name.toUpperCase();
       check(
@@ -414,8 +522,8 @@ export function operate(d, b) {
 
 // Moves an order to a new status with every check the status buttons make (stock,
 // store restrictions, deposits, refunds) and runs the store's automations. Used by the
-// API and by accepted quotes.
-export function setStatus(d, o, status, keep) {
+// API and by accepted quotes. `count` is what a returned order is missing (countBack).
+export function setStatus(d, o, status, keep, count) {
   const { products, orders } = d;
   check(
     (
@@ -482,16 +590,33 @@ export function setStatus(d, o, status, keep) {
         orders
           .filter((x) => x.status === "Out")
           .flatMap((x) => x.lines)
-          .filter((x) => x.id === l.id)
+          .filter((x) => x.id === l.id && !x.gone)
           .reduce((s, x) => s + x.qty, l.qty) <=
           inStock(products.find((p) => p.id === l.id)),
-        "Return outstanding equipment first.",
+        l.keep
+          ? "Not enough " + l.name + " in stock."
+          : "Return outstanding equipment first.",
       );
+    // What the customer keeps is handed over for good.
+    for (const l of o.lines.filter((l) => l.keep && !l.service)) {
+      takeStock(
+        products.find((p) => p.id === l.id),
+        l.qty,
+      );
+      l.gone = true;
+    }
   }
+  if (status === "Returned" && o.status === "Out" && count)
+    countBack(d, o, count.rows, count.priced);
   if (["Out", "Returned"].includes(status)) {
     o.handoffs ??= [];
     o.handoffs.push({ at: new Date().toISOString(), status: status });
   }
   o.status = status;
   trigger(d, o, status);
+  // With nothing to bring back, the order is finished once it is handed over.
+  if (status === "Out" && !returnable(o)) {
+    o.status = "Returned";
+    trigger(d, o, "Returned");
+  }
 }

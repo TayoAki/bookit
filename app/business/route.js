@@ -470,9 +470,14 @@ async function handle(req) {
           demo: demo(),
           valid: valid({ ...fresh, data: w.data }),
           plans,
-          count: w.data.products.length,
-          orders: w.data.orders.length,
-          listed: w.data.products.filter((p) => p.visible).length,
+          // How much business there is, for the owner's plan and launch pages.
+          ...(owner
+            ? {
+                count: w.data.products.length,
+                orders: w.data.orders.length,
+                listed: w.data.products.filter((p) => p.visible).length,
+              }
+            : {}),
           history: owner
             ? await rows(
                 "select * from invoices where space=$1 order by at desc",

@@ -280,7 +280,7 @@ async function handle(req) {
         }
         if (op === "invite") {
           need(
-            ["Manager", "Clerk", "Viewer"].includes(b.role) &&
+            ["Manager", "Clerk", "Crew", "Viewer"].includes(b.role) &&
               !(await one(
                 c,
                 "select 1 from roles join staff on who=id where space=$1 and email=$2",
@@ -314,7 +314,8 @@ async function handle(req) {
           ]);
         else if (op === "remove" || op === "role") {
           need(
-            ["Manager", "Clerk", "Viewer"].includes(b.role) && who !== b.who,
+            ["Manager", "Clerk", "Crew", "Viewer"].includes(b.role) &&
+              who !== b.who,
           );
           const res = await c.query(
             op === "remove"

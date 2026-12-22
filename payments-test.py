@@ -177,6 +177,39 @@ o = order(oid)
 check("refund of kept deposit: kept amount reduced with the payment",
       code == 200 and o["paid"] == paid_before + 2000 and o.get("kept") == 2000, (code, body, o["paid"], o.get("kept")))
 
+# ------------------------------------------------------------------ Missing pieces paid from the deposit
+today = datetime.date.today()
+person = order(oid)["c"]
+write(a, "order", c=person, lines=[{"id": tent["id"], "qty": 2}], start=str(today), end=str(today + datetime.timedelta(days=1)))
+short = get(a, "/api")["orders"][0]["id"]
+rental = balance(order(short))
+move = lambda to, **kw: call(a, "status", "/api", workspace=space, rev=get(a, "/api")["rev"], id=short, status=to, **kw)
+move("Out")
+owner("hold", short, amount=10000)
+deliver("/hooks", RENTAL_SECRET, event("checkout.session.completed", completed(short, order(short)["checkout"]["id"], 10000, "pi_hold_short", paid=False), acct))
+move("Returned", missing=[{"id": tent["id"], "qty": 1, "amount": 4000}])
+o = order(short)
+check("missing piece: charged on top of the rental, deposit still held", balance(o) == rental + 4000 and o["authorization"] == "pi_hold_short", balance(o))
+note = sql(f"select body from jobs where space='{space}' and recipient='rent@example.com' and body like '%Missing or broken%' order by due desc limit 1")
+check("missing piece: the customer's email has the charge and a way to pay", "1 × Frame tent" in note and "USD 40.00" in note and "/balance?store=" in note, note)
+where, key_ = note.split("/balance?store=")[1].split()[0].split("#")[1].split(".")
+code, body = call(guest, "balance", "/pay", slug=prefix, id=int(where), key=key_)
+check("missing piece: the pay page lists it, and only that about it",
+      code == 200 and body["missing"] == [{"qty": 1, "name": "Frame tent", "unit": "", "amount": 4000}], (code, body))
+code, body = owner("capture", short, amount=4000)
+o = order(short)
+check("missing piece: taking it from the deposit pays that charge, once", code == 200 and balance(o) == rental and o["kept"] == o["covered"] == 4000,
+      (code, balance(o), rental, o.get("kept"), o.get("covered")))
+code, body = owner("refund", short, amount=1500, pi="pi_hold_short")
+o = order(short)
+check("missing piece: giving part of the deposit back makes that part due again", balance(o) == rental + 1500 and o["covered"] == 2500, (balance(o), o.get("covered")))
+write(a, "count", id=short, missing=[])
+o = order(short)
+check("missing piece: found again, the kept deposit stays until it is refunded", balance(o) == rental and o["kept"] == 2500 and o["covered"] == 0,
+      (balance(o), o.get("kept"), o.get("covered")))
+code, body = owner("refund", short, amount=2500, pi="pi_hold_short")
+check("missing piece: and then nothing is left of it", balance(order(short)) == rental and order(short)["kept"] == 0, (code, balance(order(short))))
+
 code, body = owner("hold", oid, amount=deposit)
 second = order(oid).get("checkout", {}).get("id")
 deliver("/hooks", RENTAL_SECRET, event("checkout.session.completed", completed(oid, second, deposit, "pi_hold_2", paid=False), acct))
@@ -365,7 +398,7 @@ check("booking deposit: the customer hears it is reserved", jobs("deposit@exampl
 emailed = link(request_mail)
 code, body = public("balance", id=emailed["id"], key=emailed["key"])
 check("pay page: shows the balance left", code == 200 and body["options"] == [5000] and body["paid"] == 5000 and body["total"] == 10000, (code, body))
-check("pay page: shows nothing private", set(body) == {"store", "email", "currency", "id", "status", "start", "end", "fromTime", "toTime",
+check("pay page: shows nothing private", set(body) == {"store", "email", "currency", "id", "status", "start", "end", "fromTime", "toTime", "missing",
                                                         "timed", "lines", "total", "paid", "options", "sign"}, body)
 heard = sql(f"select string_agg(body, '|') from jobs where space='{space}' and recipient='{email}' and subject like '%Payment received%booking #{c['id']}'")
 check("the owner is emailed the payment and what is still due", "USD 50.00 paid by card, USD 50.00 still due." in heard, heard)

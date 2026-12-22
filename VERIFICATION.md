@@ -28,7 +28,7 @@ The final production build and bash verify.sh passed. The script covers enrollme
 
 ## Payments and email
 
-bash payments-qa.sh runs two suites. It passed with 79 payment and 13 email checks.
+bash payments-qa.sh runs two suites. It passed with 86 payment and 13 email checks.
 
 payments-test.py drives /pay, /hooks, /business and /plans-hook against Stripe's official stripe-mock, which rejects any request that does not match Stripe's API for the version the Stripe library pins. stripe-proxy.py supplies the documented states stripe-mock cannot hold, such as a completed Checkout Session, a lapsed hold or a refusal to cancel one. Webhook events wrap stripe-mock's sample objects and are signed as Stripe documents. The suite covers:
 
@@ -54,6 +54,10 @@ These suites do not show that real Stripe or Resend accept the account setup, th
 ## Setup time, delivery and deposits
 
 bash verify.sh runs operations-rules-test.mjs (the rules in app/lib.js and app/areas.js) and operations-test.py, which passed with 47 checks against a running server: gaps around timed and whole-day rentals, an item's own times, staff allowing less time, delivery areas, fees and minimums, stores that only deliver, canceling with and without a rain check, and the owner's new booking email. payments-test.py covers booking deposits, payment links, balance reminders and rain checks against stripe-mock.
+
+items-test.py, also in verify.sh, passed 54 checks against a running server: amounts with units in the store, orders and emails; bundles with counts; items the customer keeps (finished on delivery, taken from stock once, promised to one customer only, no security deposit); counting an order back in with a charge, a refund first when the charge was already paid, found pieces and later orders left short; and the Crew role. For that role it reads the whole reply the server sends and fails on any price, payment, stock or report field, on customers without a current job, and on every change a crew may not make. payments-test.py covers a missing piece paid from a security deposit.
+
+The same features were used in Chromium by a made-up party rental business: typing 150 chairs and 12 feet in the store on a phone-size screen, 18 bundles on one order, a balloons-only delivery, and a crew member delivering, taking payment and counting two chairs short before the owner set the charge. The new screens were checked for overflow and small tap targets at 320 pixels wide.
 
 A made-up bounce-house business was also run through a busy weekend in Chromium: setup, bookings from a phone, signing, card deposits, overlapping bookings, a phone order, a signed quote, the crew's delivery run and a storm cancellation. Stripe's own checkout page was replaced by a stand-in page and a signed webhook. Safari, Firefox and real phones were not tested.
 

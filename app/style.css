@@ -1290,6 +1290,32 @@ td .link {
 }
 
 /* ---------------------------------------------------------------- Dialogs */
+/* A crew member's whole app: the jobs, in one column that works with one hand. */
+.crew > header {
+  position: sticky;
+  z-index: 5;
+  top: 0;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 10px max(16px, (100% - 820px) / 2);
+  color: #fff;
+  background: var(--navy);
+}
+.crew > header b {
+  overflow-wrap: anywhere;
+}
+.crew > header button {
+  color: #fff;
+  background: transparent;
+  border-color: #ffffff66;
+}
+.crew > main {
+  display: grid;
+  gap: 18px;
+  width: min(100% - 28px, 820px);
+  margin: 22px auto 60px;
+}
 dialog {
   width: min(94vw, 600px);
   max-height: 92dvh;
@@ -1359,6 +1385,54 @@ dialog article {
 .step button {
   width: 40px;
   padding: 0;
+}
+.step input {
+  width: 62px;
+  min-height: 40px;
+  padding: 0 4px;
+  font-weight: 650;
+  text-align: center;
+}
+.step > span {
+  font-size: 14px;
+  font-weight: 500;
+}
+.step:has(> small) {
+  flex-wrap: wrap;
+  justify-content: end;
+}
+.step > small {
+  flex-basis: 100%;
+  color: var(--warn);
+  text-align: end;
+}
+/* Counting an order back in: one item, then what to charge if some are missing. */
+.countRow {
+  display: grid;
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.countRow small {
+  display: block;
+}
+.warnNote {
+  display: grid;
+  gap: 4px;
+  color: var(--warn);
+  background: var(--warn-tint);
+  border-color: #efd3a4;
+}
+.bundleRow {
+  display: grid;
+  grid-template-columns: 76px auto 1fr;
+  gap: 10px;
+  align-items: center;
+}
+.kitCount {
+  width: 84px;
+  min-height: 40px;
+  margin-left: auto;
 }
 .picker {
   max-height: 280px;
@@ -2081,7 +2155,8 @@ form > .gear {
     width: auto;
   }
   .stops .actions > * {
-    flex: 1 1 46%;
+    flex: 1 1 auto;
+    padding-inline: 12px;
   }
   .criterion {
     grid-template-columns: repeat(2, minmax(0, 1fr));

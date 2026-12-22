@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import { inStock } from "./lib";
 import { CustomerTerms, Destination } from "./Customer";
 import { Fields, PrintedFields } from "./Fields";
-import { useState as state, useEffect, useRef } from "react";
+import { useState as state, useEffect } from "react";
 import * as I from "lucide-react";
 import { Modules, ModuleForm, OrderTools } from "./Modules";
 import { Portal, Access, AccountSettings } from "./Portal";
@@ -20,10 +20,16 @@ import { terms, period, lineTotal } from "./lib";
 import { date, days, left, total, subtotal, active } from "./lib";
 import { blocked, busy as tiedUp, dueNow, freeAt, rainCheck } from "./lib";
 import { clockText, readable, spanText } from "./lib";
+import { comesBack, lineText, returnable, unitText } from "./lib";
 import { Children, cloneElement } from "react";
 import { deliveryQuote, place } from "./areas";
 import { ItemTimes, OrderDelivery, rainChecks } from "./Operations";
 import Run from "./Run";
+import Modal from "./Modal";
+import Crew from "./Crew";
+import Count from "./Count";
+import CountBack from "./Returns";
+import ItemType, { KeptStock } from "./ItemType";
 import SignAgreement, { Secure } from "./Sign";
 // Only the owner opens this, so its editor is not part of the page everyone loads.
 const ContractEditor = dynamic(() => import("./ContractEditor"), {
@@ -81,6 +87,9 @@ const labels = {
   Canceled: "Canceled",
   Archived: "Archived",
 };
+// An order with nothing to bring back is done once it is handed over.
+const statusText = (o) =>
+  o.status === "Returned" && !returnable(o) ? "Done" : labels[o.status];
 const match = (q, ...v) =>
   v.join(" ").toLowerCase().includes(q.trim().toLowerCase());
 const initials = (n) =>
@@ -109,41 +118,9 @@ function Status({ o }) {
   return (
     <span className={"status " + o.status}>
       <i />
-      {labels[o.status]}
+      {statusText(o)}
       {o.status === "Out" && o.end < date() ? " · Late" : ""}
     </span>
-  );
-}
-function Modal({ title, close, children }) {
-  const ref = useRef();
-  useEffect(() => {
-    const el = ref.current;
-    el.showModal();
-    el.querySelector("[data-focus]")?.focus();
-    return () => el.close();
-  }, []);
-  return (
-    <dialog
-      ref={ref}
-      aria-label={title}
-      onCancel={(e) => {
-        e.preventDefault();
-        close();
-      }}
-      onClick={(e) => {
-        if (e.target === ref.current) close();
-      }}
-    >
-      <div>
-        <div className="row between">
-          <h2>{title}</h2>
-          <button aria-label="Close" onClick={close}>
-            <I.X />
-          </button>
-        </div>
-        {children}
-      </div>
-    </dialog>
   );
 }
 function Spark({ values, color }) {
@@ -380,6 +357,7 @@ export default function App() {
       }
       modal("");
       tell(message || "");
+      return true;
     } catch {
       error(
         "Connection interrupted. Refresh to check whether your change was saved.",
@@ -546,15 +524,37 @@ export default function App() {
     person = (p) => show("Customer", p),
     item = (p) =>
       show(p ? "Edit item" : "New item", p || { stock: 1, visible: true });
-  const add = (r, p, qty) => ({
-    ...r,
-    discount: 0,
-    applied: "",
-    lines: [
-      ...r.lines.filter((l) => l.id !== p.id),
-      ...(qty ? [{ id: p.id, name: p.name, ...terms(p), qty }] : []),
-    ],
-  });
+  // Sets how many of an item an order has. A line keeps its place while its number is typed.
+  const add = (r, p, qty) => {
+    const row = { id: p.id, name: p.name, ...terms(p), qty },
+      had = r.lines.some((l) => l.id === p.id);
+    return {
+      ...r,
+      discount: 0,
+      applied: "",
+      lines: !qty
+        ? r.lines.filter((l) => l.id !== p.id)
+        : had
+          ? r.lines.map((l) => (l.id === p.id ? row : l))
+          : [...r.lines, row],
+    };
+  };
+  // Adds `n` of a bundle on top of what the order already has.
+  const addKit = (r, k, n = 1) =>
+    k.ids.reduce(
+      (v, id) =>
+        add(
+          v,
+          prod(id),
+          (v.lines.find((l) => l.id === id)?.qty || 0) +
+            n * (k.counts?.[id] || 1),
+        ),
+      r,
+    );
+  const kitText = (k) =>
+    k.ids
+      .map((id) => lineText({ ...prod(id), qty: k.counts?.[id] || 1 }))
+      .join(", ");
   // How many of an item an order has, how many it could have, and when the next is free.
   function room(r, p) {
     const max = Math.max(0, left(d, p, r.start, r.end, r.id, r));
@@ -572,28 +572,19 @@ export default function App() {
   }
   const priced = (r, p) =>
     p.plan
-      ? [money(lineTotal({ ...p, qty: 1 }, r)), " for these times"]
+      ? [
+          money(lineTotal({ ...p, qty: 1 }, r)),
+          (p.unit ? " / " + p.unit : "") + " for these times",
+        ]
       : [money(p.rate), period(p)];
   const steps = (r, p, change, { qty, max }) => (
-    <div className="row step">
-      <button
-        type="button"
-        aria-label={"Remove " + p.name}
-        disabled={!qty}
-        onClick={() => change(add(r, p, qty - 1))}
-      >
-        <I.Minus />
-      </button>
-      {qty}
-      <button
-        type="button"
-        aria-label={"Add " + p.name}
-        disabled={qty >= max}
-        onClick={() => change(add(r, p, qty + 1))}
-      >
-        <I.Plus />
-      </button>
-    </div>
+    <Count
+      name={p.name}
+      unit={p.unit}
+      value={qty}
+      max={max}
+      set={(n) => change(add(r, p, n))}
+    />
   );
   function line(r, p, change) {
     const at = room(r, p),
@@ -603,8 +594,9 @@ export default function App() {
         <Art p={p} />
         <div className="grow">
           <b>{p.name}</b>
-          <small>
+          <small className={qty > max ? "danger" : ""}>
             {priced(r, p)}
+            {p.keep && shop && " · yours to keep"}
             {!p.service &&
               " · " +
                 (max
@@ -631,6 +623,7 @@ export default function App() {
         <div className="offer">
           <h3>{p.name}</h3>
           {p.description && <p>{p.description}</p>}
+          {p.keep && <span className="stock">Yours to keep</span>}
           {!p.service && (
             <span className={"stock" + (max ? "" : " gone")}>
               {max
@@ -755,9 +748,11 @@ export default function App() {
       </>
     );
   }
+  // Items in an order: 12 feet of garland is one item, 12 chairs are twelve.
+  const pieces = (r) => r.lines.reduce((n, l) => n + (l.unit ? 1 : l.qty), 0);
   const price = (r, after) => {
     if (!(duration(r) > 0)) return <p>Select a valid period</p>;
-    const count = r.lines.reduce((a, l) => a + l.qty, 0),
+    const count = pieces(r),
       minus = (v) => "−" + money(v);
     return (
       <div className="sum">
@@ -778,7 +773,7 @@ export default function App() {
         <dl>
           {[
             ...r.lines.map((l) => [
-              l.qty + " × " + (l.name || prod(l.id)?.name),
+              lineText({ ...l, name: l.name || prod(l.id)?.name }),
               money(lineTotal(l, r)),
             ]),
             ...(r.extras || []).map((l) =>
@@ -792,7 +787,15 @@ export default function App() {
             ],
             r.discount && ["Discount", minus(r.discount)],
             ["Tax", money(tax(r))],
+            ...(r.missing || []).map((l) => [
+              "Missing or broken: " + lineText(l),
+              l.amount == null ? "No charge yet" : money(l.qty * l.amount),
+            ]),
             r.kept && ["Security deposit kept", money(r.kept)],
+            r.covered && [
+              "Missing or broken items, paid from the deposit",
+              minus(r.covered),
+            ],
           ]
             .filter(Boolean)
             .map(([name, amount], i) => (
@@ -874,7 +877,9 @@ export default function App() {
   const slug = shop && new URLSearchParams(location.search).get("store"),
     accent = shop && readable(s.siteDesign?.accent || s.brand || ""),
     pictured = shop ? products.filter((p) => p.photo) : [],
-    picked = cart.lines.reduce((v, l) => v + l.qty, 0);
+    picked = pieces(cart);
+  if (!shop && d.workspace.kind === "Crew")
+    return <Crew {...{ d, send, busy, money, warning, notice, form }} />;
   if (shop)
     return (
       <main
@@ -1184,23 +1189,12 @@ export default function App() {
                                             cart.end,
                                             null,
                                             cart,
-                                          ) < 1,
+                                          ) < (k.counts?.[id] || 1),
                                       )}
-                                      onClick={() =>
-                                        basket(
-                                          k.ids.reduce(
-                                            (r, id) => add(r, prod(id), 1),
-                                            cart,
-                                          ),
-                                        )
-                                      }
+                                      onClick={() => basket(addKit(cart, k))}
                                     >
                                       Include bundle · {k.name}
-                                      <small>
-                                        {k.ids
-                                          .map((id) => prod(id).name)
-                                          .join(", ")}
-                                      </small>
+                                      <small>{kitText(k)}</small>
                                     </button>
                                   ))}
                                 </article>
@@ -1632,7 +1626,7 @@ export default function App() {
                     id: "d" + b.id,
                   })),
                 ]
-                  .filter((o) => o.lines.some((l) => l.id === p.id))
+                  .filter((o) => o.lines.some((l) => l.id === p.id && !l.gone))
                   .map((o) => {
                     // The days the item is tied up, setup and cleaning included.
                     const b =
@@ -2224,7 +2218,13 @@ export default function App() {
                   {money(p.rate)}
                   {period(p)}
                 </td>
-                <td>{p.service ? "Service" : inStock(p)}</td>
+                <td>
+                  {p.service
+                    ? p.keep
+                      ? "Made to order"
+                      : "Service"
+                    : inStock(p)}
+                </td>
                 <td>
                   {p.service ? "Not tracked" : left(d, p, today, date(1))}
                 </td>
@@ -2273,7 +2273,10 @@ export default function App() {
           {x.lines.map((l) => (
             <label className="check" key={l.id}>
               <input type="checkbox" />
-              {l.qty} × {l.name}
+              <span>
+                {lineText(l)}
+                {l.keep && <small>Stays with the customer</small>}
+              </span>
             </label>
           ))}
           <button onClick={() => window.print()}>Print / PDF</button>
@@ -2348,6 +2351,8 @@ export default function App() {
           )}
         </>
       );
+    if (m.startsWith("Count back in"))
+      return <CountBack {...{ d, send, submit, form, money }} o={x} />;
     if (m === "Customer")
       return form(
         (f) =>
@@ -2471,6 +2476,7 @@ export default function App() {
               noDiscount: !f.eligible,
               rate: Math.round(f.rate * 100),
               deposit: Math.round(+f.deposit * 100),
+              replace: Math.round(+(f.replace || 0) * 100),
               op: "product",
             },
             "Inventory saved",
@@ -2492,22 +2498,7 @@ export default function App() {
             <input name="category" defaultValue={x.category} />
           </label>
           <div className="two">
-            <label>
-              Product type
-              <select
-                disabled={!!x.id}
-                value={x.service ? "Service" : "Rental product"}
-                onChange={(e) =>
-                  patch({
-                    service: e.target.value === "Service",
-                    visible: false,
-                  })
-                }
-              >
-                <option>Rental product</option>
-                <option>Service</option>
-              </select>
-            </label>
+            <ItemType {...{ x, patch }} />
             <label>
               Pricing method
               <select
@@ -2533,6 +2524,7 @@ export default function App() {
               </select>
             </label>
           </div>
+          {x.keep && <KeptStock {...{ x, patch }} />}
           <div className="two">
             <label>
               {(x.template ? "Base" : x.basis || "Daily") + " rate ($)"}
@@ -2552,11 +2544,39 @@ export default function App() {
                 }
               />
             </label>
+            <label>
+              Priced per (optional)
+              <input
+                name="unit"
+                maxLength={20}
+                placeholder="foot, person, set…"
+                list="units"
+                value={x.unit || ""}
+                onChange={(e) => patch({ unit: e.target.value })}
+              />
+              <datalist id="units">
+                {["foot", "yard", "person", "set", "pair", "hour"].map((u) => (
+                  <option key={u} value={u} />
+                ))}
+              </datalist>
+            </label>
+          </div>
+          <p>
+            {/* What customers read, so the owner sees what the choices above do. */}
+            Customers see{" "}
+            <b>
+              {money(x.rate || 0)}
+              {period({ ...x, unit: x.unit?.trim() })}
+            </b>
+          </p>
+          <div className="two">
             {x.service ? (
-              <p>Service · Not tracked</p>
+              <p>{x.keep ? "Made to order" : "Service"} · Not tracked</p>
             ) : (
               <label>
-                Stock
+                {x.unit?.trim()
+                  ? "Stock (" + unitText(2, x.unit.trim()) + ")"
+                  : "Stock"}
                 <input
                   type="number"
                   min="0"
@@ -2617,7 +2637,9 @@ export default function App() {
               </small>
             </label>
           )}
-          {!x.service && <ItemTimes key={"t" + x.id} {...{ x, patch, s }} />}
+          {(!x.service || x.keep) && (
+            <ItemTimes key={"t" + x.id} {...{ x, patch, s }} />
+          )}
           <Variants key={x.id || 0} {...{ x, patch, products }} open={item} />
           <details>
             <summary>Product settings</summary>
@@ -2697,6 +2719,22 @@ export default function App() {
               />
             </label>
           </div>
+          {!x.service && !x.keep && (
+            <label>
+              Charge if one is lost or broken ($)
+              <input
+                type="number"
+                name="replace"
+                min="0"
+                step=".01"
+                defaultValue={(x.replace || 0) / 100}
+              />
+              <small>
+                Filled in for you when an order comes back short. Customers do
+                not see it before that.
+              </small>
+            </label>
+          )}
           <details>
             <summary>Cross-sell</summary>
             <p>
@@ -2742,7 +2780,17 @@ export default function App() {
                       (["Out", "Returned", "Archived"].includes(o.status)
                         ? [{ status: o.status === "Out" ? "Out" : "Returned" }]
                         : []);
-                    return events.map((e) => ({ ...e, o, qty: line.qty }));
+                    return events
+                      .filter((e) => comesBack(line) || e.status === "Out")
+                      .map((e) => ({
+                        ...e,
+                        o,
+                        qty:
+                          line.qty -
+                          ((e.status === "Returned" &&
+                            o.missing?.find((l) => l.id === x.id)?.qty) ||
+                            0),
+                      }));
                   })
                   .sort((a, b) => (b.at || "").localeCompare(a.at || ""));
                 return history.length ? (
@@ -2863,32 +2911,40 @@ export default function App() {
             }}
           />
           {d.kits.length > 0 && (
-            <select
-              aria-label="Add bundle"
-              value=""
-              onChange={(e) => {
-                let kit = d.kits.find((k) => k.id === +e.target.value);
-                if (kit)
-                  edit(
-                    kit.ids.reduce(
-                      (v, id) =>
-                        add(
-                          v,
-                          prod(id),
-                          (v.lines.find((l) => l.id === id)?.qty || 0) + 1,
-                        ),
-                      x,
-                    ),
-                  );
-              }}
-            >
-              <option value="">Add bundle</option>
-              {d.kits.map((k) => (
-                <option key={k.id} value={k.id}>
-                  {k.name}
-                </option>
-              ))}
-            </select>
+            <div className="bundleRow">
+              <input
+                type="number"
+                aria-label="How many bundles"
+                min="1"
+                max="999"
+                value={x.bundles ?? 1}
+                onChange={(e) => patch({ bundles: e.target.value })}
+              />
+              <span>×</span>
+              <select
+                aria-label="Add bundle"
+                value=""
+                onChange={(e) => {
+                  let kit = d.kits.find((k) => k.id === +e.target.value);
+                  if (kit)
+                    edit({
+                      ...addKit(
+                        x,
+                        kit,
+                        Math.max(1, Math.round(+(x.bundles ?? 1))),
+                      ),
+                      bundles: 1,
+                    });
+                }}
+              >
+                <option value="">Add bundle</option>
+                {d.kits.map((k) => (
+                  <option key={k.id} value={k.id}>
+                    {k.name} ({kitText(k)})
+                  </option>
+                ))}
+              </select>
+            </div>
           )}
           <div className="two">
             <select
@@ -3111,6 +3167,8 @@ export default function App() {
         </>,
       );
     }
+    // A crew counted pieces missing and nobody has decided on a charge yet.
+    const undecided = x.missing?.some((l) => l.amount == null);
     const act = (status, label) => (
       <button
         disabled={busy}
@@ -3151,12 +3209,22 @@ export default function App() {
             <div className="line row" key={l.id}>
               <Art p={prod(l.id)} />
               <span className="grow">
-                {l.qty} × {l.name}
+                {lineText(l)}
+                {l.keep && <small>Stays with the customer</small>}
               </span>
               {money(lineTotal(l, x))}
             </div>
           ))}
         </div>
+        {undecided && (
+          <div className="payNote warnNote">
+            <b>Some of this order did not come back.</b>
+            <span>
+              The crew counted {x.missing.map(lineText).join(", ")} missing or
+              broken. The customer has not been charged.
+            </span>
+          </div>
+        )}
         {x.delivery && (
           <p>
             Delivery{x.area ? " (" + x.area + ")" : ""} ·{" "}
@@ -3220,7 +3288,22 @@ export default function App() {
           {["Requested", "Draft"].includes(x.status) &&
             act("Reserved", "Confirm reservation")}
           {x.status === "Reserved" && act("Out", "Check out")}
-          {x.status === "Out" && act("Returned", "Return equipment")}
+          {x.status === "Out" && (
+            <button
+              className="primary"
+              onClick={() => show("Count back in #" + x.id, x)}
+            >
+              Return equipment
+            </button>
+          )}
+          {x.status === "Returned" && returnable(x) && (
+            <button
+              className={undecided ? "primary" : ""}
+              onClick={() => show("Count back in #" + x.id, x)}
+            >
+              {undecided ? "Set the charge" : "Change the count"}
+            </button>
+          )}
           {x.status !== "Canceled" && x.paid < total(x) && (
             <>
               <button onClick={() => show("Payment", x)}>Add payment</button>

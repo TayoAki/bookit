@@ -1,17 +1,28 @@
 import { mail, audit, hash, token } from "./db.mjs";
-import { date, dueNow, spanText, total } from "../app/lib.js";
+import {
+  comesBack,
+  date,
+  dueNow,
+  lineText,
+  returnable,
+  spanText,
+  total,
+} from "../app/lib.js";
 import { place } from "../app/areas.js";
 export const money = (w, amount) =>
   (w.data.settings.currency || "USD") +
   " " +
   (Math.abs(amount) / 100).toFixed(2);
-// What a booking is, for emails: when, what and where.
-export function facts(w, o) {
+// What a booking is, for emails: when, what and where. `back` is for emails about bringing
+// things back, which leave out what the customer keeps.
+export function facts(w, o, back) {
   const s = w.data.settings;
   return [
     "Booking #" + o.id,
     spanText(o),
-    ...o.lines.map((l) => l.qty + " × " + l.name),
+    ...o.lines
+      .filter((l) => !back || !returnable(o) || comesBack(l))
+      .map(lineText),
     o.delivery
       ? place(o) && "Delivery to " + place(o)
       : s.pickup && "Pickup at " + s.pickup,
@@ -84,7 +95,7 @@ export async function notice(c, w, o, action, key, extra) {
         action,
         extra || null,
         "",
-        facts(w, o),
+        facts(w, o, /^(Return|Collect)/.test(action)),
         "",
         "Questions? " + w.data.settings.email,
       ]
@@ -205,7 +216,16 @@ export async function mailInvoices(c, w, d, finalBefore) {
         "Invoice #" + doc.id + " · " + d.settings.name,
         [
           doc.name,
-          ...doc.order.lines.map((l) => l.qty + " × " + l.name),
+          ...doc.order.lines.map(lineText),
+          ...(doc.order.missing || [])
+            .filter((m) => m.amount)
+            .map(
+              (m) =>
+                "Missing or broken: " +
+                lineText(m) +
+                " · " +
+                money(m.qty * m.amount),
+            ),
           "Total " + money(total(doc.order)),
           "Paid " + money(doc.order.paid),
           d.settings.email,

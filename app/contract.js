@@ -2,6 +2,7 @@
 // server that saves it and the PDF that prints it. A contract is the editor's document
 // (Tiptap JSON); anything not listed here is refused on save, so everything saved prints.
 import { place } from "./areas.js";
+import { lineText } from "./lib.js";
 
 // Blanks Relay fills in from the booking.
 export const contractFields = {
@@ -47,9 +48,7 @@ export function fieldValue(
       delivery_address: place(order),
       pickup: longDate(order.start, order.fromTime),
       return: longDate(order.end, order.toTime),
-      items: (order.lines || [])
-        .map((l) => l.qty + " × " + (l.name ?? ""))
-        .join(", "),
+      items: (order.lines || []).map(lineText).join(", "),
       total: money(total),
       tax: money(tax),
       deposit: money(order.deposit),

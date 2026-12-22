@@ -1,7 +1,10 @@
 BEGIN;
 CREATE TABLE IF NOT EXISTS staff(id uuid primary key default gen_random_uuid(),email text unique not null,digest text not null);
 CREATE TABLE IF NOT EXISTS spaces(id uuid primary key default gen_random_uuid(),slug text unique not null, data jsonb not null, customers jsonb not null default '{}', prefs jsonb not null default '{}');
-CREATE TABLE IF NOT EXISTS roles(space uuid references spaces, who uuid references staff,kind text check(kind in ('Owner','Manager','Clerk','Viewer')),primary key(space,who));
+CREATE TABLE IF NOT EXISTS roles(space uuid references spaces, who uuid references staff,kind text check(kind in ('Owner','Manager','Clerk','Crew','Viewer')),primary key(space,who));
+-- Crew came later: an existing table gets it here.
+ALTER TABLE roles DROP CONSTRAINT IF EXISTS roles_kind_check;
+ALTER TABLE roles ADD CONSTRAINT roles_kind_check CHECK(kind in ('Owner','Manager','Clerk','Crew','Viewer'));
 CREATE TABLE IF NOT EXISTS sessions(token text primary key,who uuid references staff,space uuid references spaces,expires timestamptz not null default now()+interval '7 days');
 CREATE TABLE IF NOT EXISTS tickets(token text primary key,email text not null,purpose text not null,space uuid references spaces,role text,details jsonb,expires timestamptz default now()+interval '1 hour');
 CREATE TABLE IF NOT EXISTS audit(id bigserial primary key,space uuid references spaces,actor text,action text,at timestamptz default now());

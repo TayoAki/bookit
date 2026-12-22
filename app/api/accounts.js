@@ -3,7 +3,7 @@ import { defaults } from "../templates";
 import { site, delivery } from "./delivery";
 import { book } from "./book";
 import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
-import { total } from "../lib";
+import { returnable, total } from "../lib";
 const key = () => randomBytes(32).toString("hex");
 const check = (ok, msg) => {
   if (!ok) throw Object.assign(Error(msg), { status: 400 });
@@ -465,7 +465,14 @@ export async function accounts(db, d, req, slug) {
               status: o.status,
               total: total(o),
               paid: o.paid,
-              lines: o.lines.map(({ id, name, qty }) => ({ id, name, qty })),
+              // Nothing to bring back: finished, not "returned".
+              done: o.status === "Returned" && !returnable(o),
+              lines: o.lines.map(({ id, name, qty, unit }) => ({
+                id,
+                name,
+                qty,
+                unit,
+              })),
             })),
         }
       : null;

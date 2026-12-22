@@ -28,6 +28,7 @@ python3 private.py
 python3 publishing.py
 node operations-rules-test.mjs
 python3 operations-test.py
+python3 items-test.py
 python3 access.py
 python3 billingfixture.py
 RELAY_RUNTIME=1 node boundary.mjs

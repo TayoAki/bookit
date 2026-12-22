@@ -3,7 +3,7 @@
 // each amount the customer can pay, and the rental agreement if it is not signed yet. The key stays in the address after "#",
 // which browsers do not send to servers or other sites.
 import { useEffect, useState } from "react";
-import { spanText } from "../lib";
+import { lineText, spanText } from "../lib";
 import SignAgreement, { Secure } from "../Sign";
 const ask = async (b) => {
   const r = await fetch("/pay", {
@@ -80,9 +80,13 @@ export default function Balance() {
               <dl>
                 {d.lines.map((l, i) => (
                   <div key={i}>
-                    <dt>
-                      {l.qty} × {l.name}
-                    </dt>
+                    <dt>{lineText(l)}</dt>
+                  </div>
+                ))}
+                {d.missing.map((l, i) => (
+                  <div key={"m" + i}>
+                    <dt>Missing or broken: {lineText(l)}</dt>
+                    <dd>{money(l.qty * l.amount)}</dd>
                   </div>
                 ))}
                 <div>

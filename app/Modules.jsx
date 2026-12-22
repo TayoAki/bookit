@@ -2,7 +2,7 @@ import { PrintedFields } from "./Fields";
 import { Rules, download } from "./Advanced";
 import { useState } from "react";
 import { spanEnd, period } from "./lib";
-import { lineTotal, date, total, subtotal, left } from "./lib";
+import { lineTotal, lineText, date, total, left, active } from "./lib";
 import { Plus, Download, ArrowRight } from "lucide-react";
 const sections = {
   Coupons: "coupons",
@@ -115,7 +115,12 @@ export function Modules({ tab, d, money, send, show, detail, table, who }) {
         : key === "rules"
           ? r.event + " → " + r.action
           : r.ids
-              .map((id) => d.products.find((p) => p.id === id)?.name)
+              .map((id) => {
+                const p = d.products.find((p) => p.id === id);
+                return key === "kits"
+                  ? lineText({ ...p, qty: r.counts?.[id] || 1 })
+                  : p?.name;
+              })
               .join(", ");
   return (
     <>
@@ -350,7 +355,7 @@ export function ModuleForm({
         </p>
         {x.order.lines.map((l) => (
           <div className="line" key={l.id}>
-            {l.qty} × {l.name} · {money(lineTotal(l, x.order))}
+            {lineText(l)} · {money(lineTotal(l, x.order))}
           </div>
         ))}
         <PrintedFields order={x.order} kind={x.kind} />
@@ -562,7 +567,21 @@ export function ModuleForm({
                   })
                 }
               />
-              {p.name}
+              <span className="grow">{p.name}</span>
+              {k === "kits" && x.ids.includes(p.id) && (
+                <input
+                  type="number"
+                  className="kitCount"
+                  aria-label={"How many " + p.name + " in the bundle"}
+                  required
+                  min="1"
+                  max="9999"
+                  value={x.counts?.[p.id] ?? 1}
+                  onChange={(e) =>
+                    patch({ counts: { ...x.counts, [p.id]: e.target.value } })
+                  }
+                />
+              )}
             </label>
           ))}
         </fieldset>
@@ -633,8 +652,9 @@ export function OrderTools({ list, table, detail, orderTable, d, money }) {
         (range === "Upcoming" &&
           o.start >= date() &&
           ["Requested", "Reserved"].includes(o.status)) ||
+        // Drafts that no longer fit, and bookings short since pieces went missing.
         (range === "With shortage" &&
-          o.status === "Draft" &&
+          (o.status === "Draft" || (active(o) && o.status !== "Out")) &&
           o.lines.some(
             (l) =>
               left(
@@ -642,8 +662,8 @@ export function OrderTools({ list, table, detail, orderTable, d, money }) {
                 d.products.find((p) => p.id === l.id),
                 o.start,
                 o.end,
-                undefined,
-                o,
+                o.id,
+                o.status === "Draft" ? o : { ...o, rush: true },
               ) < l.qty,
           ))) &&
       (pay === "All payments" ||

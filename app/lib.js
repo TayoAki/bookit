@@ -11,6 +11,35 @@ export const days = (a, b) =>
   Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
 export const active = (o) =>
   ["Requested", "Reserved", "Out"].includes(o.status);
+// Services never come back, and neither does what the customer keeps, such as balloons.
+export const comesBack = (l) => !l.service && !l.keep;
+export const returnable = (o) => o.lines.some(comesBack);
+// What an amount is counted in: "1 foot", "12 feet". Short forms ("ft") stay as they are.
+const plurals = { foot: "feet", person: "people", child: "children" };
+export const unitText = (n, unit) =>
+  n === 1
+    ? unit
+    : unit.replace(/\S+$/, (word) =>
+        plurals[word.toLowerCase()]
+          ? plurals[word.toLowerCase()]
+          : /^(ft|in|yd|mm|cm|m|km|mi|oz|lb|g|kg|ml|l|hr|min|dozen)$/i.test(
+                word,
+              )
+            ? word
+            : /(ss|x|z|ch|sh)$/i.test(word)
+              ? word + "es"
+              : /s$/i.test(word)
+                ? word
+                : /[^aeiou]y$/i.test(word)
+                  ? word.slice(0, -1) + "ies"
+                  : word + "s",
+      );
+// A line of an order for people: "150 × White chair" or "12 feet × Balloon garland".
+export const lineText = (l) =>
+  l.qty +
+  (l.unit ? " " + unitText(l.qty, l.unit) : "") +
+  " × " +
+  (l.name ?? "");
 const clock = (v) =>
   typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 const minute = (t) =>
@@ -67,7 +96,7 @@ export function busy(d, p, o) {
 export function blocked(d, o) {
   const spans = o.lines
     .map((l) => d.products.find((p) => p.id === l.id))
-    .filter((p) => p && !p.service)
+    .filter((p) => p && comesBack(p))
     .map((p) => busy(d, p, o));
   if (!spans.length) return null;
   const from = spans.map((v) => v.from).sort()[0],
@@ -111,7 +140,8 @@ export function spanText(o) {
 }
 // Units of `p` free for a whole rental period. `slot` is the rental being checked (its
 // times and whether it is delivered); slot.rush leaves setup, travel and cleaning out of
-// the count, for staff who know a tighter turnaround works.
+// the count, for staff who know a tighter turnaround works. An item the customer keeps is
+// used up from the day it goes out, so it is counted against every later rental too.
 export function left(d, p, start, end, omit, slot = {}) {
   const wanted = { ...slot, start, end };
   if (
@@ -121,12 +151,17 @@ export function left(d, p, start, end, omit, slot = {}) {
     return 0;
   if (p.service) return 9999;
   const span = (o) =>
-    slot.rush || o.downtime
+    p.keep && !o.downtime
       ? {
           from: stamp(o.start, o.timed && o.fromTime),
-          until: stamp(o.end, o.timed && o.toTime),
+          until: "9999-12-31T00:00",
         }
-      : busy(d, p, o);
+      : slot.rush || o.downtime
+        ? {
+            from: stamp(o.start, o.timed && o.fromTime),
+            until: stamp(o.end, o.timed && o.toTime),
+          }
+        : busy(d, p, o);
   ({ from: start, until: end } = span(wanted));
   const events = new Map();
   function shift(t, q) {
@@ -153,7 +188,8 @@ export function left(d, p, start, end, omit, slot = {}) {
   ]) {
     if ((omit != null && o.id === omit) || !active(o)) continue;
     for (const l of o.lines)
-      if (l.id === p.id) {
+      // What was handed over for good (l.gone) has already left the stock.
+      if (l.id === p.id && !l.gone) {
         const { from, until } = span(o);
         if (until <= start || from >= end) continue;
         shift(from, l.qty);
@@ -174,16 +210,20 @@ export const terms = (p) => ({
   service: !!p.service,
   exempt: !!p.exempt,
   noDiscount: !!p.noDiscount,
+  unit: p.unit || "",
+  keep: !!p.keep,
 });
+// What a price is for: " / day", or with a unit " / foot" and " / chair / day".
 export const period = (p) =>
-  ({
+  (p.unit ? " / " + p.unit : "") +
+  {
     Tiered: " · tiered",
-    Fixed: " / order",
+    Fixed: p.unit ? "" : p.keep ? " each" : " / order",
     Hourly: " / hour",
     Weekly: " / week",
     Free: "",
     Daily: " / day",
-  })[p.basis || "Daily"];
+  }[p.basis || "Daily"];
 export const units = (l, o) =>
   l.basis === "Hourly"
     ? Math.ceil(duration(o) / 60)
@@ -198,8 +238,21 @@ export const subtotal = (o) =>
   Number(o.fee || 0) +
   (o.extras || []).reduce((s, l) => s + l.qty * l.amount, 0) +
   o.lines.reduce((s, l) => s + lineTotal(l, o), 0);
-// o.kept is a security deposit the owner kept (captured): money owed on top of the
-// rental, outside discounts and tax, so capturing it never changes the balance due.
+// What the customer is charged for pieces that did not come back, or came back broken.
+// A charge the owner has not decided on yet is null.
+export const missingCharge = (o) =>
+  (o.missing || []).reduce((n, l) => n + l.qty * (l.amount || 0), 0);
+// Money owed on top of the rental, outside discounts and tax: missing pieces, and o.kept, a
+// security deposit the owner kept (captured), which was paid the moment it was captured.
+// The part of that deposit that pays for missing pieces (o.covered) counts once.
+const added = (o) => (o.kept || 0) + missingCharge(o) - (o.covered || 0);
+// Puts a kept deposit toward the charge for missing pieces, as far as that is unpaid.
+// Called whenever either of them changes.
+export function cover(o) {
+  const most = Math.min(o.kept || 0, missingCharge(o));
+  o.covered = Math.min(o.covered || 0, most);
+  o.covered += Math.max(0, Math.min(total(o) - o.paid, most - o.covered));
+}
 export const total = (o) => {
   const gross = subtotal(o),
     net = gross - (o.discount || 0),
@@ -207,12 +260,11 @@ export const total = (o) => {
   return (
     net +
     Math.round((net * (gross ? 1 - exempt / gross : 0) * o.tax) / 100) +
-    (o.kept || 0)
+    added(o)
   );
 };
 // The tax on an order, as included in total().
-export const tax = (o) =>
-  total(o) - (o.kept || 0) - subtotal(o) + (o.discount || 0);
+export const tax = (o) => total(o) - added(o) - subtotal(o) + (o.discount || 0);
 // A canceled booking whose payment became a rain check: what is left of it to use on
 // another booking for the same customer, or 0 once it has expired.
 export const rainCheck = (o, today = date()) =>
@@ -249,6 +301,8 @@ export const HOLD_DAYS = 7;
 export const holdMayLapse = (o, now = Date.now()) =>
   Date.parse(o.end) + 86400000 - now > HOLD_DAYS * 86400000;
 export function deposit(s, o, products, customer) {
+  // A deposit secures what has to come back.
+  if (o.lines.length && o.lines.every((l) => l.keep)) return 0;
   const custom =
     customer?.depositPolicy && customer.depositPolicy !== "Default";
   if (custom)
@@ -296,7 +350,7 @@ export function restriction(s, start, end, slot = {}) {
 // The next start that day, in steps of 15 minutes, from which `p` is free for as long as
 // `r` lasts, or "" when there is none. `open` keeps to the store's days and hours.
 export function freeAt(d, p, r, open) {
-  if (!r.timed || !r.start || !(duration(r) > 0)) return "";
+  if (!r.timed || p.keep || !r.start || !(duration(r) > 0)) return "";
   // Buffers reach 30 days at most, so older and later orders cannot matter.
   const near = date(-31, r.start),
     far = date(31, r.end),

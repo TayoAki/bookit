@@ -1,5 +1,6 @@
 import { endpoint } from "./Workspace";
 import { defaults } from "./templates";
+import { lineText } from "./lib";
 async function challenge(key) {
   if (!window.grecaptcha)
     await new Promise((resolve, reject) => {
@@ -403,15 +404,13 @@ export function Portal({ link, d, reload, money, close, again }) {
           {u.orders.map((o) => (
             <article key={o.id}>
               <b>
-                #{o.id} · {o.status}
+                #{o.id} · {o.done ? "Done" : o.status}
               </b>
               <p>
                 {o.start} {o.fromTime} → {o.end} {o.toTime}
               </p>
               {o.lines.map((l) => (
-                <p key={l.id}>
-                  {l.qty} × {l.name}
-                </p>
+                <p key={l.id}>{lineText(l)}</p>
               ))}
               <p>
                 Total {money(o.total)} · Paid {money(o.paid)}

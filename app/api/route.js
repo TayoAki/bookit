@@ -37,7 +37,15 @@ import { accounts, actions } from "./accounts";
 import { restriction } from "../lib";
 import { duration, billDays } from "../lib";
 import { terms } from "../lib";
-import { init, operate, priceOrder, trigger, setStatus } from "../ops";
+import {
+  init,
+  operate,
+  priceOrder,
+  trigger,
+  setStatus,
+  shortages,
+} from "../ops";
+import { crewOrders, crewView } from "./crew";
 
 import fs from "node:fs";
 import { randomBytes, timingSafeEqual } from "node:crypto";
@@ -50,6 +58,8 @@ import {
   dueNow,
   rainCheck,
   upfrontModes,
+  lineText,
+  missingCharge,
 } from "../lib";
 import { cleanAreas, deliveryQuote } from "../areas";
 import { contractKinds } from "../contract";
@@ -273,6 +283,12 @@ function mutate(d, b, publicOrder, user) {
           name: str(b.name),
           category: str(b.category) || "Equipment",
           service: !!b.service,
+          // The customer keeps it (balloons, favors): never collected or returned.
+          keep: !!b.keep,
+          // What the price and the amount are counted in, such as "foot".
+          unit: str(b.unit, 20),
+          // What one missing or broken piece costs the customer.
+          replace: number(b.replace || 0),
           stock: b.service ? 0 : number(b.stock, 0, 9999),
           lots: b.service
             ? []
@@ -325,7 +341,7 @@ function mutate(d, b, publicOrder, user) {
                 : number(b.rate),
           visible: !!b.visible,
           times:
-            b.times && !b.service
+            b.times && (!b.service || b.keep)
               ? { setup: minutes(b.times.setup), clean: minutes(b.times.clean) }
               : null,
           deposit: number(b.deposit || 0),
@@ -674,7 +690,13 @@ function mutate(d, b, publicOrder, user) {
     return;
   }
   check(b.op === "status", "This transition is unavailable.");
-  setStatus(d, o, b.status, b.keep);
+  setStatus(
+    d,
+    o,
+    b.status,
+    b.keep,
+    b.missing && { rows: b.missing, priced: !b.crew },
+  );
 }
 
 async function handle(req) {
@@ -708,11 +730,21 @@ async function handle(req) {
                 b.op,
               )) ||
             (staffUser.kind === "Clerk" &&
-              ["order", "customer", "status", "payment", "credit"].includes(
-                b.op,
-              )),
+              [
+                "order",
+                "customer",
+                "status",
+                "payment",
+                "credit",
+                "count",
+              ].includes(b.op)) ||
+            // A crew hands over, takes back and collects what is due, nothing else.
+            (staffUser.kind === "Crew" &&
+              ((b.op === "status" && ["Out", "Returned"].includes(b.status)) ||
+                (b.op === "payment" && !b.refund))),
           "Your role cannot make this change.",
         );
+        b.crew = staffUser.kind === "Crew";
       }
       const idForStore = shop
         ? (
@@ -729,7 +761,9 @@ async function handle(req) {
         req.nextUrl.searchParams.has("preview") &&
         (await session(c, req))?.space === idForStore;
       const owners =
-        shop && b.op === "request" ? await ownerEmails(c, idForStore) : [];
+        (shop && b.op === "request") || (b.crew && b.missing)
+          ? await ownerEmails(c, idForStore)
+          : [];
       await scope(c, idForStore);
       const w = await one(
         c,
@@ -771,12 +805,38 @@ async function handle(req) {
         );
         if (
           order &&
-          ["request", "order", "status", "payment", "credit"].includes(b.op)
+          ["request", "order", "status", "payment", "credit", "count"].includes(
+            b.op,
+          )
         ) {
           if (b.op === "request")
             order.until = Date.now() + (w.prefs.hours || 24) * 3600000;
           if (order.status !== "Requested") delete order.until;
           let extra = "";
+          const charge = missingCharge(order),
+            // A charge the customer has not heard of yet: a count of the whole order that
+            // changed nothing is no news.
+            charged =
+              charge !==
+              missingCharge(w.data.orders.find((o) => o.id === order.id) || {});
+          if (charged) {
+            const due = total(order) - order.paid;
+            extra = [
+              charge
+                ? "Missing or broken: " +
+                  order.missing
+                    .filter((m) => m.amount)
+                    .map(lineText)
+                    .join(", ") +
+                  "\nCharge: " +
+                  money(w, charge)
+                : "The charge for missing or broken items was removed.",
+              due > 0 && "Balance due: " + money(w, due),
+              w.prefs.ready && due >= 50 && "Pay by card: " + payLink(w, order),
+            ]
+              .filter(Boolean)
+              .join("\n");
+          }
           if (b.op === "request") {
             const all = total(order),
               now = dueNow(d.settings, order);
@@ -807,6 +867,9 @@ async function handle(req) {
             order.signKey = hash(key);
             sign = { key, slug: w.slug, id: order.id };
           }
+          // Handing over an order with nothing to bring back finishes it right away, so go
+          // by what was done rather than where the order ended up.
+          const step = b.op === "status" ? b.status : order.status;
           // Filing a finished order away is no news to the customer.
           const news =
             b.op === "credit"
@@ -815,12 +878,14 @@ async function handle(req) {
                 ? b.refund
                   ? "Refund recorded"
                   : "Payment received"
-                : order.delivery && ["Out", "Returned"].includes(order.status)
-                  ? { Out: "Delivered", Returned: "Collected" }[order.status]
-                  : order.status === "Out"
-                    ? "Picked up"
-                    : order.status;
-          if (news !== "Archived")
+                : b.op === "count"
+                  ? charged && "Missing or broken items"
+                  : order.delivery && ["Out", "Returned"].includes(step)
+                    ? { Out: "Delivered", Returned: "Collected" }[step]
+                    : step === "Out"
+                      ? "Picked up"
+                      : step;
+          if (news && news !== "Archived")
             await notice(
               c,
               { ...w, data: d },
@@ -838,6 +903,47 @@ async function handle(req) {
                     " you already paid will not be refunded."
                 : extra,
             );
+          if (b.crew && order.missing?.length && b.op === "status") {
+            const short = shortages(
+              d,
+              order.missing.map((m) => m.id),
+            );
+            await notifyOwners(
+              c,
+              { ...w, data: d },
+              "Missing or broken items · order #" + order.id,
+              [
+                staffUser.email +
+                  " counted order #" +
+                  order.id +
+                  " back in. Missing or broken: " +
+                  order.missing.map(lineText).join(", ") +
+                  ".",
+                "The customer has not been charged. Open the order to set a charge.",
+                ...(short.length
+                  ? [
+                      "",
+                      "These pieces are out of your stock, and upcoming orders need them:",
+                      ...short.map(
+                        ({ o, line, have }) =>
+                          "Order #" +
+                          o.id +
+                          " on " +
+                          o.start +
+                          " needs " +
+                          lineText(line) +
+                          "; you have " +
+                          have +
+                          ".",
+                      ),
+                    ]
+                  : []),
+                "",
+                "Open it in Relay: " + process.env.RELAY_ORIGIN + "/#Orders",
+              ].join("\n"),
+              owners,
+            );
+          }
           if (b.op === "request") {
             const buyer = d.people.find((p) => p.id === order.c) || {};
             await notifyOwners(
@@ -896,9 +1002,12 @@ async function handle(req) {
         });
       if (
         b.id &&
-        ["payment", "status", "order", "deposit", "credit"].includes(b.op)
+        ["payment", "status", "order", "deposit", "credit", "count"].includes(
+          b.op,
+        )
       ) {
         const o = w.data.orders.find((o) => o.id === b.id);
+        need(!b.crew || crewOrders(w.data).includes(o), "Order unavailable.");
         need(
           !o?.checkout &&
             (!o?.authorization ||
@@ -1223,7 +1332,12 @@ async function handle(req) {
                         d.products.some((p) => p.visible && p.id === id),
                       ),
                     )
-                    .map(({ id, name, ids }) => ({ id, name, ids }))
+                    .map(({ id, name, ids, counts }) => ({
+                      id,
+                      name,
+                      ids,
+                      counts,
+                    }))
                 : [],
               products: d.products
                 .filter((p) => p.visible)
@@ -1231,6 +1345,7 @@ async function handle(req) {
                   ({
                     barcode,
                     internal,
+                    replace,
                     related,
                     relatedKits,
                     lots,
@@ -1272,8 +1387,10 @@ async function handle(req) {
                   delivery: !!o.delivery,
                   status: "Reserved",
                   lines: o.lines
-                    .filter((l) =>
-                      d.products.some((p) => p.visible && p.id === l.id),
+                    .filter(
+                      (l) =>
+                        !l.gone &&
+                        d.products.some((p) => p.visible && p.id === l.id),
                     )
                     .map(({ id, qty }) => ({ id, qty })),
                 })),
@@ -1282,7 +1399,9 @@ async function handle(req) {
               owes,
               sign,
             }
-          : { ...d, ...staff },
+          : staffUser.kind === "Crew"
+            ? crewView(d, staff.workspace)
+            : { ...d, ...staff },
       );
     });
     return response;

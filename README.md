@@ -64,6 +64,16 @@ Settings holds three sections that decide when equipment is free, what delivery 
 
 Owners get an email for each new booking request and each card payment. A payment link sent by email also offers the rental agreement when it is not signed yet.
 
+## Items, bundles, returns and crews
+
+- **Amounts and units.** Staff and customers can type an amount as well as step through it. An item can be priced per foot, person or anything else (Priced per, on the item): the store then shows "$25 / foot", and orders, emails and invoices read "12 feet × Balloon garland".
+- **Product type.** A rental comes back and is counted against its dates. A service has no stock. An item the customer keeps, such as balloons or favors, is never collected: it leaves the stock when it is handed over, or has no stock at all if it is made for each order. An order with nothing to bring back is done once it is handed over, takes no security deposit and gets no collection stop.
+- **Bundles.** A bundle holds a count of each item, such as one table and eight chairs, and staff can add several at once. Bundles saved before counts existed hold one of each.
+- **Counting back in.** Returning an order asks how many pieces came back in good shape. Missing and broken ones leave the stock and are charged at the price for one lost piece (set on the item, and changeable for each order), outside discounts and tax. The customer gets an email with the charge and, with card payments on, a link to pay. A security deposit that is kept goes toward that charge first. The count can be changed later, which puts found pieces back. Relay lists the upcoming orders that no longer have enough stock.
+- **Crew role.** Invite drivers and helpers as Crew. They see only their jobs: customer name and phone, address, items, notes and what is still owed at the door. The server never sends them prices, revenue, stock or other customers. They can mark jobs delivered, count them back in and record a payment. A crew's count charges nobody: the owner gets an email and sets the charge.
+
+An existing database needs `server/schema.sql` applied again for the Crew role.
+
 ## Rental agreements
 
 Relay can send each booking's rental agreement for e-signature through SignuDoc (https://github.com/nyllon-software/signudoc), an open-source, MIT-licensed e-signature app run as a separate service. Relay builds the agreement PDF from the order (items, dates, totals, deposit, the contract fields and the store's contracts or terms) and calls SignuDoc's API; SignuDoc collects the signature, seals the PDF and keeps its audit certificate. Relay does not include SignuDoc's code.

@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { HOLD_DAYS, holdMayLapse, dueNow } from "./lib";
+import { HOLD_DAYS, holdMayLapse, dueNow, missingCharge } from "./lib";
 export const endpoint = (pub) =>
   pub
     ? "/api?shop&store=" +
@@ -142,7 +142,7 @@ export function SignIn() {
     </form>
   );
 }
-const roles = ["Manager", "Clerk", "Viewer"].map((r) => (
+const roles = ["Manager", "Clerk", "Crew", "Viewer"].map((r) => (
   <option key={r}>{r}</option>
 ));
 export function Workspace({ d, go }) {
@@ -291,7 +291,9 @@ export function Workspace({ d, go }) {
               <h3>Staff</h3>
               <p>
                 Managers run operations. Clerks manage rentals and customers.
-                Viewers have read access to business records.
+                Crew see the jobs, what to bring and what is still owed at the
+                door, but no prices, revenue, reports or customer list. Viewers
+                have read access to business records.
               </p>
               {w.team.map((t) => (
                 <article key={t.who}>
@@ -489,7 +491,17 @@ export function Cards({ d, o, total }) {
                   {HOLD_DAYS} days.
                 </p>
               )}
-              {button("capture", "Capture deposit", o.deposit)}
+              {button(
+                "capture",
+                "Capture deposit",
+                o.deposit,
+                undefined,
+                // What is charged for missing pieces and not paid yet, if anything.
+                Math.min(
+                  o.deposit,
+                  Math.max(0, missingCharge(o) && total(o) - o.paid),
+                ) || undefined,
+              )}
               {button("release", "Release deposit")}
             </>
           )}
