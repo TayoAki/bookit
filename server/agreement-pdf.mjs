@@ -31,14 +31,17 @@ const plain = {
   "№": "No.",
 };
 
-export async function agreementPdf(w, o) {
+// With `quote` ({ days }), the document is a quote: signing it accepts the booking. It
+// names no dates of its own, so a retried send builds the same bytes on any day.
+export async function agreementPdf(w, o, quote) {
+  const kind = quote ? "Quote" : "Rental agreement";
   const s = w.data.settings,
     currency = s.currency || "USD",
     customer = w.data.people.find((p) => p.id === o.c) || {};
   const money = (v) => currency + " " + (Number(v || 0) / 100).toFixed(2);
   const doc = await PDFDocument.create({ updateMetadata: false });
   const fixed = new Date((o.created || "2000-01-01") + "T00:00:00Z");
-  doc.setTitle("Rental agreement · booking #" + o.id);
+  doc.setTitle(kind + " · booking #" + o.id);
   doc.setCreator("Relay");
   doc.setProducer("Relay");
   doc.setCreationDate(fixed);
@@ -127,7 +130,7 @@ export async function agreementPdf(w, o) {
     }
   };
 
-  write("Rental agreement", 20, ink, 8);
+  write(kind, 20, ink, 8);
   write([s.name, s.email].filter(Boolean).join(" · "), 10, quiet, 14);
   write("Booking #" + o.id, 12, ink, 4);
   write(
@@ -154,7 +157,7 @@ export async function agreementPdf(w, o) {
   if (o.deposit) row("Refundable security deposit", money(o.deposit));
   y -= 10;
   for (const f of o.fields || [])
-    if (f.show?.includes("Contract"))
+    if (f.show?.includes(quote ? "Quote" : "Contract"))
       write((f.label ?? "") + ": " + (f.value ?? ""));
   if (s.terms) {
     y -= 6;
@@ -166,7 +169,11 @@ export async function agreementPdf(w, o) {
   room(130);
   y -= 16;
   write(
-    "By signing, the customer agrees to the booking and terms above.",
+    quote
+      ? "This quote is valid for " +
+          quote.days +
+          " days from the date it was sent. By signing, the customer accepts it and books the rental on the terms above."
+      : "By signing, the customer agrees to the booking and terms above.",
     10,
     quiet,
     10,

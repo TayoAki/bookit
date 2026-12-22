@@ -1,4 +1,5 @@
 import { mail, audit, one } from "./db.mjs";
+import { total } from "../app/lib.js";
 export async function notice(c, w, o, action, key) {
   const email = w.data.people.find((p) => p.id === o.c)?.email;
   if (email && w.prefs.notify !== false)
@@ -70,4 +71,26 @@ export async function sweep(c, w, remind = false) {
     w.data.rev++;
     await c.query("update spaces set data=$1 where id=$2", [w.data, w.id]);
   }
+}
+
+// Emails the customer each invoice that became final (say, by a "Finalize invoice"
+// automation) since `finalBefore`, the ids of the invoices that were already final.
+export async function mailInvoices(c, w, d, finalBefore) {
+  const money = (v) =>
+    (d.settings.currency || "USD") + " " + (v / 100).toFixed(2);
+  for (const doc of d.documents || [])
+    if (doc.kind === "Invoice" && doc.final && !finalBefore.has(doc.id))
+      await mail(
+        c,
+        w.id,
+        d.people.find((p) => p.id === doc.order.c)?.email,
+        "Invoice #" + doc.id + " · " + d.settings.name,
+        [
+          doc.name,
+          ...doc.order.lines.map((l) => l.qty + " × " + l.name),
+          "Total " + money(total(doc.order)),
+          "Paid " + money(doc.order.paid),
+          d.settings.email,
+        ].join("\n"),
+      );
 }

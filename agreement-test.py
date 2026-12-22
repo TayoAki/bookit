@@ -117,7 +117,9 @@ def signudoc_webhook(enabled):
 
 
 def run_worker():
-    env = dict(os.environ, RELAY_RUNTIME="1")
+    # The same settings test.sh gives the web service: the worker makes payment links.
+    env = dict(os.environ, RELAY_RUNTIME="1", RELAY_ORIGIN=url,
+               STRIPE_SECRET_KEY="sk_test_relay_fixture", STRIPE_WEBHOOK_SECRET="whsec_fixture")
     env.pop("RELAY_BACKUPS", None)
     p = subprocess.run(["node", "server/worker.mjs", "--once"], env=env, capture_output=True, text=True, timeout=180)
     return p.returncode
@@ -264,14 +266,288 @@ check("but not a second one while it is out", code == 409, (code, body))
 code, body = staff("void", oid3)
 check("canceling voids it at SignuDoc", code == 200 and envelope(agreement(oid3)["envelope"]).get("status") == "voided", (code, body))
 
+# ------------------------------------------------------------------ Signed quotes
+# Stripe connected (onboarding finished), so an accepted quote asks for payment.
+sql(f"""update spaces set prefs = prefs || '{{"ready": true, "account": "acct_quotes"}}' where id='{space}'""")
+tripod = get(guest, path)["products"][0]["id"]
+
+
+def day(offset):
+    return str(start + datetime.timedelta(days=offset))
+
+
+def draft(offset, tag, **kw):
+    """An owner's draft booking for the tripod, `offset` days after the test's start."""
+    who = f"quote-{tag}-{prefix}@example.com"
+    write(a, "order", c=-1, name="Quinn Quote", email=who, lines=[{"id": tripod, "qty": 1}],
+          start=day(offset), end=day(offset + 1), draft=True, **kw)
+    return get(a, "/api")["orders"][0]["id"], who
+
+
+def edit_end(oid, offset):
+    o = order(oid)
+    write(a, "order", id=oid, c=o["c"], lines=[{"id": tripod, "qty": 1}], start=o["start"], end=day(offset), draft=True)
+
+
+def set_status(oid, status):
+    # Sent directly: the shared helpers' post() reads a "status" argument as the expected HTTP code.
+    return a.post(url + "/api", json=dict(op="status", workspace=space, rev=get(a, "/api")["rev"], id=oid, status=status)).status_code
+
+
+def mails(to, subject):
+    """Bodies of the emails queued for this address whose subject contains `subject`."""
+    rows = sql("select coalesce(json_agg(body), '[]') from jobs where space='%s' and recipient='%s' and position('%s' in subject) > 0"
+               % (space, to, subject))
+    return json.loads(rows)
+
+
+def owner_mail(oid, what):
+    return mails(email, f"Quote {what} · booking #{oid}")
+
+
+def sign(who):
+    return browser("email", invitation(who) or "about:blank")
+
+
+def quoted(offset, tag, **kw):
+    """A draft, sent as a quote."""
+    oid, who = draft(offset, tag, **kw)
+    code, body = staff("quote", oid)
+    assert code == 200, (tag, code, body)
+    return oid, who
+
+
+def sign_all(*pairs, status="signed"):
+    """Signs these quotes in separate browsers at once and waits for SignuDoc's webhooks."""
+    with concurrent.futures.ThreadPoolExecutor(3) as pool:
+        done = dict(zip([oid for oid, _ in pairs], pool.map(lambda pair: sign(pair[1]), pairs)))
+    for oid, _ in pairs:
+        if status:
+            wait_for(oid, status)
+    return done
+
+
+def stripe_rules(*rules):
+    requests.post("http://127.0.0.1:3190/__overlay", json={"rules": list(rules)}).raise_for_status()
+
+
+def hold_until(oid, seconds):
+    """Moves the payment link's next attempt to `seconds` from now."""
+    at = int((time.time() + seconds) * 1000)
+    sql(f"update orders set record=jsonb_set(record,'{{agreement,payAt}}','{at}') where space='{space}' and id={oid}")
+
+
+def balance(oid):
+    """The order's total less what is paid, worked out here from its lines, fee, discount and tax."""
+    o = order(oid)
+    pdf = text_of(a.get(url + f"/agreement?file=signed&id={oid}").content)
+    amounts = re.findall(r"USD\s?([\d,]+\.\d\d)|\$([\d,]+\.\d\d)", pdf)
+    return o, pdf, {round(float((x or y).replace(",", "")) * 100) for x, y in amounts}
+
+
+# --- Sent, signed, reserved, paid for
+q1, who = draft(50, "main")
+check("owner's draft booking is a draft", order(q1)["status"] == "Draft", order(q1)["status"])
+code, body = staff("send", q1)
+check("a rental agreement cannot be sent for a draft", code in (404, 409), (code, body))
+code, body = staff("quote", q1)
+aq = agreement(q1)
+check("owner sends the draft as a quote, valid for 14 days", code == 200 and aq.get("kind") == "quote"
+      and aq.get("validUntil") == envelope(aq["envelope"])["expiresAt"][:10]
+      and (datetime.date.fromisoformat(aq["validUntil"]) - datetime.datetime.now(datetime.timezone.utc).date()).days in (13, 14)
+      and "quote" in envelope(aq["envelope"]).get("title", "").lower(), (code, body, aq))
+# These do not affect one another, so their customers sign at the same time. Each is
+# checked in its own section below.
+q2, who2 = quoted(52, "retry")
+q3, who3 = quoted(54, "recover")
+q4, who4 = quoted(56, "gone")
+q6, who6 = quoted(60, "unavailable")
+book(60, "first-" + prefix + "@example.com")  # someone else books the only tripod first
+q7, who7 = quoted(62, "edited")
+old7 = agreement(q7)["envelope"]
+edit_end(q7, 64)
+write(a, "coupons", name="ONCEONLY", kind="Percentage", value=1000, minimum=0, scope="All products", ids=[], limit=1, enabled=True)
+q10, who10 = quoted(70, "coupon-a", code="ONCEONLY")
+q11, who11 = quoted(72, "coupon-b", code="ONCEONLY")
+q12, who12 = quoted(74, "by-hand")
+reserved = set_status(q12, "Reserved")
+q13, who13 = quoted(76, "canceled")
+canceled13 = set_status(q13, "Canceled")
+done = sign_all((q1, who), (q2, who2), (q3, who3), (q4, who4), (q6, who6), (q7, who7), (q10, who10), (q12, who12), (q13, who13))
+signed = done[q1]
+check("customer signs the quote from SignuDoc's email", signed.get("ok"), signed)
+check("SignuDoc's webhook records the acceptance", wait_for(q1, "signed"), agreement(q1))
+o, aq = order(q1), agreement(q1)
+check("accepting the quote reserves the booking", o["status"] == "Reserved" and aq.get("accepted") == "reserved", (o["status"], aq))
+check("the customer is told once that the booking is reserved", len(mails(who, "Reserved")) == 1, mails(who, "Reserved"))
+check("the owner is told it was accepted and is reserved",
+      len(owner_mail(q1, "accepted")) == 1 and "now reserved" in owner_mail(q1, "accepted")[0], owner_mail(q1, "accepted"))
+check("the payment link waits for the worker", aq.get("payment") == "pending" and not o.get("checkout"), aq)
+# Canceled before the worker's next pass, so its link must not go out. The two whose Stripe
+# calls are to fail wait until their section.
+canceled4 = set_status(q4, "Canceled")
+hold_until(q2, 3600)
+hold_until(q3, 3600)
+code = run_worker()
+o, quote_pdf, amounts = balance(q1)
+link = o.get("checkout") or {}
+check("the worker emails the customer a payment link for exactly the signed total",
+      code == 0 and agreement(q1).get("payment") == "sent" and link.get("url", "").startswith("https://")
+      and link["amount"] == aq["quoted"]["total"] and link["amount"] in amounts and not link.get("hold")
+      and len(mails(who, "Payment link")) == 1 and link["url"] in mails(who, "Payment link")[0]
+      and f"{link['amount'] / 100:.2f}" in mails(who, "Payment link")[0], (code, agreement(q1), link, amounts, mails(who, "Payment link")))
+run_worker()
+check("a second worker pass sends no second link", len(mails(who, "Payment link")) == 1)
+webhook("envelope.completed", envelope(aq["envelope"]))
+check("the same acceptance arriving again changes nothing",
+      len(owner_mail(q1, "accepted")) == 1 and len(mails(who, "Reserved")) == 1 and agreement(q1).get("payment") == "sent", agreement(q1))
+flat = " ".join(quote_pdf.split())
+check("the signed quote reads as a quote with its validity", "Quote" in flat and "valid for 14 days" in flat
+      and "accepts it and books the rental" in flat and "Rental agreement" not in flat, flat[:400])
+code, body = staff("quote", q1)
+check("a booking that is no longer a draft takes no quote", code == 409, (code, body))
+
+# --- Stripe down, then back; a booking canceled before its link went out
+signed = done[q2]
+hold_until(q2, -1)
+stripe_rules({"method": "POST", "path": r"^/v1/checkout/sessions$", "error": {"type": "invalid_request_error", "message": "Down."}})
+run_worker()
+first = agreement(q2)
+run_worker()
+again = agreement(q2)
+check("when Stripe refuses, the booking stays reserved and the link waits before a retry",
+      signed.get("ok") and order(q2)["status"] == "Reserved" and first.get("payment") == "pending" and first.get("payTries") == 1
+      and first["payAt"] > time.time() * 1000 and again.get("payTries") == 1, (signed, first, again))
+for _ in range(4):
+    hold_until(q2, -1)
+    run_worker()
+check("after five tries the owner is told to make the link by hand",
+      agreement(q2).get("payment") == "failed" and len(mails(email, f"Payment link not sent · booking #{q2}")) == 1, agreement(q2))
+stripe_rules()
+hold_until(q3, -1)
+stripe_rules({"method": "POST", "path": r"^/v1/checkout/sessions$", "error": {"type": "invalid_request_error", "message": "Down."}})
+run_worker()
+stripe_rules()
+hold_until(q3, -1)
+run_worker()
+check("a link that failed once goes out on the retry", agreement(q3).get("payment") == "sent" and len(mails(who3, "Payment link")) == 1, agreement(q3))
+check("a booking canceled before its link went out gets none",
+      canceled4 == 200 and agreement(q4).get("payment") == "none" and not order(q4).get("checkout") and not mails(who4, "Payment link"),
+      (canceled4, agreement(q4)))
+
+# --- Declined
+q5, who = draft(58, "decline")
+staff("quote", q5)
+declined = browser("decline", invitation(who) or "about:blank", "Too expensive")
+check("a declined quote leaves the draft as it was and tells the owner why",
+      declined.get("ok") and wait_for(q5, "declined") and order(q5)["status"] == "Draft"
+      and len(owner_mail(q5, "declined")) == 1 and "Too expensive" in owner_mail(q5, "declined")[0],
+      (declined, agreement(q5), order(q5)["status"]))
+
+# --- Accepted, but the booking cannot be made as signed
+def held(oid, who, why):
+    """The acceptance is on record, the draft is untouched, and customer and owner are told."""
+    ag, told = agreement(oid), owner_mail(oid, "accepted")
+    return (ag.get("status") == "signed" and ag.get("accepted") == "unconfirmed" and why in ag.get("problem", "")
+            and order(oid)["status"] == "Draft" and not ag.get("payment")
+            and len(told) == 1 and why in told[0] and "now reserved" not in told[0]
+            and len(mails(who, "the store will contact you")) == 1 and not mails(who, "Reserved"))
+
+
+signed = done[q6]
+check("a quote accepted after the item is gone is recorded, not reserved, and the owner is told which item",
+      signed.get("ok") and held(q6, who6, "Insufficient availability: "), (signed, agreement(q6), owner_mail(q6, "accepted")))
+
+signed = done[q7]
+check("a customer who signs the quote from before an edit is not booked on the new terms",
+      signed.get("ok") and held(q7, who7, "changed after this quote was sent"), (signed, agreement(q7)))
+code, body = staff("quote", q7)
+history = order(q7).get("signedDocs") or []
+earlier = text_of(a.get(url + f"/agreement?file=signed&id={q7}&round=1").content)
+check("an updated quote can follow, and the one they signed stays downloadable",
+      code == 200 and agreement(q7)["round"] == 2 and agreement(q7)["status"] == "sent" and not agreement(q7).get("outdated")
+      and [h["envelope"] for h in history] == [old7] and "Quote" in earlier, (code, body, history, earlier[:100]))
+
+q8, who = draft(66, "price")
+staff("quote", q8)
+before = agreement(q8)["quoted"]
+tax = sql(f"select data->'settings'->'tax' from spaces where id='{space}'")
+sql(f"update spaces set data=jsonb_set(data,'{{settings,tax}}','19') where id='{space}'")
+signed = sign(who)
+wait_for(q8, "signed")
+check("a price that changed after the quote is not charged: the owner sees both totals",
+      signed.get("ok") and held(q8, who, "Prices changed") and f"{before['total'] / 100:.2f}" in agreement(q8)["problem"]
+      and not order(q8).get("checkout"), (signed, before, agreement(q8)))
+q9, who = draft(68, "stale")
+sql(f"update spaces set data=jsonb_set(data,'{{settings,tax}}','{tax}') where id='{space}'")
+code, body = staff("quote", q9)
+check("a draft whose prices are out of date cannot be quoted until it is saved again",
+      code == 409 and "save" in body.get("error", "").lower() and not agreement(q9), (code, body))
+
+# --- The store acts while the quote is out
+signed = done[q12]
+check("reserved by hand first: the signature is recorded, the customer is told once and gets the payment link",
+      reserved == 200 and agreement(q12).get("accepted") == "reserved" and len(mails(who12, "Reserved")) == 1
+      and agreement(q12).get("payment") == "sent" and len(mails(who12, "Payment link")) == 1, (reserved, signed, agreement(q12)))
+signed = done[q13]
+check("signed after the store canceled: nothing is booked and the owner is told",
+      canceled13 == 200 and signed.get("ok") and order(q13)["status"] == "Canceled" and agreement(q13).get("accepted") == "unconfirmed"
+      and "canceled before" in (owner_mail(q13, "accepted") or [""])[0] and not mails(who13, "Reserved"), (canceled13, signed, agreement(q13)))
+
+# --- A missed webhook
+signudoc_webhook(False)
+q14, who14 = quoted(78, "missed")
+q15, who15 = quoted(80, "missed-edit")
+edit_end(q15, 82)
+done = sign_all((q14, who14), (q15, who15), status=None)
+signed = done[q14]
+missed = agreement(q14)["status"]
+code, body = staff("void", q14)
+check("a signature whose webhook was missed is recorded, not lost, when the store tries to cancel the quote",
+      signed.get("ok") and missed == "sent" and code == 409 and agreement(q14)["status"] == "signed"
+      and order(q14)["status"] == "Reserved", (signed, missed, code, body, agreement(q14)))
+signed = done[q15]
+code, body = staff("quote", q15)
+check("nor when an updated quote replaces it", signed.get("ok") and code == 200 and agreement(q15)["round"] == 2
+      and len(order(q15).get("signedDocs") or []) == 1 and len(owner_mail(q15, "accepted")) == 1, (signed, code, body, order(q15).get("signedDocs")))
+signudoc_webhook(True)
+
+q16, who16 = quoted(84, "replace")
+old = agreement(q16)["envelope"]
+edit_end(q16, 86)
+flagged = agreement(q16).get("outdated")
+code, body = staff("quote", q16)
+check("editing a draft marks its quote out of date, and an updated one replaces it at SignuDoc",
+      flagged is True and code == 200 and agreement(q16)["round"] == 2 and agreement(q16)["status"] == "sent"
+      and envelope(old).get("status") == "voided", (flagged, code, body, agreement(q16)))
+webhook("envelope.expired", {**envelope(agreement(q16)["envelope"]), "expired": True})
+check("an expired quote leaves the draft as it was and tells the owner", agreement(q16)["status"] == "expired"
+      and order(q16)["status"] == "Draft" and len(owner_mail(q16, "expired")) == 1, agreement(q16))
+
+# --- A store without card payments
+sql(f"""update spaces set prefs = prefs || '{{"ready": false}}' where id='{space}'""")
+q17, who17 = quoted(88, "no-cards")
+signed11 = sign_all((q17, who17), (q11, who11))[q11]
+run_worker()
+check("a store that takes no card payments reserves the booking and sends no link",
+      order(q17)["status"] == "Reserved" and agreement(q17).get("payment") == "none" and not mails(who17, "Payment link")
+      and "payment link" not in owner_mail(q17, "accepted")[0], agreement(q17))
+
+# --- A one-use coupon on two quotes, the second signed after the first was booked
+check("two quotes with a one-use coupon: the first is booked, the second is recorded with the reason",
+      order(q10)["status"] == "Reserved" and order(q10)["discount"] > 0 and signed11.get("ok") and held(q11, who11, "Coupon limit reached."),
+      (order(q10)["status"], agreement(q11)))
+
 # ------------------------------------------------------------------ Retried sends get the same envelope
-check("the agreement PDF is byte-for-byte the same on every build (so retries reuse the envelope)",
+check("agreement and quote PDFs are byte-for-byte the same on every build, even days apart (so retries reuse the envelope)",
       subprocess.run(["node", "--input-type=module", "-e",
                       "import {agreementPdf} from './server/agreement-pdf.mjs';import {createHash} from 'node:crypto';"
                       "const w={data:{settings:{name:'S',currency:'USD'},people:[{id:1,name:'A',email:'a@b.c'}]}};"
                       "const o={id:1,c:1,created:'2026-12-22',start:'2027-01-01',end:'2027-01-02',tax:0,lines:[{id:1,name:'T',qty:1,rate:100,days:1}]};"
-                      "const h=async()=>createHash('sha256').update((await agreementPdf(w,o)).pdf).digest('hex');"
-                      "const x=await h();await new Promise(r=>setTimeout(r,1100));console.log(x===await h())"],
+                      "const h=async(q)=>createHash('sha256').update((await agreementPdf(w,o,q)).pdf).digest('hex');"
+                      "const x=await h(),y=await h({days:14});const now=Date.now,Real=Date;"
+                      "globalThis.Date=class extends Real{constructor(...v){super(...(v.length?v:[now()+2*86400000]))}static now(){return now()+2*86400000}};"
+                      "console.log(x!==y&&x===await h()&&y===await h({days:14}))"],
                      capture_output=True, text=True).stdout.strip().endswith("true"))
 
 passed = sum(results)

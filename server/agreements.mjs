@@ -1,14 +1,17 @@
-// Rental agreements: the order's agreement PDF, signed through SignuDoc (server/sign.mjs).
-// Owners and managers send it by email; a guest who just booked signs it inside the
-// store page, or by email when the store is shown inside another site. Status comes
-// from SignuDoc's webhooks, "Check status" asks SignuDoc directly, and the worker
-// re-checks open agreements and voids the ones on canceled bookings.
+// Rental agreements and quotes: a PDF of the order, signed through SignuDoc
+// (server/sign.mjs). Owners and managers send them by email; a guest who just booked signs
+// the agreement inside the store page, or by email when the store is shown inside another
+// site. A quote belongs to a draft booking: signing it books the rental. Status comes from
+// SignuDoc's webhooks, "Check status" asks SignuDoc directly, and the worker re-checks
+// open ones, voids those on canceled bookings and sends accepted quotes' payment links.
 //
-// Calls to SignuDoc never run while the business row is locked: an operation reads the
-// order, talks to SignuDoc, then locks the row and applies the result only if the
+// Calls to SignuDoc and Stripe never run while the business row is locked: an operation
+// reads the order, makes the call, then locks the row and applies the result only if the
 // agreement is still the one it started from.
 import { valid } from "./commercial.mjs";
-import { active } from "../app/lib.js";
+import { active, total } from "../app/lib.js";
+import { init, setStatus, priceOrder } from "../app/ops.js";
+import { checkoutSession, offerLink } from "./cards.mjs";
 import {
   need,
   one,
@@ -20,7 +23,7 @@ import {
   audit,
   hash,
 } from "./db.mjs";
-import { notifyOwners } from "./jobs.mjs";
+import { notice, notifyOwners, sweep, mailInvoices } from "./jobs.mjs";
 import { agreementPdf } from "./agreement-pdf.mjs";
 import {
   signing,
@@ -41,6 +44,21 @@ const open = (a) => ["sent", "viewed", "expired"].includes(a?.status);
 // Signed, declined and voided are final; expired can still turn into a signature.
 const rank = (s) => ({ sent: 0, viewed: 1, expired: 2 })[s] ?? 3;
 const same = (a, b) => a?.envelope === b?.envelope && a?.round === b?.round;
+// What differs between the two documents. `days` is how long the customer has to sign.
+const kinds = {
+  agreement: {
+    label: "rental agreement",
+    slug: "rental-agreement",
+    key: "relay-agreement",
+    days: 30,
+  },
+  quote: { label: "quote", slug: "quote", key: "relay-quote", days: 14 },
+};
+// A payment link lives 23 hours (Stripe allows 24); minutes to wait after each failure.
+const LINK_SECONDS = 23 * 3600,
+  RETRY_MINUTES = [5, 15, 60, 180];
+const money = (w, v) =>
+  (w.data.settings.currency || "USD") + " " + (Number(v || 0) / 100).toFixed(2);
 
 async function save(c, w, o, action, actor) {
   w.data.rev++;
@@ -54,21 +72,39 @@ async function save(c, w, o, action, actor) {
 
 // Creates the next round's envelope. The PDF is built the same way every time for a
 // round and the round is the idempotency key, so a retry gets the same envelope back.
-async function create(w, o, delivery) {
+async function create(w, o, delivery, kind = "agreement") {
+  const { label, slug, key, days } = kinds[kind],
+    quote = kind === "quote";
   const customer = w.data.people.find((p) => p.id === o.c);
   need(customer?.email, "Add the customer's email address first.", 409);
   const round = (o.agreement?.round || 0) + 1;
-  const { pdf, signature } = await agreementPdf(w, o);
+  if (quote) {
+    // Price it as reserving it will, so the customer signs what they will be charged.
+    const priced = reprice(w.data, o);
+    need(!priced.problem, priced.problem, 409);
+    need(
+      total(priced) === total(o) && (priced.deposit || 0) === (o.deposit || 0),
+      "Prices, tax or discounts changed since this draft was saved. Edit and save the draft, then send the quote.",
+      409,
+    );
+  }
+  const { pdf, signature } = await agreementPdf(
+    w,
+    o,
+    quote ? { days } : undefined,
+  );
   const shop = (w.data.settings.email || "").toLowerCase();
   const name = (customer.name || customer.email).trim().slice(0, 120);
   const env = await createEnvelope({
     pdf,
-    filename: "rental-agreement-" + o.id + ".pdf",
+    filename: slug + "-" + o.id + ".pdf",
     // SignuDoc takes titles up to 160 characters and names up to 120.
     title: (
       "Booking #" +
       o.id +
-      " rental agreement · " +
+      " " +
+      label +
+      " · " +
       (w.data.settings.name || "")
     ).slice(0, 160),
     signer: { ref: "customer", name, email: customer.email },
@@ -79,7 +115,8 @@ async function create(w, o, delivery) {
     fields: [{ signer: "customer", type: "signature", ...signature }],
     metadata: { business: w.id, order: String(o.id), round },
     delivery,
-    key: ["relay-agreement", w.id, o.id, round].join("-"),
+    expiresInDays: days,
+    key: [key, w.id, o.id, round].join("-"),
   });
   return {
     envelope: env.id,
@@ -89,7 +126,140 @@ async function create(w, o, delivery) {
     sentAt: today(),
     checkedAt: Date.now(),
     round,
+    kind,
+    ...(quote
+      ? {
+          validUntil: (env.expiresAt || "").slice(0, 10),
+          quoted: { total: total(o), deposit: o.deposit || 0 },
+        }
+      : {}),
   };
+}
+
+// Puts a new round on the order. A signed document it replaces stays on record, so the
+// store can still download what the customer signed.
+function replace(o, next) {
+  const a = o.agreement;
+  if (a?.status === "signed")
+    (o.signedDocs ??= []).push({
+      envelope: a.envelope,
+      round: a.round,
+      kind: a.kind || "agreement",
+      status: "signed",
+      signedAt: a.signedAt,
+    });
+  o.agreement = next;
+}
+
+// The order priced as reserving it would price it now, without changing the order.
+function reprice(d, o) {
+  init(d);
+  const priced = structuredClone(o);
+  try {
+    priceOrder(d, priced);
+  } catch (e) {
+    priced.problem = reason(e);
+  }
+  return priced;
+}
+
+// A broken rule (ops.js) is worded for people. Anything else is a fault in Relay: log it
+// and say something the owner can use.
+function reason(e) {
+  if (e.status) return e.message;
+  console.error("Quote acceptance failed", e);
+  return "Relay could not reserve the booking. Reserve it by hand.";
+}
+
+// The balance an accepted quote's payment link should ask for; 0 when none is due.
+function payable(w, o) {
+  const due = total(o) - o.paid;
+  return valid(w) &&
+    w.prefs.ready &&
+    !o.checkout &&
+    !["Draft", "Canceled"].includes(o.status) &&
+    due >= 50
+    ? due
+    : 0;
+}
+
+// Reserves a draft whose quote was signed, with the same checks and automations as the
+// Reserved button, at the price the customer signed. Returns why not, if it cannot.
+async function book(c, w, o) {
+  const d = w.data,
+    { quoted, outdated } = o.agreement;
+  if (outdated)
+    return "The draft changed after this quote was sent, so the customer accepted the earlier version. Send an updated quote.";
+  await sweep(c, w); // release lapsed requests first, as the Reserved button does
+  const priced = reprice(d, o),
+    deposit = priced.deposit || 0;
+  if (priced.problem) return priced.problem;
+  if (total(priced) !== quoted.total || deposit !== quoted.deposit)
+    return (
+      "Prices changed after the quote was sent. The customer accepted a total of " +
+      money(w, quoted.total) +
+      " and a deposit of " +
+      money(w, quoted.deposit) +
+      "; reserving now would make them " +
+      money(w, total(priced)) +
+      " and " +
+      money(w, deposit) +
+      ". Save the draft and send an updated quote."
+    );
+  // On a copy, so a failure part-way leaves nothing behind, automations included.
+  const trial = structuredClone(d),
+    booked = trial.orders.find((v) => v.id === o.id);
+  if (w.plan === "Starter")
+    Object.defineProperty(trial, "automationsDisabled", { value: true });
+  try {
+    setStatus(trial, booked, "Reserved");
+  } catch (e) {
+    return reason(e);
+  }
+  const final = new Set(d.documents.filter((v) => v.final).map((v) => v.id));
+  Object.assign(o, booked, { agreement: o.agreement });
+  Object.assign(d, trial, {
+    orders: trial.orders.map((v) => (v === booked ? o : v)),
+  });
+  await notice(c, w, o, "Reserved");
+  await mailInvoices(c, w, d, final);
+}
+
+// Applies a signed quote. When the booking cannot be reserved, the draft is left as it
+// was, the acceptance stays on record, the customer is told the store will confirm, and
+// the owners are told why (in apply).
+async function accept(c, w, o) {
+  const a = o.agreement;
+  let problem;
+  if (["Canceled", "Archived"].includes(o.status))
+    problem = "The booking was canceled before the customer accepted.";
+  else if (o.status === "Draft") problem = await book(c, w, o);
+  else if (
+    // The store reserved it by hand while the quote was out.
+    a.outdated ||
+    total(o) !== a.quoted.total ||
+    (o.deposit || 0) !== a.quoted.deposit
+  )
+    a.problem =
+      "The booking was reserved by hand and no longer matches the quote the customer accepted (" +
+      money(w, a.quoted.total) +
+      "; the booking is now " +
+      money(w, total(o)) +
+      "). Agree the terms with the customer before asking for payment.";
+  if (problem) {
+    a.accepted = "unconfirmed";
+    a.problem = problem;
+    await notice(
+      c,
+      w,
+      o,
+      "Quote accepted: the store will contact you to confirm your booking",
+    );
+    return;
+  }
+  a.accepted = "reserved";
+  a.payment = !a.problem && payable(w, o) ? "pending" : "none";
+  if (a.payment === "pending") a.payAt = Date.now();
 }
 
 // Applies SignuDoc's view of the envelope; returns whether anything changed.
@@ -102,23 +272,39 @@ async function apply(c, w, o, env) {
   a.status = next;
   if (next === "signed")
     a.signedAt = (env.completedAt || "").slice(0, 10) || today();
+  if (next === "signed" && a.kind === "quote") await accept(c, w, o);
   if (next === "declined")
     a.reason = env.signers?.find((s) => s.declineReason)?.declineReason || "";
+  const what = a.kind === "quote" ? "Quote" : "Rental agreement",
+    word = a.kind === "quote" && next === "signed" ? "accepted" : next;
   if (["signed", "declined", "expired"].includes(next))
     await notifyOwners(
       c,
       w,
-      "Rental agreement " + next + " · booking #" + o.id,
-      "The rental agreement for booking #" +
+      what + " " + word + " · booking #" + o.id,
+      "The " +
+        what.toLowerCase() +
+        " for booking #" +
         o.id +
         " (" +
         o.start +
         " – " +
         o.end +
         ") was " +
-        next +
+        word +
         (a.reason ? ": " + a.reason : "") +
-        ". Open the order in Relay for details.",
+        "." +
+        (a.accepted === "reserved"
+          ? " The booking is now reserved." +
+            (a.payment === "pending"
+              ? " Relay is emailing the customer a payment link for the balance."
+              : "")
+          : "") +
+        (a.accepted === "unconfirmed"
+          ? " The booking could not be reserved: " + a.problem
+          : "") +
+        (a.accepted === "reserved" && a.problem ? " " + a.problem : "") +
+        " Open the order in Relay for details.",
     );
   return true;
 }
@@ -183,7 +369,14 @@ export async function agreement(req) {
       return Response.json({});
     }
     const o = w.data.orders.find((v) => v.id === b.id);
-    need(o && o.status !== "Draft", "Order unavailable.", 404);
+    need(o, "Order unavailable.", 404);
+    if (o.status === "Draft")
+      need(
+        !guest && ["quote", "sync", "void"].includes(b.op),
+        "Order unavailable.",
+        404,
+      );
+    else need(b.op !== "quote", "Quotes are for draft bookings.", 409);
     if (guest) {
       need(o.signKey && o.signKey === hash(String(b.key)), "Access denied");
       need(
@@ -197,14 +390,16 @@ export async function agreement(req) {
         "This booking was canceled.",
         409,
       );
-      if (["send", "void"].includes(b.op))
+      if (["send", "quote", "void"].includes(b.op))
         need(w.data.rev === b.rev, "Refresh this order.", 409);
     }
     const before = o.agreement ? { ...o.agreement } : null;
     let a = o.agreement;
 
     // 2. Talk to SignuDoc, holding no lock, then apply what it says.
-    if (["sync", "signed", "embed", "void"].includes(b.op) && open(a)) {
+    // Everything that shows, replaces or cancels an open one looks first, so a signature
+    // whose webhook was missed is recorded instead of overwritten.
+    if (b.op !== "email" && open(a)) {
       const env = await envelope(a.envelope);
       a = await commit(
         w.id,
@@ -225,7 +420,7 @@ export async function agreement(req) {
         "Only an agreement that is out for signature can be canceled.",
         409,
       );
-      await finish(a, "Canceled in Relay by " + s.email);
+      await retire(a, "Canceled in Relay by " + s.email);
       a = await commit(
         w.id,
         o.id,
@@ -268,7 +463,7 @@ export async function agreement(req) {
           o.id,
           before,
           (c, x, y) => {
-            y.agreement = next;
+            replace(y, next);
           },
           "Agreement sent",
           actor,
@@ -286,6 +481,31 @@ export async function agreement(req) {
         ),
       });
     }
+    if (b.op === "quote") {
+      // Staff send a quote for a draft booking, or replace one that ended unsigned or is
+      // out of date after the draft changed.
+      need(
+        !a ||
+          ["declined", "voided", "expired"].includes(a.status) ||
+          a.outdated ||
+          a.accepted === "unconfirmed",
+        "A quote is already out or accepted.",
+        409,
+      );
+      if (open(a)) await retire(a, "Replaced by a new quote");
+      const next = await create(w, o, "email", "quote");
+      await commit(
+        w.id,
+        o.id,
+        before,
+        (c, x, y) => {
+          replace(y, next);
+        },
+        "Quote sent",
+        actor,
+      );
+      return Response.json({ message: "Quote sent to the customer by email." });
+    }
     if (b.op === "send") {
       // Staff send the first agreement, or replace one that is only open in the store,
       // has expired or ended unsigned, or is out of date after the booking changed.
@@ -297,14 +517,14 @@ export async function agreement(req) {
         "An agreement is already out or signed.",
         409,
       );
-      if (open(a)) await finish(a, "Replaced by a new agreement");
+      if (open(a)) await retire(a, "Replaced by a new agreement");
       const next = await create(w, o, "email");
       await commit(
         w.id,
         o.id,
         before,
         (c, x, y) => {
-          y.agreement = next;
+          replace(y, next);
         },
         "Agreement sent",
         actor,
@@ -318,11 +538,108 @@ export async function agreement(req) {
     return failure(e);
   }
 }
+// Emails the customer of an accepted quote a Stripe payment link for the balance. Only the
+// worker runs this, after the acceptance is saved, so a Stripe problem can neither lose the
+// acceptance nor hold up SignuDoc's webhook. Each attempt (payAt) has its own idempotency
+// key and expiry, so running one twice gives the same link and a retry is a fresh request.
+export async function quotePayment(id, oid) {
+  const load = async (c, lock = "") => {
+    const w = await one(c, "select * from spaces where id=$1" + lock, id);
+    return { w, o: w?.data.orders.find((v) => v.id === oid) };
+  };
+  const { w, o } = await tx((c) => load(c)),
+    a = o?.agreement;
+  if (a?.payment !== "pending" || a.payAt > Date.now()) return;
+  const due = payable(w, o);
+  let session;
+  if (due)
+    try {
+      session = await checkoutSession(
+        w,
+        o,
+        due,
+        false,
+        Math.floor(a.payAt / 1000) + LINK_SECONDS,
+        {
+          stripeAccount: w.prefs.account,
+          idempotencyKey: hash(
+            ["quote-payment", w.id, o.id, a.envelope, due, a.payAt].join("/"),
+          ),
+        },
+      );
+    } catch (e) {
+      console.error("Quote payment link failed", id, oid, e.code || e.message);
+    }
+  await tx(async (c) => {
+    const { w, o } = await load(c, " for update"),
+      b = o?.agreement;
+    // Changed meanwhile: whoever changed it, or the worker's next pass, takes it from here.
+    if (
+      b?.payment !== "pending" ||
+      b.envelope !== a.envelope ||
+      b.payAt !== a.payAt ||
+      payable(w, o) !== due
+    )
+      return;
+    if (!due) b.payment = "none";
+    else if (session) {
+      await offerLink(
+        c,
+        w,
+        o,
+        session,
+        due,
+        false,
+        "Thank you for accepting the quote. Booking #" +
+          o.id +
+          " (" +
+          o.start +
+          " – " +
+          o.end +
+          ") is reserved.\nPay the balance of " +
+          money(w, due) +
+          " by card:\n" +
+          session.url +
+          "\nThe link works for about 23 hours. After that, ask " +
+          (w.data.settings.email || w.data.settings.name) +
+          " for a new one.",
+      );
+      b.payment = "sent";
+    } else {
+      b.payTries = (b.payTries || 0) + 1;
+      const wait = RETRY_MINUTES[b.payTries - 1];
+      if (wait) b.payAt = Date.now() + wait * 60000;
+      else {
+        b.payment = "failed";
+        await notifyOwners(
+          c,
+          w,
+          "Payment link not sent · booking #" + o.id,
+          "The customer accepted the quote for booking #" +
+            o.id +
+            ", but Relay could not create a Stripe payment link. Create one from the order's Stripe payments panel.",
+        );
+      }
+    }
+    await save(c, w, o, "Quote payment link " + b.payment, "Relay");
+  });
+}
+
 // Voids an envelope at SignuDoc; one it already finished (409) is left as it is.
 async function finish(a, reason) {
   await voidEnvelope(a.envelope, reason).catch((e) => {
     if (e.status !== 409) throw e;
   });
+}
+// The same for staff canceling or replacing it, who must not lose a signature that
+// arrived in the meantime.
+async function retire(a, reason) {
+  await finish(a, reason);
+  need(
+    agreementStatus(await envelope(a.envelope)) !== "signed",
+    "The customer has just signed it. Choose Check status to record it.",
+    409,
+  );
 }
 
 // The signed PDF or its certificate, for staff, straight from SignuDoc.
@@ -336,14 +653,19 @@ export async function download(req) {
       need(s && staffKinds.includes(s.kind), "Staff access required", 401);
       const w = await one(c, "select * from spaces where id=$1", s.space);
       const o = w.data.orders.find((v) => String(v.id) === q.get("id"));
-      need(o?.agreement?.status === "signed", "No signed agreement yet.", 404);
-      return { ...o.agreement, order: o.id };
+      // The current document, or an earlier signed one it replaced.
+      const round = q.get("round");
+      const a = [o?.agreement, ...(o?.signedDocs || [])].find(
+        (v) => v?.status === "signed" && (!round || String(v.round) === round),
+      );
+      need(a, "No signed document yet.", 404);
+      return { ...a, order: o.id };
     });
     const r = await file(a.envelope, which);
     return new Response(r.body, {
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="agreement-${a.order}${which === "certificate" ? "-certificate" : ""}.pdf"`,
+        "Content-Disposition": `attachment; filename="${kinds[a.kind || "agreement"].slug}-${a.order}${which === "certificate" ? "-certificate" : ""}.pdf"`,
         "Cache-Control": "no-store",
       },
     });
@@ -397,23 +719,26 @@ export async function hook(req) {
 // SignuDoc calls per pass.
 export async function sweepAgreements(limit = 20) {
   if (!signing()) return;
-  const due = [];
-  for (const {
-    id,
-    data,
-  } of // Orders live in their own tables; core_load assembles them, as one() does.
-  (
-    await pool.query(
-      "select id, core_load(id, data) as data from spaces where not suspended",
-    )
-  ).rows)
-    for (const o of data.orders || [])
+  const due = [],
+    payments = [];
+  // Orders live in their own tables; core_load assembles them, as one() does.
+  const { rows } = await pool.query(
+    "select id, core_load(id, data) as data from spaces where not suspended",
+  );
+  for (const { id, data } of rows)
+    for (const o of data.orders || []) {
       if (
         open(o.agreement) &&
         (o.status === "Canceled" ||
           Date.now() - (o.agreement.checkedAt || 0) > 3600000)
       )
         due.push({ id, o });
+      if (o.agreement?.payment === "pending") payments.push([id, o.id]);
+    }
+  for (const [id, oid] of payments.slice(0, limit))
+    await quotePayment(id, oid).catch(() =>
+      console.error("Quote payment link failed", id, oid),
+    );
   for (const { id, o } of due.slice(0, limit)) {
     const a = o.agreement;
     try {

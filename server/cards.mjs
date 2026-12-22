@@ -163,6 +163,51 @@ async function refresh(c, w, o, stripe) {
     ? "open"
     : settle(c, w, o, session, session.status, stripe);
 }
+// Creates a Stripe Checkout session on the business's connected account for a payment or,
+// with `hold`, a security-deposit hold. Only talks to Stripe: offerLink records it.
+export function checkoutSession(w, o, amount, hold, expiresAt, opts) {
+  const origin = process.env.RELAY_ORIGIN,
+    metadata = { business: w.id, order: String(o.id) };
+  return gateway().checkout.sessions.create(
+    {
+      mode: "payment",
+      allowed_payment_method_types: ["card"],
+      metadata,
+      payment_intent_data: {
+        metadata,
+        capture_method: hold ? "manual" : "automatic",
+      },
+      expires_at: expiresAt,
+      success_url: origin + "/?store=" + w.slug + "&card=received",
+      cancel_url: origin + "/?store=" + w.slug + "&card=canceled",
+      line_items: [
+        {
+          price_data: {
+            currency: (w.data.settings.currency || "USD").toLowerCase(),
+            unit_amount: amount,
+            product_data: {
+              name:
+                (hold ? "Security deposit" : "Rental payment") + " #" + o.id,
+            },
+          },
+          quantity: 1,
+        },
+      ],
+    },
+    opts,
+  );
+}
+// Keeps a checkout session on the order as its open payment link and emails it.
+export async function offerLink(c, w, o, session, amount, hold, body) {
+  o.checkout = { id: session.id, url: session.url, amount, hold };
+  await mail(
+    c,
+    w.id,
+    w.data.people.find((p) => p.id === o.c)?.email,
+    "Payment link · " + w.data.settings.name,
+    body || "Order #" + o.id + "\n" + session.url,
+  );
+}
 export async function pay(req, total) {
   try {
     const b = await req.json();
@@ -261,37 +306,15 @@ export async function pay(req, total) {
           "Check the outstanding amount or existing hold.",
           409,
         );
-        const session = await stripe.checkout.sessions.create(
-          {
-            mode: "payment",
-            allowed_payment_method_types: ["card"],
-            metadata,
-            payment_intent_data: {
-              metadata,
-              capture_method: hold ? "manual" : "automatic",
-            },
-            expires_at: Math.floor(Date.now() / 1000) + 1860,
-            success_url: origin + "/?store=" + w.slug + "&card=received",
-            cancel_url: origin + "/?store=" + w.slug + "&card=canceled",
-            line_items: [
-              {
-                price_data: {
-                  currency: (w.data.settings.currency || "USD").toLowerCase(),
-                  unit_amount: amount,
-                  product_data: {
-                    name:
-                      (hold ? "Security deposit" : "Rental payment") +
-                      " #" +
-                      o.id,
-                  },
-                },
-                quantity: 1,
-              },
-            ],
-          },
+        const session = await checkoutSession(
+          w,
+          o,
+          amount,
+          hold,
+          Math.floor(Date.now() / 1000) + 1860,
           opts,
         );
-        o.checkout = { id: session.id, url: session.url, amount, hold };
+        await offerLink(c, w, o, session, amount, hold);
         result.url = session.url;
         if (hold && holdMayLapse(o))
           result.message =
@@ -300,14 +323,6 @@ export async function pay(req, total) {
             " days after the customer authorizes them. This rental ends on " +
             o.end +
             ", so the hold may lapse before the return. Relay emails you if it does.";
-        const to = w.data.people.find((p) => p.id === o.c)?.email;
-        await mail(
-          c,
-          w.id,
-          to,
-          "Payment link · " + w.data.settings.name,
-          "Order #" + o.id + "\n" + session.url,
-        );
       } else if (["sync", "expire"].includes(b.op)) {
         // Ask Stripe what happened to the link instead of trusting that a webhook came.
         need(o.checkout, "No payment link is open.", 409);

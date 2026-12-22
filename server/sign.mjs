@@ -63,6 +63,7 @@ export async function createEnvelope({
   title,
   signer,
   copyRecipients = [],
+  expiresInDays = 30,
   fields,
   metadata,
   delivery,
@@ -78,7 +79,7 @@ export async function createEnvelope({
       copyRecipients,
       fields,
       metadata,
-      send: { delivery, expiresInDays: 30, permittedUseConfirmed: true },
+      send: { delivery, expiresInDays, permittedUseConfirmed: true },
     }),
   );
   return (

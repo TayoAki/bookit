@@ -4,7 +4,8 @@
 # keeps files on disk there.
 #
 # Needs: a Relay production build (npm run build), PostgreSQL 16 with relaycoretest,
-# Python 3 with requests, Node with Playwright and Chromium, and a SignuDoc checkout with
+# Python 3 with requests, Node with Playwright and Chromium, stripe-mock on PATH (accepted
+# quotes create Stripe payment links), and a SignuDoc checkout with
 # its dependencies installed and a production build (npm ci && npx next build), given as
 # SIGNUDOC_DIR. SignuDoc wants Node 24: put its bin directory in SIGNUDOC_NODE_BIN if the
 # default node is older.
@@ -17,7 +18,8 @@ unset RELAY_BILLING_KEY RELAY_BILLING_WEBHOOK RESEND_API_KEY RELAY_FROM RELAY_AL
   RELAY_MEDIA_BUCKET RELAY_BACKUP_BUCKET RELAY_BACKUPS RELAY_CAPTCHA_SECRET
 test -f .next/BUILD_ID
 test -d "${SIGNUDOC_DIR:?Set SIGNUDOC_DIR to a built SignuDoc checkout}/.next"
-for port in 3188 3200; do
+command -v stripe-mock >/dev/null || { echo "Install stripe-mock: go install github.com/stripe/stripe-mock@latest"; exit 1; }
+for port in 3188 3190 3194 3196 3200; do
   if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then echo "Test port $port busy"; exit 1; fi
 done
 if ! psql -d postgres -Atc 'select datname from pg_database' | grep -qx relaycoretest; then createdb relaycoretest; fi
@@ -35,6 +37,11 @@ signudoc_db="postgresql://${USER}@localhost/signudoc_relaytest?host=${socket}&po
 
 pids=()
 trap 'kill "${pids[@]}" 2>/dev/null || true' EXIT
+# Stripe's stripe-mock behind stripe-proxy.py, where test.sh's fixture key points.
+stripe-mock -http-addr 127.0.0.1:3194 -https-addr 127.0.0.1:3196 >/dev/null 2>&1 & pids+=($!)
+python3 -I stripe-proxy.py 3190 3194 & pids+=($!)
+curl -fsS --retry 20 --retry-connrefused --retry-delay 1 -o /dev/null -H "Authorization: Bearer sk_test_123" http://127.0.0.1:3194/v1/accounts/acct_x
+curl -fsS --retry 10 --retry-connrefused --retry-delay 1 -o /dev/null -H "Authorization: Bearer sk_test_relay_fixture" http://127.0.0.1:3190/v1/accounts/acct_x
 (cd "$SIGNUDOC_DIR" && PATH="${SIGNUDOC_NODE_BIN:-}${SIGNUDOC_NODE_BIN:+:}$PATH" NEXT_TELEMETRY_DISABLED=1 \
   APP_URL=http://127.0.0.1:3200 BETTER_AUTH_URL=http://127.0.0.1:3200 \
   BETTER_AUTH_SECRET=relay-agreement-test-only-secret-0123456789abcdef DATABASE_URL="$signudoc_db" \

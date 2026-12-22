@@ -12,7 +12,7 @@ import {
   mail,
   local,
 } from "../../server/db.mjs";
-import { sweep, notice } from "../../server/jobs.mjs";
+import { sweep, notice, mailInvoices } from "../../server/jobs.mjs";
 
 import { verify, site, delivery } from "./delivery";
 import {
@@ -22,14 +22,13 @@ import {
   assignTemplate,
   library,
 } from "../pricing";
-import { inStock } from "../lib";
 import { book } from "./book";
 import { signing } from "../../server/sign.mjs";
 import { accounts, actions } from "./accounts";
 import { restriction } from "../lib";
 import { duration, billDays } from "../lib";
 import { terms } from "../lib";
-import { init, operate, priceOrder, trigger } from "../ops";
+import { init, operate, priceOrder, trigger, setStatus } from "../ops";
 
 import fs from "node:fs";
 import { randomBytes, timingSafeEqual } from "node:crypto";
@@ -551,9 +550,13 @@ function mutate(d, b, publicOrder, user) {
       "Refund the difference before changing this order.",
     );
     const changed = o?.status !== r.status;
-    // What a rental agreement shows: if it changes, a sent agreement is out of date.
+    // What an agreement or quote shows: if it changes, a sent one is out of date.
     const shown = (x) =>
       JSON.stringify([
+        x.c,
+        x.fields || [],
+        (x.extras || []).map((l) => [l.name, l.qty, l.amount]),
+        x.fee ? x.feeName : "",
         x.start,
         x.end,
         x.fromTime,
@@ -582,68 +585,8 @@ function mutate(d, b, publicOrder, user) {
     (o.payments ??= []).push({ amount, date: date(), method: str(b.method) });
     return;
   }
-  check(
-    b.op === "status" &&
-      (
-        {
-          Draft: ["Reserved", "Canceled"],
-          Requested: ["Reserved", "Canceled"],
-          Reserved: ["Out", "Canceled"],
-          Out: ["Returned"],
-          Returned: ["Archived"],
-          Archived: ["Returned"],
-        }[o.status] || []
-      ).includes(b.status),
-    "This transition is unavailable.",
-  );
-  if (["Canceled", "Archived"].includes(b.status))
-    check(!o.held, "Release the security deposit first.");
-  if (o.status === "Draft" && b.status === "Reserved") {
-    if (d.settings.manual)
-      check(
-        !restriction(d.settings, o.start, o.end, o),
-        restriction(d.settings, o.start, o.end, o),
-      );
-    priceOrder(d, o);
-    check(total(o) >= o.paid, "Check paid amount.");
-  }
-  if (b.status === "Canceled")
-    check(!o.paid, "Record a refund before cancellation.");
-  if (b.status === "Reserved")
-    for (let l of o.lines)
-      check(
-        left(
-          d,
-          products.find((p) => p.id === l.id),
-          o.start,
-          o.end,
-          o.id,
-          o,
-        ) >= l.qty,
-        "Insufficient availability.",
-      );
-  if (b.status === "Out") {
-    check(
-      o.start <= date() && o.end >= date(),
-      "Pickup must be within the rental dates.",
-    );
-    for (let l of o.lines.filter((l) => !l.service))
-      check(
-        orders
-          .filter((x) => x.status === "Out")
-          .flatMap((x) => x.lines)
-          .filter((x) => x.id === l.id)
-          .reduce((s, x) => s + x.qty, l.qty) <=
-          inStock(products.find((p) => p.id === l.id)),
-        "Return outstanding equipment first.",
-      );
-  }
-  if (["Out", "Returned"].includes(b.status)) {
-    o.handoffs ??= [];
-    o.handoffs.push({ at: new Date().toISOString(), status: b.status });
-  }
-  o.status = b.status;
-  trigger(d, o, b.status);
+  check(b.op === "status", "This transition is unavailable.");
+  setStatus(d, o, b.status);
 }
 
 async function handle(req) {
@@ -721,34 +664,14 @@ async function handle(req) {
       let card, sign;
       async function save(d, portal) {
         if (!post) return;
-        for (const doc of d.documents.filter(
-          (v) =>
-            v.final &&
-            !w.data.documents?.some((old) => old.id === v.id && old.final),
-        )) {
-          if (doc?.kind === "Invoice" && doc.final) {
-            const email = d.people.find((p) => p.id === doc.order.c)?.email;
-            await mail(
-              c,
-              w.id,
-              email,
-              "Invoice #" + doc.id + " · " + d.settings.name,
-              [
-                doc.name,
-                ...doc.order.lines.map((l) => l.qty + " × " + l.name),
-                "Total " +
-                  (d.settings.currency || "USD") +
-                  " " +
-                  (total(doc.order) / 100).toFixed(2),
-                "Paid " +
-                  (d.settings.currency || "USD") +
-                  " " +
-                  (doc.order.paid / 100).toFixed(2),
-                d.settings.email,
-              ].join("\n"),
-            );
-          }
-        }
+        await mailInvoices(
+          c,
+          w,
+          d,
+          new Set(
+            (w.data.documents || []).filter((v) => v.final).map((v) => v.id),
+          ),
+        );
         const m = portal.queued();
         if (m && delivery()) await mail(c, w.id, m.email, m.subject, m.body);
         const order = d.orders.find(

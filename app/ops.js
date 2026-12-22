@@ -1,7 +1,16 @@
-import { deposit } from "./lib";
-import { date, days, left, subtotal, total } from "./lib";
+import {
+  date,
+  days,
+  deposit,
+  left,
+  subtotal,
+  total,
+  restriction,
+  inStock,
+} from "./lib.js";
+// A broken rule, worded for whoever pressed the button: status 400 lets it reach them.
 function check(v, msg) {
-  if (!v) throw Error(msg);
+  if (!v) throw Object.assign(Error(msg), { status: 400 });
 }
 const clean = (s, n = 140) =>
   String(s ?? "")
@@ -340,4 +349,72 @@ export function operate(d, b) {
   if (old) Object.assign(old, r);
   else list.unshift(r);
   return true;
+}
+
+// Moves an order to a new status with every check the status buttons make (stock,
+// store restrictions, deposits, refunds) and runs the store's automations. Used by the
+// API and by accepted quotes.
+export function setStatus(d, o, status) {
+  const { products, orders } = d;
+  check(
+    (
+      {
+        Draft: ["Reserved", "Canceled"],
+        Requested: ["Reserved", "Canceled"],
+        Reserved: ["Out", "Canceled"],
+        Out: ["Returned"],
+        Returned: ["Archived"],
+        Archived: ["Returned"],
+      }[o.status] || []
+    ).includes(status),
+    "This transition is unavailable.",
+  );
+  if (["Canceled", "Archived"].includes(status))
+    check(!o.held, "Release the security deposit first.");
+  if (o.status === "Draft" && status === "Reserved") {
+    if (d.settings.manual)
+      check(
+        !restriction(d.settings, o.start, o.end, o),
+        restriction(d.settings, o.start, o.end, o),
+      );
+    priceOrder(d, o);
+    check(total(o) >= o.paid, "Check paid amount.");
+  }
+  if (status === "Canceled")
+    check(!o.paid, "Record a refund before cancellation.");
+  if (status === "Reserved")
+    for (let l of o.lines)
+      check(
+        left(
+          d,
+          products.find((p) => p.id === l.id),
+          o.start,
+          o.end,
+          o.id,
+          o,
+        ) >= l.qty,
+        "Insufficient availability: " + l.name + ".",
+      );
+  if (status === "Out") {
+    check(
+      o.start <= date() && o.end >= date(),
+      "Pickup must be within the rental dates.",
+    );
+    for (let l of o.lines.filter((l) => !l.service))
+      check(
+        orders
+          .filter((x) => x.status === "Out")
+          .flatMap((x) => x.lines)
+          .filter((x) => x.id === l.id)
+          .reduce((s, x) => s + x.qty, l.qty) <=
+          inStock(products.find((p) => p.id === l.id)),
+        "Return outstanding equipment first.",
+      );
+  }
+  if (["Out", "Returned"].includes(status)) {
+    o.handoffs ??= [];
+    o.handoffs.push({ at: new Date().toISOString(), status: status });
+  }
+  o.status = status;
+  trigger(d, o, status);
 }

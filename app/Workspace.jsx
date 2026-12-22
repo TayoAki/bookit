@@ -544,16 +544,33 @@ const agreementText = {
   voided: "Canceled",
   expired: "Expired before it was signed",
 };
-// The order's rental agreement: status, and sending, checking or canceling it.
+const quoteText = {
+  ...agreementText,
+  sent: "Quote sent, waiting for the customer",
+  viewed: "The customer opened the quote",
+  signed: "Accepted",
+};
+const paymentText = {
+  pending: "A payment link for the balance is on its way to the customer.",
+  sent: "A payment link for the balance was emailed to the customer.",
+  failed:
+    "The payment link could not be created. Create one under Stripe payments.",
+};
+// The order's rental agreement, or on a draft its quote: status, and sending, checking
+// or canceling it.
 export function Agreement({ d, o }) {
   const [busy, wait] = useState(false);
   const [message, msg] = useState("");
   if (!d.workspace.signing || !["Owner", "Manager"].includes(d.workspace.kind))
     return null;
   const a = o.agreement,
+    draft = o.status === "Draft",
+    quote = draft || a?.kind === "quote",
     open = a && ["sent", "viewed", "expired"].includes(a.status),
     canceled = o.status === "Canceled",
-    inStore = open && a.status !== "expired" && a.delivery === "embedded";
+    unbooked = a?.accepted === "unconfirmed" && (draft || canceled),
+    inStore = open && a.status !== "expired" && a.delivery === "embedded",
+    ended = a && ["declined", "voided", "expired"].includes(a.status);
   const act = (op, label, question) => (
     <button
       disabled={busy}
@@ -577,50 +594,90 @@ export function Agreement({ d, o }) {
       {label}
     </button>
   );
-  const replace = "Cancel the current agreement and email a new one?";
+  const replace = quote
+    ? "Cancel the current quote and email a new one?"
+    : "Cancel the current agreement and email a new one?";
   return (
     <details>
-      <summary>Rental agreement</summary>
+      <summary>{quote ? "Quote" : "Rental agreement"}</summary>
       {message && <p role="alert">{message}</p>}
       <p>
         {!a
-          ? "Not sent yet."
+          ? draft
+            ? "Email this draft as a quote. When the customer signs it, the booking is reserved."
+            : "Not sent yet."
           : inStore
             ? "Waiting for the customer to sign in the store"
-            : agreementText[a.status] +
+            : (quote ? quoteText : agreementText)[a.status] +
               (a.status === "signed" ? " on " + a.signedAt : "") +
-              (a.reason ? ": " + a.reason : "")}
+              (a.accepted === "reserved" ? ". The booking is reserved." : "") +
+              (a.reason ? ": " + a.reason : "") +
+              (open && a.validUntil
+                ? " (valid until " + a.validUntil + ")"
+                : "")}
       </p>
-      {a?.outdated && (
+      {unbooked && (
         <p role="alert">
-          The booking changed after this agreement was sent. Send an updated one
-          if the customer should sign the new terms.
+          The customer accepted, but the booking is not reserved. {a.problem}
         </p>
       )}
-      {!canceled && !a && act("send", "Send by email")}
-      {!canceled &&
+      {a?.accepted === "reserved" && a.problem && (
+        <p role="alert">{a.problem}</p>
+      )}
+      {a?.payment && paymentText[a.payment] && <p>{paymentText[a.payment]}</p>}
+      {a?.outdated && !unbooked && (
+        <p role="alert">
+          The booking changed after this was sent. Send an updated one if the
+          customer should sign the new terms.
+        </p>
+      )}
+      {draft &&
+        (!a || ended || a.outdated || a.accepted === "unconfirmed") &&
+        act(
+          "quote",
+          a ? "Send an updated quote" : "Send quote for signature",
+          open ? replace : undefined,
+        )}
+      {!draft && !canceled && !a && act("send", "Send by email")}
+      {!draft &&
+        !canceled &&
         a &&
         ["declined", "voided"].includes(a.status) &&
         act("send", "Send a new agreement by email")}
-      {!canceled && inStore && act("send", "Send by email instead", replace)}
-      {!canceled &&
+      {!draft &&
+        !canceled &&
+        inStore &&
+        act("send", "Send by email instead", replace)}
+      {!draft &&
+        !canceled &&
         a?.status === "expired" &&
         act("send", "Send a new agreement by email", replace)}
-      {!canceled &&
+      {!draft &&
+        !canceled &&
         a?.outdated &&
         (a.status === "signed" ||
           (open && !inStore && a.status !== "expired")) &&
         act("send", "Send an updated agreement", replace)}
       {open && act("sync", "Check status")}
-      {open && act("void", "Cancel agreement", "Cancel this agreement?")}
-      {a?.status === "signed" && (
-        <p>
-          <a href={"/agreement?file=signed&id=" + o.id}>Signed agreement</a>
-          {" · "}
-          <a href={"/agreement?file=certificate&id=" + o.id}>
-            Audit certificate
-          </a>
-        </p>
+      {open &&
+        act(
+          "void",
+          quote ? "Cancel quote" : "Cancel agreement",
+          quote ? "Cancel this quote?" : "Cancel this agreement?",
+        )}
+      {[...(a?.status === "signed" ? [a] : []), ...(o.signedDocs || [])].map(
+        (v) => (
+          <p key={v.round}>
+            <a href={`/agreement?file=signed&id=${o.id}&round=${v.round}`}>
+              {v.kind === "quote" ? "Signed quote" : "Signed agreement"}
+            </a>
+            {" · "}
+            <a href={`/agreement?file=certificate&id=${o.id}&round=${v.round}`}>
+              Audit certificate
+            </a>
+            {v !== a && " (" + v.signedAt + ", replaced)"}
+          </p>
+        ),
       )}
     </details>
   );

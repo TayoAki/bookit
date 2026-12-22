@@ -355,7 +355,13 @@ export default function App() {
   }
   function go(n) {
     if (n === "Storefront") {
-      window.open("/?store=" + d.workspace.slug + (d.workspace.privateStore ? "&preview" : ""), "_blank", "noopener");
+      window.open(
+        "/?store=" +
+          d.workspace.slug +
+          (d.workspace.privateStore ? "&preview" : ""),
+        "_blank",
+        "noopener",
+      );
       toggle(false);
       return;
     }
@@ -856,7 +862,6 @@ export default function App() {
                     Pay {money(d.card.amount)} by card
                   </button>
                 )}
-
               </Empty>
             ) : (
               <>
@@ -1231,7 +1236,7 @@ export default function App() {
             <strong>{v}</strong>
             <small>{desc}</small>
             <Spark
-              color={["#2a6f9a","#269478","#df7659","#bd9029"][i]}
+              color={["#2a6f9a", "#269478", "#df7659", "#bd9029"][i]}
               values={Array.from({ length: 14 }, (_, j) => {
                 let a = date(j - 13);
                 return orders
@@ -1637,13 +1642,56 @@ export default function App() {
             <article className="ocean">
               <h2>Order activity</h2>
               <div className="ringrow">
-                <div className="ring" style={{"--ratio":100*inUse.length/Math.max(1,activeOrders.length)+"%"}}><strong>{activeOrders.length}</strong><span>Active orders</span></div>
-                <div><b>On rent</b><strong>{inUse.length}</strong><b>Other active</b><strong>{activeOrders.length-inUse.length}</strong></div>
+                <div
+                  className="ring"
+                  style={{
+                    "--ratio":
+                      (100 * inUse.length) / Math.max(1, activeOrders.length) +
+                      "%",
+                  }}
+                >
+                  <strong>{activeOrders.length}</strong>
+                  <span>Active orders</span>
+                </div>
+                <div>
+                  <b>On rent</b>
+                  <strong>{inUse.length}</strong>
+                  <b>Other active</b>
+                  <strong>{activeOrders.length - inUse.length}</strong>
+                </div>
               </div>
             </article>
-            <article className="trend"><div className="row between"><h2>Rental revenue</h2><small>Last 30 days · by start date</small></div>
-              <div className="bars">{Array.from({length:10},(_,i)=>{const day=date(-29+i*3);return {day,value:recent.filter(o=>o.start>=day&&o.start<=date(2,day)).reduce((n,o)=>n+o.paid,0)}}).map(({day,value},i,all)=><div key={day} title={fmt(day)+" · "+money(value)}><i style={{height:Math.max(2,100*value/Math.max(1,...all.map(x=>x.value)))+"%"}}/><small>{fmt(day)}</small></div>)}</div>
-              {!collected&&<p>No revenue in this period</p>}
+            <article className="trend">
+              <div className="row between">
+                <h2>Rental revenue</h2>
+                <small>Last 30 days · by start date</small>
+              </div>
+              <div className="bars">
+                {Array.from({ length: 10 }, (_, i) => {
+                  const day = date(-29 + i * 3);
+                  return {
+                    day,
+                    value: recent
+                      .filter((o) => o.start >= day && o.start <= date(2, day))
+                      .reduce((n, o) => n + o.paid, 0),
+                  };
+                }).map(({ day, value }, i, all) => (
+                  <div key={day} title={fmt(day) + " · " + money(value)}>
+                    <i
+                      style={{
+                        height:
+                          Math.max(
+                            2,
+                            (100 * value) /
+                              Math.max(1, ...all.map((x) => x.value)),
+                          ) + "%",
+                      }}
+                    />
+                    <small>{fmt(day)}</small>
+                  </div>
+                ))}
+              </div>
+              {!collected && <p>No revenue in this period</p>}
             </article>
           </div>
           {schedule()}
@@ -2640,10 +2688,7 @@ export default function App() {
         {!["Draft", "Canceled"].includes(x.status) && (
           <Cards d={d} o={x} total={total} />
         )}
-        {x.status !== "Draft" &&
-          (x.status !== "Canceled" || x.agreement) && (
-            <Agreement d={d} o={x} />
-          )}
+        {(x.status !== "Canceled" || x.agreement) && <Agreement d={d} o={x} />}
         {x.payments?.map((p, i) => (
           <small key={i}>
             {p.date} · {p.method} · {money(p.amount)}
@@ -2788,8 +2833,23 @@ export default function App() {
           >
             <I.Menu />
           </button>
-          <button className="identity" onClick={()=>show("Workspace")}><I.Layers/><span>{s.name}<small>Relay workspace</small></span></button>
-          <div className="primarynav">{names.slice(0,6).map(n=><button key={n} aria-pressed={tab===n} onClick={()=>go(n)}>{n}</button>)}<button onClick={()=>toggle(true)}>More <I.ChevronDown/></button></div>
+          <button className="identity" onClick={() => show("Workspace")}>
+            <I.Layers />
+            <span>
+              {s.name}
+              <small>Relay workspace</small>
+            </span>
+          </button>
+          <div className="primarynav">
+            {names.slice(0, 6).map((n) => (
+              <button key={n} aria-pressed={tab === n} onClick={() => go(n)}>
+                {n}
+              </button>
+            ))}
+            <button onClick={() => toggle(true)}>
+              More <I.ChevronDown />
+            </button>
+          </div>
           <div className="grow" />
           <button
             className="search"
@@ -2807,12 +2867,36 @@ export default function App() {
             <I.Bell />
             {queued.length > 0 && <i />}
           </button>
-          <button className="portrait" aria-label="Your account" onClick={()=>show("Workspace")}>{d.workspace.email.slice(0,2).toUpperCase()}</button>
+          <button
+            className="portrait"
+            aria-label="Your account"
+            onClick={() => show("Workspace")}
+          >
+            {d.workspace.email.slice(0, 2).toUpperCase()}
+          </button>
         </header>
         <div className="rail">
-        <button title="All tools" aria-label="All tools" onClick={()=>toggle(true)}><I.LayoutGrid/></button>
-        <button title="Business" aria-label="Business" onClick={()=>location.assign('/console')}><I.Building2/></button>
-        <button title="Settings" aria-label="Settings" onClick={()=>go("Settings")}><I.Settings/></button>
+          <button
+            title="All tools"
+            aria-label="All tools"
+            onClick={() => toggle(true)}
+          >
+            <I.LayoutGrid />
+          </button>
+          <button
+            title="Business"
+            aria-label="Business"
+            onClick={() => location.assign("/console")}
+          >
+            <I.Building2 />
+          </button>
+          <button
+            title="Settings"
+            aria-label="Settings"
+            onClick={() => go("Settings")}
+          >
+            <I.Settings />
+          </button>
         </div>
         <div className="body">
           <div className="row title between">
