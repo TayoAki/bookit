@@ -5,12 +5,15 @@ import {
   token,
   tx,
   one,
+  pool,
   session,
   need,
   audit,
   failure,
+  hits,
   mail,
   local,
+  visitorIp,
 } from "../../server/db.mjs";
 import {
   sweep,
@@ -38,6 +41,17 @@ import {
   standing,
 } from "../../server/contacts.mjs";
 import { welcome } from "../../server/emails.mjs";
+import {
+  base,
+  distance,
+  landOf,
+  milesProblem,
+  placeOf,
+  postalOf,
+  routeFacts,
+  samePlace,
+  unitOf,
+} from "../../server/places.mjs";
 import { getsOffers, offersText, signupView } from "../emails";
 
 import { verify, site, delivery } from "./delivery";
@@ -61,8 +75,16 @@ import {
   trigger,
   setStatus,
   shortages,
+  cleanCrews,
 } from "../ops";
-import { crewOrders, crewSees, crewView } from "./crew";
+import { crewMark, crewOrders, crewSees, crewView } from "./crew";
+import {
+  crewKinds,
+  customerFiles,
+  expiring,
+  fileCounts,
+  itemPhotos,
+} from "../../server/media.mjs";
 
 import fs from "node:fs";
 import { randomBytes, timingSafeEqual } from "node:crypto";
@@ -77,8 +99,19 @@ import {
   upfrontModes,
   lineText,
   missingCharge,
+  percent,
 } from "../lib";
-import { cleanAreas, deliveryQuote, postalIn } from "../areas";
+import {
+  byPlace,
+  cash,
+  cleanAreas,
+  cleanMiles,
+  deliveryQuote,
+  placeNote,
+  postalIn,
+  twoCodes,
+} from "../areas";
+import { personKey } from "../figures";
 import { contractKinds } from "../contract";
 export const dynamic = "force-dynamic";
 const check = (v, msg) => {
@@ -101,6 +134,54 @@ const next = (a) => Math.max(0, ...a.map((x) => x.id)) + 1;
 const storeSettings = ({ start, crews, limit, ...s }) => s;
 // A setup, travel or cleaning length: whole minutes, up to 30 days.
 const minutes = (v) => number(v || 0, 0, 43200);
+// How far a postal code is from where the store starts, in the unit its price is set in:
+// null for one we do not know, false when the store has nothing to measure with since it
+// moved to another country.
+const farFrom = (land, s, zip) =>
+  !s.miles
+    ? null
+    : s.miles.unit === unitOf(land) && placeOf(land, base(s))
+      ? distance(land, base(s), zip)
+      : false;
+// The delivery charge for an order. `d.geo` is set by the caller and never saved.
+const trip = (d, zip, r) =>
+  deliveryQuote(
+    d.settings,
+    zip,
+    r,
+    d.settings.miles ? d.geo.far(zip) : undefined,
+  );
+// Where the crews start and when. A field that was not sent keeps its value, for a page
+// that was opened before Relay had it.
+function startOf(b, old) {
+  if (
+    ["startAddress", "startZip", "startLeave", "stopTime"].every(
+      (k) => b[k] === undefined,
+    )
+  )
+    return old;
+  const sent = (k, v, was) => (b[k] === undefined ? was : v());
+  return {
+    address: sent("startAddress", () => str(b.startAddress, 400), old?.address),
+    zip: sent("startZip", () => str(b.startZip, 12), old?.zip),
+    leave: sent(
+      "startLeave",
+      () => {
+        check(
+          /^([01]\d|2[0-3]):[0-5]\d$/.test(b.startLeave),
+          "Choose when your first crew leaves.",
+        );
+        return b.startLeave;
+      },
+      old?.leave || "08:00",
+    ),
+    stop: sent(
+      "stopTime",
+      () => (b.stopTime === "" ? 15 : number(b.stopTime, 0, 240)),
+      old?.stop ?? 15,
+    ),
+  };
+}
 function mutate(d, b, publicOrder, user) {
   const { products, people, orders } = d;
   let o = orders.find((x) => x.id === b.id);
@@ -161,8 +242,7 @@ function mutate(d, b, publicOrder, user) {
             customerTax:
               b.customerTax == null || b.customerTax === ""
                 ? null
-                : number(Math.round(Number(b.customerTax) * 100), 0, 10000) /
-                  100,
+                : percent(b.customerTax),
             depositPolicy: [
               "Fixed amount",
               "Percentage",
@@ -251,6 +331,15 @@ function mutate(d, b, publicOrder, user) {
         b.upfront === "Percentage" ? 10000 : 10000000,
       ),
       upfrontMinimum: number(b.upfrontMinimum || 0),
+      crews:
+        b.crews === undefined
+          ? d.settings.crews
+          : cleanCrews(JSON.parse(b.crews), d.settings.crews),
+      start: startOf(b, d.settings.start),
+      miles:
+        b.miles === undefined
+          ? d.settings.miles
+          : cleanMiles(JSON.parse(b.miles || "null"), unitOf(d.geo.land)),
       balanceDays:
         b.balanceDays == null || b.balanceDays === ""
           ? null
@@ -263,8 +352,17 @@ function mutate(d, b, publicOrder, user) {
       terms: str(b.terms, 2000),
       minimum: number(b.minimum || 1, 1, 365),
       lead: number(b.lead || 0, 0, 365),
-      tax: number(b.tax, 0, 10000) / 100,
+      // `tax` is in hundredths of a percent, as pages opened before an update send it.
+      tax:
+        b.taxRate == null ? number(b.tax, 0, 10000) / 100 : percent(b.taxRate),
+      taxDelivery:
+        b.taxDelivery == null
+          ? d.settings.taxDelivery !== false
+          : b.taxDelivery !== "no",
     };
+    // The price by distance has to work for a customer who asks for it today.
+    const problem = d.geo.problem();
+    check(!problem, problem);
     return;
   }
   if (["product", "customer"].includes(b.op)) {
@@ -297,6 +395,10 @@ function mutate(d, b, publicOrder, user) {
       a.splice(a.indexOf(r), 1);
       return;
     }
+    // An item from before there could be several photos has one in `photo`, until the worker
+    // moves it (server/media.mjs). Who sends that one sends none of the new, and must not
+    // remove them: their page may be older than the move.
+    const photos = b.photo && !b.photos?.length ? undefined : b.photos;
     let item = stock
       ? {
           name: str(b.name),
@@ -368,7 +470,8 @@ function mutate(d, b, publicOrder, user) {
           deposit: number(b.deposit || 0),
           barcode: str(b.barcode),
           art: str(b.art),
-          photo: str(b.photo, 500000),
+          photos: photos || r?.photos || [],
+          photo: photos || r?.photos?.length ? "" : str(b.photo, 500000),
         }
       : person();
     check(item.name, "A name is required.");
@@ -408,6 +511,7 @@ function mutate(d, b, publicOrder, user) {
           ),
         "Use a PNG, WebP or JPEG photo.",
       );
+      if (r && r.photo !== item.photo) delete r.photoStuck;
       check(
         !item.barcode ||
           !products.some((p) => p !== r && p.barcode === item.barcode),
@@ -588,11 +692,46 @@ function mutate(d, b, publicOrder, user) {
       "Select a customer.",
     );
     const zip = str(b.zip, 12);
-    const trip =
+    const quote =
       publicOrder && b.delivery
-        ? deliveryQuote(d.settings, zip, { ...b, start, end, lines })
+        ? trip(d, zip, { ...b, start, end, lines })
         : null;
-    check(!trip?.problem, trip?.problem);
+    let checkPlace;
+    if (quote && byPlace(d.settings)) {
+      check(!quote.missing, quote.problem);
+      const { land } = d.geo,
+        said = postalIn(b.address),
+        // Five digits at the end can also be the number of an apartment.
+        known = said && (!land || placeOf(land, said));
+      check(!known || samePlace(land, said, zip), twoCodes(said, zip));
+      checkPlace = !known || undefined;
+    }
+    check(!quote?.problem, quote?.problem);
+    // The customer agreed to the price they saw. `feeSeen` is null when the page could not
+    // work it out; pages from before the price by distance do not send it.
+    if (
+      quote &&
+      !b.quote &&
+      b.feeSeen !== undefined &&
+      b.feeSeen !== quote.fee
+    ) {
+      const now = quote.fee ? cash(d.settings, quote.fee) : "free";
+      throw Object.assign(
+        Error(
+          b.feeSeen === null && quote.far !== undefined
+            ? "Delivery is " + now + ". Press again to accept."
+            : "The delivery price changed to " +
+                now +
+                ". Refresh to review before booking.",
+        ),
+        // The distance is what a page needs to work the same price out itself.
+        { status: 400, more: { distance: quote.far } },
+      );
+    }
+    const far =
+      b.delivery && d.settings.miles
+        ? d.geo.far(zip || postalIn(b.address))
+        : null;
     let r = {
       id: o?.id || next(orders),
       c,
@@ -633,7 +772,7 @@ function mutate(d, b, publicOrder, user) {
           }),
       pct: publicOrder ? 0 : number(b.pct || 0, 0, 10000),
       tags: publicOrder ? "" : str(b.tags),
-      fee: publicOrder ? trip?.fee || 0 : number(b.fee || 0),
+      fee: publicOrder ? quote?.fee || 0 : number(b.fee || 0),
       extras: publicOrder
         ? []
         : (b.extras || []).map((l) => {
@@ -650,7 +789,12 @@ function mutate(d, b, publicOrder, user) {
       delivery: !!b.delivery,
       address: str(b.address, 400),
       zip,
-      area: trip ? trip.area : str(b.area, 60),
+      area: quote ? quote.area : str(b.area, 60),
+      distance:
+        typeof far === "number"
+          ? { n: far, unit: d.settings.miles.unit }
+          : undefined,
+      checkPlace,
       rush: slot.rush,
       answer: str(b.answer, 500),
       question: d.settings.question,
@@ -667,9 +811,19 @@ function mutate(d, b, publicOrder, user) {
       !o?.held || o.deposit === r.deposit,
       "Release the current deposit first.",
     );
+    // Often the change itself is small, and the total falls because the store's tax or
+    // prices changed since. The amount says what to do.
+    const back = r.paid - total(r),
+      amount = (cents) => cash(d.settings, cents);
     check(
-      total(r) >= r.paid,
-      "Refund the difference before changing this order.",
+      back <= 0,
+      "This order now comes to " +
+        amount(total(r)) +
+        " and " +
+        amount(r.paid) +
+        " is paid. Refund " +
+        amount(back) +
+        " first, then change it.",
     );
     // Moved to a later date: the balance reminder is due again nearer that date.
     if (o && o.start !== start) r.balanceSent = null;
@@ -707,7 +861,11 @@ function mutate(d, b, publicOrder, user) {
     );
     o.paid += amount;
     trigger(d, o, "Payment");
-    (o.payments ??= []).push({ amount, date: date(), method: str(b.method) });
+    (o.payments ??= []).push({
+      amount,
+      date: d.today || date(),
+      method: str(b.method),
+    });
     return;
   }
   check(b.op === "status", "This transition is unavailable.");
@@ -720,6 +878,43 @@ function mutate(d, b, publicOrder, user) {
   );
 }
 
+// How far a visitor's postal code is, for the delivery price at checkout. They ask while
+// they type, so this does not wait for the store's row, and each visitor has a limit.
+async function visitorDistance(req, zip) {
+  const slug = req.nextUrl.searchParams.get("store") || "",
+    ip = visitorIp(req);
+  need(
+    !ip || (await hits("distance:" + hash(slug + " " + ip))) <= 60,
+    "Try again in five minutes.",
+    429,
+  );
+  const w = await one(
+    pool,
+    "select id,plan,state,trial,grace,suspended,config,data->'settings' as settings from spaces where slug=$1",
+    slug,
+  );
+  need(w, "Store unavailable", 404);
+  const own =
+    req.nextUrl.searchParams.has("preview") &&
+    (await session(pool, req))?.space === w.id;
+  need(own || (w.config.published !== false && valid(w)), "Store offline", 404);
+  const s = w.settings;
+  if (s.accounts === "Browse" && !own)
+    need(
+      await tx(async (c) => {
+        await scope(c, w.id);
+        return one(
+          c,
+          "select cid from visitors join clients using(space,cid) where token=$1 and expires>$2 and enabled=1",
+          hash(req.cookies.get("relay_customer_" + slug)?.value || ""),
+          Date.now(),
+        );
+      }),
+      "Sign in to continue.",
+      400,
+    );
+  return s.delivery ? farFrom(landOf({ ...w, data: w }), s, zip) : null;
+}
 async function handle(req) {
   try {
     const post = req.method === "POST",
@@ -727,13 +922,19 @@ async function handle(req) {
       shop = post
         ? ["cartHold", "dropHold", "request", "estimate", ...actions].includes(
             b.op,
-          )
+          ) ||
+          (b.op === "distance" && !b.workspace)
         : req.nextUrl.searchParams.has("shop");
     const bucket = await guard(req, b, { shop });
     if (b.op === "logout")
       return Response.json(
         { error: "Sign out from workspace settings" },
         { status: 400 },
+      );
+    if (shop && b.op === "distance")
+      return Response.json(
+        { distance: await visitorDistance(req, b.zip) },
+        { headers: { "Cache-Control": "no-store" } },
       );
     const response = await tx(async (c) => {
       const staffUser = shop ? null : await session(c, req);
@@ -758,6 +959,9 @@ async function handle(req) {
                 "payment",
                 "credit",
                 "count",
+                "assign",
+                "sequence",
+                "distance",
               ].includes(b.op)) ||
             // A crew hands over, takes back and collects what is due, nothing else.
             (staffUser.kind === "Crew" &&
@@ -1045,6 +1249,7 @@ async function handle(req) {
                   .filter(Boolean)
                   .join(" · "),
                 "Total " + money(w, total(order)),
+                placeNote(order),
                 order.answer && order.question + " " + order.answer,
                 order.note && "Note: " + order.note,
                 "",
@@ -1075,7 +1280,14 @@ async function handle(req) {
           c,
           w.id,
           staffUser?.email || "Store",
-          b.op + (b.id ? " #" + b.id : ""),
+          b.op +
+            (b.id
+              ? " #" + b.id
+              : b.op === "assign"
+                ? " #" + [...new Set(b.jobs.map((v) => v.id))].join(", #")
+                : b.op === "sequence"
+                  ? " " + b.day
+                  : ""),
         );
       }
       const reply = (data, status = 200, cookie) =>
@@ -1104,6 +1316,26 @@ async function handle(req) {
             b.op !== "status" ||
             crewSees(w.data, staffUser, o, b.status === "Out" ? "out" : "back"),
           "Another crew has this job.",
+        );
+        // Their own tap got through although the answer never reached them, or a colleague
+        // was first.
+        need(
+          !b.crew ||
+            b.op !== "status" ||
+            !(b.status === "Out" ? ["Out", "Returned"] : ["Returned"]).includes(
+              o.status,
+            ),
+          "Order #" +
+            b.id +
+            " is already marked " +
+            (b.status === "Out" ? "delivered" : "collected") +
+            ".",
+          409,
+        );
+        need(
+          !b.crew || b.seen === undefined || b.seen === crewMark(o),
+          "The office changed this order. Look at it again.",
+          409,
         );
         need(
           !o?.checkout &&
@@ -1134,6 +1366,15 @@ async function handle(req) {
       Object.defineProperty(d, "ownContracts", { value: contractKinds(w) });
       // The store's own date, which is not always the server's.
       Object.defineProperty(d, "today", { value: clock(w).today });
+      // The country of its postal codes, and how far one is from where the crews start.
+      const land = landOf(w);
+      Object.defineProperty(d, "geo", {
+        value: {
+          land,
+          far: (zip) => farFrom(land, d.settings, zip),
+          problem: () => milesProblem({ config: w.config, data: d }),
+        },
+      });
       init(d);
       const portal = await accounts(c, d, req, w.slug);
       if (shop && actions.includes(b.op)) {
@@ -1239,6 +1480,7 @@ async function handle(req) {
           c: portal.user?.id || null,
           id: null,
           fee: 0,
+          feeName: "Delivery",
           code: str(b.code).toUpperCase(),
           lines: b.lines.map((l) => {
             const p = d.products.find((p) => p.visible && p.id === l.id);
@@ -1247,13 +1489,27 @@ async function handle(req) {
           }),
         };
         check(duration(r) > 0, "Choose valid dates.");
-        if (b.delivery) r.fee = deliveryQuote(d.settings, b.zip, r).fee || 0;
+        if (b.delivery) r.fee = trip(d, b.zip, r).fee || 0;
         priceOrder(d, r, b.email, true);
 
         return reply({ discount: r.discount });
       }
+      // Staff ask while they type an order, and the owner also about a start that is not
+      // saved yet.
+      if (b.op === "distance")
+        return reply({
+          distance:
+            staffUser.kind === "Owner" && b.from !== undefined
+              ? distance(land, b.from, b.zip)
+              : d.geo.far(b.zip),
+        });
       if (post) {
-        if (!shop && b.rev !== d.rev) {
+        // These say what a job is, whatever else changed meanwhile, so that two crews and
+        // the office can work at the same time. A crew sends what it saw of the order.
+        const alone =
+          ["assign", "sequence"].includes(b.op) ||
+          (b.crew && b.op === "status" && b.seen !== undefined);
+        if (!shop && !alone && b.rev !== d.rev) {
           return reply(
             { error: "Orders or settings changed. Refresh before saving." },
             409,
@@ -1266,6 +1522,7 @@ async function handle(req) {
           d.settings.open = true;
           // Delivery areas have order minimums the sample item may not reach.
           d.settings.areas = [];
+          d.settings.miles = null;
           const { deliveryOnly, clock, opens, closes } = d.settings;
           const testId = mutate(
             d,
@@ -1312,12 +1569,9 @@ async function handle(req) {
           need(staffUser.kind === "Owner");
           const p = d.people.find((v) => v.id === b.id),
             address = (v) => str(v, 300).toLowerCase(),
-            // A guest who booked three times is on the list three times.
-            theirs = d.people.filter(
-              (v) =>
-                v === p ||
-                (address(p?.email) && address(v.email) === address(p.email)),
-            ),
+            // A guest who booked three times is on the list three times. The same rule as
+            // on the customer's page, so the question there names who goes.
+            theirs = d.people.filter((v) => p && personKey(v) === personKey(p)),
             ids = theirs.map((v) => v.id),
             logins = (
               await c.query(
@@ -1345,8 +1599,9 @@ async function handle(req) {
                   o.checkout ||
                   o.held ||
                   (o.status === "Canceled"
-                    ? rainCheck(o) > 0
-                    : o.paid > 0 && o.status !== "Returned"),
+                    ? rainCheck(o, d.today) > 0
+                    : o.paid > 0 &&
+                      !["Returned", "Archived"].includes(o.status)),
               ),
             "Resolve open bookings and balances first.",
             409,
@@ -1374,6 +1629,10 @@ async function handle(req) {
             [w.id, gone.emails, gone.ids],
           );
           await forgetContacts(c, w.id, gone.emails);
+          await c.query(
+            "delete from media where space=$1 and booking=any($2::int[])",
+            [w.id, gone.orders.map((o) => o.id)],
+          );
           d.people = d.people.map((v) =>
             gone.ids.includes(v.id)
               ? {
@@ -1382,6 +1641,9 @@ async function handle(req) {
                   email: "",
                   phone: "",
                   discount: 0,
+                  // One person still, for the reports. The lowest number: a new customer
+                  // never gets it while another of these records is there.
+                  ...(ids.length > 1 ? { same: Math.min(...ids) } : {}),
                 }
               : v,
           );
@@ -1409,8 +1671,11 @@ async function handle(req) {
           d.documents = d.documents.filter(
             (v) => !gone.ids.includes(v.order.c) || v.final,
           );
-        } else if (shop || !(await portal.admin(b)))
+        } else if (shop || !(await portal.admin(b))) {
+          if (!shop && b.op === "product" && !b.remove)
+            b.photos = await itemPhotos(c, w.id, b.photos);
           id = mutate(d, b, shop, portal.user);
+        }
         if (d.products.length > w.data.products.length)
           checkUsage(w, d.products.length);
         d.rev++;
@@ -1422,6 +1687,10 @@ async function handle(req) {
           await contact(c, w.id, portal.user.email),
           standing(d, portal.user.email),
         );
+      if (profile) {
+        const files = await customerFiles(c, w.id, portal.user.id);
+        for (const o of profile.orders) o.files = files[o.id] || [];
+      }
       const staff = shop
         ? null
         : {
@@ -1444,6 +1713,11 @@ async function handle(req) {
               // The Emails page; its own route checks this too (server/email-pages.mjs).
               emails: ["Owner", "Manager"].includes(staffUser.kind),
               plan: w.plan,
+              postal: postalOf(w),
+              // Customers get no delivery price: for those who can do something about it.
+              priceless:
+                ["Owner", "Manager"].includes(staffUser.kind) &&
+                d.geo.problem(),
             },
           };
 
@@ -1496,6 +1770,7 @@ async function handle(req) {
                     related,
                     relatedKits,
                     lots,
+                    photoStuck,
                     ...p
                   }) => ({
                     lots: lots?.map(({ qty, start, end }) => ({
@@ -1547,8 +1822,19 @@ async function handle(req) {
               sign,
             }
           : staffUser.kind === "Crew"
-            ? crewView(d, { workspace: staff.workspace, staff: staffUser })
-            : { ...d, ...staff },
+            ? crewView(d, {
+                workspace: staff.workspace,
+                staff: staffUser,
+                route: routeFacts(w, d, crewOrders(d, staffUser)),
+                files: await fileCounts(c, w.id, crewKinds),
+              })
+            : {
+                ...d,
+                ...staff,
+                route: routeFacts(w, d, d.orders),
+                files: await fileCounts(c, w.id),
+                expiring: await expiring(c, w.id, d),
+              },
       );
     });
     return response;

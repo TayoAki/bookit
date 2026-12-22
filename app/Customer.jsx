@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import countries from "./countries.json";
-import { postalIn } from "./areas";
+import { postal, twoCodes, typedCode } from "./areas";
 function Country(props) {
   return (
     <label>
@@ -123,7 +123,7 @@ export function CustomerTerms({ person }) {
             name="customerTax"
             placeholder="Use store rate"
             type="number"
-            step=".01"
+            step=".001"
             min={0}
             max={100}
             defaultValue={person.customerTax ?? ""}
@@ -181,10 +181,19 @@ export function CustomerTerms({ person }) {
 export function Destination({ profile, zip, setZip }) {
   const [address, set] = useState(profile?.address || "");
   useEffect(() => {
-    const found = postalIn(address);
+    const found = typedCode(address);
     if (setZip && found && found !== zip) setZip(found);
     // Only a new address changes the code; a code typed by hand stays.
   }, [address]);
+  // "33701-1234" and "33701" are one place. The server has the last word (samePlace).
+  const said = postal(typedCode(address)),
+    typed = postal(zip),
+    clash =
+      setZip &&
+      said &&
+      typed.length >= Math.min(said.length, 5) &&
+      !said.startsWith(typed) &&
+      !typed.startsWith(said);
   return (
     <>
       {!!profile?.addresses?.length && (
@@ -231,6 +240,7 @@ export function Destination({ profile, zip, setZip }) {
           />
         </label>
       )}
+      {clash && <p role="alert">{twoCodes(said, zip)}</p>}
     </>
   );
 }

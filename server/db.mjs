@@ -1,6 +1,7 @@
 import pg from "pg";
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
+import { hostName, ours } from "./host.mjs";
 export const pool = (globalThis.relayPool ??= new pg.Pool({
   connectionString: process.env.DATABASE_URL,
   ...(process.env.RELAY_RUNTIME === "1"
@@ -43,6 +44,11 @@ export async function one(c, sql, ...args) {
     ).rows[0].data;
   return row;
 }
+// The columns of a store, as `s`, for what does not need its items, customers and orders:
+// for a store with 5,000 orders those take most of a second to read. It has the settings
+// in data and the number of its items. Never write such a store back.
+export const brief =
+  "s.id,s.slug,s.plan,s.state,s.trial,s.grace,s.suspended,s.domain,s.config,s.prefs,s.emails,jsonb_build_object('settings',s.data->'settings') as data,(select count(*)::int from products p where p.space=s.id) as items";
 export function need(ok, message = "Access denied", status = 403) {
   if (!ok) throw Object.assign(Error(message), { status });
 }
@@ -131,10 +137,26 @@ export function visitorIp(req) {
     ? null
     : ip || "127.0.0.1";
 }
-// The origin a request may come from, or null.
+// The id of the store that has proven that this host name is its own (domains.mjs).
+export const spaceAt = async (host) =>
+  (
+    await one(
+      pool,
+      "select space from store_domains where (host=$1 or other=$1) and proof is not null order by host=$1 desc limit 1",
+      hostName(host),
+    )
+  )?.space;
+// The origin a request may come from, or null: Relay's own, or a store's own address when
+// the request came to that same address. The browser fills in both, so another website can
+// never pass for a store. Whose address it is was proven once (domains.mjs).
 export async function originOk(req) {
   const origin = req.headers.get("origin");
-  return origin && origin === process.env.RELAY_ORIGIN ? origin : null;
+  if (!origin) return null;
+  if (origin === process.env.RELAY_ORIGIN) return origin;
+  const host = hostName(req.headers.get("host"));
+  return origin === "https://" + host && !ours(host) && (await spaceAt(host))
+    ? origin
+    : null;
 }
 // `shop`: a request from a store's own pages, which may also be on the store's domain.
 export async function guard(req, b, { shop = false } = {}) {
@@ -223,6 +245,8 @@ export function failure(e) {
         : e.code === "23505"
           ? "That email or store address is already in use."
           : "Operation failed. Try again.",
+      // What the page needs to go on after this refusal.
+      ...(e.status ? e.more : {}),
     },
     { status: e.status || 400 },
   );

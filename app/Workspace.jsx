@@ -1,11 +1,10 @@
 import { useState, useEffect } from "react";
 import { HOLD_DAYS, holdMayLapse, dueNow, missingCharge } from "./lib";
+import { storeSlug } from "./here";
 export const endpoint = (pub) =>
   pub
     ? "/api?shop&store=" +
-      encodeURIComponent(
-        new URLSearchParams(location.search).get("store") || "",
-      ) +
+      encodeURIComponent(storeSlug()) +
       (new URLSearchParams(location.search).has("preview") ? "&preview" : "")
     : "/api";
 async function request(data, path = "/team") {
@@ -145,9 +144,36 @@ export function SignIn() {
 const roles = ["Manager", "Clerk", "Crew", "Viewer"].map((r) => (
   <option key={r}>{r}</option>
 ));
+// Which jobs a Crew sign-in sees: every crew's, or one crew's only.
+const onlyFor = (crews, id) =>
+  crews.some((c) => c.id === id)
+    ? "Only " + crews.find((c) => c.id === id).name
+    : "A crew that was removed";
+const CrewTie = ({ label, name, crews, value, change }) => (
+  <select
+    aria-label={label}
+    name={name}
+    {...(change
+      ? { value, onChange: (e) => change(e.target.value) }
+      : { defaultValue: "" })}
+  >
+    <option value="">All jobs</option>
+    {crews.map((c) => (
+      <option key={c.id} value={c.id}>
+        Only {c.name}
+      </option>
+    ))}
+    {value && !crews.some((c) => c.id === value) && (
+      <option value={value} disabled>
+        {onlyFor(crews, value)}
+      </option>
+    )}
+  </select>
+);
 export function Workspace({ d, go }) {
   const [w, set] = useState(),
     [message, msg] = useState(""),
+    [asked, ask] = useState("Viewer"),
     [busy, wait] = useState(false);
   async function act(op, f = {}) {
     wait(true);
@@ -286,6 +312,8 @@ export function Workspace({ d, go }) {
                 Crew see the jobs, what to bring and what is still owed at the
                 door, but no prices, revenue, reports or customer list. Viewers
                 have read access to business records.
+                {w.crews.length > 0 &&
+                  " Choose a crew for someone to show them only that crew’s jobs."}
               </p>
               {w.team.map((t) => (
                 <article key={t.who}>
@@ -293,7 +321,7 @@ export function Workspace({ d, go }) {
                   {t.kind === "Owner" ? (
                     <p>Owner</p>
                   ) : (
-                    <div className="row">
+                    <div className="row teamRow">
                       <select
                         aria-label={"Role for " + t.email}
                         value={t.kind}
@@ -303,6 +331,16 @@ export function Workspace({ d, go }) {
                       >
                         {roles}
                       </select>
+                      {t.kind === "Crew" && (w.crews.length > 0 || t.crew) && (
+                        <CrewTie
+                          label={"Jobs for " + t.email}
+                          crews={w.crews}
+                          value={t.crew || ""}
+                          change={(crew) =>
+                            act("role", { who: t.who, role: "Crew", crew })
+                          }
+                        />
+                      )}
                       <button
                         onClick={() =>
                           act("remove", { who: t.who, role: t.kind })
@@ -316,7 +354,8 @@ export function Workspace({ d, go }) {
               ))}
               {w.pending.map((t) => (
                 <article key={t.email}>
-                  {t.email} · {t.role}{" "}
+                  {t.email} · {t.role}
+                  {t.crew && " · " + onlyFor(w.crews, t.crew)}{" "}
                   <button onClick={() => act("cancel", { email: t.email })}>
                     Cancel invite
                   </button>
@@ -329,10 +368,20 @@ export function Workspace({ d, go }) {
                 </label>
                 <label>
                   Role
-                  <select name="role" defaultValue="Viewer">
+                  <select
+                    name="role"
+                    value={asked}
+                    onChange={(e) => ask(e.target.value)}
+                  >
                     {roles}
                   </select>
                 </label>
+                {asked === "Crew" && w.crews.length > 0 && (
+                  <label>
+                    Jobs they see
+                    <CrewTie name="crew" crews={w.crews} />
+                  </label>
+                )}
                 <button disabled={busy}>Invite staff</button>
               </form>
               <details>
@@ -425,7 +474,7 @@ export function Cards({ d, o, total }) {
       </>
     );
   return (
-    <details>
+    <details className="screenOnly">
       <summary>Stripe payments</summary>
       {message && <p role="alert">{message}</p>}
       {!o ? (

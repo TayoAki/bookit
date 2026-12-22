@@ -62,6 +62,7 @@ if [ -z "${UPGRADE_DUMP:-}" ];then
  run <<'SQL' >/dev/null
 create function expect(ok boolean,what text) returns void language plpgsql as $$ begin if ok is not true then raise exception 'Upgrade: %',what;end if;end $$;
 select expect((select count(*)=3 from media where purpose='brand' and booking is null),'the files a store already has are its brand');
+select expect((select array_agg(host||' '||d.state order by host)=array['rent1.example.com cert','rent2.example.com cert'] from store_domains d join spaces s on s.id=space and domain=host where proof is not null),'a store keeps the address it already proved');
 insert into media(space,purpose,booking,kind,object_key) values('00000000-0000-0000-0000-000000000001','order',1024,'setup','store/setup');
 begin;
 select set_config('relay.space','00000000-0000-0000-0000-000000000001',true);
@@ -74,6 +75,7 @@ update spaces set data=jsonb_set(core_load(id,data),'{orders}','[]') where slug=
 commit;
 select expect((select count(*)=0 from media where booking=1024),'an order that goes takes its files with it');
 select expect((select array_agg(key)=array['store/setup'] from media_trash),'and the worker is told to delete them');
+select expect((select count(*)=2 from roles where crew is null),'everyone still sees every crew''s jobs');
 delete from sessions;delete from roles;
 delete from media where space='00000000-0000-0000-0000-000000000001';
 select expect((select count(*)=2 from media_trash),'only files in S3 are put in the trash');

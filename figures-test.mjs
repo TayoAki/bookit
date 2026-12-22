@@ -5,22 +5,26 @@ import {
   isDelivery,
   lineTotal,
   missingCharge,
+  percent,
   subtotal,
   tax,
   total,
   untaxedFee,
 } from "./app/lib.js";
 import {
+  byCustomer,
   counted,
   customerValues,
   moneyParts,
   newAndRepeat,
+  period,
+  periods,
   personKey,
   spread,
   taxParts,
   taxReport,
 } from "./app/figures.js";
-import { csv } from "./app/csv.js";
+import { csv, parseCSV } from "./app/csv.js";
 const sum = (list, of = (v) => v) => list.reduce((n, v) => n + of(v), 0);
 let seed = 7;
 const chance = () =>
@@ -92,6 +96,12 @@ function random(id) {
     add(o.kept, { pi: "dep", deposit: true });
     o.covered = int(0, Math.min(o.kept, missingCharge(o)));
   }
+  // Paid in full while it was bigger, and the difference refunded.
+  if (chance() < 0.15) {
+    const dropped = int(1, 20000);
+    add(total(o) - paid + dropped);
+    add(-dropped);
+  }
   for (let i = int(0, 5); i--;) {
     const due = total(o) - paid,
       back = paid - (o.kept || 0);
@@ -152,6 +162,15 @@ for (const o of many) {
     assert.equal(r.tax + r.taxed + r.untaxed + r.outside, r.amount, say());
     assert.equal(r.missing + r.deposits + r.canceled, r.outside, say());
   }
+  // Without missing pieces no money is said to be for them. (The app takes no refund of cash
+  // that was never paid, which a few of these orders have.)
+  let rent = 0;
+  const real = o.payments.every((r) => r.deposit || (rent += r.amount) >= 0);
+  if (real && !p.missing)
+    assert.ok(
+      rows.every((r) => !r.missing),
+      say(),
+    );
   assert.equal(
     sum(rows, (r) => r.amount),
     o.paid,
@@ -420,6 +439,59 @@ const paid = (o, ...rows) => ({
   assert.equal(lines.refunds, 0);
   assert.equal(lines.tax, 800);
 }
+// It fails a month later: that month gets back what the first one gave up.
+{
+  const o = paid(
+      base,
+      ["2026-04-01", 10800],
+      ["2026-04-02", -10800, { reversed: true }],
+      ["2026-05-02", 10800, { note: "Refund failed" }],
+    ),
+    by = (from, to) =>
+      taxReport(
+        { people: [], orders: [o] },
+        { from, to, basis: "Payment date" },
+      ).lines;
+  assert.deepEqual(
+    [by("2026-04-01", "2026-04-30"), by("2026-05-01", "2026-05-31")].map(
+      (l) => [l.tax, l.refunds],
+    ),
+    [
+      [0, 10800],
+      [800, -10800],
+    ],
+  );
+}
+// Paid in full in March, and in April half of it was dropped and refunded: March was a sale of
+// all of it, with its tax, and nothing here is a missing piece.
+{
+  const o = paid(base, ["2026-03-01", 21600], ["2026-04-01", -10800]),
+    d = { people: [], orders: [o] },
+    by = (from, to) => taxReport(d, { from, to, basis: "Payment date" });
+  const march = by("2026-03-01", "2026-03-31"),
+    april = by("2026-04-01", "2026-04-30");
+  assert.deepEqual(
+    [march, april].map((r) => [r.lines.taxable, r.lines.tax, r.lines.refunds]),
+    [
+      [20000, 1600, 0],
+      [-10000, -800, 10800],
+    ],
+  );
+  for (const r of [march, april]) assert.equal(r.outside.missing, 0);
+  // Given away in the end: all of it paid back.
+  const free = paid(
+    { ...base, discount: 10000 },
+    ["2026-03-01", 10800],
+    ["2026-04-01", -10800],
+  );
+  assert.deepEqual(
+    moneyParts(free).map((r) => [r.untaxed, r.missing]),
+    [
+      [10800, 0],
+      [-10800, 0],
+    ],
+  );
+}
 // $30 of missing pieces, half paid from a $15 deposit that was kept.
 {
   const o = {
@@ -511,6 +583,11 @@ assert.equal(
   "dana@example.com",
 );
 assert.equal(personKey({ id: 4, email: "" }), "#4");
+assert.equal(personKey({ id: 4, email: "", same: 2 }), "#2");
+assert.equal(
+  personKey({ id: 4, email: "a@example.com", same: 2 }),
+  "a@example.com",
+);
 {
   // Three guest records with one email are one person.
   const d = {
@@ -590,6 +667,26 @@ assert.equal(personKey({ id: 4, email: "" }), "#4");
   const split = newAndRepeat({ people: d.people, orders: both }, "", "");
   assert.deepEqual([split.first.revenue, split.again.revenue], [100, 200]);
 }
+// Two chairs were lost and paid for, then found. Giving that money back takes nothing from
+// the sales, and a refund after it does.
+{
+  const o = order(1, 1, "2026-05-01", {
+      lines: [{ id: 1, name: "Chair", qty: 10, rate: 1000, basis: "Fixed" }],
+      missing: [{ id: 1, qty: 2, amount: 1000 }],
+      paid: 11000,
+      payments: [
+        { date: "2026-05-02", amount: 12000, method: "Cash" },
+        { date: "2026-05-05", amount: -1000, method: "Cash" },
+      ],
+    }),
+    refunds = () =>
+      taxReport({ people: [], orders: [o] }, { basis: "Payment date" }).lines
+        .refunds;
+  assert.equal(refunds(), 0);
+  o.payments.push({ date: "2026-05-06", amount: -3000, method: "Cash" });
+  o.paid = 8000;
+  assert.equal(refunds(), 2000);
+}
 // A rain check moves money from one booking to the next, and counts once.
 {
   const d = {
@@ -600,8 +697,8 @@ assert.equal(personKey({ id: 4, email: "" }), "#4");
         paid: 0,
         raincheck: "2027-05-01",
         payments: [
-          { date: "2026-04-01", amount: 10000 },
-          { date: "2026-05-10", amount: -10000 },
+          { date: "2026-04-01", amount: 10000, method: "Cash" },
+          { date: "2026-05-10", amount: -10000, method: "Moved to #2" },
         ],
       }),
       order(2, 1, "2026-07-01", {
@@ -617,9 +714,119 @@ assert.equal(personKey({ id: 4, email: "" }), "#4");
   };
   const v = customerValues(d, "2026-06-10").get(1);
   assert.deepEqual([v.spent, v.credit, v.bookings], [13000, 3000, 1]);
+  // Nobody got money back: the first booking's was moved.
+  for (const canceledOn of ["2026-05-01", "2026-05-10", undefined]) {
+    d.orders[0].canceledOn = canceledOn;
+    assert.equal(taxReport(d, { basis: "Payment date" }).lines.refunds, 0);
+  }
   // Once it has run out it is money kept.
   assert.equal(customerValues(d, "2027-06-10").get(1).credit, 0);
 }
+
+// "Customer performance" adds up to what it added up to with one row for each record, in any
+// period, also now that records with one email are one row.
+{
+  const d = {
+    ...all,
+    people: all.people.map((p) => ({
+      ...p,
+      email: p.id % 3 ? "" : "guest" + (p.id % 6) + "@example.com",
+    })),
+  };
+  for (const [from, to] of [
+    ["", ""],
+    ["2026-05-08", "2026-05-20"],
+    ["2026-05-28", ""],
+    ["2027-01-01", "2027-12-31"],
+  ]) {
+    const within = (o) => (!from || o.start >= from) && (!to || o.start <= to),
+      open = d.orders.filter((o) => counted(o) && within(o)),
+      canceled = d.orders.filter(
+        (o) => o.status === "Canceled" && o.paid > 0 && within(o),
+      ),
+      rows = byCustomer(d, from, to);
+    assert.equal(
+      sum(rows, (r) => r.orders),
+      open.length,
+    );
+    assert.equal(
+      sum(rows, (r) => r.revenue),
+      sum([...open, ...canceled], (o) => o.paid),
+    );
+    assert.equal(
+      sum(rows, (r) => r.due),
+      sum(open, (o) => total(o) - o.paid),
+    );
+    assert.ok(rows.every((r, i) => !i || rows[i - 1].revenue >= r.revenue));
+  }
+  assert.equal(
+    byCustomer(d).length,
+    new Set(
+      d.orders
+        .filter((o) => counted(o) || (o.status === "Canceled" && o.paid > 0))
+        .map((o) => personKey(d.people.find((p) => p.id === o.c))),
+    ).size,
+  );
+}
+{
+  const d = {
+    people: [
+      { id: 1, name: "Ann", email: "ann@example.com" },
+      { id: 2, name: "Ann Lee", email: "ANN@example.com" },
+      { id: 3, name: "Bo", email: "" },
+      { id: 4, name: "Never booked", email: "" },
+    ],
+    orders: [
+      order(1, 1, "2026-05-01", { paid: 4000 }),
+      order(2, 2, "2026-05-03", { paid: 10000 }),
+      order(3, 3, "2026-05-04", { status: "Canceled", paid: 500 }),
+      order(4, 3, "2026-06-04", { status: "Requested" }),
+    ],
+  };
+  const each = total(d.orders[0]);
+  assert.deepEqual(
+    byCustomer(d).map((r) => [r.orders, r.revenue, r.average, r.due]),
+    [
+      [2, 14000, each, 2 * each - 14000],
+      [0, 500, 0, 0],
+    ],
+  );
+}
+
+// Periods end on the last day of their month, whichever year that is in.
+assert.deepEqual(
+  periods.map((name) => period(name, "2026-08-31")),
+  [
+    ["", ""],
+    ["2026-08-01", "2026-08-31"],
+    ["2026-07-01", "2026-07-31"],
+    ["2026-07-01", "2026-09-30"],
+    ["2026-04-01", "2026-06-30"],
+    ["2026-01-01", "2026-12-31"],
+    ["2025-01-01", "2025-12-31"],
+  ],
+);
+assert.deepEqual(period("Last month", "2027-01-15"), [
+  "2026-12-01",
+  "2026-12-31",
+]);
+assert.deepEqual(period("Last quarter", "2027-02-15"), [
+  "2026-10-01",
+  "2026-12-31",
+]);
+assert.deepEqual(period("Last month", "2028-03-31"), [
+  "2028-02-01",
+  "2028-02-29",
+]);
+assert.deepEqual(period("Dates", "2026-08-31"), ["", ""]);
+
+// A tax rate keeps three decimals.
+assert.deepEqual(
+  ["8.875", 7, "0", 100, 9.97549, 0.1 + 0.2].map(percent),
+  [8.875, 7, 0, 100, 9.975, 0.3],
+);
+for (const v of ["", " ", null, "-1", 100.001, "seven", NaN, undefined, {}])
+  assert.throws(() => percent(v), /Enter a tax rate from 0 to 100\./);
 
 // Spreadsheets: numbers stay numbers, text cannot be a formula.
 assert.equal(
@@ -631,4 +838,62 @@ assert.equal(
   ]),
   '"Order","Name","Total"\r\n12,"\'=HYPERLINK(""x"")",-49.95\r\n"\'-12","Ann, Bo",""\r\n"NaN","\'+1 727",0',
 );
+// The customer export goes back in: the figures after the first four columns are left alone.
+const people = ["Name", "Email", "Phone", "Tags"],
+  read = (rows, headers = people) => parseCSV("\uFEFF" + csv(rows), headers);
+assert.deepEqual(
+  read([
+    [...people, "Bookings", "Total spent", "Owes"],
+    ['Ann "Bo" Lee, Jr', "ann@example.com", "+1 727 555 0101", "VIP", 3, 45, 0],
+    ["=Sam", "", "", "", 0, 0, ""],
+  ]),
+  [
+    {
+      name: 'Ann "Bo" Lee, Jr',
+      email: "ann@example.com",
+      phone: "+1 727 555 0101",
+      tags: "VIP",
+    },
+    { name: "=Sam", email: "", phone: "", tags: "" },
+  ],
+);
+// A file with only the four columns, as before.
+assert.equal(read([people, ["Ann", "", "", ""]]).length, 1);
+assert.deepEqual(
+  read(
+    [
+      ["Name", "Category", "Rate", "Stock"],
+      ["Chair", "Seats", 2.5, 40],
+    ],
+    ["Name", "Category", "Rate", "Stock"],
+  ),
+  [{ name: "Chair", category: "Seats", rate: 250, stock: 40 }],
+);
+for (const [rows, words] of [
+  [
+    [
+      ["Email", "Name", "Phone", "Tags"],
+      ["a", "b", "c", "d"],
+    ],
+    /column names/,
+  ],
+  [
+    [
+      ["Name", "Email", "Phone"],
+      ["a", "b", "c"],
+    ],
+    /column names/,
+  ],
+  [
+    [
+      [...people, "Owes"],
+      ["Ann", "", "", ""],
+    ],
+    /Check row 2/,
+  ],
+  [[people, ["", "ann@example.com", "", ""]], /Check row 2/],
+  [[people], /1 to 500/],
+])
+  assert.throws(() => read(rows), words);
+assert.throws(() => parseCSV('Name,Email,Phone,Tags\n"Ann,,,', people), /quot/);
 console.log("figures: all assertions passed");

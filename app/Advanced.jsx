@@ -1,7 +1,16 @@
-import { csv } from "./csv";
+import { csv, parseCSV } from "./csv";
 import { billDays, lineTotal } from "./lib";
 import { useState } from "react";
 import { date, days, total, left } from "./lib";
+import {
+  byCustomer,
+  counted,
+  newAndRepeat,
+  period,
+  periods,
+  spread,
+} from "./figures";
+import SalesTax from "./SalesTax";
 import { TimeSettings, DeliverySettings, DepositSettings } from "./Operations";
 export function download(name, headers, rows) {
   const a = document.createElement("a");
@@ -179,18 +188,25 @@ export function Rules({ x, patch }) {
 export function Reports({ d, money, table, exportCSV }) {
   const [type, choose] = useState("Equipment performance"),
     [start, from] = useState(""),
-    [end, until] = useState("");
-  const within = (o) =>
-    (!start || o.start >= start) && (!end || o.start <= end);
+    [end, until] = useState(""),
+    [range, name] = useState("All dates");
+  // "Dates" leaves the two dates as they are, to change by hand.
+  function pick(k) {
+    name(k);
+    if (k === "Dates") return;
+    const [a, b] = period(k);
+    from(a);
+    until(b);
+  }
   const orders = d.orders.filter(
-      (o) =>
-        !["Canceled", "Requested", "Draft"].includes(o.status) && within(o),
-    ),
-    // Payments kept, or owed as rain checks, on canceled bookings are money received.
-    canceled = d.orders.filter(
-      (o) => o.status === "Canceled" && o.paid > 0 && within(o),
-    );
-  let columns, rows;
+    (o) =>
+      counted(o) && (!start || o.start >= start) && (!end || o.start <= end),
+  );
+  // Money stays a number until it is shown, so a spreadsheet can add it up.
+  const cash = (cents) => ({ cents });
+  let columns,
+    rows,
+    note = "";
   if (type === "Equipment performance") {
     columns = ["Equipment", "Orders", "Unit days", "Rental charges"];
     rows = d.products.map((p) => {
@@ -207,7 +223,7 @@ export function Reports({ d, money, table, exportCSV }) {
         p.name,
         a.length,
         a.reduce((v, l) => v + l.n, 0),
-        money(a.reduce((v, l) => v + l.charge, 0)),
+        cash(a.reduce((v, l) => v + l.charge, 0)),
       ];
     });
   } else if (type === "Availability") {
@@ -224,27 +240,42 @@ export function Reports({ d, money, table, exportCSV }) {
       return [p.name, capacity, free, capacity - free];
     });
   } else if (type === "Customer performance") {
-    columns = ["Customer", "Orders", "Revenue", "Due"];
-    rows = d.people.map((p) => {
-      let a = orders.filter((o) => o.c === p.id);
-      return [
-        p.name,
-        a.length,
-        money(
-          [...a, ...canceled.filter((o) => o.c === p.id)].reduce(
-            (v, o) => v + o.paid,
-            0,
-          ),
-        ),
-        money(a.reduce((v, o) => v + total(o) - o.paid, 0)),
-      ];
-    });
+    columns = ["Customer", "Orders", "Revenue", "Average", "Due"];
+    rows = byCustomer(d, start, end).map((v) => [
+      v.name,
+      v.orders,
+      cash(v.revenue),
+      cash(v.average),
+      cash(v.due),
+    ]);
+  } else if (type === "New and repeat customers") {
+    columns = ["Booking", "Customers", "Bookings", "Revenue", "Share"];
+    const { all, ...v } = newAndRepeat(d, start, end),
+      parts = [
+        ["First booking", v.first],
+        ["Came back", v.again],
+        ["Kept from canceled bookings", v.kept],
+      ],
+      // Whole percentages that add up to 100.
+      shares = spread(
+        all.revenue ? 100 : 0,
+        parts.map(([, r]) => r.revenue),
+      );
+    rows = [...parts, ["All", all]].map(([name, r], i) => [
+      name,
+      r.customers,
+      r.bookings,
+      cash(r.revenue),
+      (shares[i] ?? (all.revenue ? 100 : 0)) + "%",
+    ]);
+    note =
+      "Relay only knows bookings made in Relay. A regular from before counts as new once.";
   } else if (type === "Payments") {
     columns = ["Date", "Order", "Method", "Amount"];
     rows = d.orders.flatMap((o) =>
       (o.payments || [])
         .filter((p) => (!start || p.date >= start) && (!end || p.date <= end))
-        .map((p) => [p.date, o.id, p.method, money(p.amount)]),
+        .map((p) => [p.date, o.id, p.method, cash(p.amount)]),
     );
   } else {
     columns = ["Order", "Pickup", "Return", "Discount", "Total", "Due"];
@@ -252,64 +283,117 @@ export function Reports({ d, money, table, exportCSV }) {
       o.id,
       [o.start, o.fromTime].filter(Boolean).join(" "),
       [o.end, o.toTime].filter(Boolean).join(" "),
-      money(o.discount || 0),
-      money(total(o)),
-      money(total(o) - o.paid),
+      cash(o.discount || 0),
+      cash(total(o)),
+      cash(total(o) - o.paid),
     ]);
   }
+  const controls = (
+    <>
+      <select
+        aria-label="Report"
+        value={type}
+        onChange={(e) => {
+          choose(e.target.value);
+          if (e.target.value === "Sales tax" && !start && !end)
+            pick("Last month");
+        }}
+      >
+        {[
+          "Equipment performance",
+          "Availability",
+          "Customer performance",
+          "New and repeat customers",
+          "Sales tax",
+          "Payments",
+          "Order balances",
+        ].map((n) => (
+          <option key={n}>{n}</option>
+        ))}
+      </select>
+      <select
+        aria-label="Period"
+        value={range}
+        onChange={(e) => pick(e.target.value)}
+      >
+        {[...periods, "Dates"].map((n) => (
+          <option key={n}>{n}</option>
+        ))}
+      </select>
+      <input
+        aria-label="Report from"
+        type="date"
+        value={start}
+        onChange={(e) => {
+          name("Dates");
+          from(e.target.value);
+        }}
+      />
+      <input
+        aria-label="Report until"
+        type="date"
+        value={end}
+        onChange={(e) => {
+          name("Dates");
+          until(e.target.value);
+        }}
+      />
+    </>
+  );
+  const wrong = end &&
+    end < (start || (type === "Availability" ? date() : "")) && (
+      <p role="alert">Check the date range.</p>
+    );
+  if (type === "Sales tax")
+    return (
+      <SalesTax
+        {...{ d, money, table, download, controls, wrong }}
+        from={start}
+        to={end}
+      />
+    );
   return (
     <article>
-      <div className="head row actions">
-        <select
-          aria-label="Report"
-          value={type}
-          onChange={(e) => choose(e.target.value)}
-        >
-          {[
-            "Equipment performance",
-            "Availability",
-            "Customer performance",
-            "Payments",
-            "Order balances",
-          ].map((n) => (
-            <option key={n}>{n}</option>
-          ))}
-        </select>
-        <input
-          aria-label="Report from"
-          type="date"
-          value={start}
-          onChange={(e) => from(e.target.value)}
-        />
-        <input
-          aria-label="Report until"
-          type="date"
-          value={end}
-          onChange={(e) => until(e.target.value)}
-        />
-        <button onClick={() => download(type, columns, rows)}>
-          Export report
-        </button>
-        <button onClick={exportCSV}>Export orders</button>
+      <div className="head row actions reportHead">
+        {controls}
+        <div className="row">
+          <button
+            disabled={!!wrong}
+            onClick={() =>
+              download(
+                type,
+                columns,
+                rows.map((r) =>
+                  r.map((v) => (v?.cents == null ? v : v.cents / 100)),
+                ),
+              )
+            }
+          >
+            Export report
+          </button>
+          <button onClick={exportCSV}>Export orders</button>
+        </div>
       </div>
-      {end && end < (start || (type === "Availability" ? date() : "")) ? (
-        <p role="alert">Check the date range.</p>
-      ) : (
-        table(
-          columns,
-          rows.map((r, i) => (
-            <tr key={i}>
-              {r.map((v, j) => (
-                <td key={j}>{v}</td>
-              ))}
-            </tr>
-          )),
-        )
+      {wrong || (
+        <>
+          {table(
+            columns,
+            rows.map((r, i) => (
+              <tr key={i}>
+                {r.map((v, j) => (
+                  <td key={j}>{v?.cents == null ? v : money(v.cents)}</td>
+                ))}
+              </tr>
+            )),
+          )}
+          {note && <small className="tableNote">{note}</small>}
+        </>
       )}
     </article>
   );
 }
-export function Options({ s }) {
+export function Options({ s, d }) {
+  const [unfolded, unfold] = useState(false);
   const check = (k, l) => (
     <label className="check">
       <input name={k} type="checkbox" defaultChecked={!!s[k]} />
@@ -347,7 +431,13 @@ export function Options({ s }) {
         {check("manual", "Apply restrictions to staff orders")}
       </details>
       <TimeSettings s={s} />
-      <DeliverySettings s={s} />
+      {/* New crews get their id when they are saved, so the form starts again from there.
+          Anything else that is saved meanwhile leaves what the owner typed here alone, and
+          the crews stay in sight (unfolded). */}
+      <DeliverySettings
+        key={JSON.stringify([s.crews, s.start, s.miles, s.areas])}
+        {...{ s, d, unfolded, unfold }}
+      />
       <details>
         <summary>Pricing and security deposits</summary>
         <label>
@@ -429,53 +519,6 @@ export function Options({ s }) {
   );
 }
 
-function parseCSV(text, headers) {
-  const lines = [];
-  let row = [],
-    value = "",
-    quoted = false;
-  text = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n") + "\n";
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (c === '"') {
-      if (quoted && text[i + 1] === '"') {
-        value += '"';
-        i++;
-      } else quoted = !quoted;
-    } else if (!quoted && (c === "," || c === "\n")) {
-      row.push(value.trim());
-      value = "";
-      if (c === "\n") {
-        if (row.some(Boolean)) lines.push(row);
-        row = [];
-      }
-    } else value += c;
-  }
-  if (
-    quoted ||
-    lines.shift()?.join(",").toLowerCase() !== headers.join(",").toLowerCase()
-  )
-    throw Error("Check quotation marks and column names.");
-  if (!lines.length || lines.length > 500)
-    throw Error("Choose a file with 1 to 500 records.");
-  return lines.map((cells, i) => {
-    if (cells.length !== headers.length || !cells[0])
-      throw Error("Check row " + (i + 2));
-    const item = Object.fromEntries(
-      headers.map((h, j) => [
-        h.toLowerCase(),
-        cells[j].replace(/^'(?=[=+@-])/, ""),
-      ]),
-    );
-    if ("rate" in item) {
-      if (!/^\d+(\.\d{1,2})?$/.test(item.rate) || !/^\d+$/.test(item.stock))
-        throw Error("Check stock and daily rate on row " + (i + 2));
-      item.rate = Math.round(Number(item.rate) * 100);
-      item.stock = Number(item.stock);
-    }
-    return item;
-  });
-}
 export function CsvImport({ inventory, send, busy, warning, error }) {
   const [rows, setRows] = useState([]);
   const headers = inventory

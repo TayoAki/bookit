@@ -5,6 +5,8 @@ import { sweep } from "./jobs.mjs";
 import { sweepAgreements } from "./agreements.mjs";
 import { remind } from "./emails.mjs";
 import { contact } from "./contacts.mjs";
+import { checkStoreDomains } from "./domains.mjs";
+import { movePhotos, tidy } from "./media.mjs";
 import {
   deliver,
   delivery,
@@ -76,8 +78,13 @@ export async function run() {
     await step("booking emails", 0, sendEmails),
     // Place for texts, 15000.
     await step("agreements", 0, () => sweepAgreements()),
-    // Places for: quickbooks, 15000; store domains, 10000; email domains, 10000;
-    // visitor sites, 10000; old photos, 10000; tidy (beats.tidy).
+    // Place for quickbooks, 15000.
+    await step("store domains", 10000, (signal) =>
+      checkStoreDomains({ signal }),
+    ),
+    // Places for: email domains, 10000; visitor sites, 10000.
+    await step("old photos", 10000, movePhotos),
+    await step("tidy", 10000, tidy),
     await step("cleanups", 0, cleanUp),
   ];
   return went.every(Boolean);

@@ -13,6 +13,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import "./console.css";
+import { LIBRARY, shrink, upload } from "../photos";
 const title = [
   "Setup",
   "Storefront",
@@ -24,6 +25,10 @@ const title = [
 const icons = [Building2, Store, CreditCard, ShieldCheck, LifeBuoy, Activity];
 const day = (n) =>
   new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+const size = (bytes) =>
+  bytes < 1e9
+    ? Math.ceil(bytes / 1e6) + " MB"
+    : (bytes / 1e9).toFixed(1) + " GB";
 const money = (n) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(
     n / 100,
@@ -132,7 +137,12 @@ export default function Console() {
   const c = d.config,
     s = d.settings,
     site = c.draft || {},
-    link = d.origin + "/?store=" + d.slug;
+    link = d.origin + "/?store=" + d.slug,
+    // The store's own address while it works, or the one Relay gives every store.
+    share =
+      d.domain && d.plan !== "Starter"
+        ? "https://" + d.domain
+        : d.origin + "/store?shop=" + d.slug;
   const form = (op, children, label, extra = {}) => (
     <form
       key={op}
@@ -220,25 +230,27 @@ export default function Console() {
       )}
     </>
   );
-  const upload = (k) => (
+  const picture = (k) => (
     <label key={k}>
       {k === "icon" ? "Favicon" : "Logo"}
       <input
         type="file"
-        accept="image/png,image/jpeg"
+        accept={LIBRARY}
         onChange={async (e) => {
           const file = e.target.files[0];
           if (!file) return;
           wait(true);
           try {
-            const r = await fetch("/files", {
-              method: "POST",
-              headers: { workspace: d.space },
-              body: file,
+            const small = await shrink(file, {
+              edge: 1000,
+              // Any but a JPEG can have a see-through background.
+              png: file.type !== "image/jpeg",
             });
-            const v = await r.json();
-            if (!r.ok) throw Error(v.error);
-            img((x) => ({ ...x, [k]: v.id }));
+            const { id } = await upload(small, {
+              purpose: "brand",
+              workspace: d.space,
+            });
+            img((x) => ({ ...x, [k]: id }));
           } catch (e) {
             msg(e.message);
           } finally {
@@ -315,8 +327,8 @@ export default function Console() {
             "publish",
             <>
               <p>
-                Publishing opens bookings at {d.origin}/store?shop={d.slug}.
-                Only your saved design will be used.
+                Publishing opens bookings at {share}. Only your saved design
+                will be used.
               </p>
               <Field
                 k="confirm"
@@ -343,8 +355,8 @@ export default function Console() {
         <>
           <h3>Visual identity</h3>
           <div className="bGrid">
-            {upload("logo")}
-            {upload("icon")}
+            {picture("logo")}
+            {picture("icon")}
             <Field
               k="theme"
               label="Theme"
@@ -406,9 +418,14 @@ export default function Console() {
       )}
       {launch}
       <h3>Share your store</h3>
-      <a href={"/store?shop=" + d.slug} target="_blank">
-        {d.origin}/store?shop={d.slug}
+      <a href={share} target="_blank" rel="noreferrer">
+        {share}
       </a>
+      {d.ownDomain && (
+        <a href="/#Connections">
+          {share.includes("?") ? "Use your own domain" : "Change this address"}
+        </a>
+      )}
       <label>
         Embed code
         <textarea
@@ -420,23 +437,6 @@ export default function Console() {
           }
         />
       </label>
-      {d.plan === "Starter" ? (
-        <p>Custom domains require Growth or Pro.</p>
-      ) : (
-        form(
-          "domain",
-          <>
-            <h3>Custom domain</h3>
-            <p>
-              Add a TXT record at _relay.yourdomain with this value. Route the
-              hostname to your HTTPS host separately.
-            </p>
-            <code>{d.space}</code>
-            <Field label="Hostname" k="domain" value={d.domain} required />
-          </>,
-          "Verify domain",
-        )
-      )}
     </>
   );
   const stepContent = [
@@ -472,8 +472,9 @@ export default function Console() {
           type="number"
           min="0"
           max="100"
-          step=".01"
+          step=".001"
           value={s.tax}
+          required
         />
         <Field
           k="currency"
@@ -603,6 +604,10 @@ export default function Console() {
                 <p>
                   {d.count} products · {d.orders} orders
                 </p>
+                <p>
+                  Photos and files: {size(d.used)} of {d.plans[d.plan]?.[3]} GB
+                  used
+                </p>
                 {d.state === "trialing" && (
                   <p>Trial ends {new Date(d.trial).toLocaleDateString()}</p>
                 )}
@@ -613,12 +618,13 @@ export default function Console() {
                 )}
                 <div className="bGrid">
                   {Object.entries(d.plans).map(
-                    ([plan, [price, count, seats]]) => (
+                    ([plan, [price, count, seats, room]]) => (
                       <article key={plan}>
                         <h3>{plan}</h3>
                         <h2>${price} / mo</h2>
                         <p>
-                          {count || "Unlimited"} products · {seats} staff
+                          {count || "Unlimited"} products · {seats} staff ·{" "}
+                          {room} GB for photos and files
                         </p>
                         {d.state === "active" && d.plan === plan ? (
                           <strong>Current plan</strong>
@@ -735,7 +741,8 @@ export default function Console() {
                       <>
                         <p>
                           This permanently removes the business and its stored
-                          records. Export records first.
+                          records. Export records first. Photos and files are
+                          not in the export. Save the ones you need first.
                         </p>
                         <Field k="confirm" label={"Type " + d.slug} required />
                         {security}

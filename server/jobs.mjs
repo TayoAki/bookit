@@ -2,7 +2,7 @@
 // balance, final invoices, notices to the owners, and letting unpaid holds go.
 import { mail, audit } from "./db.mjs";
 import { dueNow, lineText, total } from "../app/lib.js";
-import { money, opening, payLink, send } from "./letters.mjs";
+import { clock, money, opening, payLink, send } from "./letters.mjs";
 // Emails the customer what they owe, with a way to pay it by card when the store takes
 // cards: the balance or, before anything is paid, the booking deposit that holds the date
 // (unless `whole`, once the balance itself is due). `force` is for someone at the store
@@ -64,6 +64,7 @@ export async function sweep(c, w) {
       !o.authorization
     ) {
       o.status = "Canceled";
+      o.canceledOn = clock(w).today;
       dirty = true;
       await send(c, w, "lapsed", { o, due: opening(w) });
       await audit(c, w.id, "Relay", "Expired hold #" + o.id);

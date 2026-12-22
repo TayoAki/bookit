@@ -13,7 +13,9 @@ import {
   returnable,
   lineText,
   cover,
+  untaxedFee,
 } from "./lib.js";
+import { canGive, crewOf, crewsOf, hasLeg } from "./stops.js";
 // A broken rule, worded for whoever pressed the button: status 400 lets it reach them.
 function check(v, msg) {
   if (!v) throw Object.assign(Error(msg), { status: 400 });
@@ -32,6 +34,9 @@ function amount(v, max = 10000000) {
 }
 const valid = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && date(0, v) === v;
 const next = (a) => 1 + Math.max(0, ...a.map((x) => x.id));
+// The store's own date (d.today, set by the caller), so that money taken on the evening of
+// the 31st counts for that month and not for the next.
+const day = (d) => d.today || date();
 export function init(d) {
   for (const k of [
     "coupons",
@@ -106,6 +111,8 @@ export function priceOrder(d, r, email, publicOrder) {
   }
   r.discount = Math.min(discountable, customerOff + couponOff);
   r.tax = c?.customerTax ?? d.settings.tax;
+  // Always written: an order saved again must not keep an earlier answer.
+  r.feeExempt = untaxedFee(d.settings, r);
   r.deposit = deposit(d.settings, r, d.products, c);
 }
 function issue(d, o, kind) {
@@ -208,16 +215,17 @@ export function trigger(d, o, event) {
 // Puts a rain check toward another booking. The money moves with its card payments, so it
 // is counted once and can still be refunded to the card from the booking that has it.
 function spendCredit(d, o, from) {
-  const old = d.orders.find((v) => v.id === from);
+  const old = d.orders.find((v) => v.id === from),
+    today = day(d);
   check(
     o && ["Draft", "Requested", "Reserved", "Out"].includes(o.status),
     "Choose an open booking.",
   );
   check(
-    old && old.c === o.c && rainCheck(old) > 0,
+    old && old.c === o.c && rainCheck(old, today) > 0,
     "This rain check is no longer available.",
   );
-  const amount = Math.min(rainCheck(old), total(o) - o.paid);
+  const amount = Math.min(rainCheck(old, today), total(o) - o.paid);
   check(amount > 0, "This booking is already paid.");
   let rest = amount;
   o.payments ??= [];
@@ -229,7 +237,7 @@ function spendCredit(d, o, from) {
     old.cardPaid -= part;
     o.cardPaid = (o.cardPaid || 0) + part;
     o.payments.push({
-      date: date(),
+      date: today,
       method: "Rain check from #" + old.id,
       amount: part,
       pi: p.pi,
@@ -238,12 +246,12 @@ function spendCredit(d, o, from) {
   }
   if (rest)
     o.payments.push({
-      date: date(),
+      date: today,
       method: "Rain check from #" + old.id,
       amount: rest,
     });
   old.payments.push({
-    date: date(),
+    date: today,
     method: "Moved to #" + o.id,
     amount: -amount,
   });
@@ -338,6 +346,90 @@ export const shortages = (d, ids) =>
         }))
         .filter((v) => v.have < v.line.qty),
     );
+// The crews a store sends in, checked. A crew keeps its id through a new name, so the orders
+// and sign-ins that point to it stay with it.
+export function cleanCrews(raw, old = []) {
+  check(Array.isArray(raw), "Refresh and try again.");
+  check(raw.length <= 12, "Use up to 12 crews.");
+  const seen = new Set(),
+    known = new Set(old.map((c) => c.id));
+  let first;
+  return raw.map((c) => {
+    const name = clean(c?.name, 60);
+    check(name, "Name each crew.");
+    check(
+      !seen.has(name.toLowerCase()),
+      "Two crews are called " + name + ". Give each its own name.",
+    );
+    seen.add(name.toLowerCase());
+    const chosen = !first && !!c.first;
+    first ||= chosen;
+    return {
+      // delete() says whether it was there, so no two crews get the same one.
+      id: known.delete(c.id)
+        ? c.id
+        : globalThis.crypto.randomUUID().slice(0, 8),
+      name,
+      ...(chosen ? { first: true } : {}),
+    };
+  });
+}
+// Stops of a run as sent by the run sheet: which order, and bringing or fetching.
+function stopsOf(list) {
+  check(
+    Array.isArray(list) &&
+      list.length <= 200 &&
+      list.every((v) => ["out", "back"].includes(v?.leg)) &&
+      new Set(list.map((v) => v.leg + v.id)).size === list.length,
+    "Refresh and try again.",
+  );
+  return list;
+}
+const crewIs = (d, id) =>
+  check(
+    id === null || crewsOf(d.settings).some((c) => c.id === id),
+    "That crew was removed. Choose another one.",
+  );
+// Gives stops to crews: all of them, or none when one cannot be given.
+function assign(d, jobs) {
+  check(stopsOf(jobs).length, "Refresh and try again.");
+  for (const { id, leg, crew } of jobs) {
+    const o = d.orders.find((o) => o.id === id);
+    check(
+      o && canGive(o, leg),
+      "Order #" +
+        Number(id) +
+        " is not a delivery any more. Refresh to see the day as it is now.",
+    );
+    crewIs(d, crew);
+    o.crew = { out: null, back: null, ...o.crew, [leg]: crew };
+    // Its place in the run it leaves means nothing in the next one.
+    if (o.turn) delete o.turn[leg];
+  }
+}
+// Puts one crew's run of a day in the order chosen by hand. An empty list goes back to the
+// order Relay suggests.
+function sequence(d, { day, run, stops }) {
+  check(valid(day), "Refresh and try again.");
+  crewIs(d, run);
+  stopsOf(stops);
+  for (const o of d.orders)
+    for (const leg of ["out", "back"])
+      if (o.turn?.[leg]?.day === day && o.turn[leg].crew === run)
+        delete o.turn[leg];
+  let n = 0;
+  for (const { id, leg } of stops) {
+    const o = d.orders.find((o) => o.id === id);
+    // Moved to another day or crew in the meantime: it is not in this run any more.
+    if (
+      o &&
+      hasLeg(o, leg) &&
+      o[leg === "out" ? "start" : "end"] === day &&
+      crewOf(d.settings, o, leg) === run
+    )
+      o.turn = { ...o.turn, [leg]: { day, crew: run, n: n++ } };
+  }
+}
 export function operate(d, b) {
   const op = b.op,
     o = d.orders.find((o) => o.id === b.id);
@@ -361,6 +453,14 @@ export function operate(d, b) {
       "Only a returned order can be counted again.",
     );
     countBack(d, o, b.missing, true);
+    return true;
+  }
+  if (op === "assign") {
+    assign(d, b.jobs);
+    return true;
+  }
+  if (op === "sequence") {
+    sequence(d, b);
     return true;
   }
   if (op === "task") {
@@ -557,7 +657,7 @@ export function setStatus(d, o, status, keep, count) {
       "Refund the payment first, or choose to keep it or give a rain check.",
     );
     if (keep === "Rain check") {
-      const until = new Date(date() + "T12:00:00");
+      const until = new Date(day(d) + "T12:00:00");
       until.setMonth(until.getMonth() + (d.settings.rainMonths || 12));
       o.raincheck = date(0, until.toISOString().slice(0, 10));
     }
@@ -613,6 +713,8 @@ export function setStatus(d, o, status, keep, count) {
     o.handoffs.push({ at: new Date().toISOString(), status: status });
   }
   o.status = status;
+  // Kept money carries no tax from this day on, and earlier periods stay as they were filed.
+  if (status === "Canceled") o.canceledOn = day(d);
   trigger(d, o, status);
   // With nothing to bring back, the order is finished once it is handed over.
   if (status === "Out" && !returnable(o)) {

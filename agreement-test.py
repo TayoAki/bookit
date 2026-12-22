@@ -172,6 +172,16 @@ code, body = call(guest, "email", **h2)
 check("a store shown inside another site emails the agreement instead",
       code == 200 and "emailed you" in body.get("message", "") and agreement(h2["id"]).get("delivery") == "email"
       and invitation("g2-" + prefix + "@example.com"), (code, body))
+# On a store's own address (domains-qa.sh has the rest of them) SignuDoc cannot be framed either.
+h_own, own = book(22, "own-" + prefix + "@example.com")["sign"], prefix + ".rent.sunnyside.com"
+there = lambda: requests.post(url + "/agreement", json=dict(op="embed", **h_own), headers={"Host": own, "Origin": "https://" + own})
+refused = there()
+sql(f"insert into store_domains(space,host,proof,state) values('{space}','{own}',now(),'live')")
+r = there()
+sql(f"delete from store_domains where space='{space}'")
+check("another website cannot start an agreement", refused.status_code == 403, refused.text)
+check("on the store's own address the agreement is emailed", r.status_code == 200 and "emailed you" in r.json().get("message", "") and "url" not in r.json()
+      and agreement(h_own["id"]).get("delivery") == "email" and invitation("own-" + prefix + "@example.com"), r.text)
 call(a, "switch", space=space, enabled=False)
 off = book(8, "off2-" + prefix + "@example.com")
 check("with the switch off, bookings get no signing handle", "sign" not in off, off)

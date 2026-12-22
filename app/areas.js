@@ -1,7 +1,7 @@
 // Delivery prices by postal code. A store lists areas (settings.areas), each with the
 // codes it covers, a fee and the smallest order it will deliver there. "337" covers every
 // code that starts with 337, and the longest match wins, so one code can have its own price.
-import { lineTotal } from "./lib.js";
+import { currencyAmount, lineTotal } from "./lib.js";
 const plain = (v) =>
   String(v ?? "")
     .toUpperCase()
@@ -20,6 +20,28 @@ export const postalIn = (address) => {
     ? ""
     : end[2];
 };
+// The same while somebody types: the number they start with is a house, not a postal code,
+// until there is more to the address ("11200" becomes "11200 Park Blvd").
+export const typedCode = (address) => {
+  const code = postalIn(address);
+  return code === String(address || "").trim() ? "" : code;
+};
+// What to say when an address ends in one postal code and the field beside it has another.
+export const twoCodes = (said, zip) =>
+  "The address says " +
+  said +
+  " but the postal code is " +
+  String(zip).trim() +
+  ". Correct one of them.";
+// For staff: the customer gave only a postal code, and nothing shows that the address is
+// there (o.checkPlace, set when a customer books and cleared once staff save the order).
+export const placeNote = (o) =>
+  o.checkPlace
+    ? "Delivery priced for postal code " +
+      o.zip +
+      (o.distance ? ", about " + farText(o.distance.n, o.distance.unit) : "") +
+      ". Check that the address is there."
+    : "";
 // Where a delivered order goes, with the postal code unless the address already has it.
 export const place = (o) =>
   !o.delivery
@@ -72,11 +94,48 @@ export function cleanAreas(raw) {
     };
   });
 }
+// The price by distance a store sends in, checked. Amounts in cents, distances whole.
+export function cleanMiles(raw, unit) {
+  if (!raw) return null;
+  const whole = (v) => {
+    const n = Number(v || 0);
+    if (!Number.isInteger(n) || n < 0 || n > 1000)
+      fail(
+        "Use whole " +
+          (unit === "mi" ? "miles" : "kilometers") +
+          ", up to 1,000.",
+      );
+    return n;
+  };
+  const most = whole(raw.most) || null,
+    free = whole(raw.free);
+  if (most && most < free)
+    fail(
+      "The farthest you deliver is less than the distance the base fee covers.",
+    );
+  return {
+    unit,
+    base: cents(raw.base),
+    free,
+    each: cents(raw.each),
+    most,
+    minimum: cents(raw.minimum),
+  };
+}
+export const farText = (n, unit) =>
+  n + " " + { mi: n === 1 ? "mile" : "miles", km: "km" }[unit];
+export const cash = (s, cents) => currencyAmount(cents, s.currency || "USD");
+// Whether a delivery price can depend on the postal code, so checkout has to ask for it.
+export const byPlace = (s) => !!(s.areas?.length || s.miles);
 // The delivery charge for an order going to `zip`: { fee, area }, or { problem } with
-// what to tell the customer. `lines` are priced lines; `r` has the rental period.
-export function deliveryQuote(s, zip, r) {
+// what to tell the customer. `lines` are priced lines; `r` has the rental period. `far` is
+// the distance there in whole miles or kilometers, null when the postal code is not known,
+// false when the store itself has no place to measure from any more (milesProblem in
+// server/places.mjs), and undefined while it is still being looked up ({ waiting }).
+export function deliveryQuote(s, zip, r, far) {
   if (!s.delivery) return { problem: "This store does not deliver." };
-  if (!s.areas?.length) return { fee: s.deliveryFee || 0, area: "" };
+  const flat = { fee: s.deliveryFee || 0, area: "" };
+  if (!byPlace(s)) return flat;
   const code = postal(zip);
   if (code.length < 3)
     return {
@@ -85,30 +144,65 @@ export function deliveryQuote(s, zip, r) {
     };
   let match,
     length = 0;
-  for (const a of s.areas)
+  for (const a of s.areas || [])
     for (const c of a.codes)
       if (c.length > length && code.startsWith(c)) {
         match = a;
         length = c.length;
       }
-  if (!match)
-    return s.areasOnly
-      ? { problem: "Sorry, we do not deliver to " + String(zip).trim() + "." }
-      : { fee: s.deliveryFee || 0, area: "" };
-  const goods = r.lines.reduce((n, l) => n + lineTotal(l, r), 0);
-  if (goods < match.minimum)
+  const shown = String(zip).trim();
+  if (!match && s.areas?.length && s.areasOnly)
+    return { problem: "Sorry, we do not deliver to " + shown + ".", ask: true };
+  const goods = r.lines.reduce((n, l) => n + lineTotal(l, r), 0),
+    least = (minimum, where) =>
+      goods < minimum && {
+        problem:
+          "Delivery to " +
+          where +
+          " starts at " +
+          cash(s, minimum) +
+          " of rentals.",
+      };
+  if (match)
     return {
       fee: match.fee,
       area: match.name,
-      problem:
-        "Delivery to " +
-        match.name +
-        " starts at " +
-        new Intl.NumberFormat("en-US", {
-          style: "currency",
-          currency: s.currency || "USD",
-        }).format(match.minimum / 100) +
-        " of rentals.",
+      ...least(match.minimum, match.name),
     };
-  return { fee: match.fee, area: match.name };
+  if (!s.miles) return flat;
+  if (far === undefined) return { waiting: true };
+  if (far === false)
+    return {
+      problem:
+        "We cannot work out the delivery price right now. Contact us for one.",
+      ask: true,
+    };
+  if (far === null)
+    return {
+      problem:
+        "We do not know the postal code " +
+        shown +
+        ". Check it, or contact us for a delivery price.",
+      ask: true,
+    };
+  const { unit, base, free, each, most, minimum } = s.miles;
+  // Staff may still deliver farther or for less, so the price is there with the problem.
+  return {
+    fee: base + each * Math.max(0, far - free),
+    area: "",
+    far,
+    ...(most && far > most
+      ? {
+          problem:
+            "Sorry, we deliver up to " +
+            farText(most, unit) +
+            " away. " +
+            shown +
+            " is about " +
+            farText(far, unit) +
+            " away.",
+          ask: true,
+        }
+      : least(minimum, shown)),
+  };
 }

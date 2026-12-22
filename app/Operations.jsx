@@ -1,6 +1,14 @@
 import { useEffect, useState } from "react";
 import { clockText, upfrontModes, rainCheck } from "./lib";
-import { deliveryQuote, postalIn } from "./areas";
+import { cash, deliveryQuote, farText, postalIn, typedCode } from "./areas";
+import {
+  askAs,
+  CrewSettings,
+  MilesPrice,
+  sentMiles,
+  typedMiles,
+} from "./Crews";
+import { useDistance } from "./useDistance";
 const units = { minutes: 1, hours: 60, days: 1440 };
 const split = (m) =>
   !m
@@ -161,7 +169,18 @@ export function ItemTimes({ x, patch, s }) {
     </>
   );
 }
-export function DeliverySettings({ s }) {
+export function DeliverySettings({ s, d, unfolded, unfold }) {
+  const { land, problem } = d.workspace.postal,
+    [price, setPrice] = useState(s.miles ? "miles" : "flat"),
+    [miles, setMiles] = useState(() => typedMiles(s)),
+    [start, moveStart] = useState(() => ({
+      address: "",
+      zip: "",
+      leave: "08:00",
+      stop: 15,
+      ...s.start,
+    })),
+    setStart = (v) => moveStart((old) => ({ ...old, ...v }));
   const [mode, choose] = useState(
       s.deliveryOnly ? "always" : s.delivery ? "offer" : "",
     ),
@@ -175,126 +194,157 @@ export function DeliverySettings({ s }) {
       })),
     );
   const change = (i, delta) =>
-    set(rows.map((r, j) => (i === j ? { ...r, ...delta } : r)));
+      set(rows.map((r, j) => (i === j ? { ...r, ...delta } : r))),
+    // The areas have every price there is.
+    inside = rows.length > 0 && only;
   return (
-    <details open={!!mode}>
-      <summary>Delivery</summary>
-      <label>
-        How customers get their rental
-        <select value={mode} onChange={(e) => choose(e.target.value)}>
-          <option value="">They pick it up</option>
-          <option value="offer">Pickup, or delivery if they ask for it</option>
-          <option value="always">We deliver every rental</option>
-        </select>
-      </label>
-      {mode && (
+    <>
+      <details open={!!mode}>
+        <summary>Delivery</summary>
+        <label>
+          How customers get their rental
+          <select value={mode} onChange={(e) => choose(e.target.value)}>
+            <option value="">They pick it up</option>
+            <option value="offer">
+              Pickup, or delivery if they ask for it
+            </option>
+            <option value="always">We deliver every rental</option>
+          </select>
+        </label>
+        {mode && (
+          <input
+            type="hidden"
+            name={mode === "always" ? "deliveryOnly" : "delivery"}
+            value="on"
+          />
+        )}
+        <div className="fields" hidden={!mode}>
+          <p>
+            Set a price for each area you deliver to. List postal codes
+            separated by commas; “337” covers every code that starts with 337.
+          </p>
+          {rows.map((r, i) => (
+            <article key={i} className="area">
+              <div className="two">
+                <label>
+                  Area name
+                  <input
+                    required={!!mode}
+                    maxLength={60}
+                    value={r.name}
+                    placeholder="St. Petersburg"
+                    onChange={(e) => change(i, { name: e.target.value })}
+                  />
+                </label>
+                <label>
+                  Postal codes
+                  <input
+                    required={!!mode}
+                    value={r.codes}
+                    placeholder="33701, 33702, 337"
+                    onChange={(e) => change(i, { codes: e.target.value })}
+                  />
+                </label>
+              </div>
+              <div className="two">
+                <label>
+                  Delivery fee ($, 0 for free)
+                  <input
+                    required={!!mode}
+                    type="number"
+                    min="0"
+                    step=".01"
+                    value={r.fee}
+                    onChange={(e) => change(i, { fee: e.target.value })}
+                  />
+                </label>
+                <label>
+                  Smallest order ($, optional)
+                  <input
+                    type="number"
+                    min="0"
+                    step=".01"
+                    value={r.minimum}
+                    onChange={(e) => change(i, { minimum: e.target.value })}
+                  />
+                </label>
+              </div>
+              <button
+                type="button"
+                onClick={() => set(rows.filter((_, j) => i !== j))}
+              >
+                Remove area
+              </button>
+            </article>
+          ))}
+          <button
+            type="button"
+            onClick={() =>
+              set([...rows, { name: "", codes: "", fee: 0, minimum: "" }])
+            }
+          >
+            Add delivery area
+          </button>
+          <label hidden={inside}>
+            {rows.length ? "Price everywhere else" : "Delivery price"}
+            <select value={price} onChange={(e) => setPrice(e.target.value)}>
+              <option value="flat">One flat fee</option>
+              <option value="miles" disabled={!land}>
+                By distance
+              </option>
+            </select>
+            {!land && <small>By distance: {problem}</small>}
+          </label>
+          <label hidden={inside || price === "miles"}>
+            {rows.length ? "Fee everywhere else ($)" : "Delivery charge ($)"}
+            <input
+              type="number"
+              name="deliveryFee"
+              min="0"
+              step=".01"
+              defaultValue={(s.deliveryFee || 0) / 100}
+            />
+          </label>
+          {rows.length > 0 && (
+            <label className="check">
+              <input
+                name="areasOnly"
+                type="checkbox"
+                checked={only}
+                onChange={(e) => limit(e.target.checked)}
+              />
+              Deliver only to the areas above
+            </label>
+          )}
+          <MilesPrice
+            {...{ d, start, setStart }}
+            value={miles}
+            set={setMiles}
+            used={!!mode && !inside && price === "miles"}
+          />
+        </div>
         <input
           type="hidden"
-          name={mode === "always" ? "deliveryOnly" : "delivery"}
-          value="on"
+          name="miles"
+          value={price === "miles" ? sentMiles(miles) : "null"}
         />
-      )}
-      <div className="fields" hidden={!mode}>
-        <p>
-          Set a price for each area you deliver to. List postal codes separated
-          by commas; “337” covers every code that starts with 337.
-        </p>
-        {rows.map((r, i) => (
-          <article key={i} className="area">
-            <div className="two">
-              <label>
-                Area name
-                <input
-                  required={!!mode}
-                  maxLength={60}
-                  value={r.name}
-                  placeholder="St. Petersburg"
-                  onChange={(e) => change(i, { name: e.target.value })}
-                />
-              </label>
-              <label>
-                Postal codes
-                <input
-                  required={!!mode}
-                  value={r.codes}
-                  placeholder="33701, 33702, 337"
-                  onChange={(e) => change(i, { codes: e.target.value })}
-                />
-              </label>
-            </div>
-            <div className="two">
-              <label>
-                Delivery fee ($, 0 for free)
-                <input
-                  required={!!mode}
-                  type="number"
-                  min="0"
-                  step=".01"
-                  value={r.fee}
-                  onChange={(e) => change(i, { fee: e.target.value })}
-                />
-              </label>
-              <label>
-                Smallest order ($, optional)
-                <input
-                  type="number"
-                  min="0"
-                  step=".01"
-                  value={r.minimum}
-                  onChange={(e) => change(i, { minimum: e.target.value })}
-                />
-              </label>
-            </div>
-            <button
-              type="button"
-              onClick={() => set(rows.filter((_, j) => i !== j))}
-            >
-              Remove area
-            </button>
-          </article>
-        ))}
-        <button
-          type="button"
-          onClick={() =>
-            set([...rows, { name: "", codes: "", fee: 0, minimum: "" }])
-          }
-        >
-          Add delivery area
-        </button>
-        <label hidden={rows.length > 0 && only}>
-          {rows.length ? "Fee everywhere else ($)" : "Delivery charge ($)"}
-          <input
-            type="number"
-            name="deliveryFee"
-            min="0"
-            step=".01"
-            defaultValue={(s.deliveryFee || 0) / 100}
-          />
-        </label>
-        {rows.length > 0 && (
-          <label className="check">
-            <input
-              name="areasOnly"
-              type="checkbox"
-              checked={only}
-              onChange={(e) => limit(e.target.checked)}
-            />
-            Deliver only to the areas above
-          </label>
-        )}
-      </div>
-      <input
-        type="hidden"
-        name="areas"
-        value={JSON.stringify(
-          rows.map((r) => ({
-            ...r,
-            fee: Math.round(+r.fee * 100),
-            minimum: Math.round(+r.minimum * 100),
-          })),
-        )}
+        <input
+          type="hidden"
+          name="areas"
+          value={JSON.stringify(
+            rows.map((r) => ({
+              ...r,
+              fee: Math.round(+r.fee * 100),
+              minimum: Math.round(+r.minimum * 100),
+            })),
+          )}
+        />
+      </details>
+      <CrewSettings
+        {...{ d, start, setStart, unfolded, unfold }}
+        hidden={!mode}
       />
-    </details>
+    </>
   );
 }
 export function DepositSettings({ s }) {
@@ -405,32 +455,52 @@ export function DepositSettings({ s }) {
     </details>
   );
 }
-// Delivery on an order the staff write themselves. The fee follows the store's areas and
-// can be changed; an address outside them is a warning here, not a stop.
-export function OrderDelivery({ x, edit, s, person }) {
-  const custom = x.fee && x.feeName && x.feeName !== "Delivery";
-  const quote = x.delivery
-    ? deliveryQuote({ ...s, delivery: true }, x.zip, x)
-    : null;
+// Delivery on an order the staff write themselves. The fee follows the store's areas or the
+// distance and can be changed; an address too far away is a warning here, not a stop. While
+// the distance of a new postal code is on its way (`x.pricing`), the order cannot be saved.
+export function OrderDelivery({ x, edit, d, person }) {
+  const custom = x.fee && x.feeName && x.feeName !== "Delivery",
+    store = { ...d.settings, delivery: true },
+    byDistance = (r) =>
+      !!r.delivery && !!deliveryQuote(store, r.zip, r).waiting,
+    asks = byDistance(x),
+    { far, failed } = useDistance(asks ? askAs(d) : null, x.zip),
+    quote = x.delivery ? deliveryQuote(store, x.zip, x, far) : null;
+  // The order with the price the rule gives.
+  const priced = (r, q) => ({
+    ...r,
+    area: q.area || "",
+    fee: q.fee || 0,
+    feeName: q.fee ? "Delivery" : "",
+    feeKey: (r.feeKey || 0) + 1,
+    pricing: false,
+  });
   function apply(delta) {
     const next = { ...x, ...delta };
     if (custom) return edit(next);
-    const q = next.delivery
-      ? deliveryQuote({ ...s, delivery: true }, next.zip, next)
-      : {};
-    edit({
-      ...next,
-      area: q.area || "",
-      fee: q.fee || 0,
-      feeName: q.fee ? "Delivery" : "",
-      feeKey: (x.feeKey || 0) + 1,
-    });
+    edit(
+      byDistance(next)
+        ? { ...next, area: "", pricing: true }
+        : priced(
+            next,
+            next.delivery ? deliveryQuote(store, next.zip, next) : {},
+          ),
+    );
   }
+  useEffect(() => {
+    if (x.pricing && (far !== undefined || failed))
+      edit((old) =>
+        old.pricing
+          ? priced(old, failed ? {} : deliveryQuote(store, old.zip, old, far))
+          : old,
+      );
+  }, [x.pricing, x.zip, far, failed]);
   // A returning customer's address, once they are chosen.
   useEffect(() => {
     if (x.delivery && !x.address && person?.address)
       apply({ address: person.address, zip: postalIn(person.address) });
   }, [person?.id]);
+  const unknown = asks && (failed || far === null || far === false);
   return (
     <>
       <label className="check">
@@ -456,7 +526,7 @@ export function OrderDelivery({ x, edit, s, person }) {
             <input
               value={x.address || ""}
               onChange={(e) => {
-                const zip = postalIn(e.target.value);
+                const zip = typedCode(e.target.value);
                 if (zip && zip !== x.zip)
                   apply({ address: e.target.value, zip });
                 else edit({ ...x, address: e.target.value });
@@ -483,17 +553,39 @@ export function OrderDelivery({ x, edit, s, person }) {
                   defaultValue={(x.fee || 0) / 100}
                   onChange={(e) => {
                     const fee = Math.round(+e.target.value * 100);
-                    edit({ ...x, fee, feeName: fee ? "Delivery" : "" });
+                    edit({
+                      ...x,
+                      fee,
+                      feeName: fee ? "Delivery" : "",
+                      pricing: false,
+                    });
                   }}
                 />
               </label>
             )}
           </div>
-          {(quote.area || (quote.problem && x.zip)) && (
-            <small>
-              {quote.area && "Delivery area: " + quote.area + ". "}
-              {quote.problem}
-            </small>
+          {unknown ? (
+            <p className="danger" role="status">
+              {far !== null
+                ? "We could not work out the distance."
+                : "We do not know the postal code " + x.zip.trim() + "."}{" "}
+              Type the fee yourself.
+            </p>
+          ) : quote.waiting ? (
+            <small role="status">Checking the delivery price…</small>
+          ) : (
+            (quote.area || quote.far !== undefined || x.zip) && (
+              <small role="status">
+                {quote.area && "Delivery area: " + quote.area + ". "}
+                {quote.far !== undefined &&
+                  "About " +
+                    farText(quote.far, store.miles.unit) +
+                    ": " +
+                    cash(store, quote.fee) +
+                    ". "}
+                {quote.problem}
+              </small>
+            )
           )}
         </>
       )}

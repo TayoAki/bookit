@@ -1,7 +1,7 @@
 import { PrintedFields } from "./Fields";
 import { Rules, download } from "./Advanced";
 import { useState } from "react";
-import { spanEnd, period } from "./lib";
+import { spanEnd, spanText, period } from "./lib";
 import { lineTotal, lineText, date, total, left, active } from "./lib";
 import { Plus, Download, ArrowRight } from "lucide-react";
 const sections = {
@@ -207,7 +207,7 @@ export function Modules({ tab, d, money, send, show, detail, table, who }) {
                       v.order.id,
                       v.created,
                       v.final ? "Finalized" : "Draft",
-                      money(total(v.order)),
+                      total(v.order) / 100,
                     ]),
                   )
                 }
@@ -350,9 +350,7 @@ export function ModuleForm({
         <b>
           {x.name} · Order #{x.order.id}
         </b>
-        <p>
-          {x.order.start} {x.order.fromTime} → {x.order.end} {x.order.toTime}
-        </p>
+        <p>{spanText({ ...x.order, timed: !!x.order.fromTime })}</p>
         {x.order.lines.map((l) => (
           <div className="line" key={l.id}>
             {lineText(l)} · {money(lineTotal(l, x.order))}

@@ -1,0 +1,294 @@
+"""Customer value and sales tax through the running app: tax rates with three decimals, the
+store's answer on taxing delivery, old bookings that keep their totals, the day money and
+cancellations count on, importing an exported list, and erasing a person. Runs with the core
+suite (verify.sh). The arithmetic of the reports is in figures-test.mjs, and the days of card
+payments are in payments-test.py."""
+import json, sys
+
+exec(open("publishing.py").read().split("if __name__")[0])
+results = []
+
+
+def check(name, ok, detail=""):
+    results.append(bool(ok))
+    print(("PASS " if ok else "FAIL ") + name + ("" if ok else "  -> " + str(detail)[:400]))
+
+
+def call(s, op, where="/api", **kw):
+    if s is not guest and where == "/api":
+        kw = {"workspace": space, "rev": get(s, "/api")["rev"], **kw}
+    r = s.post(url + where, json={"op": op, **kw})
+    return r.status_code, r.json()
+
+
+def owner(op, **kw):
+    code, body = call(a, op, **kw)
+    assert code == 200, (op, code, body)
+    return body
+
+
+def refused(what, words, s, op, **kw):
+    code, body = call(s, op, **kw)
+    check(what, code in (400, 403, 409) and words in body.get("error", ""), (code, body))
+
+
+def js(code, value=None):
+    """Runs app code in node, as the screens do. `v` is `value`; returns what `code` returns."""
+    out = subprocess.run(["node", "--no-warnings", "--input-type=module", "-e",
+                          "import * as lib from './app/lib.js'; import * as figures from './app/figures.js'; import fs from 'node:fs';"
+                          f"const v = JSON.parse(fs.readFileSync(0, 'utf8')); console.log(JSON.stringify(await (async () => {{ {code} }})()))"],
+                         input=json.dumps(value), capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+    return json.loads(out.stdout)
+
+
+order = lambda oid: next(o for o in get(a, "/api")["orders"] if o["id"] == oid)
+settings = lambda: get(a, "/api")["settings"]
+total = lambda o: js("return lib.total(v)", o)
+taxed = lambda o: js("return lib.tax(v)", o)
+today = datetime.date.today()
+day = lambda n: str(today + datetime.timedelta(days=n))
+base = dict(name="Gather Co", open=True, minimum=1, lead=0, amount=0, deliveryFee=5000, email=email, accounts="Off", policy="No deposit",
+            delivery=True, **{"day" + str(i): True for i in range(7)})
+
+
+def store(**kw):
+    owner("settings", **{**base, "taxRate": 8.875, **kw})
+
+
+# ------------------------------------------------------------------ Tax rates
+store()
+check("a tax rate keeps its three decimals", settings()["tax"] == 8.875, settings()["tax"])
+owner("settings", **{**base, "tax": 700})
+check("a rate sent the old way still counts", settings()["tax"] == 7, settings()["tax"])
+for bad in (-1, 100.5, "seven"):
+    refused(f"a rate of {bad} is refused", "Enter a tax rate from 0 to 100.", a, "settings", **{**base, "taxRate": bad})
+check("and changes nothing", settings()["tax"] == 7)
+run("business", name="Gather Co", industry="Party", zone="America/New_York", tax="8.875")
+check("the setup page keeps three decimals too", settings()["tax"] == 8.875, settings()["tax"])
+check("and refuses a wrong rate in words", "Enter a tax rate" in run("business", name="Gather Co", industry="Party", zone="America/New_York", tax="101", status=400)["error"])
+owner("customer", name="Pat Rivera", email="pat@example.com", phone="727 555 0101", customerTax=6.125)
+owner("customer", name="First Church", email="church@example.com", customerTax=0)
+owner("customer", name="Sam Ortiz", email="sam@example.com")
+check("a rate left empty is no 0%", "Enter a tax rate" in run("business", name="Gather Co", industry="Party", zone="America/New_York", tax=" ", status=400)["error"]
+      and settings()["tax"] == 8.875, settings()["tax"])
+people = {p["name"]: p for p in get(a, "/api")["people"]}
+check("a customer's own rate: three decimals, none at all, or the store's", people["Pat Rivera"]["customerTax"] == 6.125
+      and people["First Church"]["customerTax"] == 0 and people["Sam Ortiz"].get("customerTax") is None, people)
+refused("a wrong rate on a customer is refused", "Enter a tax rate from 0 to 100.", a, "customer", name="X", email="x@example.com", customerTax=140)
+
+for p in [dict(name="Chair", rate=200, stock=500), dict(name="Lesson", rate=5000, basis="Fixed", service=True, stock=0, exempt=True)]:
+    owner("product", **{"visible": True, **p})
+item = {p["name"]: p["id"] for p in get(a, "/api")["products"]}
+write(a, "trialOrder", start=day(1), end=day(2))  # catalog edits clear the rehearsal
+publish(run("preflight"))
+
+
+def body(who="Sam Ortiz", first=0, chairs=50, **kw):
+    return dict(c=people[who]["id"], start=day(first), end=day(first + 1),
+                **{"lines": [{"id": item["Chair"], "qty": chairs}], "delivery": True, "address": "12 Oak St, Tampa, FL 33602", "zip": "33602", "fee": 5000, "feeName": "Delivery", **kw})
+
+
+def book(*args, **kw):
+    return owner("order", **body(*args, **kw))["orders"][0]["id"]
+
+
+def again(oid, **kw):
+    """Saves an open booking once more, as the owner's form does."""
+    o = order(oid)
+    owner("order", **{**{k: o.get(k) for k in ("id", "c", "start", "end", "delivery", "address", "zip", "fee", "feeName")},
+                      "lines": [{"id": l["id"], "qty": l["qty"]} for l in o["lines"]], **kw})
+    return order(oid)
+
+
+# ------------------------------------------------------------------ Tax on delivery
+store()
+check("without an answer, delivery is taxed as before", settings().get("taxDelivery") is not False)
+first = book()
+check("a delivery is taxed", taxed(order(first)) == 1331 and total(order(first)) == 16331, order(first))
+owner("issue", id=first, kind="Invoice")
+store(taxDelivery="no")
+check("the store can leave delivery out of sales tax", settings()["taxDelivery"] is False)
+store(minimum=1)
+check("saving other settings keeps that answer", settings()["taxDelivery"] is False)
+check("a booking made before does not change", total(order(first)) == 16331 and order(first).get("feeExempt") is False, order(first))
+o = again(first)
+check("until it is saved again", taxed(o) == 888 and total(o) == 15888 and o.get("feeExempt") is True, (taxed(o), total(o)))
+invoice = next(v for v in get(a, "/api")["documents"] if v["order"]["id"] == first)
+check("the invoice made before keeps its total", total(invoice["order"]) == 16331)
+owner("issue", id=first, kind="Invoice")
+invoice = next(v for v in get(a, "/api")["documents"] if v["order"]["id"] == first)
+check("a new invoice has the new one", total(invoice["order"]) == 15888)
+own, free = order(book("Pat Rivera")), order(book("First Church"))
+check("a customer's own rate leaves delivery out too", taxed(own) == 613 and taxed(free) == 0, (taxed(own), taxed(free)))
+cleaning = order(book(feeName="Cleaning"))
+check("the same line under another name is still taxed", taxed(cleaning) == 1331 and cleaning.get("feeExempt") is False, cleaning)
+renamed = order(book(feeName="Delivery and setup"))
+check("a delivery with more to its name is not", taxed(renamed) == 888, renamed)
+pickup = order(book(delivery=False, address="", zip="", fee=0))
+check("a pickup has nothing to leave out", taxed(pickup) == 888 and pickup.get("feeExempt") is False, pickup)
+
+# Paid in full while delivery was taxed. Saving it now lowers the total by that tax.
+store(taxDelivery="yes")
+full = book("Sam Ortiz", 2)
+owner("payment", id=full, amount=16331, method="Cash")
+store(taxDelivery="no")
+o = order(full)
+note = dict({k: o.get(k) for k in ("id", "c", "start", "end", "delivery", "address", "zip", "fee", "feeName")}, lines=[{"id": item["Chair"], "qty": 50}], note="Gate code 12")
+refused("a paid booking that would now cost less says how much to refund", "now comes to $158.88 and $163.31 is paid. Refund $4.43 first", a, "order", **note)
+owner("payment", id=full, amount=443, method="Cash", refund=True)
+o = again(full, note="Gate code 12")
+check("and can be changed after that", total(o) == o["paid"] == 15888 and o["note"] == "Gate code 12", o)
+paid_day = js("return figures.taxReport({ people: [], orders: [v] }, { basis: 'Payment date' })", o)
+check("its refund is no missing piece in the report", paid_day["outside"]["missing"] == 0 and paid_day["lines"]["refunds"] == 443 and paid_day["lines"]["tax"] == taxed(o), paid_day)
+
+draft = book(draft=True)
+check("a draft is priced the same way", taxed(order(draft)) == 888)
+store(taxDelivery="yes")
+check("the store can tax it again", settings()["taxDelivery"] is True)
+check("a draft waits for its next save too", taxed(order(draft)) == 888)
+quote = """
+const { reprice } = await import('./server/booking.mjs'); const out = [];
+for (const taxDelivery of [true, false]) { const p = reprice({ ...v.d, settings: { ...v.d.settings, taxDelivery } }, v.o); out.push([p.problem || '', lib.total(p)]); }
+return out;"""
+check("a quote is checked against the store's answer of today", js(quote, dict(d=get(a, "/api"), o=order(draft))) == [["", 16331], ["", 15888]])
+owner("status", id=draft, status="Reserved")
+check("reserving a draft prices it again", taxed(order(draft)) == 1331, order(draft))
+
+
+def ask(**kw):
+    """What a visitor's cart shows, and the booking they get."""
+    shop = get(guest, path)
+    chair = next(p for p in shop["products"] if p["name"] == "Chair")
+    cart = dict(start=day(20), end=day(21), delivery=True, lines=[dict(chair, qty=30)])
+    seen = js("const r = { ...v.cart, fee: v.s.deliveryFee, feeName: 'Delivery', tax: v.s.tax };"
+              "r.feeExempt = lib.untaxedFee(v.s, r); return [lib.total(r), r.feeExempt];", dict(cart=cart, s=shop["settings"]))
+    code, made = call(guest, "request", path, **{**cart, "name": "Kim Vale", "email": "kim@example.com", "phone": "727 555 0133", "address": "9 Elm St, Tampa, FL 33606", "zip": "33606", **kw})
+    assert code == 200, made
+    return seen, max(get(a, "/api")["orders"], key=lambda o: o["id"])
+
+
+for choice, flag, tax in (("yes", False, 976), ("no", True, 533)):
+    store(taxDelivery=choice)
+    seen, made = ask(feeExempt=not flag, feeName="Cleaning", tax=0)
+    check(f"a visitor pays what the cart shows, delivery taxed: {choice}", seen == [6000 + 5000 + tax, flag] and total(made) == seen[0], (seen, total(made)))
+    check("and cannot choose the tax themselves", made.get("feeExempt") is flag and made["tax"] == 8.875 and taxed(made) == tax, made)
+
+# ------------------------------------------------------------------ Bookings from before
+# A booking as it was kept before the store had a choice: no answer on it at all.
+old = book("Sam Ortiz", 3, lines=[{"id": item["Chair"], "qty": 77}, {"id": item["Lesson"], "qty": 1}], fixedMode=True, fixed=1234)
+sql(f"update orders set record=record-'feeExempt'-'canceledOn' where space='{space}' and id={old}")
+before = """const gross = lib.subtotal(v), net = gross - (v.discount || 0), exempt = v.lines.reduce((n, l) => n + (l.exempt ? lib.lineTotal(l, v) : 0), 0);
+return net + Math.round((net * (1 - exempt / gross) * v.tax) / 100);"""
+o = order(old)
+check("a booking from before keeps its total to the cent", "feeExempt" not in o and total(o) == js(before, o), (total(o), js(before, o), o.get("feeExempt")))
+owner("issue", id=old, kind="Invoice")
+invoice = next(v for v in get(a, "/api")["documents"] if v["order"]["id"] == old)
+check("so does its invoice", total(invoice["order"]) == total(o))
+refused("it can be paid up to that total and no further", "Check outstanding balance", a, "payment", id=old, amount=total(o) + 1, method="Cash")
+owner("payment", id=old, amount=total(o), method="Cash")
+check("and is then paid in full", order(old)["paid"] == total(order(old)) == total(o))
+report = "return figures.taxReport(v.d, v.how)"
+row = next(r for r in js(report, dict(d=get(a, "/api"), how={}))["rows"] if r["o"]["id"] == old)
+check("the report counts its delivery as taxed, as it was", row["tax"] == taxed(o) and row["taxable"] + row["untaxed"] + row["tax"] == total(o), row)
+
+# ------------------------------------------------------------------ Whose day it is
+# Two places that are never on the same day as each other: one of them is not on the server's.
+now = lambda zone: js("return new Intl.DateTimeFormat('sv-SE', { timeZone: v }).format()", zone)
+zone = next(z for z in ("Pacific/Kiritimati", "Pacific/Pago_Pago") if now(z) != str(datetime.date.today()))
+sql(f"update spaces set prefs=prefs||'{{\"zone\":\"{zone}\"}}' where id='{space}'")
+here = now(zone)
+paid = book("Sam Ortiz", 6)
+owner("payment", id=paid, amount=5000, method="Cash")
+owner("payment", id=paid, amount=1000, method="Cash", refund=True)
+check("money counts on the store's own day", [p["date"] for p in order(paid)["payments"]] == [here, here] and here != str(datetime.date.today()), (order(paid)["payments"], here))
+owner("status", id=paid, status="Canceled", keep="Rain check")
+o = order(paid)
+check("a cancellation remembers its day", o.get("canceledOn") == here, o)
+year = js("return lib.date(365, v)", here)
+check("a rain check runs from it", o["raincheck"][:4] == year[:4] and abs((datetime.date.fromisoformat(o["raincheck"]) - datetime.date.fromisoformat(year)).days) <= 2, (o["raincheck"], here))
+spend = book("Sam Ortiz", 8)
+owner("credit", id=spend, **{"from": paid})
+check("money moved from a rain check too", {p["date"] for v in (paid, spend) for p in order(v)["payments"]} == {here}, (order(paid)["payments"], order(spend)["payments"]))
+_, lapsing = ask()
+sql(f"update orders set record=record||'{{\"until\":1}}' where space='{space}' and id={lapsing['id']}")
+o = order(lapsing["id"])
+check("a request nobody answered in time is canceled on that day", o["status"] == "Canceled" and o.get("canceledOn") == here, o)
+check("a booking that is not canceled has no such day", not any(o.get("canceledOn") for o in get(a, "/api")["orders"] if o["status"] != "Canceled"))
+check("a payment at 11 at night in New York is that day's", js("const { clock } = await import('./server/letters.mjs'); return clock({ prefs: { zone: v } }, Date.parse('2026-02-01T04:00:00Z')).today", "America/New_York") == "2026-01-31")
+sql(f"update spaces set prefs=prefs||'{{\"zone\":\"America/New_York\"}}' where id='{space}'")
+
+# ------------------------------------------------------------------ One person, several records
+store(taxDelivery="no")
+owner("customer", name="Dana Cole", email="Dana@example.com", phone="813 555 0101")
+for name in ("Dana Cole", "Dana R. Cole"):
+    owner("import", kind="customer", rows=[{"name": name, "email": "dana@example.com", "phone": "813 555 0101", "tags": "VIP", "bookings": "9", "owes": "12.50", "id": 1, "paid": 7}])
+danas = [p for p in get(a, "/api")["people"] if p["name"].startswith("Dana")]
+people.update({n: p for n, p in zip("123", danas)})
+check("an exported list goes back in, and only its first columns count", len(danas) == 3 and len({p["id"] for p in danas}) == 3
+      and danas[-1].get("tags") == "VIP" and not any(k in p for p in danas for k in ("bookings", "owes", "paid")), danas)
+trips = [book(k, first) for k, first in (("1", 0), ("2", 0), ("3", 1))]
+for oid in trips[:2]:
+    owner("payment", id=oid, amount=total(order(oid)), method="Cash")
+    owner("status", id=oid, status="Out")
+    owner("status", id=oid, status="Returned")
+value = lambda: js("return Object.fromEntries(figures.customerValues(v))", get(a, "/api"))
+worth = value()
+one = [worth[str(p["id"])] for p in danas]
+check("three records with one email are one person", one[0] == one[1] == one[2] and one[0]["bookings"] == 3 and one[0]["spent"] == 2 * 15888 and one[0]["due"] == 15888, one)
+helper_mail = "clerk" + email
+post(a, "invite", email=helper_mail, space=space, role="Crew")
+helper = new()
+post(helper, "accept", key=key(helper_mail), password=pw)
+
+
+def keys(v):
+    if isinstance(v, dict):
+        return set(v) | set().union(*map(keys, v.values())) if v else set()
+    return set().union(*map(keys, v)) if isinstance(v, list) and v else set()
+
+
+seen = get(helper, "/api")
+check("a crew member is told nothing about tax", trips[2] in [o["id"] for o in seen["orders"]] and not {"feeExempt", "taxDelivery", "canceledOn", "tax"} & keys(seen), keys(seen))
+refused("and cannot erase anyone", "Your role", helper, "erase", id=danas[0]["id"])
+sql(f"update roles set kind='Clerk' where space='{space}' and who=(select id from staff where email='{helper_mail}')")
+post(helper, "login", email=helper_mail, password=pw)
+refused("a clerk cannot change what is taxed", "Your role", helper, "settings", **{**base, "taxRate": 0, "taxDelivery": "no"})
+code, answer = call(helper, "erase", id=danas[0]["id"])
+check("or erase anyone", code in (401, 403) and len([p for p in get(a, "/api")["people"] if p["name"].startswith("Dana")]) == 3, (code, answer))
+
+refused("nobody is erased while a booking of another record of theirs is open", "Resolve open bookings", a, "erase", id=danas[0]["id"])
+owner("payment", id=trips[2], amount=total(order(trips[2])), method="Cash")
+owner("status", id=trips[2], status="Out")
+owner("status", id=trips[2], status="Returned")
+sql(f"update orders set record=record||'{{\"zip\":\"\"}}' where space='{space}' and id={trips[1]}")  # an address, and no code of its own
+places = lambda: [js(report + ".groups", dict(d=get(a, "/api"), how=dict(basis=b, group="Postal code"))) for b in ("Rental date", "Payment date")]
+owner("status", id=trips[0], status="Archived")  # filed away: nothing left to settle
+was, spent = places(), value()[str(danas[0]["id"])]["spent"]
+loyal = lambda: [js(f"return figures.{what}", get(a, "/api")) for what in ("newAndRepeat(v, '', '')", "byCustomer(v).map(({ name, ...r }) => r)")]
+regular = loyal()
+check("the report knows where all of it went", any(g["name"] == "33602" and g["bookings"] >= 3 for g in was[0]), was)
+owner("erase", id=danas[0]["id"])
+state = get(a, "/api")
+left = [p for p in state["people"] if p["id"] in {v["id"] for v in danas}]
+check("erasing one erases every record with that email", len(left) == 3 and all(p["name"].startswith("Removed customer") and not p["email"] and not p.get("phone") for p in left), left)
+check("no trace of them on their bookings", not any(o.get("address") or o.get("note") for o in state["orders"] if o["id"] in trips) and "dana" not in json.dumps(state).lower())
+check("the sales tax report is the same to the cent", places() == was, (places(), was))
+gone = js("return Object.fromEntries(figures.customerValues(v))", state)
+check("and what they spent is still counted, as one person's", all(gone[str(p["id"])]["spent"] == spent and gone[str(p["id"])]["bookings"] == 3 for p in danas), (spent, [gone[str(p["id"])] for p in danas]))
+check("so new, repeat and customer figures stay as they were", loyal() == regular and regular[0]["again"]["bookings"] >= 2, (loyal()[0], regular[0]))
+owner("customer", id=danas[1]["id"], name="Dana Cole", email="dana@example.com")
+owner("erase", id=danas[1]["id"])
+check("erasing one of them again takes nobody else along", len([p for p in get(a, "/api")["people"] if p["name"].startswith("Removed customer")]) == 3, get(a, "/api")["people"])
+# A deleted record's number goes to the next customer, who is somebody else.
+for name in ("Lee", "Lee Chan"):
+    owner("customer", name=name, email="lee@example.com")
+lees = [p["id"] for p in get(a, "/api")["people"] if p["email"] == "lee@example.com"]
+owner("erase", id=lees[0])
+owner("customer", id=max(lees), remove=True)
+owner("customer", name="Walk-in", email="")
+new_one = next(p for p in get(a, "/api")["people"] if p["name"] == "Walk-in")
+check("a new customer is never taken for a removed one", new_one["id"] == max(lees) and value()[str(max(lees))]["ids"] == [max(lees)], (lees, value()[str(max(lees))]))
+
+print(f"\n{sum(results)}/{len(results)} customer value and sales tax checks passed")
+sys.exit(0 if all(results) else 1)

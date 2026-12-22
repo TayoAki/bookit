@@ -1,15 +1,13 @@
-import { pool, one } from "../../server/db.mjs";
-import { brand, valid } from "../../server/commercial.mjs";
-import { notFound } from "next/navigation";
+import { brand } from "../../server/commercial.mjs";
+import { lookup } from "../store/lookup";
 import Choice from "./Choice";
 export default async function Policies({ searchParams }) {
-  const slug = (await searchParams).store;
-  const w = await one(pool, "select * from spaces where slug=$1", slug);
-  if (!w || w.config.published === false || !valid(w)) notFound();
-  const b = brand(w);
+  const query = await searchParams,
+    w = await lookup(query.store, "/policies", query),
+    b = brand(w);
   return (
     <main className="policies">
-      <a href={"/?store=" + w.slug}>← {w.data.settings.name}</a>
+      <a href={w.own ? "/" : "/?store=" + w.slug}>← {w.data.settings.name}</a>
       <h1>Store policies</h1>
       {[
         ["Rental terms", b.conditions || w.data.settings.terms],
@@ -22,7 +20,7 @@ export default async function Policies({ searchParams }) {
           <p>{content || "Contact the store for details."}</p>
         </section>
       ))}
-      <Choice slug={slug} />
+      <Choice slug={w.slug} />
     </main>
   );
 }

@@ -40,6 +40,9 @@ CREATE TABLE IF NOT EXISTS text_consents(space uuid references spaces on delete 
 CREATE TABLE IF NOT EXISTS store_domains(space uuid primary key references spaces on delete cascade,host text not null,other text,zone text,state text not null default 'waiting',proof timestamptz,live timestamptz,seen jsonb not null default '{}',problem text,fails int not null default 0,checked timestamptz,due timestamptz not null default now(),created timestamptz not null default now());
 CREATE UNIQUE INDEX IF NOT EXISTS domain_host ON store_domains(host) WHERE proof IS NOT NULL;
 CREATE INDEX IF NOT EXISTS domain_other ON store_domains(other);
+-- An address checked by an earlier version is proven already. spaces.domain stays: it is the
+-- address to put in links, and the earlier version finds stores by it.
+INSERT INTO store_domains(space,host,proof,state) SELECT id,lower(domain),now(),'cert' FROM spaces WHERE domain IS NOT NULL ON CONFLICT DO NOTHING;
 -- QuickBooks. These two have no policy for relay_scoped, so a store page can never reach them.
 CREATE TABLE IF NOT EXISTS quickbooks(
  space uuid PRIMARY KEY REFERENCES spaces ON DELETE CASCADE,

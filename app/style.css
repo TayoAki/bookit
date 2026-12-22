@@ -153,7 +153,8 @@ button {
   display: grid;
   gap: 14px;
 }
-.fields[hidden] {
+.fields[hidden],
+label[hidden] {
   display: none;
 }
 article,
@@ -320,6 +321,10 @@ a.button.primary:hover {
 [role="alert"] {
   color: var(--bad);
   background: var(--bad-tint);
+}
+p.danger {
+  padding: 8px 12px;
+  border-radius: 8px;
 }
 button.danger {
   border-color: #e6b3b0;
@@ -1091,6 +1096,74 @@ td .link {
   overflow: auto;
 }
 
+.sortBy {
+  min-height: 0;
+  padding-top: 0;
+}
+.sortBy label {
+  display: flex;
+  white-space: nowrap;
+  align-items: center;
+  gap: 10px;
+}
+.tableNote {
+  display: block;
+  padding: 14px 20px;
+  border-top: 1px solid var(--line);
+}
+/* A report's two export buttons stay together, on the first line where there is room. */
+.reportHead > input[type="date"] {
+  width: 148px;
+}
+.reportHead > .row {
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+td .link small {
+  display: block;
+  font-weight: 400;
+}
+/* The sales tax report: how to count, then what was taxed beside what was not. */
+.taxReport {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  padding: 4px 20px 20px;
+}
+.taxReport .two {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  max-width: 560px;
+}
+.taxBlocks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  align-items: start;
+  gap: 16px;
+}
+.sum details {
+  padding: 0;
+  border: 0;
+}
+.sum summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  font-weight: inherit;
+}
+.sum summary > :first-child {
+  color: var(--blue);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sum details dl {
+  padding-left: 16px;
+  border-left: 2px solid var(--line);
+}
+.allRow {
+  font-weight: 650;
+}
+
 /* ---------------------------------------------------------------- Schedule */
 .controls {
   gap: 8px;
@@ -1258,6 +1331,9 @@ td .link {
 .sheet > small {
   margin-top: 10px;
 }
+.sheet > p {
+  margin-top: 14px;
+}
 .sheet input[type="date"] {
   width: 160px;
 }
@@ -1293,12 +1369,21 @@ td .link {
   color: var(--ink);
 }
 .stops p.danger {
-  padding: 8px 12px;
   color: var(--bad);
-  border-radius: 8px;
 }
 .stops .actions {
   margin-top: 14px;
+}
+/* What is owed goes under a long name instead of squeezing it. */
+.stops .between {
+  flex-wrap: wrap;
+  gap: 0 10px;
+}
+.stops .between > b {
+  white-space: nowrap;
+}
+.stops .between > .link {
+  gap: 5px;
 }
 .stops .paid {
   font-weight: 600;
@@ -1309,10 +1394,130 @@ td .link {
   flex-shrink: 0;
   align-content: start;
   gap: 8px;
-  width: 104px;
+  width: 140px;
+  white-space: nowrap;
 }
 .stopTime b {
   font-size: 18px;
+}
+.stops small {
+  display: block;
+  margin-top: 2px;
+}
+.sheet .crewShown {
+  width: auto;
+  min-width: 200px;
+}
+/* One crew's day: its own title, its line of totals and its stops. */
+.run {
+  display: grid;
+  gap: 10px;
+  margin-top: 22px;
+}
+.run + .run {
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
+}
+.run h3 {
+  font-size: 19px;
+}
+.run .stops {
+  margin-top: 8px;
+}
+.runTop {
+  flex-wrap: wrap;
+}
+.runTop > .grow {
+  flex-basis: 300px;
+  color: var(--ink);
+  text-wrap: pretty;
+}
+.byHand {
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+/* The buttons to save a new order stay in reach however long the day is. */
+.orderBar {
+  position: sticky;
+  z-index: 4;
+  top: 68px;
+  margin-inline: -8px;
+  padding: 10px 8px;
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+}
+.sheet .crewPick {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 12px;
+}
+.crewPick select {
+  width: auto;
+}
+.crewTicks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+}
+.sheet .crewTicks legend {
+  margin: 0;
+  padding: 0 6px;
+  font-size: 15px;
+  font-weight: 600;
+}
+/* The button that was refused can be far down a long day, so its reason is always in view. */
+.crew > main > [role="alert"],
+.body:has(.run) > [role="alert"] {
+  position: fixed;
+  z-index: 100;
+  bottom: 28px;
+  left: 50%;
+  width: max-content;
+  max-width: min(92vw, 560px);
+  border: 1px solid #e6b3b0;
+  box-shadow: var(--lift);
+  transform: translateX(-50%);
+}
+.splitRun {
+  display: grid;
+  gap: 4px;
+}
+.splitRun ul {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.splitRun li {
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+  border-top: 1px solid var(--line);
+}
+.splitRun select {
+  flex-shrink: 0;
+  width: auto;
+  max-width: 42%;
+}
+.lateList {
+  display: grid;
+  gap: 6px;
+}
+.lateList:empty {
+  display: none;
+}
+.crewRow {
+  margin-top: 10px;
+}
+.crewRow input {
+  flex: 1;
+}
+.teamRow {
+  flex-wrap: wrap;
+}
+.teamRow select {
+  flex: 1 1 140px;
+  width: auto;
 }
 
 /* ---------------------------------------------------------------- Dialogs */
@@ -1403,6 +1608,7 @@ dialog article {
 .orderHead a {
   display: block;
   width: fit-content;
+  padding-block: 1px;
 }
 .step {
   gap: 8px;
@@ -1833,6 +2039,13 @@ form > .gear {
   padding: 16px;
   box-shadow: none;
 }
+/* On a narrow phone what was found goes below the name of the record. */
+.record > .row {
+  flex-wrap: wrap;
+}
+.record > .row b {
+  white-space: nowrap;
+}
 .record dl,
 .record dl > div {
   display: grid;
@@ -2069,6 +2282,330 @@ form > .gear {
 }
 .pad:has(.signupSetup) {
   max-width: 980px;
+}
+
+/* ---------------------------------------------------------------- Photos and files */
+.unseen,
+.pick > input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0 !important;
+  padding: 0;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+/* The input stays where the button is, so that what it says appears there. The browser
+   scrolls to it, and the photos above it are to be seen then, not only the dialog's title. */
+.pick {
+  position: relative;
+  display: inline-flex;
+}
+.pick > input {
+  bottom: 0;
+  left: 50%;
+  scroll-margin: min(420px, 60vh) 0 120px;
+}
+.gallery {
+  position: relative;
+}
+.strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  aspect-ratio: 4/3;
+  background: var(--page);
+}
+.strip > div {
+  flex: 0 0 100%;
+  height: 100%;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+.strip img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .strip {
+    scroll-behavior: smooth;
+  }
+}
+.strip > :is(.turn, .which) {
+  position: absolute;
+  color: var(--ink);
+  background: #ffffffeb;
+  border-color: transparent;
+  box-shadow: 0 1px 4px #0f1b3040;
+}
+.strip > .turn {
+  top: calc(50% - 22px);
+  left: 8px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+}
+.strip > .turn + .turn {
+  right: 8px;
+  left: auto;
+}
+.strip > .which {
+  right: 8px;
+  bottom: 8px;
+  min-height: 44px;
+  padding: 6px 14px;
+  font-size: 14px;
+  border-radius: 22px;
+}
+.tenant.List .catalog article > .gallery .strip {
+  height: 100%;
+  aspect-ratio: auto;
+}
+/* Beside the text of the list layout there is no room for arrows; it can be swiped, and the
+   large view has them. */
+.tenant.List .catalog article > .gallery .turn {
+  display: none;
+}
+.look {
+  display: grid;
+  gap: 10px;
+}
+.look .strip {
+  aspect-ratio: auto;
+  height: min(70dvh, 620px);
+  border-radius: var(--r);
+}
+.look .strip img {
+  object-fit: contain;
+}
+.look > p {
+  text-align: center;
+}
+@media (min-width: 721px) {
+  dialog:has(> div > .look) {
+    width: min(94vw, 900px);
+  }
+}
+
+.itemPhotos,
+.files,
+.fileAdd,
+.tileEdit,
+.fileForm {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.tile,
+.tiles > .pick {
+  position: relative;
+  aspect-ratio: 1;
+}
+.tile > button:not(.away),
+.tile > .tileNote,
+.tiles > .pick > button {
+  display: grid;
+  place-content: center;
+  place-items: center;
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+  padding: 6px;
+  font-size: 14px;
+  text-align: center;
+  white-space: normal;
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+.tiles > .pick > button {
+  color: var(--blue);
+  border: 1px dashed var(--edge);
+}
+.tiles > .pick:not(:has(button)) {
+  position: absolute;
+}
+.tile img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: var(--r);
+}
+.tile > button[aria-disabled="true"] {
+  opacity: 1;
+}
+.tile.adding img {
+  opacity: 0.45;
+}
+.tile.adding .tileNote {
+  position: relative;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  font-weight: 600;
+}
+/* As high as its words need, which can be more than its width. */
+.tile.failed {
+  aspect-ratio: auto;
+}
+.tile.failed > .tileNote {
+  gap: 6px;
+  height: auto;
+  min-height: 100%;
+  align-content: center;
+  color: var(--bad);
+  background: var(--bad-tint);
+  border-color: #e6b3b0;
+}
+.tile > [aria-pressed="true"] {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+.tile.held {
+  opacity: 0.4;
+}
+.cover {
+  position: absolute;
+  bottom: 6px;
+  left: 6px;
+  padding: 2px 8px;
+  font-size: 13px;
+  color: #fff;
+  background: #0f1b30d9;
+  border-radius: 6px;
+}
+.tile > .away {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-color: transparent;
+  border-radius: 50%;
+}
+.tileEdit {
+  padding: 14px;
+  background: var(--sunken);
+  border-radius: var(--r);
+}
+button[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+.answerPhotos {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  max-height: none;
+}
+.answerPhotos label {
+  margin-block: 0;
+}
+
+.files h4 {
+  margin: 0;
+}
+article > .files {
+  gap: 8px;
+  margin-top: 12px;
+  margin-bottom: 12px;
+}
+.fileList {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fileList:empty {
+  display: none;
+}
+.fileList > li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.fileList .fileForm {
+  flex: 1 0 100%;
+}
+.fileList .grow {
+  display: grid;
+  flex: 1 1 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  align-content: start;
+}
+.fileList small,
+.fileName {
+  overflow-wrap: anywhere;
+}
+.fileList .late {
+  font-weight: 600;
+  color: var(--warn);
+}
+.fileList .actions {
+  gap: 18px;
+}
+.fileAdd .actions:has(> span:not(.pick)) {
+  gap: 0 18px;
+}
+.fileAdd .actions > span:not(.pick) {
+  flex-basis: 100%;
+}
+.thumb {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-content: center;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--blue);
+  text-decoration: none;
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+.thumb img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.filePdf {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  min-height: 44px;
+  overflow-wrap: anywhere;
 }
 
 /* ---------------------------------------------------------------- Tablets and phones */
@@ -2452,6 +2989,21 @@ form > .gear {
   .sheet .actions > * {
     flex: 1 1 auto;
   }
+  .sheet > .row > span:empty {
+    display: none;
+  }
+  .runTop > .actions {
+    flex: 1 1 100%;
+  }
+  .body:has(.run) > [role="alert"] {
+    bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+  .orderBar {
+    top: 60px;
+  }
+  .orderBar > button {
+    flex: 1;
+  }
   .stops li {
     flex-direction: column;
     gap: 8px;
@@ -2492,6 +3044,9 @@ form > .gear {
   .two {
     gap: 10px;
   }
+  .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .entry article {
     padding: 24px 20px;
   }
@@ -2522,8 +3077,25 @@ form > .gear {
   .viewBar .lookup {
     max-width: none;
   }
-  .head > button {
+  .head > button,
+  .reportHead > .row > button {
     flex: 1 1 auto;
+  }
+  .reportHead > .row {
+    flex: 1 1 100%;
+  }
+  /* The longest name fits, and the two dates stay side by side. */
+  .reportHead > select {
+    flex-basis: 100%;
+  }
+  .reportHead > input[type="date"] {
+    flex-basis: 140px;
+  }
+  .taxReport {
+    padding: 4px 14px 16px;
+  }
+  .allRow td::before {
+    font-weight: 400;
   }
   table.cards td:is([data-label="Email"], .wrap) {
     grid-column: 1/-1;
@@ -2573,6 +3145,21 @@ form > .gear {
     box-shadow: 0 -10px 28px -14px #0f1b3059;
   }
 }
+@media (max-width: 360px) {
+  /* A time needs more than half of the smallest phones. */
+  .two:has(input[type="time"]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* The narrowest phones: page titles stay on one line, and so do the names in the bottom bar. */
+@media (max-width: 340px) {
+  h1 {
+    font-size: 20px;
+  }
+  .tabbar button {
+    font-size: 12px;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
@@ -2585,12 +3172,32 @@ form > .gear {
   .printOnly {
     display: block;
   }
+  span.printOnly {
+    display: inline;
+  }
+  .run + .run {
+    padding-top: 0;
+    border-top: 0;
+    break-before: page;
+  }
+  .stops li {
+    break-inside: avoid;
+  }
+  /* Each crew's page has the day in its own title. */
+  .sheet:has(.run > h3) > .row,
+  .byHand button,
+  .body:has(.sheet) > .row button,
+  .sheet select,
+  .crewPick,
+  .crew > header,
   .layout > aside,
   .layout > main,
   .tabbar,
   dialog button,
   .toast,
   .fold,
+  .files,
+  .screenOnly,
   .screenFields {
     display: none !important;
   }

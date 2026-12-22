@@ -2,6 +2,7 @@ import { useState } from "react";
 import Count from "./Count";
 import { comesBack, lineText, missingCharge, spanText, total } from "./lib";
 import { shortages } from "./ops";
+import { OrderFiles } from "./Photos";
 // Counting an order back in: how many of each item came back and, for anything missing or
 // broken, what the customer is charged. The same form changes the count of an order that is
 // already back. A crew only counts (`d.workspace.kind` is Crew): prices never reach it.
@@ -123,6 +124,7 @@ export default function CountBack({ d, o, send, submit, form, money }) {
               : "The customer is not charged."}
         </p>
       )}
+      {missing.length > 0 && <OrderFiles order={o.id} d={d} only="damage" />}
       {!crew && charge > before && o.held && (
         <p>
           You hold a security deposit of {money(o.deposit)} for this order.

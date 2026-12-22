@@ -3,17 +3,20 @@ import { reveal } from "./secrets.mjs";
 import { need, one, local, hash } from "./db.mjs";
 import { TOTP, Secret } from "otpauth";
 import Stripe from "stripe";
+// Dollars a month, products, staff, and GB for photos and files.
 export const plans = {
-  Starter: [29, 100, 2],
-  Growth: [69, 1000, 5],
-  Pro: [149, Infinity, 15],
+  Starter: [29, 100, 2, 1],
+  Growth: [69, 1000, 5, 5],
+  Pro: [149, Infinity, 15, 20],
 };
 export const admin = (email) =>
   !!process.env.RELAY_ADMIN && process.env.RELAY_ADMIN === email;
 export const demo = () => local() && !process.env.RELAY_BILLING_KEY;
+// `items` is there on a store read without them (`brief` in db.mjs).
+const itemsOf = (w) => w.items ?? w.data?.products?.length;
 export const valid = (w) =>
   !w.suspended &&
-  (!w.data?.products || w.data.products.length <= plans[w.plan]?.[1]) &&
+  (itemsOf(w) === undefined || itemsOf(w) <= plans[w.plan]?.[1]) &&
   (w.state === "internal" ||
     w.state === "active" ||
     (w.state === "trialing" && w.trial > new Date()) ||

@@ -3,8 +3,9 @@ import { useEffect, useState as state } from "react";
 // After booking, the guest signs the rental agreement in SignuDoc's signing page,
 // framed in the store. The frame says when they are done; the store then asks Relay
 // to confirm the signature with SignuDoc, so the result never rests on the frame.
-// SignuDoc only lets the store's own page frame it, so a store that is itself shown
-// inside another site (a custom domain or an embedded widget) emails it instead.
+// SignuDoc only lets a page on Relay's address frame it, so a store that is itself shown
+// inside another site emails it instead. On a store's own domain Relay does that by itself
+// (agreements.mjs).
 export default function SignAgreement({ sign }) {
   const [url, show] = state("");
   const [done, finish] = state("");

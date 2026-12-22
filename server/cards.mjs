@@ -12,7 +12,7 @@ import {
   hash,
 } from "./db.mjs";
 import { notifyOwners, sweep, balanceEmail } from "./jobs.mjs";
-import { facts, money, owed, send } from "./letters.mjs";
+import { clock, facts, money, owed, send } from "./letters.mjs";
 import { signing } from "./sign.mjs";
 import { reserve } from "./booking.mjs";
 import {
@@ -49,14 +49,18 @@ async function save(c, w, o, action, actor) {
 }
 const today = () => new Date().toISOString().slice(0, 10);
 const connected = (w) => ({ stripeAccount: w.prefs.account });
-// Every Stripe money movement on an order goes through this ledger.
-function ledger(o, entry) {
+// Every Stripe money movement on an order goes through this ledger, on the store's own date.
+function ledger(w, o, entry) {
   o.paid += entry.amount;
   o.cardPaid = (o.cardPaid || 0) + entry.amount;
-  (o.payments ??= []).push({ date: today(), method: "Stripe", ...entry });
+  (o.payments ??= []).push({
+    date: clock(w).today,
+    method: "Stripe",
+    ...entry,
+  });
 }
 async function record(c, w, o, pi, amount, extra = {}) {
-  ledger(o, { amount, pi, remaining: Math.max(0, amount), ...extra });
+  ledger(w, o, { amount, pi, remaining: Math.max(0, amount), ...extra });
   const [kind, what] = extra.deposit
     ? ["kept", "Security deposit kept"]
     : amount > 0
@@ -213,7 +217,8 @@ async function refresh(c, w, o, stripe) {
 }
 // Creates a Stripe Checkout session on the business's connected account for a payment or,
 // with `hold`, a security-deposit hold. Only talks to Stripe: offerLink records it.
-// `page` is where the customer comes back to.
+// `page` is where the customer comes back to, and `base` the address they pay from: Relay's
+// or the store's own.
 export function checkoutSession(
   w,
   o,
@@ -222,8 +227,9 @@ export function checkoutSession(
   expiresAt,
   opts,
   page = "/",
+  base = process.env.RELAY_ORIGIN,
 ) {
-  const back = process.env.RELAY_ORIGIN + page + "?store=" + w.slug,
+  const back = base + page + "?store=" + w.slug,
     metadata = { business: w.id, order: String(o.id) };
   return gateway().checkout.sessions.create(
     {
@@ -458,9 +464,18 @@ export async function pay(req) {
         409,
       );
       const amount = b.amount;
+      // The address the customer is on. The same payment asked for from another one is
+      // another session, as it leads back there.
+      const from = online
+        ? req.headers.get("origin")
+        : process.env.RELAY_ORIGIN;
       const opts = {
         stripeAccount: w.prefs.account,
-        idempotencyKey: hash([w.id, o.id, b.op, b.rev, amount, b.pi].join("/")),
+        idempotencyKey: hash(
+          [w.id, o.id, b.op, b.rev, amount, b.pi]
+            .concat(from === process.env.RELAY_ORIGIN ? [] : from)
+            .join("/"),
+        ),
       };
       const metadata = { business: w.id, order: String(o.id) };
       if (b.op === "remind") {
@@ -490,6 +505,7 @@ export async function pay(req) {
           Math.floor(Date.now() / 1000) + 1860,
           opts,
           b.link ? "/balance" : "/",
+          from,
         );
         await offerLink(c, w, o, session, amount, hold, { quiet: !!b.link });
         result.url = session.url;
@@ -659,7 +675,7 @@ export async function webhook(req) {
           );
           if (!done) return Response.json({});
           done.reversed = true;
-          ledger(o, {
+          ledger(w, o, {
             amount: -done.amount,
             pi: done.pi,
             remaining: 0,

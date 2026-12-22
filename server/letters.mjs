@@ -85,9 +85,12 @@ export const payTo = (w, o, label) => {
 };
 export const payButton = (w, o) =>
   w.prefs.ready && total(o) - o.paid >= 50 && payTo(w, o, "Pay by card");
-// Where a store's own pages are, for links that carry no key.
-export const home = (w) => process.env.RELAY_ORIGIN;
-export const storeLink = (w) => home(w) + "/?store=" + w.slug;
+// Where a store's own pages are, for links that carry no key: its own address while that
+// works (domains.mjs sets and clears spaces.domain), or Relay's.
+export const own = (w) => !!w.domain && w.plan !== "Starter";
+export const home = (w) =>
+  own(w) ? "https://" + w.domain : process.env.RELAY_ORIGIN;
+export const storeLink = (w) => home(w) + (own(w) ? "/" : "/?store=" + w.slug);
 
 // The store's clock: its date today and minutes since midnight.
 export function clock(w, at = Date.now()) {

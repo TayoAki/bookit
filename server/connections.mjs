@@ -1,19 +1,40 @@
 // The Connections page: other services a store connects itself, such as its own number for
 // texts. Each has a card, listed in `cards` below, and one row in the table connections.
-import { audit, failure, guard, hits, need, one, session, tx } from "./db.mjs";
+import {
+  audit,
+  brief,
+  failure,
+  guard,
+  hits,
+  need,
+  one,
+  session,
+  tx,
+} from "./db.mjs";
 import { notifyOwners } from "./jobs.mjs";
+import { domain } from "./domains.mjs";
 
 // The cards by kind, in the order of the page. There are two sorts.
 // One lives here, for owners only:
 //   { name, shown: (w, row) => bool, view: async (c, w, row) => ({ state, line, … }),
 //     ops: { name: async (b, s, lock) => ({ message, … }) } }
 // An op makes its calls to the other service first, then changes the store in
-// lock(async (c, w, row) => …): one transaction with the store's row locked.
+// lock(async (c, w, row) => …): one transaction with the store's row locked. `w` has the
+// store's settings, but not its items, customers and orders (`brief` in db.mjs). A card with a
+// table of its own reads it in `row: async (c, space)`, which gives a `state` as below.
 // The other sort has a route and tables of its own, and only says how it is doing:
 //   { name, state: async (c, w, kind) => ({ state, line }) | null }, kind being the role.
 // States: off, waiting, on, problem, paused, locked. List a card with a getter, as in
 // `get texts() { return texts; }`: its file imports this one, whichever is loaded first.
-export const cards = {};
+export const cards = {
+  // Place for texts.
+  get domain() {
+    return domain;
+  },
+  // Places for the email domain, quickbooks and visitors.
+};
+const rowOf = (c, space, kind) =>
+  cards[kind].row ? cards[kind].row(c, space) : row(c, space, kind);
 
 const shown = "space,kind,state,problem,data";
 export const row = (c, space, kind) =>
@@ -92,31 +113,29 @@ async function look(c, w, kind, role) {
   let v;
   if (card.state) v = await card.state(c, w, role);
   else if (role === "Owner") {
-    const r = await row(c, w.id, kind);
+    const r = await rowOf(c, w.id, kind);
     v = card.shown(w, r) && (await card.view(c, w, r));
   }
   return v ? { name: card.name, ...v } : null;
 }
 // For the menu and the overview: the names of what needs attention, or undefined for
-// someone without this page. Reads what a store page's role may not, so before scope(),
-// and `w` comes without the store's data.
+// someone without this page. Reads what a store page's role may not, so before scope().
 export async function attention(c, space, role) {
   if (!Object.keys(cards).length || !desk.includes(role)) return;
-  const w = await one(
-      c,
-      "select id,slug,plan,state,trial,grace,suspended,domain,config,prefs,emails from spaces where id=$1",
-      space,
-    ),
+  const w = await load(c, space),
     names = [];
-  let any = role === "Owner";
+  let any = false;
   for (const [kind, card] of Object.entries(cards)) {
     let state;
-    if (card.state) state = (await card.state(c, w, role))?.state;
-    else if (role === "Owner") {
-      const r = await row(c, space, kind);
-      state = card.shown(w, r) && r?.state;
+    if (card.state) {
+      state = (await card.state(c, w, role))?.state;
+      any ||= !!state;
+    } else if (role === "Owner") {
+      const r = await rowOf(c, space, kind);
+      if (!card.shown(w, r)) continue;
+      any = true;
+      state = r?.state;
     }
-    if (state) any = true;
     if (state === "problem") names.push(card.name);
   }
   return any ? { trouble: names } : undefined;
@@ -131,7 +150,7 @@ const staff = async (c, req) => {
 const reply = (body) =>
   Response.json(body, { headers: { "Cache-Control": "no-store" } });
 const load = (c, id, lock = "") =>
-  one(c, "select * from spaces where id=$1" + lock, id);
+  one(c, `select ${brief} from spaces s where id=$1` + lock, id);
 
 export async function connectionsGet(req) {
   try {
@@ -170,12 +189,12 @@ export async function connectionsPost(req) {
     need(s.kind === "Owner", "Your role cannot open this.");
     const lock = (fn) =>
       tx(async (c) => {
-        const w = await load(c, s.space, " for update");
-        return fn(c, w, await row(c, s.space, kind));
+        const w = await load(c, s.space, " for update of s");
+        return fn(c, w, await rowOf(c, s.space, kind));
       });
     await tx(async (c) =>
       need(
-        card.shown(await load(c, s.space), await row(c, s.space, kind)),
+        card.shown(await load(c, s.space), await rowOf(c, s.space, kind)),
         "This is not available here.",
         404,
       ),

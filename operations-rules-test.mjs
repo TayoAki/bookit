@@ -160,7 +160,7 @@ assert.match(
 assert.match(
   deliveryQuote(s, "33602", { ...r, lines: [{ id: 1, qty: 1, rate: 10000 }] })
     .problem,
-  /Tampa starts at \$200\.00/,
+  /Tampa starts at \$200 of/,
 );
 assert.ok(deliveryQuote(s, "", r).missing);
 assert.throws(

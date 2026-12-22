@@ -4,6 +4,14 @@ import Stock from "./Stock";
 import dynamic from "next/dynamic";
 import { inStock } from "./lib";
 import { CustomerTerms, Destination } from "./Customer";
+import {
+  CustomerList,
+  customerSheet,
+  CustomerValue,
+  OrderHistory,
+  others,
+} from "./Customers";
+import { customerValues } from "./figures";
 import { Fields, PrintedFields } from "./Fields";
 import { useState as state, useEffect } from "react";
 import * as I from "lucide-react";
@@ -13,17 +21,22 @@ import { RuleLibrary, Templates, Plans, Variants, Family } from "./Plans";
 import { priceOrder } from "./ops";
 import { Reports, CsvImport, download } from "./Advanced";
 import { Options } from "./Advanced";
-import { deposit, restriction, tax } from "./lib";
+import { deposit, restriction, tax, untaxedFee } from "./lib";
 import Art from "./Art";
+import { Gallery, ItemPhotos, OrderFiles, PhotosAndFiles } from "./Photos";
+import { filesOfCustomer, pictures } from "./photos";
 import { duration, billDays, spanEnd } from "./lib";
 import { terms, period, lineTotal } from "./lib";
 import { date, days, left, total, subtotal, active } from "./lib";
 import { blocked, busy as tiedUp, dueNow, freeAt, rainCheck } from "./lib";
-import { clockText, readable, spanText } from "./lib";
+import { clockText, currencyAmount, readable, spanText } from "./lib";
 import { comesBack, lineText, returnable, unitText } from "./lib";
 import { Children, cloneElement } from "react";
-import { deliveryQuote, place } from "./areas";
+import { byPlace, deliveryQuote, farText, place, placeNote } from "./areas";
+import { canGive, crewOf, crewsOf } from "./stops";
+import { useDistance } from "./useDistance";
 import { ItemTimes, OrderDelivery, rainChecks } from "./Operations";
+import { OrderCrews } from "./Crews";
 import Run from "./Run";
 import Modal from "./Modal";
 import Crew from "./Crew";
@@ -35,6 +48,7 @@ import Emails, { EmailHistory, OrderMessages } from "./Emails";
 import Connections from "./Connections";
 import Todo from "./Todo";
 import Fold from "./Fold";
+import { here, storeSlug } from "./here";
 import { answersOf } from "./questions";
 import { SignupForm, SignupPopup } from "./Signup";
 import { offersText } from "./emails";
@@ -42,12 +56,8 @@ import { offersText } from "./emails";
 const ContractEditor = dynamic(() => import("./ContractEditor"), {
   ssr: false,
 });
-const currencyAmount = (v, currency) =>
-  (v / 100).toLocaleString("en-US", {
-    style: "currency",
-    currency,
-    minimumFractionDigits: v % 100 ? 2 : 0,
-  });
+// A long form puts the reason for a refusal below what is on the screen.
+const reveal = (el) => el?.scrollIntoView({ block: "nearest" });
 const fmt = (s, opt = { month: "short", day: "numeric" }) =>
   new Date(s + "T12:00:00").toLocaleDateString("en-US", opt);
 const when = (at) =>
@@ -188,18 +198,8 @@ function Empty({ children, action, text = "Clear filters" }) {
     </div>
   );
 }
-function photo(file, cb, error) {
-  if (!file) return;
-  if (
-    file.size > 350000 ||
-    !["image/png", "image/jpeg", "image/webp"].includes(file.type)
-  )
-    return error("Choose a PNG, JPEG or WebP under 350 KB.");
-  let reader = new FileReader();
-  reader.onload = () => cb(reader.result);
-  reader.readAsDataURL(file);
-}
-export default function App() {
+// `shop` is the slug of the store this page is, where the address does not say it (here.js).
+export default function App({ shop: own }) {
   const [inventory, inv] = state("Products");
   const [d, set] = state(null),
     [shop, store] = state(false),
@@ -236,6 +236,19 @@ export default function App() {
       : {}),
     ...(shop && d?.settings.deliveryOnly ? { delivery: true } : {}),
   };
+  // Where a store order goes and what bringing it costs. A price by distance waits for the
+  // server, which knows where the postal code is.
+  const quoted =
+      shop && d && cart.delivery && cart.lines.length
+        ? deliveryQuote(d.settings, cart.zip, cart)
+        : null,
+    away = useDistance(
+      quoted?.waiting ? { url: endpoint(true), base: d.settings.name } : null,
+      cart.zip,
+    ),
+    trip = quoted?.waiting
+      ? deliveryQuote(d.settings, cart.zip, cart, away.far)
+      : quoted;
   const patch = (p) => edit((old) => ({ ...old, ...p })),
     close = () => {
       if (!busy) {
@@ -329,10 +342,13 @@ export default function App() {
       );
     }
   }
-  async function send(b, message) {
+  // `stay` leaves the dialog open, for a change made inside it.
+  async function send(b, message, stay) {
     if (busy) return;
     wait(true);
     error("");
+    // What the save before this one said.
+    tell("");
     try {
       let res = await fetch(b.op === "logout" ? "/team" : endpoint(shop), {
           method: "POST",
@@ -350,7 +366,11 @@ export default function App() {
         modal("");
         return;
       }
-      if (!res.ok) return error(data.error);
+      if (!res.ok) {
+        // The answer had the distance this page could not get, or a newer one.
+        if (data.distance !== undefined) away.learn(data.distance);
+        return error(data.error);
+      }
       if (b.op === "estimate") {
         basket((old) => ({ ...old, discount: data.discount, applied: b.code }));
         return;
@@ -374,7 +394,7 @@ export default function App() {
           });
         }
       }
-      modal("");
+      if (!stay) modal("");
       tell(message || "");
       return true;
     } catch {
@@ -396,8 +416,8 @@ export default function App() {
       });
       const result = await r.json();
       if (!r.ok) throw Error(result.error);
-      // Stripe refuses to load inside a frame, and a shared store address (app/store) or an
-      // owner's own website shows the store in one, so the whole tab goes to Stripe.
+      // Stripe refuses to load inside a frame, and an owner's own website may show the store
+      // in one, so the whole tab goes to Stripe.
       if (result.url) window.top.location.href = result.url;
       else {
         alert(result.message);
@@ -432,7 +452,8 @@ export default function App() {
     window.scrollTo(0, 0);
   }
   useEffect(() => {
-    let pub = new URLSearchParams(location.search).has("store");
+    here.slug = own || "";
+    let pub = !!own || new URLSearchParams(location.search).has("store");
     store(pub);
     if (!pub && location.search.includes("welcome="))
       tell("Welcome to Relay. Open Business to continue setup.");
@@ -492,7 +513,7 @@ export default function App() {
     return () => clearTimeout(t);
   }, [notice]);
   const warning = err && (
-    <div role="alert">
+    <div role="alert" ref={reveal}>
       {err}{" "}
       {!locked && (
         <button
@@ -511,7 +532,7 @@ export default function App() {
     return (
       <main className="entry">
         <article>
-          <Logo />
+          {!own && <Logo />}
           {locked ? <SignIn /> : !err && <p role="status">Loading rentals…</p>}
           {warning}
         </article>
@@ -632,13 +653,13 @@ export default function App() {
     );
   }
   // An item on the public store.
-  function offer(r, p, change) {
+  function offer(r, p, change, eager) {
     const at = room(r, p),
       { qty, max, free } = at,
       [cost, per] = priced(r, p);
     return (
       <>
-        <Art p={p} />
+        <Gallery key={p.id} {...{ p, eager }} />
         <div className="offer">
           <h3>{p.name}</h3>
           {p.description && <p>{p.description}</p>}
@@ -769,7 +790,8 @@ export default function App() {
   }
   // Items in an order: 12 feet of garland is one item, 12 chairs are twelve.
   const pieces = (r) => r.lines.reduce((n, l) => n + (l.unit ? 1 : l.qty), 0);
-  const price = (r, after) => {
+  // `listed`: the lines and their prices are on the page already.
+  const price = (r, after, listed) => {
     if (!(duration(r) > 0)) return <p>Select a valid period</p>;
     const count = pieces(r),
       minus = (v) => "−" + money(v);
@@ -791,10 +813,17 @@ export default function App() {
         </small>
         <dl>
           {[
-            ...r.lines.map((l) => [
-              lineText({ ...l, name: l.name || prod(l.id)?.name }),
-              money(lineTotal(l, r)),
-            ]),
+            ...(listed
+              ? [
+                  [
+                    "Items",
+                    money(r.lines.reduce((n, l) => n + lineTotal(l, r), 0)),
+                  ],
+                ]
+              : r.lines.map((l) => [
+                  lineText({ ...l, name: l.name || prod(l.id)?.name }),
+                  money(lineTotal(l, r)),
+                ])),
             ...(r.extras || []).map((l) =>
               l.section
                 ? [<b key="b">{l.name}</b>, ""]
@@ -873,8 +902,8 @@ export default function App() {
       </div>
     </>
   );
-  const submit = (label) => (
-    <button className="primary" disabled={busy || !!x.editingBatch}>
+  const submit = (label, off) => (
+    <button className="primary" disabled={busy || !!x.editingBatch || !!off}>
       {busy ? "Saving…" : label}
     </button>
   );
@@ -884,18 +913,24 @@ export default function App() {
         e.preventDefault();
         fn(Object.fromEntries(new FormData(e.currentTarget)));
       }}
+      // A field that needs attention may be in a closed section, where nobody sees why
+      // nothing happens.
+      onInvalidCapture={(e) => {
+        for (
+          let fold = e.target.closest("details");
+          fold;
+          fold = fold.parentElement.closest("details")
+        )
+          fold.open = true;
+      }}
     >
       {body}
       {warning}
     </form>
   );
-  const trip =
-    shop && cart.delivery && cart.lines.length
-      ? deliveryQuote(s, cart.zip, cart)
-      : null;
-  const slug = shop && new URLSearchParams(location.search).get("store"),
+  const slug = shop && storeSlug(),
     accent = shop && readable(s.siteDesign?.accent || s.brand || ""),
-    pictured = shop ? products.filter((p) => p.photo) : [],
+    pictured = shop ? products.filter((p) => pictures(p).length) : [],
     picked = pieces(cart);
   if (!shop && d.workspace.kind === "Crew")
     return <Crew {...{ d, send, busy, money, warning, notice, form }} />;
@@ -1120,11 +1155,11 @@ export default function App() {
                         return groups;
                       }, new Map())
                       .values(),
-                  ).map((items) => (
+                  ).map((items, i) => (
                     <Family
                       key={items[0].family || items[0].id}
                       items={items}
-                      render={(p) => offer(cart, p, basket)}
+                      render={(p) => offer(cart, p, basket, i < 3)}
                     />
                   ))}
                 </div>
@@ -1140,7 +1175,18 @@ export default function App() {
                       </>
                     ) : (
                       form(
-                        (f) => send({ ...f, ...cart, op: "request" }),
+                        (f) =>
+                          send({
+                            ...f,
+                            ...cart,
+                            op: "request",
+                            // What the customer saw, or null when we could not say.
+                            feeSeen: !trip
+                              ? undefined
+                              : trip.waiting
+                                ? null
+                                : trip.fee,
+                          }),
                         <>
                           <div>
                             {cart.lines.map((l) =>
@@ -1256,8 +1302,10 @@ export default function App() {
                                         }
                                       />
                                       Delivery
-                                      {!s.areas?.length &&
-                                        " · " + money(s.deliveryFee)}
+                                      {!byPlace(s)
+                                        ? " · " + money(s.deliveryFee || 0)
+                                        : !s.areas?.length &&
+                                          " · priced by distance"}
                                     </label>
                                   )}
                                   {cart.delivery && (
@@ -1265,7 +1313,7 @@ export default function App() {
                                       profile={d.profile}
                                       zip={cart.zip}
                                       setZip={
-                                        s.areas?.length
+                                        byPlace(s)
                                           ? (zip) =>
                                               basket((v) => ({
                                                 ...v,
@@ -1277,16 +1325,53 @@ export default function App() {
                                       }
                                     />
                                   )}
-                                  {trip && !trip.missing && (
-                                    <p role={trip.problem ? "alert" : "status"}>
-                                      {trip.problem ||
-                                        "Delivery" +
-                                          (trip.area
-                                            ? " to " + trip.area
-                                            : "") +
-                                          " · " +
-                                          (trip.fee ? money(trip.fee) : "Free")}
-                                    </p>
+                                  {trip?.waiting && away.failed ? (
+                                    <div role="alert">
+                                      We could not check the delivery price.
+                                      Check your connection.{" "}
+                                      <button
+                                        type="button"
+                                        onClick={away.retry}
+                                      >
+                                        Try again
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    trip &&
+                                    !trip.missing && (
+                                      <div>
+                                        <p
+                                          role={
+                                            trip.problem ? "alert" : "status"
+                                          }
+                                        >
+                                          {trip.waiting
+                                            ? "Checking the delivery price…"
+                                            : trip.problem ||
+                                              "Delivery" +
+                                                (trip.area
+                                                  ? " to " + trip.area
+                                                  : "") +
+                                                (trip.far === undefined
+                                                  ? ""
+                                                  : " · about " +
+                                                    farText(
+                                                      trip.far,
+                                                      s.miles.unit,
+                                                    )) +
+                                                " · " +
+                                                (trip.fee
+                                                  ? money(trip.fee)
+                                                  : "Free")}
+                                        </p>
+                                        {trip.far !== undefined && (
+                                          <small>
+                                            Distance estimated from postal
+                                            codes.
+                                          </small>
+                                        )}
+                                      </div>
+                                    )
                                   )}
                                 </>
                               )}
@@ -1349,9 +1434,10 @@ export default function App() {
                                 const r = {
                                   ...cart,
                                   feeName: "Delivery",
-                                  fee: trip?.fee || 0,
+                                  fee: (!trip?.problem && trip?.fee) || 0,
                                   tax: d.profile?.customerTax ?? s.tax,
                                 };
+                                r.feeExempt = untaxedFee(s, r);
                                 if (d.profile?.discount && !r.applied) {
                                   const temp = {
                                     ...r,
@@ -1365,18 +1451,29 @@ export default function App() {
                                   r.discount = temp.discount;
                                 }
                                 const now = dueNow(s, r),
-                                  all = total(r);
+                                  all = total(r),
+                                  // The total has no delivery in it yet.
+                                  open =
+                                    !!trip && (trip.waiting || !!trip.problem);
                                 return (
                                   <>
-                                    {price({
-                                      ...r,
-                                      deposit: deposit(
-                                        s,
-                                        r,
-                                        products,
-                                        d.profile,
+                                    {price(
+                                      {
+                                        ...r,
+                                        deposit: deposit(
+                                          s,
+                                          r,
+                                          products,
+                                          d.profile,
+                                        ),
+                                      },
+                                      open && (
+                                        <small>
+                                          The delivery charge is not in this
+                                          total yet.
+                                        </small>
                                       ),
-                                    })}
+                                    )}
                                     {duration(r) > 0 && now < all && (
                                       <p className="dueNow">
                                         {now > 0 ? (
@@ -1448,12 +1545,20 @@ export default function App() {
                                           {duration(r) > 0 ? money(all) : "—"}
                                         </b>
                                         <small>
-                                          {duration(r) > 0 && now < all
-                                            ? money(now) + " to pay first"
-                                            : "Total"}
+                                          {open
+                                            ? "Before delivery"
+                                            : duration(r) > 0 && now < all
+                                              ? money(now) + " to pay first"
+                                              : "Total"}
                                         </small>
                                       </span>
-                                      {submit("Request booking")}
+                                      {submit(
+                                        "Request booking",
+                                        !!trip &&
+                                          (trip.waiting
+                                            ? !away.failed
+                                            : !!trip.problem && !trip.missing),
+                                      )}
                                     </div>
                                   </>
                                 );
@@ -1878,10 +1983,26 @@ export default function App() {
       "orders",
     );
   }
+  // Who does a leg of an order, for people: "" when it has none or nobody has it.
+  const crewName = (o, leg) =>
+    (canGive(o, leg) &&
+      crewsOf(s).find((c) => c.id === crewOf(s, o, leg))?.name) ||
+    "";
   const exportCSV = () =>
     download(
       "relay-orders",
-      ["Order", "Customer", "Start", "Return", "Status", "Total", "Paid"],
+      [
+        "Order",
+        "Customer",
+        "Start",
+        "Return",
+        "Status",
+        "Total",
+        "Paid",
+        "Drop-off crew",
+        "Collection crew",
+        "Distance",
+      ],
       orders.map((o) => [
         o.id,
         who(o).name,
@@ -1890,6 +2011,9 @@ export default function App() {
         o.status,
         total(o) / 100,
         o.paid / 100,
+        crewName(o, "out"),
+        crewName(o, "back"),
+        o.delivery && o.distance ? o.distance.n + " " + o.distance.unit : "",
       ]),
     );
   const lookup = (
@@ -1933,6 +2057,7 @@ export default function App() {
           upfrontMinimum: Math.round((f.upfrontMinimum || 0) * 100),
           op: "settings",
           tax: Math.round(+f.tax * 100),
+          taxRate: +f.tax,
           open: !!f.open,
         },
         "Settings saved",
@@ -1958,10 +2083,25 @@ export default function App() {
           name="tax"
           min="0"
           max="100"
-          step=".01"
+          step=".001"
           defaultValue={s.tax}
         />
       </label>
+      <label>
+        Sales tax on delivery
+        <select
+          name="taxDelivery"
+          defaultValue={s.taxDelivery === false ? "no" : "yes"}
+        >
+          <option value="yes">Charge it</option>
+          <option value="no">Do not charge it</option>
+        </select>
+      </label>
+      <small>
+        Some states tax delivery and some do not. Ask your state's tax office if
+        you are not sure. This applies to new bookings, and to open ones the
+        next time you save them.
+      </small>
       <label className="check">
         <input type="checkbox" name="open" defaultChecked={s.open} />
         Accept online booking requests
@@ -2010,7 +2150,7 @@ export default function App() {
       <RuleLibrary key={"rules" + d.rev} d={d} money={money} />
       <Templates key={d.rev} d={d} money={money} />
       <AccountSettings d={d} />
-      <Options s={s} />
+      <Options {...{ s, d }} />
       {submit("Save settings")}
       <button type="button" onClick={() => send({ op: "logout" })}>
         Sign out
@@ -2038,14 +2178,32 @@ export default function App() {
         <>
           {stats()}
           <Todo
-            rows={trouble.map((n) => ({
-              rank: 1,
-              text:
-                n +
-                (n === "Texts" ? " need" : " needs") +
-                " attention. Open Connections.",
-              open: () => go("Connections"),
-            }))}
+            rows={[
+              ...trouble.map((n) => ({
+                rank: 1,
+                text:
+                  n +
+                  (n === "Texts" ? " need" : " needs") +
+                  " attention. Open Connections.",
+                open: () => go("Connections"),
+              })),
+              ...(d.workspace.priceless
+                ? [
+                    {
+                      rank: 1,
+                      text:
+                        "Customers get no delivery price. " +
+                        d.workspace.priceless,
+                      open: () => go("Settings"),
+                    },
+                  ]
+                : []),
+              ...(d.expiring || []).map(({ order, expires }) => ({
+                rank: 3,
+                text: `Certificate for #${order} runs out ${fmt(expires)}, before the rental ends. Add a new one.`,
+                open: () => detail(d.orders.find((o) => o.id === order)),
+              })),
+            ]}
           />
           <article>
             <div className="row between head">
@@ -2150,7 +2308,7 @@ export default function App() {
           {view === "Equipment" ? (
             schedule(true)
           ) : (
-            <Run {...{ d, money, send, busy, show, detail, who }} />
+            <Run {...{ d, money, send, busy, show, detail, who, warning }} />
           )}
         </>
       );
@@ -2183,7 +2341,10 @@ export default function App() {
         <Empty>Owners and managers look after emails.</Empty>
       );
     if (tab === "Connections")
-      return <Connections {...{ d, money, tell, go }} />;
+      return (
+        // Someone with several businesses may switch in another tab.
+        <Connections key={d.workspace.space} {...{ d, money, tell, go }} />
+      );
     if (tab === "Reports")
       return (
         <>
@@ -2201,11 +2362,7 @@ export default function App() {
           {tab === "Customers" && (
             <button
               onClick={() =>
-                download(
-                  "customers",
-                  ["Name", "Email", "Phone", "Tags"],
-                  clients.map((c) => [c.name, c.email, c.phone, c.tags]),
-                )
+                download("customers", ...customerSheet(d, clients))
               }
             >
               Export customers
@@ -2278,22 +2435,10 @@ export default function App() {
             )),
           )
         ) : (
-          table(
-            ["Customer", "Email", "Phone", "Orders"],
-            clients.map((p) => (
-              <tr key={p.id} onClick={() => person(p)}>
-                <td>
-                  <button className="link">
-                    <Avatar person={p} />
-                    {p.name}
-                  </button>
-                </td>
-                <td>{p.email || "No email"}</td>
-                <td>{p.phone || "No phone"}</td>
-                <td>{orders.filter((o) => o.c === p.id).length}</td>
-              </tr>
-            )),
-          )
+          <CustomerList
+            {...{ d, clients, money, table, Avatar }}
+            open={person}
+          />
         )}
       </article>
     );
@@ -2306,15 +2451,24 @@ export default function App() {
           {...{ send, busy, warning, error }}
         />
       );
-    if (x.packing)
+    if (x.packing) {
+      // The crews may have changed since the order was opened.
+      const now = d.orders.find((o) => o.id === x.id) || x,
+        crewLine = [
+          ["Drop-off", crewName(now, "out")],
+          ["Collection", crewName(now, "back")],
+        ]
+          .filter(([, name]) => name)
+          .map((v) => v.join(": "))
+          .join(" · ");
       return (
         <>
           <h3>{who(x).name}</h3>
           <p>{who(x).address}</p>
           <PrintedFields order={x} kind="Packing slip" />
-          <p>
-            {x.start} {x.timed && x.fromTime} → {x.end} {x.timed && x.toTime}
-          </p>
+          <p>{spanText(x)}</p>
+          {x.delivery && <p>Deliver to {place(x) || "no address yet"}</p>}
+          {crewLine && <p>{crewLine}</p>}
           {x.lines.map((l) => (
             <label className="check" key={l.id}>
               <input type="checkbox" />
@@ -2327,6 +2481,7 @@ export default function App() {
           <button onClick={() => window.print()}>Print / PDF</button>
         </>
       );
+    }
     if (x.op)
       return (
         <ModuleForm
@@ -2396,9 +2551,20 @@ export default function App() {
           )}
         </>
       );
+    if (m.startsWith("Photos #"))
+      return (
+        <OrderFiles
+          order={x.id}
+          d={d}
+          first={x.leg === "back" ? "damage" : "setup"}
+        />
+      );
     if (m.startsWith("Count back in"))
       return <CountBack {...{ d, send, submit, form, money }} o={x} />;
-    if (m === "Customer")
+    if (m === "Customer") {
+      const worth = x.id && customerValues(d).get(x.id),
+        // Every record of this person: guests get a new one with each booking.
+        ids = worth?.ids || [x.id];
       return form(
         (f) =>
           send(
@@ -2411,6 +2577,7 @@ export default function App() {
             "Customer saved",
           ),
         <>
+          {worth && <CustomerValue v={worth} money={money} />}
           {customerFields}
           <CustomerTerms person={x} />
           <label>
@@ -2435,13 +2602,19 @@ export default function App() {
                 <details>
                   <summary>Customer privacy</summary>
                   <p>
-                    Removes contact details, account access and draft documents.
-                    Finalized documents, audit history, financial records and
-                    backups remain.
+                    Removes contact details, account access, draft documents and
+                    the files on their orders. Finalized documents, audit
+                    history, financial records and backups remain.
                   </p>
                   <button
                     type="button"
-                    onClick={() => {
+                    onClick={async () => {
+                      let files;
+                      try {
+                        files = await filesOfCustomer(ids);
+                      } catch (e) {
+                        return error(e.message);
+                      }
                       const a = document.createElement("a");
                       a.download = "customer-" + x.id + ".json";
                       a.href = URL.createObjectURL(
@@ -2449,8 +2622,15 @@ export default function App() {
                           JSON.stringify(
                             {
                               customer: d.people.find((v) => v.id === x.id),
-                              orders: d.orders.filter((o) => o.c === x.id),
-                              accounts: d.clients.filter((v) => v.cid === x.id),
+                              // Other records with the same email.
+                              records: d.people.filter(
+                                (v) => v.id !== x.id && ids.includes(v.id),
+                              ),
+                              orders: d.orders.filter((o) => ids.includes(o.c)),
+                              accounts: d.clients.filter((v) =>
+                                ids.includes(v.cid),
+                              ),
+                              files,
                             },
                             null,
                             2,
@@ -2469,8 +2649,9 @@ export default function App() {
                     onClick={() => {
                       if (
                         window.confirm(
-                          "Permanently remove profile details and logins for " +
+                          "Permanently remove profile details, logins, and the photos and files of orders for " +
                             x.name +
+                            (ids.length > 1 ? " and " + others(worth) : "") +
                             "?",
                         )
                       )
@@ -2490,25 +2671,17 @@ export default function App() {
               <button type="button" onClick={() => order(x.id)}>
                 Create order
               </button>
-              <h3>Order history</h3>
-              {orders
-                .filter((o) => o.c === x.id)
-                .map((o) => (
-                  <button
-                    type="button"
-                    className="result"
-                    key={o.id}
-                    onClick={() => detail(o)}
-                  >
-                    #{o.id} · {fmt(o.start)} · {labels[o.status]}
-                    {rainCheck(o) > 0 && " · Rain check " + money(rainCheck(o))}
-                  </button>
-                ))}
+              <OrderHistory
+                {...{ orders, ids, labels, money }}
+                id={x.id}
+                open={detail}
+              />
               <EmailHistory customer={x.id} />
             </>
           )}
         </>,
       );
+    }
     if (m.endsWith("item"))
       return form(
         (f) =>
@@ -2528,7 +2701,6 @@ export default function App() {
             "Inventory saved",
           ),
         <>
-          <Art p={x} />
           <label>
             Item name
             <input
@@ -2543,6 +2715,12 @@ export default function App() {
             Category
             <input name="category" defaultValue={x.category} />
           </label>
+          <ItemPhotos
+            key={"p" + (x.id || 0)}
+            {...{ x, patch }}
+            workspace={d.workspace.space}
+            may={["Owner", "Manager"].includes(d.workspace.kind)}
+          />
           <div className="two">
             <ItemType {...{ x, patch }} />
             <label>
@@ -2730,16 +2908,6 @@ export default function App() {
               <textarea name="internal" defaultValue={x.internal} />
             </label>
           </details>
-          <label>
-            Item photo
-            <input
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              onChange={(e) =>
-                photo(e.target.files[0], (v) => patch({ photo: v }), error)
-              }
-            />
-          </label>
           <label className="check">
             <input
               type="checkbox"
@@ -2933,7 +3101,7 @@ export default function App() {
             update={(fields) => patch({ fields })}
           />
           {dates(x, edit)}
-          <OrderDelivery {...{ x, edit, s }} person={x.c > 0 ? who(x) : null} />
+          <OrderDelivery {...{ x, edit, d }} person={x.c > 0 ? who(x) : null} />
           {(Object.values(s.times || {}).some(Boolean) ||
             products.some((p) => p.times) ||
             x.rush) && (
@@ -3138,10 +3306,10 @@ export default function App() {
               return <p className="danger">{e.message}</p>;
             }
           })()}
-          {submit("Reserve order")}
+          {submit("Reserve order", x.pricing)}
           <button
             type="button"
-            disabled={busy}
+            disabled={busy || !!x.pricing}
             onClick={() =>
               send({ ...x, op: "order", draft: true }, "Draft saved")
             }
@@ -3302,8 +3470,17 @@ export default function App() {
           <p>
             Delivery{x.area ? " (" + x.area + ")" : ""} ·{" "}
             {place(x) || "No address yet"}
+            {x.distance && (
+              <span className="screenOnly">
+                {" · about " + farText(x.distance.n, x.distance.unit)}
+              </span>
+            )}
           </p>
         )}
+        {active(x) && x.status !== "Out" && placeNote(x) && (
+          <p className="screenOnly">{placeNote(x)}</p>
+        )}
+        <OrderCrews {...{ d, busy, send }} id={x.id} />
         {price(
           x,
           x.status === "Canceled" ? (
@@ -3334,6 +3511,7 @@ export default function App() {
               </div>
             </dl>
           ),
+          true,
         )}
         {x.payments?.map((p, i) => (
           <small key={i}>
@@ -3434,6 +3612,7 @@ export default function App() {
         {x.status !== "Draft" && (x.status !== "Canceled" || x.agreement) && (
           <Agreement d={d} o={x} />
         )}
+        <PhotosAndFiles order={x.id} d={d} reload={load} />
         <OrderMessages order={x.id} />
         <Fold title="Documents">
           <div className="row actions">

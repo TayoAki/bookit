@@ -110,6 +110,15 @@ export function blocked(d, o) {
     : null;
 }
 // "2:30 PM" from "14:30".
+// An amount in cents as every page writes it: $49, and $49.50. One formatter for each
+// currency, with and without cents: lists show thousands of amounts.
+const amounts = {};
+export const currencyAmount = (v, currency) =>
+  (amounts[currency + !(v % 100)] ??= new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency,
+    minimumFractionDigits: v % 100 ? 2 : 0,
+  })).format(v / 100);
 export const clockText = (time) =>
   time
     ? new Date("2000-01-01T" + time + "Z")
@@ -252,6 +261,16 @@ export function cover(o) {
   const most = Math.min(o.kept || 0, missingCharge(o));
   o.covered = Math.min(o.covered || 0, most);
   o.covered += Math.max(0, Math.min(total(o) - o.paid, most - o.covered));
+}
+// A tax rate as typed, kept to three decimals: New York City charges 8.875%. Nothing typed is
+// no answer: it must not become 0%.
+export function percent(v) {
+  const n = String(v ?? "").trim() ? Number(v) : NaN;
+  if (!(n >= 0 && n <= 100))
+    throw Object.assign(Error("Enter a tax rate from 0 to 100."), {
+      status: 400,
+    });
+  return Math.round(n * 1000) / 1000;
 }
 // The delivery charge of an order. Staff can also give this one line another name, and then
 // it is an ordinary charge.

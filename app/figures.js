@@ -98,6 +98,10 @@ const clamp = (n, most) => Math.min(Math.max(n, 0), most);
 // and missing pieces last, so a part payment carries its share of the tax and a refund gives
 // its share back: tax + taxed + untaxed + outside = amount on every row.
 //
+// Money beyond the whole bill was paid when the booking was bigger, and has gone back since.
+// It counts as rental at the same share of tax, on both days: paid in March and refunded in
+// April because half of it was dropped, it is a sale in March and a refund in April.
+//
 // Outside sales tax are missing pieces, security deposits kept (`missing`, `deposits`) and
 // what is kept from a canceled booking (`canceled`, of which `canceledTax` had been collected
 // as tax). A canceled booking keeps its rows as they were until the day it was canceled and
@@ -106,16 +110,18 @@ export function moneyParts(o) {
   const parts = taxParts(o),
     whole = parts.net + parts.tax,
     canceled = o.status === "Canceled",
+    // What missing pieces cost beyond the deposit that paid for them.
+    broken = parts.missing - (o.covered || 0),
     // The rental money so far, split: [in all, tax, taxed sales].
     rental = (x) => {
-      const n = clamp(x, whole);
+      const n = clamp(x, whole) + Math.max(0, x - whole - broken);
       return whole
         ? [
             n,
             Math.round((parts.tax * n) / whole),
             Math.round((parts.taxed * n) / whole),
           ]
-        : [0, 0, 0];
+        : [n, 0, 0];
     },
     // The deposit money so far: first what paid for missing pieces.
     pledge = (x) => clamp(x, o.covered || 0),
@@ -185,10 +191,12 @@ export function moneyParts(o) {
 }
 
 // Two records with one email are one person: every guest checkout makes a new record.
+// `same` is the first record of a person whose records were erased together: what they were
+// known by is gone, and the reports still count one person.
 export const personKey = (p) =>
   String(p.email || "")
     .trim()
-    .toLowerCase() || "#" + p.id;
+    .toLowerCase() || "#" + (p.same || p.id);
 const byStart = (a, b) =>
   a.start < b.start ? -1 : a.start > b.start ? 1 : a.id - b.id;
 // What each customer is worth, as a Map from record id. All records of one person share the
@@ -248,6 +256,31 @@ export function customerValues(d, today = date()) {
   return values;
 }
 const inside = (day, from, to) => (!from || day >= from) && (!to || day <= to);
+// What each person booked in a period, by the day a rental starts: most money first. Only
+// people with something in it. `revenue` and `due` add up to the same over all records.
+export function byCustomer(d, from, to) {
+  const values = customerValues(d),
+    rows = new Map();
+  for (const o of d.orders) {
+    const v = values.get(o.c),
+      canceled = o.status === "Canceled" && o.paid > 0;
+    if (!v || !(counted(o) || canceled) || !inside(o.start, from, to)) continue;
+    if (!rows.has(v))
+      rows.set(v, { name: v.name, orders: 0, revenue: 0, billed: 0, due: 0 });
+    const row = rows.get(v);
+    row.revenue += o.paid || 0;
+    if (canceled) continue;
+    row.orders++;
+    row.billed += total(o);
+    row.due += total(o) - (o.paid || 0);
+  }
+  return [...rows.values()]
+    .map(({ billed, ...row }) => ({
+      ...row,
+      average: row.orders ? Math.round(billed / row.orders) : 0,
+    }))
+    .sort((a, b) => b.revenue - a.revenue || a.name.localeCompare(b.name));
+}
 // New against repeat customers, by the day a rental starts. A booking is `first` when it is
 // the earliest that person ever made, wherever the period begins, and `again` after that, so
 // someone who booked twice in the period is in both rows. `all` counts everyone once.
@@ -291,6 +324,26 @@ export function newAndRepeat(d, from, to) {
   );
 }
 
+// The periods an owner reports on, as [first day, last day]; "" is no limit.
+const months = {
+  "This month": (m) => [m, 1],
+  "Last month": (m) => [m - 1, 1],
+  "This quarter": (m) => [m - (m % 3), 3],
+  "Last quarter": (m) => [m - (m % 3) - 3, 3],
+  "This year": (m) => [m - (m % 12), 12],
+  "Last year": (m) => [m - (m % 12) - 12, 12],
+};
+export const periods = ["All dates", ...Object.keys(months)];
+export function period(name, today = date()) {
+  if (!months[name]) return ["", ""];
+  // Months counted from year 0, so that a period can reach into the year before.
+  const [year, month] = today.split("-").map(Number),
+    [from, long] = months[name](year * 12 + month - 1),
+    first = (m) =>
+      Math.floor(m / 12) + "-" + String((m % 12) + 1).padStart(2, "0") + "-01";
+  return [first(from), date(-1, first(from + long))];
+}
+
 // Where an order counts for sales tax: the first five digits of a US code, any other whole.
 export function taxPlace(o) {
   if (!o.delivery) return "Picked up from you";
@@ -306,7 +359,8 @@ const taxArea = (o) =>
 // basis "Payment date": money that came in or went back in it, and the tax inside.
 // group "Postal code", "Delivery area" or "Month".
 //   lines    taxable and untaxed sales; tax (charged, or collected by payment date);
-//            collected (so far); by payment date refunds, included in those; by rental date
+//            collected (so far); by payment date refunds, as far as they lowered those (one
+//            that failed comes back on the day it did); by rental date
 //            why sales carry no tax, without {items, customers, delivery} = untaxed, and
 //            delivery {taxed, untaxed}, included in taxable and untaxed
 //   outside  what no sales tax was charged on: missing, deposits, canceled; canceledTax is
@@ -337,9 +391,13 @@ export function taxReport(
         if (!inside(p.date, from, to)) continue;
         const { taxed: taxable, ...row } = p;
         rows.push({ o, place, area, ...row, taxable, collected: p.tax });
-        // A refund that failed came straight back, so it was no refund.
-        if (p.amount < 0 && !o.payments?.[p.i]?.reversed)
-          lines.refunds -= p.amount;
+        // A rain check that moves on or a deposit given back is no refund of these sales.
+        if (
+          p.amount < 0
+            ? !/^Moved to #/.test(p.method)
+            : o.payments?.[p.i]?.note === "Refund failed"
+        )
+          lines.refunds -= p.tax + taxable + p.untaxed;
       }
       continue;
     }

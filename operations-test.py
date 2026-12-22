@@ -77,7 +77,7 @@ code, body = ask(castle, slot(5, "10:00", "12:00"), zip="33610-1234", who="far@e
 o = order(body.get("receipt"))
 check("another area charges its own fee", code == 200 and o["fee"] == 4500 and o["feeName"] == "Delivery", (code, body.get("error")))
 code, body = ask(slide, slot(6, "10:00", "12:00"), zip="33610")
-check("an area's smallest order is enforced", code == 400 and "$200.00" in body["error"], (code, body))
+check("an area's smallest order is enforced", code == 400 and "$200 of" in body["error"], (code, body))
 code, body = ask(castle, slot(7, "10:00", "12:00"), zip="34201", fee=0)
 check("elsewhere pays the general fee, whatever the browser sends", code == 200 and order(body["receipt"])["fee"] == 9900, (code, body.get("error")))
 code, body = ask(castle, slot(8, "10:00", "12:00"), zip="")

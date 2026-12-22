@@ -26,8 +26,9 @@ export async function download(Key) {
   );
   return item.Body.transformToByteArray();
 }
-export async function remove(Key) {
+export async function remove(Key, abortSignal) {
   await client().send(
     new DeleteObjectCommand({ Bucket: process.env.RELAY_MEDIA_BUCKET, Key }),
+    { abortSignal },
   );
 }

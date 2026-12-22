@@ -3,10 +3,12 @@ import * as I from "lucide-react";
 import Modal from "./Modal";
 import Run from "./Run";
 import CountBack from "./Returns";
+import { OrderFiles } from "./Photos";
 import { Workspace } from "./Workspace";
 import { PrintedFields } from "./Fields";
 import { lineText, spanText } from "./lib";
 import { place } from "./areas";
+import { crewsOf } from "./stops";
 // The whole app for a crew member: the day's stops, what to bring, and marking it done. The
 // server sends nothing else (app/api/crew.js).
 export default function Crew({ d, send, busy, money, warning, notice, form }) {
@@ -18,8 +20,18 @@ export default function Crew({ d, send, busy, money, warning, notice, form }) {
       choose(o);
       open(name);
     },
-    // Closes the dialog once it is saved; a refused change stays open with its reason.
-    act = async (b, message) => (await send(b, message)) && open(""),
+    // Closes the dialog once it is saved; a refused change stays open with its reason. `seen`
+    // tells the server which version of the order this crew went by.
+    act = async (b, message) =>
+      (await send(
+        b.op === "status"
+          ? { ...b, seen: d.orders.find((o) => o.id === b.id)?.mark }
+          : b,
+        message,
+      )) && open(""),
+    // A sign-in that belongs to one crew. Without a name, that crew was removed.
+    tie = d.workspace.crew,
+    mine = crewsOf(d.settings).find((c) => c.id === tie),
     submit = (label) => (
       <button className="primary" disabled={busy}>
         {busy ? "Saving…" : label}
@@ -34,12 +46,23 @@ export default function Crew({ d, send, busy, money, warning, notice, form }) {
         </button>
       </header>
       <main>
-        <h1>Your jobs</h1>
+        <div>
+          <h1>Your jobs</h1>
+          {mine && <p>{mine.name}</p>}
+        </div>
         {!m && warning}
-        <Run
-          {...{ d, money, send: act, busy, show, who }}
-          detail={(o) => show("Order #" + o.id, o)}
-        />
+        {tie && !mine ? (
+          <article className="pad">
+            <p>
+              Your crew was removed. Ask the owner to choose a crew for you.
+            </p>
+          </article>
+        ) : (
+          <Run
+            {...{ d, money, send: act, busy, show, who }}
+            detail={(o) => show("Order #" + o.id, o)}
+          />
+        )}
       </main>
       {m && (
         <Modal key={m} title={m} close={close}>
@@ -88,6 +111,12 @@ export default function Crew({ d, send, busy, money, warning, notice, form }) {
                 {submit("Record payment")}
               </>,
             )
+          ) : m.startsWith("Photos") ? (
+            <OrderFiles
+              order={x.id}
+              d={d}
+              first={x.leg === "back" ? "damage" : "setup"}
+            />
           ) : m.startsWith("Count") ? (
             <CountBack {...{ d, submit, form, money }} o={x} send={act} />
           ) : (

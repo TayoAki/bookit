@@ -1,0 +1,17 @@
+# Caddy in front of Relay: certificates for Relay's own address and for every address a
+# store has proven it owns. Nothing here changes when a store adds one. RELAY_HOST is the
+# host name in RELAY_ORIGIN. See "Store domains" in README.md.
+{
+	on_demand_tls {
+		ask http://127.0.0.1:3177/domain-ask
+	}
+}
+{$RELAY_HOST} {
+	reverse_proxy 127.0.0.1:3177
+}
+https:// {
+	tls {
+		on_demand
+	}
+	reverse_proxy 127.0.0.1:3177
+}

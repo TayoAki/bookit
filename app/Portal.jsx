@@ -1,6 +1,6 @@
 import { endpoint } from "./Workspace";
 import { defaults } from "./templates";
-import { lineText } from "./lib";
+import { lineText, spanText } from "./lib";
 async function challenge(key) {
   if (!window.grecaptcha)
     await new Promise((resolve, reject) => {
@@ -17,6 +17,7 @@ async function challenge(key) {
 }
 import { AddressBook } from "./Customer";
 import { offersText } from "./emails";
+import { BookingFiles } from "./Photos";
 import { useState } from "react";
 export function AccountSettings({ d }) {
   const s = d.settings;
@@ -415,15 +416,14 @@ export function Portal({ link, d, reload, money, close, again }) {
               <b>
                 #{o.id} · {o.done ? "Done" : o.status}
               </b>
-              <p>
-                {o.start} {o.fromTime} → {o.end} {o.toTime}
-              </p>
+              <p>{spanText({ ...o, timed: !!o.fromTime })}</p>
               {o.lines.map((l) => (
                 <p key={l.id}>{lineText(l)}</p>
               ))}
               <p>
                 Total {money(o.total)} · Paid {money(o.paid)}
               </p>
+              <BookingFiles order={o.id} files={o.files} />
               <button
                 disabled={
                   !o.lines.every((l) => d.products.some((p) => p.id === l.id))

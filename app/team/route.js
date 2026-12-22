@@ -1,5 +1,6 @@
 import { delivery } from "../api/delivery";
 import { otp, checkUsage, valid } from "../../server/commercial.mjs";
+import { crewsOf } from "../stops";
 import {
   tx,
   one,
@@ -236,8 +237,8 @@ async function handle(req) {
           );
 
           await c.query(
-            "insert into roles values($1,$2,$3) on conflict do nothing",
-            [t.space, u.id, t.role],
+            "insert into roles(space,who,kind,crew) values($1,$2,$3,$4) on conflict do nothing",
+            [t.space, u.id, t.role, t.details?.crew || null],
           );
           await audit(c, t.space, address, "Accepted invitation");
         }
@@ -269,7 +270,16 @@ async function handle(req) {
         "select * from spaces where id=$1 for update",
         space,
       );
-      const rows = async (sql, ...a) => (await c.query(sql, a)).rows;
+      const rows = async (sql, ...a) => (await c.query(sql, a)).rows,
+        crews = crewsOf(w.data.settings);
+      let tied;
+      // The one crew whose jobs a Crew sign-in sees, or null for every crew's.
+      const tie = () => {
+        if (b.role !== "Crew" || !b.crew) return null;
+        tied = crews.find((v) => v.id === b.crew);
+        need(tied, "Choose one of your crews.", 400);
+        return tied.id;
+      };
       if (op) {
         need(space === b.space && kind === "Owner");
         if (["role", "prefs"].includes(op))
@@ -306,7 +316,8 @@ async function handle(req) {
                 ).n,
               ),
           );
-          await ticket("invite", space, b.role);
+          const crew = tie();
+          await ticket("invite", space, b.role, crew && { crew });
         } else if (op === "cancel")
           await c.query("delete from tickets where space=$1 and email=$2", [
             space,
@@ -317,17 +328,29 @@ async function handle(req) {
             ["Manager", "Clerk", "Crew", "Viewer"].includes(b.role) &&
               who !== b.who,
           );
-          const res = await c.query(
-            op === "remove"
-              ? "delete from roles where space=$1 and who=$2 and kind!='Owner'"
-              : "update roles set kind=$3 where space=$1 and who=$2 and kind!='Owner'",
-            op === "remove" ? [space, b.who] : [space, b.who, b.role],
-          );
-          need(res.rowCount);
-          await c.query("delete from sessions where space=$1 and who=$2", [
+          const before = await one(
+            c,
+            "select kind from roles where space=$1 and who=$2 and kind!='Owner' for update",
             space,
             b.who,
-          ]);
+          );
+          need(before);
+          if (op === "remove")
+            await c.query("delete from roles where space=$1 and who=$2", [
+              space,
+              b.who,
+            ]);
+          else
+            await c.query(
+              "update roles set kind=$3,crew=$4 where space=$1 and who=$2",
+              [space, b.who, b.role, tie()],
+            );
+          // Another crew counts from the next page they open: no need to sign in again.
+          if (op === "remove" || before.kind !== b.role)
+            await c.query("delete from sessions where space=$1 and who=$2", [
+              space,
+              b.who,
+            ]);
         } else if (op === "prefs") {
           need(
             Number.isInteger(b.hours) &&
@@ -351,7 +374,9 @@ async function handle(req) {
           c,
           space,
           s.email,
-          op + " " + (email || b.who || "") + " " + (b.role || ""),
+          [op, email || b.who || "", b.role || "", tied?.name]
+            .filter((v) => v !== undefined)
+            .join(" "),
         );
       }
       return reply({
@@ -364,12 +389,13 @@ async function handle(req) {
         ),
         ...(kind === "Owner"
           ? {
+              crews,
               team: await rows(
-                "select who,email,kind from roles join staff on who=id where space=$1",
+                "select who,email,kind,crew from roles join staff on who=id where space=$1 order by kind<>'Owner',email",
                 space,
               ),
               pending: await rows(
-                "select email,role from tickets where space=$1 and expires>now()",
+                "select email,role,details->>'crew' as crew from tickets where space=$1 and expires>now()",
                 space,
               ),
               activity: await rows(

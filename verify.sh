@@ -30,10 +30,16 @@ python3 limits.py
 python3 private.py
 python3 publishing.py
 node operations-rules-test.mjs
+node delivery-rules-test.mjs
 node figures-test.mjs
 node checkout-rules-test.mjs
+node domains-rules-test.mjs
 python3 operations-test.py
 python3 items-test.py
+python3 files-test.py
+python3 delivery-test.py
+python3 money-test.py
+python3 together-test.py
 python3 access.py
 python3 billingfixture.py
 python3 shared-test.py

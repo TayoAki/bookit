@@ -1,5 +1,19 @@
+import { useState } from "react";
+import { pictures } from "./photos";
+// A small picture of an item, next to its name.
 export default function Art({ p }) {
-  if (p.photo) return <img className="gear" src={p.photo} alt="" />;
+  const [lost, lose] = useState([]),
+    photo = pictures(p).find((v) => !lost.includes(v.small));
+  if (photo)
+    return (
+      <img
+        className="gear"
+        src={photo.small}
+        alt=""
+        loading="lazy"
+        onError={() => lose((old) => [...old, photo.small])}
+      />
+    );
   const kind = p.art;
   // No photo yet: the item's initial, since a stock picture would show the wrong thing.
   if (!kind)

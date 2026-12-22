@@ -1,8 +1,8 @@
 // One DNS record an owner copies to the company their domain is with. `name` is the short
-// name most of them ask for, `full` the whole one. `found` is true, false, or left out when
-// nobody has looked yet.
-import { useEffect, useRef, useState } from "react";
-function Value({ label, value, children }) {
+// name most of them ask for, `full` the whole one. `found` is true, false, what the record
+// says instead, or left out when nobody has looked yet.
+import { Fragment, useEffect, useRef, useState } from "react";
+export function Value({ label, value, children }) {
   const [done, tell] = useState(""),
     text = useRef();
   useEffect(() => {
@@ -14,7 +14,17 @@ function Value({ label, value, children }) {
     <div>
       <dt>{label}</dt>
       <dd>
-        <code ref={text}>{value}</code>
+        <code ref={text}>
+          {/* A long name breaks after a dot, not inside a word. */}
+          {String(value)
+            .split(/(\.|\/\/)/)
+            .map((part, i) => (
+              <Fragment key={i}>
+                {part}
+                {i % 2 > 0 && <wbr />}
+              </Fragment>
+            ))}
+        </code>
         <button
           type="button"
           aria-label={"Copy " + label.toLowerCase()}
@@ -53,11 +63,21 @@ export default function DnsRecord({
       <div className="row between">
         <b>{type} record</b>
         {found != null && (
-          <span className={"mailState" + (found ? " good" : "")}>
-            {found ? "Found" : "Not found yet"}
+          <span
+            className={
+              "mailState" +
+              (found === true ? " good" : found === false ? "" : " bad")
+            }
+          >
+            {found === true
+              ? "Found"
+              : found === false
+                ? "Not found yet"
+                : "Points somewhere else"}
           </span>
         )}
       </div>
+      {typeof found === "string" && <p>It says {found} now.</p>}
       {purpose && <p>{purpose}</p>}
       <dl>
         <Value label="Name" value={name}>

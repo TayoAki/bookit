@@ -1,9 +1,9 @@
 import { reviewCase } from "../../server/recovery.mjs";
 import { seal } from "../../server/secrets.mjs";
-import { remove } from "../../server/object.mjs";
+import { discard, storage } from "../../server/media.mjs";
+import { percent } from "../lib.js";
 import {
   one,
-  pool,
   tx,
   session,
   need,
@@ -26,8 +26,8 @@ import {
   authenticator,
   replaceCodes,
 } from "../../server/commercial.mjs";
+import { offered, rowOf } from "../../server/domains.mjs";
 import QRCode from "qrcode";
-import { resolveTxt } from "node:dns/promises";
 const clean = (v, n = 300) =>
   String(v || "")
     .trim()
@@ -250,13 +250,11 @@ async function handle(req) {
           } else if (op === "business") {
             const industry = clean(b.industry),
               zone = clean(b.zone),
-              tax = Number(b.tax);
+              tax = percent(b.tax);
             need(
               clean(b.name) &&
                 industry &&
-                Intl.supportedValuesOf("timeZone").includes(zone) &&
-                tax >= 0 &&
-                tax <= 100,
+                Intl.supportedValuesOf("timeZone").includes(zone),
               "Check business details.",
               400,
             );
@@ -330,7 +328,7 @@ async function handle(req) {
                 !draft[k] ||
                   (await one(
                     c,
-                    "select id from media where space=$1 and id::text=$2",
+                    "select id from media where space=$1 and id::text=$2 and purpose='brand'",
                     w.id,
                     draft[k],
                   )),
@@ -390,24 +388,6 @@ async function handle(req) {
               w.data,
               w.id,
             ]);
-          } else if (op === "domain") {
-            need(w.plan !== "Starter" && valid(w));
-            const domain = clean(b.domain).toLowerCase();
-            need(
-              /^(?:[a-z0-9-]+\.)+[a-z]{2,}$/.test(domain),
-              "Enter a hostname.",
-              400,
-            );
-            const txt = await resolveTxt("_relay." + domain).catch(() => []);
-            need(
-              txt.some((v) => v.join("") === w.id),
-              "DNS verification pending. Check the TXT record.",
-              409,
-            );
-            await c.query("update spaces set domain=$1 where id=$2", [
-              domain,
-              w.id,
-            ]);
           } else if (op === "delete") {
             need(
               b.confirm === w.slug &&
@@ -426,18 +406,10 @@ async function handle(req) {
             await otp(c, u, b.code);
             // Deleting the rows puts the keys in media_trash, in case S3 does not answer.
             const files = await rows(
-              "select object_key as key from media where space=$1 and object_key is not null",
+              "select object_key as key,mime like 'image/%' and purpose<>'brand' as small from media where space=$1 and object_key is not null",
               w.id,
             );
-            if (files.length)
-              after.push(async () => {
-                for (const { key } of files) {
-                  await remove(key);
-                  await pool.query("delete from media_trash where key=$1", [
-                    key,
-                  ]);
-                }
-              });
+            if (files.length) after.push((signal) => discard(files, signal));
             for (const table of [
               "jobs",
               "sessions",
@@ -516,6 +488,7 @@ async function handle(req) {
                 count: w.data.products.length,
                 orders: w.data.orders.length,
                 listed: w.data.products.filter((p) => p.visible).length,
+                used: await storage(c, w.id),
               }
             : {}),
           history: owner
@@ -548,6 +521,8 @@ async function handle(req) {
               }
             : {}),
           origin: process.env.RELAY_ORIGIN,
+          // Whether the Connections page has a card for the store's own address.
+          ownDomain: owner && (offered() || !!(await rowOf(c, w.id))),
         },
         {
           headers: {

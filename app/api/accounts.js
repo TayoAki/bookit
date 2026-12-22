@@ -31,6 +31,15 @@ export const actions = [
   "profile",
   "password",
 ];
+// The customer a visitor of a store is signed in as, or null. Runs as the store page's role,
+// which sees this store's logins alone.
+export async function signedIn(c, req, slug) {
+  const { rows } = await c.query(
+    "select customer from clients join membership on login=clients.cid join visitors using(cid) where token=$1 and enabled=1 and visitors.expires>$2",
+    [hash(req.cookies.get("relay_customer_" + slug)?.value || ""), Date.now()],
+  );
+  return rows[0]?.customer ?? null;
+}
 export async function accounts(db, d, req, slug) {
   const run = (sql, ...args) => {
     let i = 0;

@@ -4,6 +4,7 @@
 // its card as `v`, and act(op, more), which posts to the card and resolves to the reply.
 import { useEffect, useRef, useState } from "react";
 import * as I from "lucide-react";
+import Domain from "./connections/domain";
 const names = {
   texts: ["Texts", I.MessageSquare],
   domain: ["Your store's address", I.Globe],
@@ -11,7 +12,8 @@ const names = {
   quickbooks: ["QuickBooks", I.BookOpen],
   visitors: ["Visitor stats", I.ChartNoAxesColumn],
 };
-const views = {};
+// Places for texts, email, quickbooks and visitors.
+const views = { domain: Domain };
 const states = {
   off: ["Not set up", ""],
   waiting: ["In progress", ""],
@@ -36,21 +38,37 @@ async function ask(space, body) {
   // A server without any of these services has nothing at this address.
   if (r.status === 404 && !body) return { cards: {} };
   const result = await r.json().catch(() => ({}));
-  if (!r.ok) throw Error(result.error || "Something went wrong. Try again.");
+  if (!r.ok)
+    throw Object.assign(
+      Error(result.error || "Something went wrong. Try again."),
+      { status: r.status },
+    );
+  if (!body && result.space !== space)
+    throw Error("You switched to another business. Refresh the page.");
   return result;
 }
 function Card({ id, v, wanted, change, d, money, tell, go }) {
   const [title, Icon] = names[id],
     [text, tone] = states[v.state] || states.off,
     View = views[id],
-    [busy, wait] = useState(false),
+    [busy, wait] = useState(),
     [error, fail] = useState(""),
     // Only at first: a card must not close when what the owner does in it works.
     [open] = useState(wanted || v.state === "problem"),
-    box = useRef();
+    box = useRef(),
+    trouble = useRef();
+  // The button that was pressed may be far below what went wrong, on a phone above all.
+  useEffect(() => {
+    if (error) trouble.current.scrollIntoView({ block: "center" });
+  }, [error]);
   useEffect(() => {
     if (wanted) box.current.scrollIntoView({ block: "start" });
   }, []);
+  // Whoever works with the keyboard stays in this card when the button they pressed goes away.
+  useEffect(() => {
+    if (busy === false && document.activeElement === document.body)
+      box.current.querySelector("summary")?.focus({ preventScroll: true });
+  }, [busy]);
   async function act(op, more) {
     wait(true);
     fail("");
@@ -60,6 +78,12 @@ function Card({ id, v, wanted, change, d, money, tell, go }) {
       if (r.message) tell(r.message);
       return r;
     } catch (e) {
+      // Something changed in another window: show it as it is now.
+      if (e.status === 409)
+        await ask(d.workspace.space).then(
+          (r) => r.cards[id] && change(r.cards[id]),
+          () => {},
+        );
       fail(e.message);
     } finally {
       wait(false);
@@ -81,7 +105,11 @@ function Card({ id, v, wanted, change, d, money, tell, go }) {
         )}
       </div>
       {v.line && <p>{v.line}</p>}
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p role="alert" ref={trouble}>
+          {error}
+        </p>
+      )}
       {View && v.state !== "locked" && (
         <details open={open}>
           <summary>{v.state === "off" ? "Set up" : "Details"}</summary>
@@ -94,6 +122,8 @@ function Card({ id, v, wanted, change, d, money, tell, go }) {
 export default function Connections({ d, money, tell, go }) {
   const [cards, set] = useState(null),
     [error, fail] = useState(""),
+    // Counts what changed here, so that an answer from before a change is not shown after it.
+    turn = useRef(0),
     // Another website sends the owner back to the card they came from.
     [wanted] = useState(() =>
       new URLSearchParams(location.search).get("connected"),
@@ -112,6 +142,21 @@ export default function Connections({ d, money, tell, go }) {
     url.searchParams.delete("connected");
     history.replaceState(null, "", url);
   }, []);
+  // What a card waits for happens elsewhere, so the page looks again by itself.
+  const waiting =
+    cards && Object.values(cards).some((v) => v.state === "waiting");
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(() => {
+      const now = turn.current;
+      if (!document.hidden)
+        ask(d.workspace.space).then(
+          (r) => now === turn.current && set(r.cards),
+          () => {},
+        );
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [waiting]);
   if (error)
     return (
       <p role="alert">
@@ -131,7 +176,10 @@ export default function Connections({ d, money, tell, go }) {
           {...{ id, d, money, tell, go }}
           v={cards[id]}
           wanted={wanted === id}
-          change={(card) => set((all) => ({ ...all, [id]: card }))}
+          change={(card) => {
+            turn.current++;
+            set((all) => ({ ...all, [id]: card }));
+          }}
         />
       ))}
     </div>

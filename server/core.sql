@@ -329,6 +329,8 @@ GRANT USAGE ON SEQUENCE audit_id_seq,support_id_seq TO relay_runtime;
 GRANT SELECT,INSERT,DELETE ON media_trash TO relay_runtime;
 -- Item photos still kept inside the item, for the worker to move to media.
 CREATE INDEX IF NOT EXISTS photos_to_move ON products(space,id) WHERE record->>'photo' LIKE 'data:image/%' AND NOT record ? 'photoStuck';
+-- Which item uses a photo: asked for every picture of a store page, and for all of them when tidying up.
+CREATE INDEX IF NOT EXISTS item_photos ON products USING gin((record->'photos') jsonb_path_ops) WITH (fastupdate=off);
 GRANT relay_scoped TO relay_runtime WITH INHERIT FALSE;
 GRANT relay_runtime TO CURRENT_USER WITH INHERIT FALSE;
 ALTER TABLE staff ADD COLUMN IF NOT EXISTS pending_until timestamptz;

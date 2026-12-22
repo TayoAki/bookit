@@ -1,0 +1,2 @@
+server/postal/*.txt -diff
+server/postal/README.txt diff

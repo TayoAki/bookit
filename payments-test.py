@@ -6,6 +6,7 @@ stripe-mock and are signed the way Stripe documents (HMAC-SHA256 of "t.payload")
 Run through payments-qa.sh.
 """
 import copy, hashlib, hmac, json, os, subprocess, sys, time
+from zoneinfo import ZoneInfo
 
 RENTAL, BILLING = "http://127.0.0.1:3190", "http://127.0.0.1:3192"
 RENTAL_SECRET, BILLING_SECRET = "whsec_fixture", "whsec_billing"
@@ -110,6 +111,10 @@ check("connect: Express account created, onboarding link returned", code == 200 
 acct = sql(f"select prefs->>'account' from spaces where id='{space}'")
 check("connect: connected account id stored", acct.startswith("acct_"), acct)
 sql(f"""update spaces set prefs = prefs || '{{"ready": true}}' where id='{space}'""")  # onboarding finished
+# A store whose day is not the server's: every card payment, refund and failed refund below must carry its day.
+its_day = lambda zone: datetime.datetime.now(ZoneInfo(zone)).date()
+zone = next(z for z in ("Pacific/Kiritimati", "Pacific/Pago_Pago") if its_day(z) != datetime.date.today())
+sql(f"""update spaces set prefs = prefs || '{{"zone": "{zone}"}}' where id='{space}'""")
 
 # ------------------------------------------------------------------ Store with a deposit product
 write(a, "product", name="Frame tent", rate=10000, stock=9, visible=True, deposit=5000)
@@ -307,6 +312,12 @@ o = order(card9["id"])
 check("release on a hold Stripe already dropped clears it instead of failing",
       code == 200 and not o.get("held") and not o.get("authorization") and o.get("holdLapsed"), (code, body))
 overlay()
+
+# The report counts money by these dates, so they are the store's, not the server's.
+rows = [p for o in get(a, "/api")["orders"] for p in o.get("payments") or [] if p["method"] == "Stripe"]
+check("card payments, kept deposits, refunds and failed refunds count on the store's own day",
+      {p["date"] for p in rows} == {str(its_day(zone))} != {str(datetime.date.today())} and any(p.get("deposit") for p in rows)
+      and any(p.get("refund") for p in rows) and any(p.get("note") == "Refund failed" for p in rows), rows)
 
 # ------------------------------------------------------------------ Pending refunds
 overlay({"method": "POST", "path": r"^/v1/refunds$", "fields": {"status": "pending", "id": "re_pending_1"}})

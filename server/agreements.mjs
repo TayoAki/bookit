@@ -274,6 +274,13 @@ export async function agreement(req) {
     const b = await req.json();
     const guest = ["embed", "email", "signed"].includes(b.op);
     await guard(req, b, { shop: guest });
+    // SignuDoc shows its page only inside Relay's own address, so somebody on a store's own
+    // domain gets it by email.
+    if (
+      b.op === "embed" &&
+      req.headers.get("origin") !== process.env.RELAY_ORIGIN
+    )
+      b.op = "email";
     // 1. Read: who is asking, and the order as it stands. No lock is held.
     const { w, s } = await tx(async (c) => {
       const s = guest ? null : await session(c, req);
