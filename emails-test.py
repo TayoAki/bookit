@@ -266,6 +266,8 @@ ok("set", kind="quote", on=False)
 ok("set", kind="review", on=True, timing={"days": 1})
 done = book("happy@example.com", 0, 1, "Returned")
 owes = book("owes@example.com", 0, 1, "Returned")
+back = sql(f"select body from jobs where space='{space}' and kind='returned' and booking='{owes}'")
+check("the email about the return says what is still owed", "Left to pay: USD 200.00" in back, back)
 write(a, "payment", id=done, amount=20000, method="Cash")
 for o in (done, owes):
     past = [dict(h, at=day(-1) + "T12:00:00Z") for h in order(o)["handoffs"]]

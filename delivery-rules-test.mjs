@@ -6,6 +6,8 @@ import {
   deliveryQuote,
   placeNote,
   postalIn,
+  movedTo,
+  zipOf,
   twoCodes,
   typedCode,
 } from "./app/areas.js";
@@ -433,6 +435,78 @@ assert.doesNotMatch(
   line("mi", { stops: [{ leg: "out", done: true }] }),
   /leave by/,
 );
+
+// What should have been collected before today is on today's run until it is counted back
+// in, at any time of the day, and what goes out with its pieces waits for it.
+d = world(
+  [
+    order(1, {
+      status: "Out",
+      start: "2027-05-10",
+      end: "2027-05-13",
+      timed: true,
+      fromTime: "09:00",
+      toTime: "17:00",
+    }),
+    order(2),
+  ],
+  [0.1, 0.2],
+);
+d.today = day;
+d.products[0].stock = 1;
+{
+  const back = () => dayStops(d, day).find((v) => v.key === "back1");
+  assert.ok(back().overdue && back().ready === null && !back().done);
+  assert.ok(dayStops(d, "2027-05-13").some((v) => v.key === "back1"));
+  assert.ok(!dayStops(d, "2027-05-16").some((v) => v.key === "back1"));
+  assert.deepEqual([...waitsFor(d, d.orders[1])], [1]);
+  // A week later its place is still known.
+  const old = { ...d.orders[0], start: "2027-04-01", end: "2027-04-02" },
+    facts = routeFacts(
+      { config: {}, data: d },
+      { ...d, today: day, orders: [old, d.orders[1]] },
+      [old, d.orders[1]],
+    );
+  assert.ok(facts[1]);
+  assert.deepEqual(facts[2].after, [{ id: 1, crew: "a" }]);
+  d.orders[0].status = "Returned";
+  assert.equal(back(), undefined);
+  assert.deepEqual([...waitsFor(d, d.orders[1])], []);
+}
+
+// Checkout asks for the address and the postal code apart. A new order for that customer
+// has both again, and never the code of another address or of somebody else.
+{
+  const dana = { id: 7, address: "12 Oak St" },
+    past = [
+      { c: 8, address: "12 Oak St", zip: "10001" },
+      { c: 7, address: "9 Elm St", zip: "33610" },
+      { c: 7, address: "12 Oak St ", zip: "33602" },
+      { c: 7, address: "12 Oak St", zip: "33601" },
+    ];
+  assert.equal(zipOf(dana, past), "33602");
+  assert.equal(zipOf({ ...dana, address: "12 Oak St, 33605" }, past), "33605");
+  assert.equal(zipOf({ ...dana, address: "1 New St" }, past), "");
+  assert.equal(zipOf({ id: 7, address: "" }, [{ c: 7, zip: "33601" }]), "");
+  // Another customer is chosen for an order: it no longer goes to the first one's home.
+  const eli = { id: 8, address: "4 Elm St, 33755" },
+    x = { delivery: true, address: dana.address, zip: "33602" };
+  assert.deepEqual(movedTo(x, dana, eli, past), {
+    address: "4 Elm St, 33755",
+    zip: "33755",
+  });
+  const none = { address: "", zip: "" };
+  assert.deepEqual(movedTo(x, dana, { id: 9 }, past), none);
+  assert.deepEqual(movedTo(x, dana, null, past), none);
+  assert.deepEqual(
+    movedTo({ ...x, delivery: false }, dana, { id: 9 }, []),
+    none,
+  );
+  assert.equal(movedTo({ ...x, address: "The park" }, dana, eli, past), null);
+  assert.equal(movedTo(x, dana, dana, past), null);
+  assert.equal(movedTo({ delivery: false }, null, eli, past), null);
+  assert.equal(movedTo({ delivery: true }, null, eli, past).zip, "33755");
+}
 
 // The link to Google Maps: a second visit to a place stays, the same place twice in a row
 // does not, and the link never gets longer than Google takes.

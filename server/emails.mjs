@@ -532,13 +532,15 @@ async function emailsDue(c, w, now) {
     known = lookups(w);
   let dirty = false;
   // The balance falls due a set number of days before the rental (Settings). The order
-  // remembers it, because the store can also send it by hand.
+  // remembers it, because the store can also send it by hand. The day somebody books, the
+  // emails about that say what is left to pay.
   const early = w.data.settings.balanceDays;
   if (early != null && setup("balance").on)
     for (const o of w.data.orders)
       if (
         o.status === "Reserved" &&
         !o.balanceSent &&
+        o.created !== now.today &&
         o.start >= now.today &&
         asks(o) &&
         date(-early, o.start) <= now.today &&

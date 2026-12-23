@@ -5,7 +5,7 @@ import { contractKinds } from "../app/contract.js";
 import { total } from "../app/lib.js";
 import { words } from "../app/words.js";
 import { mailInvoices, sweep } from "./jobs.mjs";
-import { clock, money, owed, send } from "./letters.mjs";
+import { clock, depositDue, money, owed, send } from "./letters.mjs";
 import { credit } from "./results.mjs";
 import { booked as stopAsking } from "./carts.mjs";
 import { confirmText } from "./texts.mjs";
@@ -76,7 +76,7 @@ export async function reserve(c, w, o, extra = {}) {
   await send(c, w, "reserved", {
     o,
     values: { update: "Booking confirmed" },
-    lines: [owed(w, o)],
+    lines: [owed(w, o), depositDue(w, o)],
     ...extra,
   });
   await onReserved(c, w, d, o, { before });

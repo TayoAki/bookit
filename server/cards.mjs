@@ -25,6 +25,8 @@ import {
   money,
   owed,
   payButton,
+  payLink,
+  payTo,
   send,
 } from "./letters.mjs";
 import { signing } from "./sign.mjs";
@@ -39,6 +41,8 @@ import {
   firstDue,
   total,
 } from "../app/lib.js";
+import { emailSetup } from "../app/emails.js";
+import { answersOf } from "../app/questions.js";
 import { quoteState } from "../app/quotes.js";
 import { words } from "../app/words.js";
 export function gateway() {
@@ -203,6 +207,7 @@ async function settle(c, w, o, session, state, stripe) {
     409,
   );
   o.held = true;
+  delete o.holdAsked;
   o.heldAt = clock(w, intent ? intent.created * 1000 : Date.now()).today;
   delete o.holdLapsed;
   return "held";
@@ -245,7 +250,7 @@ export function checkoutSession(
         capture_method: hold ? "manual" : "automatic",
       },
       expires_at: expiresAt,
-      success_url: back + "&card=received",
+      success_url: back + (hold ? "&card=held" : "&card=received"),
       cancel_url: back + "&card=canceled",
       line_items: [
         {
@@ -271,7 +276,8 @@ export function checkoutSession(
   );
 }
 // Keeps a checkout session on the order as its open payment link and emails it, unless
-// the customer came from a pay link they already have.
+// the customer is on a page that can pay. Stripe ends a session, so the button for a
+// deposit opens the page that makes a new one whenever it is needed.
 export async function offerLink(
   c,
   w,
@@ -292,10 +298,20 @@ export async function offerLink(
           ". It is held on your card, not charged."
         : "To pay now: " + money(w, amount),
     ],
-    button: { label: "Pay by card", url: session.url },
+    button: hold
+      ? payTo(w, o, "Authorize the deposit")
+      : { label: "Pay by card", url: session.url },
     after,
   });
 }
+// The security deposit the store asked this customer to authorize, while that is still to do.
+const depositAsked = (w, o) =>
+  o.holdAsked &&
+  !o.held &&
+  !o.authorization &&
+  active(o) &&
+  o.deposit >= 50 &&
+  o.deposit;
 // What a pay link may charge: the whole balance or, before anything is paid, just the
 // booking deposit. A booking that is closed or paid has nothing to charge.
 function payOptions(w, o) {
@@ -343,6 +359,7 @@ function linked(w, o) {
     total: draft ? q?.total || 0 : total(o),
     paid: o.paid,
     options: valid(w) && w.prefs.ready ? payOptions(w, o) : [],
+    hold: (valid(w) && w.prefs.ready && depositAsked(w, o)) || undefined,
     // The rental agreement can be signed from the same page (agreements.mjs).
     sign:
       valid(w) &&
@@ -362,6 +379,10 @@ function linked(w, o) {
                 now: q.now,
                 terms: q.terms,
                 message: q.message,
+                // What they asked for in words, such as the colours: they accept that too.
+                answers: answersOf(o, s)
+                  .filter((a) => a.text)
+                  .map((a) => ({ text: a.ask, answer: a.text })),
               }
             : {}),
         }
@@ -520,10 +541,16 @@ export async function pay(req) {
       need(w.prefs.ready, "Connect Stripe first.", 409);
       const o = w.data.orders.find((v) => v.id === b.id);
       if (online) {
+        // The deposit the store asked for, or money for the booking.
+        const hold = !!(b.link && b.hold),
+          open = () =>
+            hold
+              ? depositAsked(w, o) === b.amount
+              : payOptions(w, o).includes(b.amount);
         if (b.link) {
           linkedOrder(w, b);
           need(
-            payOptions(w, o).includes(b.amount) || o.checkout,
+            open() || o.checkout,
             "The amount due changed. Refresh this page.",
             409,
           );
@@ -535,18 +562,11 @@ export async function pay(req) {
               !o.paid &&
               payOptions(w, o).includes(b.amount),
           );
-        need(
-          !o.checkout?.hold,
-          "The store is waiting for your security deposit first. Use the link it emailed you, or contact " +
-            w.data.settings.email +
-            ".",
-          409,
-        );
         if (o.checkout) {
           // Reuse the open link; if it finished without us hearing, apply that first.
           const outcome = await refresh(c, w, o, stripe);
           if (outcome === "open") {
-            if (o.checkout.amount === b.amount)
+            if (o.checkout.amount === b.amount && !!o.checkout.hold === hold)
               return Response.json({ url: o.checkout.url });
             // They chose the other amount: close that checkout so only one can be paid.
             await stripe.checkout.sessions.expire(
@@ -556,17 +576,18 @@ export async function pay(req) {
             );
             delete o.checkout;
           }
-          if (outcome === "paid") {
+          // What they came to do is done. Of the other one, only what is left counts.
+          if (outcome === (hold ? "held" : "paid")) {
             await save(c, w, o, "Checked Stripe payment", "Store");
-            return Response.json({ message: "Payment received. Thank you." });
+            return Response.json({
+              message: hold
+                ? "Your security deposit is held. Thank you."
+                : "Payment received. Thank you.",
+            });
           }
-          need(
-            payOptions(w, o).includes(b.amount),
-            "The amount due changed. Refresh this page.",
-            409,
-          );
+          need(open(), "The amount due changed. Refresh this page.", 409);
         }
-        b.op = "charge";
+        b.op = hold ? "hold" : "charge";
         b.rev = w.data.rev;
       }
       need(
@@ -620,10 +641,20 @@ export async function pay(req) {
           hold,
           Math.floor(Date.now() / 1000) + 1860,
           opts,
-          b.link ? "/balance" : "/",
+          b.link || hold ? "/balance" : "/",
           from,
         );
-        await offerLink(c, w, o, session, amount, hold, { quiet: !!b.link });
+        if (hold) o.holdAsked = clock(w).today;
+        await offerLink(c, w, o, session, amount, hold, {
+          // Who pays in the store has the link of the email about their request, if the
+          // store sends that one.
+          quiet: b.link || (online && emailSetup(w, "requested").on),
+          after:
+            !hold &&
+            !online &&
+            "The button works for 30 minutes. After that, pay here: " +
+              payLink(w, o),
+        });
         result.url = session.url;
         if (hold && holdMayLapse(o))
           result.message =

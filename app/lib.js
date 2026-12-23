@@ -7,10 +7,41 @@ export function date(n = 0, base) {
     String(d.getDate()).padStart(2, 0),
   ].join("-");
 }
+// "Sat, Jun 6".
+export const dayText = (day) =>
+  new Date(day + "T12:00:00Z").toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
 export const days = (a, b) =>
   Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
 export const active = (o) =>
   ["Requested", "Reserved", "Out"].includes(o.status);
+// Who may send which change. The server goes by it, and the pages leave out what it would
+// refuse. What a crew may do depends on more than the name of the change (app/api/route.js).
+const OWNERS = ["settings", "access", "invite", "cancelInvite"],
+  CLERKS = [
+    "order",
+    "customer",
+    "status",
+    "payment",
+    "credit",
+    "count",
+    "assign",
+    "sequence",
+    "distance",
+    "sendQuote",
+    "declineQuote",
+  ];
+export const mayDo = (role, op) =>
+  role === "Owner" ||
+  (role === "Manager" && !OWNERS.includes(op)) ||
+  (role === "Clerk" && CLERKS.includes(op));
+// Handed over, and not back although its last day is over. `today` is the store's.
+export const isLate = (o, today = date()) =>
+  o.status === "Out" && o.end < today;
 // Services never come back, and neither does what the customer keeps, such as balloons.
 export const comesBack = (l) => !l.service && !l.keep;
 export const returnable = (o) => o.lines.some(comesBack);
@@ -84,16 +115,29 @@ export const shiftStamp = (at, minutes) =>
         .toISOString()
         .slice(0, 16)
     : at;
-// The stretch an item is unavailable for a rental, setup to cleaning, as stamps.
-export function busy(d, p, o) {
-  const { before, after } = around(d, p, o);
+// The stretch an item is unavailable for a rental, setup to cleaning, as stamps. What
+// did not come back on time is not in the store today either, so it counts as away until
+// the day is over, and tomorrow again if it is still out then.
+export function busy(d, p, o, today = d.today) {
+  const { before, after } = around(d, p, o),
+    until = shiftStamp(stamp(o.end, o.timed && o.toTime), after),
+    tomorrow = isLate(o, today) ? stamp(date(1, today || date())) : "";
   return {
     from: shiftStamp(stamp(o.start, o.timed && o.fromTime), -before),
-    until: shiftStamp(stamp(o.end, o.timed && o.toTime), after),
+    until: until > tomorrow ? until : tomorrow,
   };
 }
-// The longest setup-to-cleaning stretch of any item on an order, or null without one.
+// The orders that should have brought `p` back before today and still have it.
+export const stillOut = (d, p, today = d.today) =>
+  d.orders.filter(
+    (o) =>
+      isLate(o, today) &&
+      o.lines.some((l) => l.id === p.id && comesBack(l) && !l.gone),
+  );
+// The longest setup-to-cleaning stretch of any item on an order, or null without one. A
+// late order has none: how long it keeps its items is not up to the settings.
 export function blocked(d, o) {
+  if (isLate(o, d.today)) return null;
   const spans = o.lines
     .map((l) => d.products.find((p) => p.id === l.id))
     .filter((p) => p && comesBack(p))
@@ -149,9 +193,10 @@ export function spanText(o) {
 }
 // Units of `p` free for a whole rental period. `slot` is the rental being checked (its
 // times and whether it is delivered); slot.rush leaves setup, travel and cleaning out of
-// the count, for staff who know a tighter turnaround works. An item the customer keeps is
-// used up from the day it goes out, so it is counted against every later rental too.
-export function left(d, p, start, end, omit, slot = {}) {
+// the count, and a late return too, for staff who know a tighter turnaround works. An item
+// the customer keeps is used up from the day it goes out, so it is counted against every
+// later rental too. `today` is the store's, also for what is late.
+export function left(d, p, start, end, omit, slot = {}, today = d.today) {
   const wanted = { ...slot, start, end };
   if (
     stamp(start, slot.timed && slot.fromTime) >=
@@ -170,7 +215,7 @@ export function left(d, p, start, end, omit, slot = {}) {
             from: stamp(o.start, o.timed && o.fromTime),
             until: stamp(o.end, o.timed && o.toTime),
           }
-        : busy(d, p, o);
+        : busy(d, p, o, today);
   ({ from: start, until: end } = span(wanted));
   const events = new Map();
   function shift(t, q) {
@@ -255,6 +300,9 @@ export const missingCharge = (o) =>
 // security deposit the owner kept (captured), which was paid the moment it was captured.
 // The part of that deposit that pays for missing pieces (o.covered) counts once.
 const added = (o) => (o.kept || 0) + missingCharge(o) - (o.covered || 0);
+// What of that charge nobody paid yet: as much as a held deposit is there to pay for.
+export const missingDue = (o) =>
+  Math.max(0, Math.min(missingCharge(o) - (o.covered || 0), total(o) - o.paid));
 // Puts a kept deposit toward the charge for missing pieces, as far as that is unpaid.
 // Called whenever either of them changes.
 export function cover(o) {
@@ -430,15 +478,18 @@ export function deposit(s, o, products, customer) {
 export function restriction(s, start, end, slot = {}, today = date()) {
   const r = { ...slot, start, end };
   if (!start || !end || !(duration(r) > 0)) return "Choose valid dates.";
-  if (billDays(r) < (s.minimum || 1) || start < date(s.lead || 0, today))
-    return "Check minimum days and advance notice.";
+  const first = date(s.lead || 0, today);
+  if (start < first)
+    return "The first day you can book is " + dayText(first) + ".";
+  if (billDays(r) < (s.minimum || 1))
+    return "Choose at least " + s.minimum + " days.";
   if (
     slot.timed &&
     s.opens &&
     s.closes &&
     [slot.fromTime, slot.toTime].some((v) => v < s.opens || v > s.closes)
   )
-    return "Choose pickup and return during business hours.";
+    return `Choose times between ${clockText(s.opens)} and ${clockText(s.closes)}.`;
   if (s.away && start < s.reopen && spanEnd(r) > s.closed)
     return "Closed on these dates.";
   if (
@@ -462,7 +513,7 @@ export function freeAt(d, p, r, open) {
       orders: d.orders.filter(
         (o) =>
           active(o) &&
-          o.end >= near &&
+          (o.end >= near || o.status === "Out") &&
           o.start <= far &&
           o.lines.some((l) => l.id === p.id),
       ),
@@ -482,22 +533,24 @@ export function freeAt(d, p, r, open) {
         toTime: to.slice(11),
       };
     if (open && restriction(d.settings, slot.start, slot.end, slot)) continue;
-    if (left(small, p, slot.start, slot.end, r.id, slot) > 0)
+    if (left(small, p, slot.start, slot.end, r.id, slot, d.today) > 0)
       return slot.fromTime;
   }
   return "";
 }
 // A store's own colour, darkened only as far as needed for white text on it, and the
-// colour on white, to be readable (a contrast of 4.5 to 1, WCAG AA).
+// colour on white and on the grey of the page (--page in style.css), to be readable (a
+// contrast of 4.5 to 1, WCAG AA).
 export function readable(hex) {
   if (!/^#[0-9a-f]{6}$/i.test(hex)) return "#1d4fd7";
   let rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  const light = () =>
-    rgb
+  const light = (color) =>
+    color
       .map((v) => v / 255)
       .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
       .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
-  while (1.05 / (light() + 0.05) < 4.5)
+  const page = light([0xf3, 0xf5, 0xf9]);
+  while ((page + 0.05) / (light(rgb) + 0.05) < 4.5)
     rgb = rgb.map((v) => Math.floor(v * 0.95));
   return "#" + rgb.map((v) => v.toString(16).padStart(2, "0")).join("");
 }

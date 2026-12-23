@@ -50,11 +50,14 @@ async function handle(req) {
           "Email verification is not configured.",
           503,
         );
+      // An invitation waits for somebody who does not expect it, so it says whose it is and
+      // works for a week. Whoever signs up or forgot their password is there now: one hour.
       const ticket = async (
         purpose,
         space = null,
         role = null,
         details = null,
+        from,
       ) => {
         need(
           /^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$/.test(email),
@@ -67,15 +70,27 @@ async function handle(req) {
           [email, purpose, space],
         );
         await c.query(
-          "insert into tickets(token,email,purpose,space,role,details) values($1,$2,$3,$4,$5,$6)",
-          [hash(code), email, purpose, space, role, details],
+          "insert into tickets(token,email,purpose,space,role,details,expires) values($1,$2,$3,$4,$5,$6,now()+$7::interval)",
+          [
+            hash(code),
+            email,
+            purpose,
+            space,
+            role,
+            details,
+            from ? "7 days" : "1 hour",
+          ],
         );
         await mail(
           c,
           space,
           email,
-          "Relay · " + purpose,
-          "Open this link within one hour to continue.\n" +
+          from
+            ? "Your invitation to " + from.store + " on Relay"
+            : "Relay · " + purpose,
+          (from
+            ? `${from.by} invites you to work with them in ${from.store} on Relay, where they keep their bookings. Your role: ${role}.\n\nOpen this link within 7 days to choose a password and start. If you do not know them, ignore this email.\n`
+            : "Open this link within one hour to continue.\n") +
             origin +
             "/#key=" +
             code,
@@ -318,7 +333,10 @@ async function handle(req) {
               ),
           );
           const crew = tie();
-          await ticket("invite", space, b.role, crew && { crew });
+          await ticket("invite", space, b.role, crew && { crew }, {
+            by: s.email,
+            store: text(w.data.settings?.name || w.slug).replace(/\s+/g, " "),
+          });
         } else if (op === "cancel")
           await c.query("delete from tickets where space=$1 and email=$2", [
             space,
@@ -397,7 +415,7 @@ async function handle(req) {
                 space,
               ),
               pending: await rows(
-                "select email,role,details->>'crew' as crew from tickets where space=$1 and expires>now()",
+                "select email,role,details->>'crew' as crew,expires from tickets where space=$1 and expires>now() order by expires",
                 space,
               ),
               activity: await rows(

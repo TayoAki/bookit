@@ -22,13 +22,17 @@ const dayOf = (at) =>
     year: "numeric",
   });
 
+// The form that was sent is gone: a screen reader reads what became of it.
+export const land = (el) => el?.focus({ preventScroll: true });
 export function QuoteReceipt({ d, receipt, done }) {
   const { name } = d.settings,
     our = useWords();
   return (
     <article className="receipt">
       <I.CircleCheck />
-      <h1>Quote request #{receipt} sent.</h1>
+      <h1 ref={land} tabIndex={-1}>
+        Quote request #{receipt} sent.
+      </h1>
       <p>
         {d.mailed && "We emailed a copy to " + d.mailed + ". "}
         {name} will write back with a price. Nothing is booked yet.

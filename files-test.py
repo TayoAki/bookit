@@ -329,6 +329,21 @@ r = see(pat, share["id"])
 check("until it is shown to them", r.ok and r.headers["Cache-Control"] == private and see(pat, share["id"], True).ok)
 check("their bookings list what they may open", {"id": share["id"], "kind": "damage", "name": "The scratch", "pdf": False} in profile(pat)[mine] and pdf["id"] in [f["id"] for f in profile(pat)[mine]] and
       not {"author", "expires", "added"} & set(profile(pat)[mine][0]), profile(pat))
+# What somebody booked as a guest has a record of its own, with the same email address.
+guestly = owner("order", c=-1, name="Pat Doe", email="PAT" + email, start=day(40), end=day(41), lines=[{"id": next(p["id"] for p in get(a, "/api")["products"] if p["stock"]), "qty": 1}])["orders"][0]
+report = added(a, "small.png", purpose="order", order=guestly["id"], kind="damage")["id"]
+change(clerk, "update", report, shared=True)
+check("a login shows no bookings of an address that nobody has shown to be theirs", guestly["c"] != customer["pat"] and guestly["id"] not in profile(pat) and sees(pat, report) == 404)
+proof = f"update clients set proven=%s where space='{space}' and email='pat{email}'"
+sql(proof % "true")
+check("once it is, the bookings they made as a guest are there, with their files", report in [f["id"] for f in profile(pat).get(guestly["id"], [])] and mine in profile(pat) and sees(pat, report) == 200, profile(pat))
+check("and nobody else's", sees(sam, report) == 404 and profile(sam) == {his: []}, profile(sam))
+sql(f"update customers set f_email='sam{email}' where space='{space}' and id={customer['pat']}")
+check("it goes by the address they sign in with, not by one the store typed", his not in profile(pat) and mine in profile(pat) and guestly["id"] in profile(pat), profile(pat))
+sql(f"update customers set f_email='pat{email}' where space='{space}' and id={customer['pat']}")
+sql(proof % "false")
+change(a, "remove", report)
+owner("status", id=guestly["id"], status="Canceled")
 hidden = sql(f"select id from media where space='{space}' and booking={draft}")
 check("a draft of the store's own is not theirs yet", draft not in profile(pat) and sees(pat, hidden) == 404 and
       sql(f"select shared from media where id='{hidden}'") == "t")

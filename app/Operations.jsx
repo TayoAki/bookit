@@ -1,6 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { clockText, upfrontModes } from "./lib";
-import { cash, deliveryQuote, farText, postalIn, typedCode } from "./areas";
+import {
+  cash,
+  deliveryQuote,
+  farText,
+  movedTo,
+  postalIn,
+  typedCode,
+  zipOf,
+} from "./areas";
 import {
   askAs,
   CrewSettings,
@@ -501,9 +509,11 @@ export function OrderDelivery({ x, edit, d, person }) {
       );
   }, [x.pricing, x.zip, far, failed]);
   // A returning customer's address, once they are chosen.
+  const chosen = useRef(person);
   useEffect(() => {
-    if (x.delivery && !x.address && person?.address)
-      apply({ address: person.address, zip: postalIn(person.address) });
+    const to = movedTo(x, chosen.current, person, d.orders);
+    chosen.current = person;
+    if (to) apply(to);
   }, [person?.id]);
   const unknown = asks && (failed || far === null || far === false);
   return (
@@ -517,7 +527,14 @@ export function OrderDelivery({ x, edit, d, person }) {
             apply({
               delivery: e.target.checked,
               ...(e.target.checked
-                ? { address, zip: x.zip || postalIn(address) }
+                ? {
+                    address,
+                    zip:
+                      x.zip ||
+                      (address === person?.address
+                        ? zipOf(person, d.orders)
+                        : postalIn(address)),
+                  }
                 : {}),
             });
           }}
@@ -579,8 +596,13 @@ export function OrderDelivery({ x, edit, d, person }) {
           ) : quote.waiting ? (
             <small role="status">Checking the delivery price…</small>
           ) : (
-            (quote.area || quote.far !== undefined || x.zip) && (
-              <small role="status">
+            // Without a postal code the price by place is not known, and it is not free.
+            (quote.area || quote.problem || quote.far !== undefined) &&
+            !(custom && quote.missing) && (
+              <small
+                role="status"
+                className={quote.missing && !x.fee ? "danger" : ""}
+              >
                 {quote.area && "Delivery area: " + quote.area + ". "}
                 {quote.far !== undefined &&
                   "About " +
@@ -588,7 +610,9 @@ export function OrderDelivery({ x, edit, d, person }) {
                     ": " +
                     cash(store, quote.fee) +
                     ". "}
-                {quote.problem}
+                {quote.missing
+                  ? "The delivery price depends on the postal code. Enter it, or type the fee."
+                  : quote.problem}
               </small>
             )
           )}

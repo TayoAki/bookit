@@ -58,6 +58,18 @@ function Quote({ d, money, busy, message, accept }) {
     <>
       {q.message && <p className="quoteNote">{q.message}</p>}
       <div className="sum">
+        {q.answers?.length > 0 && (
+          <dl className="answers">
+            {q.answers.map((a, i) => (
+              <div key={i}>
+                <dt>{a.text}</dt>
+                <dd>
+                  <b>{a.answer}</b>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        )}
         <dl>
           <Rows list={d.rows} money={money} />
         </dl>
@@ -165,11 +177,11 @@ export default function Balance() {
   const money = (v) => currencyAmount(v, d?.currency || "USD");
   const due = d ? d.total - d.paid : 0,
     closed = d && ["Canceled", "Draft"].includes(d.status);
-  async function pay(amount) {
+  async function pay(amount, hold) {
     wait(true);
     tell("");
     try {
-      const v = await ask({ op: "online", link: true, ...link, amount });
+      const v = await ask({ op: "online", link: true, ...link, amount, hold });
       if (v.url) return location.assign(v.url);
       tell(v.message);
       set(await ask({ op: "balance", ...link }));
@@ -221,8 +233,18 @@ export default function Balance() {
             its way.
           </p>
         )}
+        {back === "held" && (
+          <p role="status" className="payNote">
+            Thank you. Your security deposit is held on your card. You were not
+            charged.
+          </p>
+        )}
         {back === "canceled" && (
-          <p role="status">Your payment was not finished. You can try again.</p>
+          <p role="status">
+            {d?.hold
+              ? "You were not charged. You can try again."
+              : "Your payment was not finished. You can try again."}
+          </p>
         )}
         {d && (
           <>
@@ -284,7 +306,22 @@ export default function Balance() {
                   : "Pay " + money(amount) + " by card"}
               </button>
             ))}
-            {d.options.length > 0 && <Secure store={d.store} />}
+            {d.hold > 0 && (
+              <>
+                <p>
+                  {d.store} asks for a refundable security deposit of{" "}
+                  {money(d.hold)}. It is held on your card, not charged.
+                </p>
+                <button
+                  className={d.options.length ? "" : "primary"}
+                  disabled={busy}
+                  onClick={() => pay(d.hold, true)}
+                >
+                  Hold {money(d.hold)} on my card
+                </button>
+              </>
+            )}
+            {(d.options.length > 0 || d.hold > 0) && <Secure store={d.store} />}
             {!closed && due > 0 && !d.options.length && (
               <p>
                 Contact {d.email || d.store} to pay.{" "}

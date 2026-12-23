@@ -132,7 +132,9 @@ export default function CountBack({ d, o, send, submit, form, money }) {
           You hold a security deposit of {money(o.deposit)} for this order.
           {o.authorization
             ? " After saving, use “Capture deposit” under Stripe payments to take the charge from it."
-            : " After saving, take the charge from it and record that with “Add payment”."}
+            : " After saving, take the charge from it and record that with “Add payment”."}{" "}
+          If the {our.person} pays from the email first, give the whole deposit
+          back.
         </p>
       )}
       {short.length > 0 && (

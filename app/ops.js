@@ -15,7 +15,7 @@ import {
   cover,
   untaxedFee,
 } from "./lib.js";
-import { canGive, crewOf, crewsOf, hasLeg } from "./stops.js";
+import { canGive, crewOf, crewsOf, hasLeg, onDay } from "./stops.js";
 import { firstPayment, quoteUntil } from "./quotes.js";
 import { limitFull, takeAnyway } from "./limit.js";
 import { cash } from "./areas.js";
@@ -466,7 +466,7 @@ function sequence(d, { day, run, stops }) {
     if (
       o &&
       hasLeg(o, leg) &&
-      o[leg === "out" ? "start" : "end"] === day &&
+      onDay(o, leg, day, d.today) &&
       crewOf(d.settings, o, leg) === run
     )
       o.turn = { ...o.turn, [leg]: { day, crew: run, n: n++ } };
@@ -550,6 +550,8 @@ export function operate(d, b) {
   if (op === "deposit") {
     check(o?.deposit && o.status !== "Canceled", "No deposit available.");
     o.held = !o.held;
+    // Left another way, or given back: the link of an email does not ask for it any more.
+    delete o.holdAsked;
     return true;
   }
   if (op === "credit") {

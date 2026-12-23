@@ -1,7 +1,7 @@
 """Setup, travel and cleaning time, delivery areas, and canceling a paid booking, through
 the running app. Runs with the core suite (verify.sh). Card payments for booking deposits
 are in payments-test.py, and the arithmetic is in operations-rules-test.mjs."""
-import json, sys
+import json, sys, zoneinfo
 
 exec(open("publishing.py").read().split("if __name__")[0])
 results = []
@@ -197,6 +197,56 @@ code, body = paid(other, 4000, refund=True)
 check("part of it can still be refunded later", code == 200 and order(other)["paid"] == 6000, (code, body.get("error")))
 code, body = paid(other, 1000)
 check("but a canceled booking takes no new payment", code == 400, (code, body))
+
+# ------------------------------------------------------------------ What did not come back in time
+settings(delivery=True, setupTime=0)
+now = datetime.datetime.now(zoneinfo.ZoneInfo("America/New_York")).date()
+on = lambda n: str(now + datetime.timedelta(days=n))
+write(a, "product", name="Lift", rate=5000, stock=1, visible=True, times={"setup": 0, "clean": 0})
+lift = next(p for p in get(guest, path)["products"] if p["name"] == "Lift")
+line = [{"id": lift["id"], "qty": 1}]
+code, body = call(a, "order", c=-1, name="Late Larry", lines=line, start=on(0), end=on(1), delivery=True, address="1 Elm St 33701", zip="33701")
+late = body["orders"][0]["id"]
+call(a, "status", id=late, status="Out")
+sql(f"update orders set f_start='{on(-3)}',f_end='{on(-1)}' where space='{space}' and id={late}")
+code, body = ask(lift, dict(start=on(0), end=on(1)), who="early@example.com")
+check("a guest cannot book for today what is still out since yesterday", code == 400 and "unavailable" in body["error"], (code, body))
+page = [v for v in get(guest, path)["orders"] if v["end"] == on(-1)]
+check("the store page gets what it needs to show that, and no more", [set(v) for v in page] == [
+    {"start", "end", "timed", "fromTime", "toTime", "delivery", "status", "lines"}] and page[0]["status"] == "Out", page)
+code, body = call(a, "order", c=-1, name="Walk-in", lines=line, start=on(0), end=on(1))
+check("staff are told which order still has it", code == 400 and f"still out on order #{late}" in body["error"], (code, body))
+code, body = ask(lift, dict(start=on(1), end=on(2)), who="tomorrow@example.com", delivery=False)
+check("from tomorrow on it can be booked", code == 200, (code, body.get("error")))
+code, body = call(a, "order", c=-1, name="Walk-in", lines=line, start=on(0), end=on(1), rush=True)
+check("staff who have it back can still give it out", code == 200, (code, body.get("error")))
+call(a, "status", id=body["orders"][0]["id"], status="Canceled")
+code, body = call(a, "sequence", day=on(0), run=None, stops=[{"id": late, "leg": "back"}])
+check("its collection has a place in today's run", code == 200 and order(late)["turn"]["back"]["day"] == on(0), (code, body.get("error")))
+code, body = call(a, "status", id=late, status="Returned")
+code, body = ask(lift, dict(start=on(0), end=on(1)), who="now@example.com", delivery=False)
+check("once it is counted back in it is free again", code == 200, (code, body.get("error")))
+
+# ------------------------------------------------------------------ Back to a draft
+settings(policy="Fixed amount", amount=5000)
+code, body = call(a, "order", c=-1, name="Drew", email="drew@example.com", lines=line, start=on(20), end=on(21))
+drew = body["orders"][0]
+again = {k: drew[k] for k in ("id", "c", "start", "end", "lines")}
+paid(drew["id"], 1000)
+code, body = call(a, "order", **again, draft=True)
+check("a booking with money on it is never made a draft", code == 400 and "cannot be a draft" in body["error"] and order(drew["id"])["status"] == "Reserved", (code, body))
+code, body = ask(lift, dict(start=on(20), end=on(21)), who="other@example.com", delivery=False)
+check("so its items stay taken", code == 400, (code, body))
+paid(drew["id"], 1000, refund=True)
+call(a, "deposit", id=drew["id"])
+code, body = call(a, "order", **again, draft=True)
+check("nor one with a security deposit", code == 400 and order(drew["id"])["held"], (code, body))
+call(a, "deposit", id=drew["id"])
+code, body = call(a, "order", **again, draft=True)
+check("without money it can still be one", code == 200 and order(drew["id"])["status"] == "Draft", (code, body.get("error")))
+wrote = lambda who: sql(f"select count(*) from jobs where space='{space}' and recipient='{who}' and subject ilike '%cancel%'")
+call(a, "status", id=drew["id"], status="Canceled")
+check("nobody is told that a draft they never heard of is canceled", wrote("drew@example.com") == "0", wrote("drew@example.com"))
 
 passed = sum(results)
 print(f"{passed}/{len(results)} setup time, delivery and cancellation checks passed")

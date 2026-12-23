@@ -3,7 +3,7 @@ import { Rules, actionsFor, download } from "./Advanced";
 import { useState } from "react";
 import { spanEnd, spanText } from "./lib";
 import { lineTotal, lineText, date, total, left, active } from "./lib";
-import { openBalance } from "./lib";
+import { isLate, mayDo, openBalance } from "./lib";
 import { Plus } from "lucide-react";
 import { useWords } from "./useWords";
 const sections = {
@@ -43,7 +43,8 @@ export function Modules({ tab, d, money, send, show, detail, table, who }) {
   const key = sections[tab],
     doc = tab === "Documents",
     records = d[key || "documents"],
-    match = (s) => s.toLowerCase().includes(q.toLowerCase());
+    match = (s) => s.toLowerCase().includes(q.toLowerCase()),
+    may = (op) => mayDo(d.workspace.kind, op);
   const open = (r) =>
     show((r ? "Edit " : "New ") + singular[key], {
       ...initial,
@@ -147,15 +148,17 @@ export function Modules({ tab, d, money, send, show, detail, table, who }) {
               ))}
             </select>
           ) : null}
-          <button
-            className="primary"
-            onClick={() =>
-              doc ? show("New document", { op: "issue" }) : open()
-            }
-          >
-            <Plus />
-            New {doc ? "document" : singular[key]}
-          </button>
+          {may(doc ? "issue" : key) && (
+            <button
+              className="primary"
+              onClick={() =>
+                doc ? show("New document", { op: "issue" }) : open()
+              }
+            >
+              <Plus />
+              New {doc ? "document" : singular[key]}
+            </button>
+          )}
         </div>
         {doc && (
           <>
@@ -262,7 +265,9 @@ export function Modules({ tab, d, money, send, show, detail, table, who }) {
                           : "Inactive"}
                   </td>
                   <td>
-                    <button onClick={() => open(v)}>Edit</button>
+                    <button onClick={() => open(v)}>
+                      {may(key) ? "Edit" : "Open"}
+                    </button>
                   </td>
                 </tr>
               )),
@@ -270,37 +275,39 @@ export function Modules({ tab, d, money, send, show, detail, table, who }) {
       </article>
       {key === "rules" && (
         <article>
-          <div className="head">
-            <h2>Automation templates</h2>
-            <div className="actions row presets">
-              {[
-                [
-                  "Prepare pickup",
-                  "Reserved",
-                  "Create task",
-                  "Prepare the items for pickup",
-                ],
-                ["Draft a contract", "Reserved", "Create contract", ""],
-                ["Invoice on return", "Returned", "Create invoice", ""],
-              ].map(([name, event, action, text]) => (
-                <button
-                  key={name}
-                  onClick={() =>
-                    show("New automation", {
-                      ...initial,
-                      name,
-                      event,
-                      action,
-                      text,
-                      op: "rules",
-                    })
-                  }
-                >
-                  {name}
-                </button>
-              ))}
+          {may(key) && (
+            <div className="head">
+              <h2>Automation templates</h2>
+              <div className="actions row presets">
+                {[
+                  [
+                    "Prepare pickup",
+                    "Reserved",
+                    "Create task",
+                    "Prepare the items for pickup",
+                  ],
+                  ["Draft a contract", "Reserved", "Create contract", ""],
+                  ["Invoice on return", "Returned", "Create invoice", ""],
+                ].map(([name, event, action, text]) => (
+                  <button
+                    key={name}
+                    onClick={() =>
+                      show("New automation", {
+                        ...initial,
+                        name,
+                        event,
+                        action,
+                        text,
+                        op: "rules",
+                      })
+                    }
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
           <h2 className="head">Task queue</h2>
           {table(
             ["Order", "Automation", "Task", "Status"],
@@ -319,6 +326,7 @@ export function Modules({ tab, d, money, send, show, detail, table, who }) {
                 <td className="wrap">{t.text}</td>
                 <td>
                   <button
+                    disabled={!may("task")}
                     onClick={() =>
                       send({ op: "task", id: t.id }, "Task updated")
                     }
@@ -391,7 +399,7 @@ export function ModuleForm({
               {x.kind} PDF to sign
             </button>
           )}
-          {!x.final && (
+          {!x.final && mayDo(d.workspace.kind, k) && (
             <>
               <button
                 className="primary"
@@ -437,7 +445,7 @@ export function ModuleForm({
             ))}
           </select>
         </label>
-        {submit("Create document")}
+        {submit("Create document", false, k)}
       </>,
     );
   const check = (label, key) => (
@@ -622,8 +630,8 @@ export function ModuleForm({
           <Rules x={x} patch={patch} />{" "}
         </>
       )}
-      {submit("Save " + singular[k])}
-      {x.id && (
+      {submit("Save " + singular[k], false, k)}
+      {x.id && mayDo(d.workspace.kind, k) && (
         <button
           className="danger"
           type="button"
@@ -651,7 +659,7 @@ export function OrderTools({ list, table, detail, orderTable, d, money }) {
       (!start || spanEnd(o) > start) &&
       (!end || o.start <= end) &&
       (range === "All" ||
-        (range === "Late" && o.status === "Out" && o.end < date()) ||
+        (range === "Late" && isLate(o)) ||
         (range === "Upcoming" &&
           o.start >= date() &&
           ["Requested", "Reserved"].includes(o.status)) ||

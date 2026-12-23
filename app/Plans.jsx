@@ -23,7 +23,7 @@ function Week({ value = [], change }) {
   );
 }
 const first = { count: 1, unit: "Days", amount: 0 };
-function Tier({ v, set, extra, relative, base }) {
+function Tier({ v, set, extra, relative, base, money }) {
   return (
     <>
       <div className="two">
@@ -72,7 +72,7 @@ function Tier({ v, set, extra, relative, base }) {
         />
       </label>
       {relative && (
-        <p>Resulting price · ${((v.amount * base) / 1000000).toFixed(2)}</p>
+        <p>Resulting price · {money(Math.round((v.amount * base) / 10000))}</p>
       )}
     </>
   );
@@ -134,7 +134,13 @@ export function Plans({ x, patch, products, money, relative = false }) {
                     onChange={(e) => set({ label: e.target.value })}
                   />
                 </label>
-                <Tier relative={relative} base={x.rate} v={v} set={set} />
+                <Tier
+                  relative={relative}
+                  base={x.rate}
+                  money={money}
+                  v={v}
+                  set={set}
+                />
                 {tiers.length > 1 && (
                   <button
                     type="button"
@@ -169,6 +175,7 @@ export function Plans({ x, patch, products, money, relative = false }) {
           <Tier
             relative={relative}
             base={x.rate}
+            money={money}
             extra
             v={p.extra || first}
             set={(v) => update({ extra: { ...first, ...p.extra, ...v } })}

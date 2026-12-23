@@ -130,7 +130,8 @@ code, body = call(guest, "online", "/pay", slug=prefix, id=oid, key=card["key"],
 check("online pay: Stripe accepts the Checkout Session", code == 200 and body.get("url", "").startswith("https://"), (code, body))
 session_id = (order(oid).get("checkout") or {}).get("id", "")
 check("online pay: pending session stored on the order", session_id.startswith("cs_"), order(oid).get("checkout"))
-check("online pay: payment-link email queued", jobs("rent@example.com", "Payment link%") == 1)
+check("online pay: no second email beside the one about the request, whose link lasts", jobs("rent@example.com", "Payment link%") == 0 and
+      "/balance?store=" in sql(f"select body from jobs where space='{space}' and recipient='rent@example.com' and subject ilike '%request%'"))
 paid_event = event("checkout.session.completed", completed(oid, session_id, card["amount"], "pi_paid_1"), acct)
 check("webhook: signed checkout.session.completed accepted", deliver("/hooks", RENTAL_SECRET, paid_event) == 200)
 check("webhook: order marked paid", order(oid).get("paid") == card["amount"], order(oid).get("paid"))
@@ -320,6 +321,44 @@ check("release on a hold Stripe already dropped clears it instead of failing",
       code == 200 and not o.get("held") and not o.get("authorization") and o.get("holdLapsed"), (code, body))
 overlay()
 
+# ------------------------------------------------------------------ A security deposit the customer comes back to later
+stripe_got = lambda path_: [b for m, p, b in requests.get(RENTAL + "/__seen").json() if m == "POST" and p == path_]
+paylink = lambda text: dict(zip(("id", "key"), text.split("/balance?store=" + prefix + "#")[1].split()[0].split(".")))
+where = lambda link_: dict(slug=prefix, id=int(link_["id"]), key=link_["key"])
+held = book(19, "hold@example.com")
+asks_for = sql(f"select body from jobs where space='{space}' and recipient='hold@example.com' and subject ilike '%request%'")
+check("the email about a booking says a security deposit comes on top", "Refundable security deposit, on top of the total: USD 50.00" in asks_for, asks_for)
+check("before the store asks for it, the page does not", "hold" not in call(guest, "balance", "/pay", **where(paylink(asks_for)))[1])
+owner("hold", held["id"], amount=deposit)
+note = sql(f"select body from jobs where space='{space}' and recipient='hold@example.com' and body like '%held on your card%'")
+check("the email asking for the deposit leads to a page that lasts, not to a checkout that ends", "/balance?store=" in note and "checkout.stripe.com" not in note, note)
+at = where(paylink(note))
+code, body = call(guest, "balance", "/pay", **at)
+check("that page asks for the deposit beside the balance", code == 200 and body["hold"] == deposit and body["options"], (code, body))
+later = "https://checkout.stripe.com/c/pay/cs_test_later"
+overlay({"method": "GET", "path": r"^/v1/checkout/sessions/[^/]+$", "fields": {"status": "expired"}},
+        {"method": "POST", "path": r"^/v1/checkout/sessions$", "fields": {"url": later}})
+code, body = call(guest, "online", "/pay", **at, link=True, hold=True, amount=deposit)
+o = order(held["id"])
+check("hours later, when the first checkout has ended, it opens a new one", code == 200 and body.get("url") == later and o["checkout"]["hold"] and o["checkout"]["amount"] == deposit, (code, body, o.get("checkout")))
+form = requests.utils.unquote(stripe_got("/v1/checkout/sessions")[-1])
+check("which holds the money and comes back to say so", "[capture_method]=manual" in form and "/balance?" in form and "card=held" in form and "card=received" not in form, form)
+code, body = call(guest, "online", "/pay", **at, link=True, hold=True, amount=deposit + 100)
+check("any other amount is refused", code == 409, (code, body))
+overlay({"method": "GET", "path": r"^/v1/checkout/sessions/[^/]+$", "fields": {"status": "open"}})
+code, body = call(guest, "online", "/pay", **at, link=True, amount=held["amount"])
+o = order(held["id"])
+check("the balance can be paid before the deposit", code == 200 and not o["checkout"].get("hold") and o["checkout"]["amount"] == held["amount"], (code, body, o.get("checkout")))
+deliver("/hooks", RENTAL_SECRET, event("checkout.session.completed", completed(held["id"], o["checkout"]["id"], held["amount"], "pi_later_1"), acct))
+check("and the deposit is still asked for afterwards", call(guest, "balance", "/pay", **at)[1].get("hold") == deposit)
+call(guest, "online", "/pay", **at, link=True, hold=True, amount=deposit)
+deliver("/hooks", RENTAL_SECRET, event("checkout.session.completed", completed(held["id"], order(held["id"])["checkout"]["id"], deposit, "pi_later_2", paid=False), acct))
+o = order(held["id"])
+code, body = call(guest, "balance", "/pay", **at)
+check("until it is there", o["held"] and o["authorization"] == "pi_later_2" and "holdAsked" not in o and "hold" not in body and call(guest, "online", "/pay", **at, link=True, hold=True, amount=deposit)[0] == 409, (o, body))
+check("neither of the two sent the customer another payment link", jobs("hold@example.com", "%link%") <= 1, jobs("hold@example.com", "%link%"))
+overlay()
+
 # The report counts money by these dates, so they are the store's, not the server's.
 rows = [p for o in get(a, "/api")["orders"] for p in o.get("payments") or [] if p["method"] == "Stripe"]
 check("card payments, kept deposits, refunds and failed refunds count on the store's own day",
@@ -432,6 +471,8 @@ def pays(c, amount, pi, **kw):
 mail = lambda who, like: sql(f"select body from jobs where space='{space}' and recipient='{who}' and subject ilike '{like}' "
                              "order by due desc limit 1")
 link = lambda text: dict(zip(("id", "key"), text.split("/balance?store=" + prefix + "#")[1].split()[0].split(".")))
+# As if it had been booked the day before.
+booked_before = lambda c: sql(f"update orders set record=record||'{{\"created\":\"{its_day(zone) - datetime.timedelta(days=1)}\"}}' where space='{space}' and id={c['id']}")
 expired = {"method": "GET", "path": r"^/v1/checkout/sessions/[^/]+$", "fields": {"status": "open"}}
 configure(upfront="Percentage", upfrontAmount=2500, upfrontMinimum=5000, autoReserve=True, balanceDays=60)
 c = book(30, "deposit@example.com")
@@ -489,6 +530,9 @@ tent = next(p for p in get(guest, path)["products"] if p["name"] == "Frame tent"
 sql(f"update spaces set emails='{{\"hours\":{{\"from\":0,\"to\":24}}}}' where id='{space}'")
 c = book(39, "auto@example.com")
 pays(c, 5000, "pi_auto_1")
+subprocess.run(["node", "server/worker.mjs", "--once"], env={**os.environ, "RELAY_RUNTIME": "1"}, capture_output=True, timeout=120)
+check("but not on the day they booked", jobs("auto@example.com", "Balance due%") == 0, mail("auto@example.com", "Balance due%"))
+booked_before(c)
 subprocess.run(["node", "server/worker.mjs", "--once"], env={**os.environ, "RELAY_RUNTIME": "1"}, capture_output=True, timeout=120)
 subprocess.run(["node", "server/worker.mjs", "--once"], env={**os.environ, "RELAY_RUNTIME": "1"}, capture_output=True, timeout=120)
 check("the balance email goes out once by itself", jobs("auto@example.com", "Balance due%") == 1, jobs("auto@example.com", "Balance due%"))
@@ -565,6 +609,8 @@ owner("refund", c["id"], amount=2500, pi="pi_gift_1")
 part = book(41, "part@example.com")
 pays(part, 5000, "pi_part_9")
 owner("refund", part["id"], amount=1000, pi="pi_part_9")
+booked_before(c)
+booked_before(part)
 for _ in range(2):
     subprocess.run(["node", "server/worker.mjs", "--once"], env={**os.environ, "RELAY_RUNTIME": "1"}, capture_output=True, timeout=120)
 check("a refund on a booking that was paid in full is not asked back by itself", jobs("gift@example.com", "Balance due%") == 0, mail("gift@example.com", "Balance due%"))

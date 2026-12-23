@@ -1,5 +1,5 @@
 import { csv, parseCSV } from "./csv";
-import { billDays, lineTotal } from "./lib";
+import { billDays, clockText, lineTotal } from "./lib";
 import { useState } from "react";
 import { date, total, left } from "./lib";
 import {
@@ -211,7 +211,8 @@ export function Reports({ d, money, table, exportCSV }) {
     [type, choose] = useState(reports[0]),
     [start, from] = useState(""),
     [end, until] = useState(""),
-    [range, name] = useState("All dates");
+    [range, name] = useState("All dates"),
+    [lent, lend] = useState(false);
   // "Dates" leaves the two dates as they are, to change by hand.
   function pick(k) {
     name(k);
@@ -317,8 +318,12 @@ export function Reports({ d, money, table, exportCSV }) {
         value={type}
         onChange={(e) => {
           choose(e.target.value);
-          if (e.target.value === "Sales tax" && !start && !end)
-            pick("Last month");
+          // Sales tax is filed for a month. The one it starts with is not a choice for the
+          // other reports.
+          const month = e.target.value === "Sales tax" && !start && !end;
+          if (month) pick("Last month");
+          else if (lent) pick("All dates");
+          lend(month);
         }}
       >
         {choices(reportsFor(our))}
@@ -326,7 +331,10 @@ export function Reports({ d, money, table, exportCSV }) {
       <select
         aria-label="Period"
         value={range}
-        onChange={(e) => pick(e.target.value)}
+        onChange={(e) => {
+          pick(e.target.value);
+          lend(false);
+        }}
       >
         {[...periods, "Dates"].map((n) => (
           <option key={n}>{n}</option>
@@ -338,6 +346,7 @@ export function Reports({ d, money, table, exportCSV }) {
         value={start}
         onChange={(e) => {
           name("Dates");
+          lend(false);
           from(e.target.value);
         }}
       />
@@ -347,6 +356,7 @@ export function Reports({ d, money, table, exportCSV }) {
         value={end}
         onChange={(e) => {
           name("Dates");
+          lend(false);
           until(e.target.value);
         }}
       />
@@ -426,7 +436,13 @@ export function Options({ s, d, products }) {
     <>
       <details>
         <summary>Operating days and closures</summary>
-        <p>Allow pickup and return on these days.</p>
+        <p>
+          Allow pickup and return on these days
+          {s.opens && s.closes
+            ? `, between ${clockText(s.opens)} and ${clockText(s.closes)}`
+            : ", at any hour, as you have no opening hours"}
+          . Set the hours in <a href="/console#Hours">Business setup</a>.
+        </p>
         <div className="week">
           {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((n, i) => (
             <label key={n}>

@@ -1,5 +1,12 @@
 import { useState, useEffect } from "react";
-import { HOLD_DAYS, holdMayLapse, firstDue, missingCharge } from "./lib";
+import {
+  HOLD_DAYS,
+  firstDue,
+  holdMayLapse,
+  missingCharge,
+  missingDue,
+} from "./lib";
+import { cash } from "./areas";
 import { storeSlug } from "./here";
 import { useWords } from "./useWords";
 import { worded } from "./words";
@@ -37,7 +44,13 @@ const business = (
         required
         pattern="[a-z0-9][a-z0-9\-]{2,39}"
         placeholder="northlight-rentals"
+        title="3 to 40 lowercase letters, digits and hyphens"
+        aria-describedby="slugHint"
       />
+      <small id="slugHint">
+        The end of the link to your store. 3 to 40 lowercase letters, digits and
+        hyphens, no spaces.
+      </small>
     </label>
   </>
 );
@@ -267,7 +280,12 @@ export function Workspace({ d, go }) {
                   "Add a visible product",
                   "Inventory",
                 ],
-                [d.settings.terms, "Set terms, hours and taxes", "Settings"],
+                [d.settings.terms, "Set terms and taxes", "Settings"],
+                [
+                  d.settings.opens && d.settings.closes,
+                  "Set opening hours",
+                  "Hours",
+                ],
                 [
                   !d.workspace.privateStore && d.settings.open,
                   "Review launch readiness",
@@ -277,7 +295,9 @@ export function Workspace({ d, go }) {
                 <button
                   key={n}
                   onClick={() =>
-                    t === "Launch" ? location.assign("/console#Launch") : go(t)
+                    ["Launch", "Hours"].includes(t)
+                      ? location.assign("/console#" + t)
+                      : go(t)
                   }
                 >
                   {done ? "✓ " : "○ "}
@@ -358,7 +378,15 @@ export function Workspace({ d, go }) {
               {w.pending.map((t) => (
                 <article key={t.email}>
                   {t.email} · {t.role}
-                  {t.crew && " · " + onlyFor(w.crews, t.crew)}{" "}
+                  {t.crew && " · " + onlyFor(w.crews, t.crew)}
+                  <p>
+                    Invited. The link works until{" "}
+                    {new Date(t.expires).toLocaleDateString("en-US", {
+                      month: "short",
+                      day: "numeric",
+                    })}
+                    .
+                  </p>
                   <button onClick={() => act("cancel", { email: t.email })}>
                     Cancel invite
                   </button>
@@ -421,8 +449,9 @@ export function Cards({ d, o, total }) {
   const our = useWords();
   const [message, msg] = useState(""),
     [busy, wait] = useState(false);
-  // `start` is the amount the prompt offers first; `max` is the most it can be.
-  const button = (op, label, max, pi, start = max) => (
+  // `start` is the amount the prompt offers first; `max` is the most it can be. `note` goes
+  // with the question.
+  const button = (op, label, max, pi, start = max, note = "") => (
     <button
       type="button"
       key={op + (pi || "")}
@@ -432,14 +461,17 @@ export function Cards({ d, o, total }) {
         if (max && op !== "hold") {
           const input = prompt(
             "Amount in " + (d.settings.currency || "USD"),
-            (start / 100).toFixed(2),
+            start ? (start / 100).toFixed(2) : "",
           );
           if (!input) return;
           amount = Math.round(Number(input) * 100);
         }
         if (
           !confirm(
-            label + (amount ? " · $" + (amount / 100).toFixed(2) : "") + "?",
+            label +
+              (amount ? " · " + cash(d.settings, amount) : "") +
+              "?" +
+              note,
           )
         )
           return;
@@ -469,7 +501,9 @@ export function Cards({ d, o, total }) {
   );
   if (d.workspace.kind !== "Owner") return null;
   const canceled = o?.status === "Canceled",
-    remind = o && !canceled && !o.checkout?.hold && total(o) - o.paid >= 50 && (
+    // The pieces that did not come back are paid for, so nothing is left to keep a deposit for.
+    settled = o && missingCharge(o) > 0 && !missingDue(o),
+    remind = o && !canceled && total(o) - o.paid >= 50 && (
       <>
         {button("remind", "Email a payment link")}
         <small>
@@ -478,7 +512,7 @@ export function Cards({ d, o, total }) {
       </>
     );
   return (
-    <details className="screenOnly">
+    <details className="screenOnly" id={o && "stripe"}>
       <summary>Stripe payments</summary>
       {message && <p role="alert">{message}</p>}
       {!o ? (
@@ -528,6 +562,12 @@ export function Cards({ d, o, total }) {
             !!o.deposit &&
             !o.held &&
             button("hold", "Authorize deposit", o.deposit)}
+          {o.holdAsked && !o.held && (
+            <p>
+              You asked for the deposit on {o.holdAsked}. The {our.person} has
+              not authorized it yet. The link in that email keeps working.
+            </p>
+          )}
           {o.authorization && (
             <>
               {o.heldAt && (
@@ -536,16 +576,24 @@ export function Cards({ d, o, total }) {
                   {HOLD_DAYS} days.
                 </p>
               )}
+              {settled && (
+                <p>
+                  The missing or broken {our.items} are paid. Release the
+                  deposit.
+                </p>
+              )}
               {button(
                 "capture",
                 "Capture deposit",
                 o.deposit,
                 undefined,
                 // What is charged for missing pieces and not paid yet, if anything.
-                Math.min(
-                  o.deposit,
-                  Math.max(0, missingCharge(o) && total(o) - o.paid),
-                ) || undefined,
+                missingCharge(o)
+                  ? Math.min(o.deposit, missingDue(o))
+                  : o.deposit,
+                settled
+                  ? ` The missing or broken ${our.items} are paid already. This comes on top.`
+                  : "",
               )}
               {button("release", "Release deposit")}
             </>
@@ -557,17 +605,14 @@ export function Cards({ d, o, total }) {
             </p>
           )}
           {o.kept > 0 && (
-            <p>
-              Security deposit kept · {d.settings.currency || "USD"}{" "}
-              {(o.kept / 100).toFixed(2)}
-            </p>
+            <p>Security deposit kept · {cash(d.settings, o.kept)}</p>
           )}
           {o.payments
             ?.filter((p) => p.remaining > 0)
             .map((p) =>
               button(
                 "refund",
-                "Refund up to $" + (p.remaining / 100).toFixed(2),
+                "Refund up to " + cash(d.settings, p.remaining),
                 p.remaining,
                 p.pi,
               ),

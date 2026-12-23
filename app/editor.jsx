@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { Node } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
 import * as I from "lucide-react";
+import { pushStep } from "./here";
 
 export async function ask(path, body) {
   const lost =
@@ -93,7 +94,7 @@ export function useFullScreen(box, now) {
     const leaving = (e) => now.current.dirty.current && e.preventDefault();
     window.addEventListener("beforeunload", leaving);
     const here = location.href,
-      stay = () => history.pushState(null, "", here);
+      stay = () => pushStep(null, here);
     stay();
     const went = () => {
       const { mayLeave, back, close } = now.current;

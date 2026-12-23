@@ -21,6 +21,32 @@ export const postalIn = (address) => {
     ? ""
     : end[2];
 };
+// The postal code of a customer's address: the one in it or, as the store asks for the two
+// apart, the one their latest order to that address had.
+export const zipOf = (person, orders) => {
+  const same = (v) => String(v || "").trim();
+  return (
+    postalIn(person?.address) ||
+    (same(person?.address) &&
+      orders.find(
+        (o) =>
+          o.c === person.id &&
+          o.zip &&
+          same(o.address) === same(person.address),
+      )?.zip) ||
+    ""
+  );
+};
+// Where an order goes once another customer is chosen for it: to the address this one has.
+// An address somebody typed for the order stays; the one of the customer who was chosen
+// before does not. Null when nothing changes.
+export const movedTo = (x, was, person, orders) => {
+  const theirs =
+    was?.address && was.id !== person?.id && x.address === was.address;
+  return theirs || (x.delivery && !x.address && person?.address)
+    ? { address: person?.address || "", zip: zipOf(person, orders) }
+    : null;
+};
 // The same while somebody types: the number they start with is a house, not a postal code,
 // until there is more to the address ("11200" becomes "11200 Park Blvd").
 export const typedCode = (address) => {

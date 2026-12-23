@@ -2,5 +2,10 @@
 // store's own domain app/store/page.jsx says it. For the browser only: on the server one
 // module serves every visitor at once.
 export const here = { slug: "" };
+// One more step for the phone's Back button, on the same page. Next.js puts its own state
+// into whatever the page gives to pushState, and on the way back loads the whole page again
+// for a state that lacks it. It leaves an empty one alone: null, or 0 to tell a step apart.
+export const pushStep = (mark = null, url = location.href) =>
+  History.prototype.pushState.call(history, mark, "", url);
 export const storeSlug = () =>
   here.slug || new URLSearchParams(location.search).get("store") || "";

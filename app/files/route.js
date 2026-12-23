@@ -23,7 +23,7 @@ import {
   storage,
   uuid,
 } from "../../server/media.mjs";
-import { signedIn } from "../api/accounts";
+import { signedIn, signedRecords } from "../api/accounts";
 import { crewOrders } from "../api/crew";
 import { date } from "../lib";
 import { KINDS } from "../photos";
@@ -103,9 +103,9 @@ async function access(c, req, m, w) {
   if (!live(w) || accounts === "Off" || !(listed || (m.shared && m.booking)))
     return null;
   await scope(c, m.space);
-  const customer = await signedIn(c, req, w.slug);
-  return customer != null &&
-    (listed || (await customerMay(c, m.space, customer, m.id)))
+  const customers = await signedRecords(c, req, w.slug, m.space);
+  return customers &&
+    (listed || (await customerMay(c, m.space, customers, m.id)))
     ? never
     : null;
 }

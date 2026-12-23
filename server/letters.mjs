@@ -115,6 +115,11 @@ export function payLink(w, o, { short } = {}) {
 // What is left to pay on a booking, for emails about something else, and a button for it.
 export const owed = (w, o) =>
   asks(o) ? "Left to pay: " + money(w, total(o) - o.paid) : "";
+// The security deposit that comes on top of that, until the store has it.
+export const depositDue = (w, o) =>
+  o.deposit > 0 &&
+  !o.held &&
+  "Refundable security deposit, on top of the total: " + money(w, o.deposit);
 // The link is made when the email is written, so one that is switched off makes none.
 export const payTo = (w, o, label) => {
   let url;

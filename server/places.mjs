@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { countryName } from "../app/emails.js";
 import { postal, postalIn } from "../app/areas.js";
-import { date } from "../app/lib.js";
+import { date, isLate } from "../app/lib.js";
 import { crewOf, hasLeg, roadMiles, waitsOn } from "../app/stops.js";
 const five = /^(\d{5})$/,
   four = /^(\d{4})$/;
@@ -169,16 +169,18 @@ export function milesProblem(w) {
 // one is, and the collections it waits for with the crew that does them.
 export function routeFacts(w, d, orders) {
   const land = landOf(w),
-    since = date(-7),
+    { today } = d,
+    since = date(-7, today),
     // Only what is still in the run sheet decides what waits for what.
-    recent = d.orders.filter((o) => o.end >= since),
+    current = (o) => o.end >= since || isLate(o, today),
+    recent = d.orders.filter(current),
     numbered = new Map(recent.map((o) => [o.id, o])),
     days = {},
     facts = { start: placeOf(land, base(d.settings)) };
   for (const o of orders)
-    if (o.end >= since && hasLeg(o, "out")) {
+    if (current(o) && hasLeg(o, "out")) {
       const waits = (days[o.start] ??= waitsOn(
-        { products: d.products, orders: recent },
+        { products: d.products, orders: recent, today },
         o.start,
       )).get(o.id);
       facts[o.id] = {

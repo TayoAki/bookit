@@ -33,6 +33,7 @@ import { afterCancel, asks, firstDue, givenBack, openBalance } from "./lib";
 import { savable } from "./lib";
 import { clockText, currencyAmount, readable, spanText } from "./lib";
 import { comesBack, lineText, returnable, unitText } from "./lib";
+import { isLate, mayDo, stillOut } from "./lib";
 import { Children, cloneElement } from "react";
 import { byPlace, deliveryQuote, farText, place, placeNote } from "./areas";
 import { canGive, crewOf, crewsOf } from "./stops";
@@ -74,9 +75,9 @@ import {
   staffAnswers,
 } from "./Questions";
 import { quoteText, waiting } from "./quotes";
-import { QuotePanel, QuoteReceipt } from "./Quotes";
+import { land, QuotePanel, QuoteReceipt } from "./Quotes";
 import { cartFull, DayLoad, JobsNote, LimitNote } from "./Limit";
-import { countsBy } from "./limit";
+import { countsBy, dayText } from "./limit";
 import { cartFrom, cartHint, workday } from "./cart";
 import KeepCart, { useKeptCart } from "./KeepCart";
 import { SignupForm, SignupPopup } from "./Signup";
@@ -90,6 +91,13 @@ const ContractEditor = dynamic(() => import("./ContractEditor"), {
 });
 // A long form puts the reason for a refusal below what is on the screen.
 const reveal = (el) => el?.scrollIntoView({ block: "nearest" });
+// What was pressed is gone, such as Add, which turns into a counter: whoever works with the
+// keyboard goes on from the button that came in its place, not from the top of the page.
+const stay = ({ currentTarget: box }) =>
+  requestAnimationFrame(() => {
+    if (document.activeElement === document.body)
+      [...box.querySelectorAll("button:enabled")].at(-1)?.focus();
+  });
 // Kept once written: the list of orders asks for thousands of them at every letter somebody
 // types in the form above it, and writing one takes long.
 const monthDay = { month: "short", day: "numeric" },
@@ -203,7 +211,7 @@ function Status({ o }) {
     >
       <i />
       {statusText(o)}
-      {o.status === "Out" && o.end < date() ? " · Late" : ""}
+      {isLate(o) ? " · Late" : ""}
     </span>
   );
 }
@@ -617,22 +625,45 @@ export default function App({ shop: own }) {
   useEffect(() => {
     if (shop && d && m === "Store account") track(d.visits, "account");
   }, [m, !d]);
-  // Somebody else saved something. What was typed on an order or in a message stays, unless
-  // it is that same order they changed.
+  // The same whatever order its fields come in: what a save answers has them in another one
+  // than what is read later.
+  const written = (r) =>
+    JSON.stringify(r, (_, v) =>
+      v && typeof v === "object" && !Array.isArray(v)
+        ? Object.fromEntries(Object.entries(v).sort())
+        : v,
+    );
+  // The dialogs people type in or count in, and the list that has what they change.
+  const typedIn =
+    /^(New|Edit) order$|^(Payment|Refund)$|^(Count back in|Cancel order) #/.test(
+      m,
+    )
+      ? "orders"
+      : { "New item": "products", "Edit item": "products", Customer: "people" }[
+          m
+        ];
+  // Somebody else saved something. What was typed in a dialog or in a message stays, unless
+  // it is that same order, item or customer they changed.
   async function renew() {
-    const order = (v) => v.orders.find((o) => o.id === x.id),
-      typing = ["New order", "Edit order"].includes(m),
-      was = x.id && order(d),
+    const list = typedIn || "orders",
+      record = (v) => v[list].find((r) => r.id === x.id),
+      was = x.id && record(d),
       data = await load();
     if (!data) return;
-    const now = x.id && order(data);
+    const now = x.id && record(data);
     if (x.id && !now) modal("");
-    else if (typing && JSON.stringify(now) !== JSON.stringify(was)) {
+    else if (typedIn && written(now) !== written(was)) {
+      if (list !== "orders") {
+        modal("");
+        return error(
+          "Somebody else changed this meanwhile. Open it again and make your change.",
+        );
+      }
       show("Order #" + x.id, {
         ...now,
         news: "Somebody else changed this order. This is how it is now. Make your change again.",
       });
-    } else if (typing) patch({ tax: data.settings.tax });
+    } else if (typedIn) list === "orders" && patch({ tax: data.settings.tax });
     else if (now)
       edit(
         now.status === was.status
@@ -655,7 +686,7 @@ export default function App({ shop: own }) {
         </div>
       ),
     warning = warn(() => {
-      if (!shop && ["New order", "Edit order"].includes(m)) return renew();
+      if (!shop && typedIn) return renew();
       if (!shop) modal("");
       load();
     });
@@ -672,7 +703,7 @@ export default function App({ shop: own }) {
         </article>
       </main>
     );
-  // Where Stripe sends a customer back to: received or canceled.
+  // Where Stripe sends a customer back to: received, held (a deposit) or canceled.
   const returned =
     shop && new URLSearchParams(location.search).get("card")
       ? new URLSearchParams(location.search).get("card")
@@ -738,16 +769,19 @@ export default function App({ shop: own }) {
       .join(", ");
   // How many of an item an order has, how many it could have, and when the next is free.
   function room(r, p) {
-    const max = Math.max(0, left(d, p, r.start, r.end, r.id, r));
-    return {
-      qty: r.lines.find((l) => l.id === p.id)?.qty || 0,
-      max,
-      // Free apart from another booking's setup, travel or cleaning time.
-      tight:
+    const max = Math.max(0, left(d, p, r.start, r.end, r.id, r)),
+      // Free apart from another booking's setup, travel or cleaning time, or from what
+      // should have come back by now.
+      tight =
         !shop &&
         !p.service &&
         !r.rush &&
-        left(d, p, r.start, r.end, r.id, { ...r, rush: true }) > max,
+        left(d, p, r.start, r.end, r.id, { ...r, rush: true }) > max;
+    return {
+      qty: r.lines.find((l) => l.id === p.id)?.qty || 0,
+      max,
+      tight,
+      late: (tight && r.start <= today && stillOut(d, p)[0]) || null,
       free: !max && !p.service && freeAt(d, p, r, shop),
     };
   }
@@ -770,7 +804,7 @@ export default function App({ shop: own }) {
   );
   function line(r, p, change) {
     const at = room(r, p),
-      { qty, max, tight, free } = at;
+      { qty, max, tight, late, free } = at;
     return (
       <div className="row between line" key={p.id}>
         <Art p={p} />
@@ -786,7 +820,11 @@ export default function App({ shop: own }) {
                     ? "Available"
                     : max + " available"
                   : "Not available then") +
-                (tight ? " · setup or cleaning time in the way" : "") +
+                (late
+                  ? ` · still out on #${late.id}, due back ` + dayText(late.end)
+                  : tight
+                    ? " · setup or cleaning time in the way"
+                    : "") +
                 (free ? " · free from " + clockText(free) : "")}
           </small>
         </div>
@@ -826,7 +864,7 @@ export default function App({ shop: own }) {
                   (free ? " · free from " + clockText(free) : "")}
             </span>
           )}
-          <div className="row between offerEnd">
+          <div className="row between offerEnd" onClick={stay}>
             <span className="price">
               <b>{cost}</b>
               <small>{per}</small>
@@ -878,7 +916,7 @@ export default function App({ shop: own }) {
             <input
               type="date"
               required
-              min={shop ? today : undefined}
+              min={shop ? date(s.lead || 0, today) : undefined}
               value={r.start}
               onChange={(e) =>
                 fn({
@@ -1023,7 +1061,20 @@ export default function App({ shop: own }) {
         </div>
         {after}
         {!!r.deposit && r.status !== "Canceled" && (
-          <small>Plus a refundable deposit of {money(r.deposit)}</small>
+          <small>
+            Plus a refundable deposit of {money(r.deposit)}
+            {/* On an order's own page also what became of it. */}
+            {listed && r.held && (
+              <span className="screenOnly">: you hold it</span>
+            )}
+            {listed && !r.held && active(r) && (
+              <b className="screenOnly danger">
+                {r.holdAsked
+                  ? ": you asked for it, it is not there yet"
+                  : ": not taken yet"}
+              </b>
+            )}
+          </small>
         )}
       </div>
     );
@@ -1087,11 +1138,20 @@ export default function App({ shop: own }) {
       )}
     </>
   );
-  const submit = (label, off) => (
-    <button className="primary" disabled={busy || !!x.editingBatch || !!off}>
-      {busy ? "Saving…" : label}
-    </button>
-  );
+  // What the server would refuse this role is not offered (mayDo).
+  const may = (op) => mayDo(d.workspace.kind, op);
+  const submit = (label, off, op) =>
+    op && !may(op) ? (
+      <p>
+        {op === "settings"
+          ? "Only the owner can change the settings."
+          : "You can look at this. Your role cannot change it."}
+      </p>
+    ) : (
+      <button className="primary" disabled={busy || !!x.editingBatch || !!off}>
+        {busy ? "Saving…" : label}
+      </button>
+    );
   const form = (fn, body) => (
     <form
       onSubmit={(e) => {
@@ -1284,7 +1344,9 @@ export default function App({ shop: own }) {
             ) : receipt ? (
               <article className="receipt">
                 <I.CircleCheck />
-                <h1>Request #{receipt} received.</h1>
+                <h1 ref={land} tabIndex={-1}>
+                  Request #{receipt} received.
+                </h1>
                 <p>
                   {d.card
                     ? d.card.full
@@ -1336,7 +1398,9 @@ export default function App({ shop: own }) {
                     <p role="status" className="payNote">
                       {returned === "received"
                         ? "Thank you. Your payment is in, and a confirmation email is on its way."
-                        : "Your payment was not finished. We are still holding your request for now: use the payment link we emailed you to pay."}
+                        : returned === "held"
+                          ? "Thank you. Your security deposit is held on your card. You were not charged."
+                          : "Your payment was not finished. We are still holding your request for now: use the payment link we emailed you to pay."}
                     </p>
                   )}
                   <h2>Choose your date</h2>
@@ -2080,6 +2144,8 @@ export default function App({ shop: own }) {
                     lanes[j] = e.last;
                     return { ...e, j };
                   });
+              // Late, an order is still out today, and its bar says so.
+              const ends = (o) => (isLate(o) ? date(1, today) : spanEnd(o));
               // Where a stretch of days sits across the week shown.
               const across = (from, to) => ({
                 left:
@@ -2094,11 +2160,14 @@ export default function App({ shop: own }) {
                     7 +
                   "% - 10px)",
               });
+              // The bars start at the top, so that under them each day keeps a strip that is
+              // big enough to press.
+              const top = (lane) => 3 + lane * 38;
               return (
                 <div
                   className="track"
                   key={p.id}
-                  style={{ height: Math.max(56, lanes.length * 40 + 10) }}
+                  style={{ height: lanes.length ? top(lanes.length) + 22 : 56 }}
                 >
                   <button className="asset" onClick={() => item(p)}>
                     <Art p={p} />
@@ -2110,25 +2179,26 @@ export default function App({ shop: own }) {
                         className={a === today ? "today" : ""}
                         key={a}
                         aria-label={"Book " + p.name + " " + a}
+                        disabled={!may("order")}
                         onClick={() => show("New order", add(blank(a), p, 1))}
                       />
                     ))}
                     {events.map(
                       ({ o, j, first, last }) =>
-                        (first < o.start || last > spanEnd(o)) && (
+                        (first < o.start || last > ends(o)) && (
                           <span
                             key={"p" + o.id}
                             className="prep"
                             aria-hidden="true"
                             style={{
                               ...across(first, last),
-                              top: lanes.length > 1 ? 8 + j * 40 : 11,
+                              top: top(j),
                             }}
                           />
                         ),
                     )}
                     {events
-                      .filter(({ o }) => o.start < end && spanEnd(o) > start)
+                      .filter(({ o }) => o.start < end && ends(o) > start)
                       .map(({ o, j, b }) => (
                         <button
                           key={o.id}
@@ -2154,8 +2224,8 @@ export default function App({ shop: own }) {
                           }
                           className={"event " + o.status}
                           style={{
-                            ...across(o.start, spanEnd(o)),
-                            top: lanes.length > 1 ? 8 + j * 40 : 11,
+                            ...across(o.start, ends(o)),
+                            top: top(j),
                           }}
                         >
                           <i />
@@ -2455,7 +2525,7 @@ export default function App({ shop: own }) {
       <Templates key={d.rev} d={d} money={money} />
       <AccountSettings d={d} />
       <Options {...{ s, d, products }} />
-      {submit("Save settings")}
+      {submit("Save settings", false, "settings")}
       <button type="button" onClick={() => send({ op: "logout" })}>
         Sign out
       </button>
@@ -2693,7 +2763,7 @@ export default function App({ shop: own }) {
       <article>
         <div className="row head between">
           {lookup}
-          {["Inventory", "Customers"].includes(tab) && (
+          {["Inventory", "Customers"].includes(tab) && may("import") && (
             <button onClick={() => show("Import CSV")}>Import CSV</button>
           )}
           {tab === "Customers" && (
@@ -2829,7 +2899,8 @@ export default function App({ shop: own }) {
       );
 
     const remove = (op) =>
-      x.id && (
+      x.id &&
+      may(op) && (
         <button
           type="button"
           className="danger"
@@ -3014,13 +3085,15 @@ export default function App({ shop: own }) {
               )}
             </>
           )}
-          {submit(`Save ${our.person}`)}
+          {submit(`Save ${our.person}`, false, "customer")}
           {remove("customer")}
           {x.id && (
             <>
-              <button type="button" onClick={() => order(x.id)}>
-                Create order
-              </button>
+              {may("order") && (
+                <button type="button" onClick={() => order(x.id)}>
+                  Create order
+                </button>
+              )}
               <OrderHistory
                 {...{ orders, ids, labels, money }}
                 id={x.id}
@@ -3394,7 +3467,7 @@ export default function App({ shop: own }) {
               })()}
             </details>
           )}
-          {submit("Save item")}
+          {submit("Save item", false, "product")}
           {remove("product")}
         </>,
       );
@@ -3403,14 +3476,24 @@ export default function App({ shop: own }) {
         save = async (draft) => {
           const data = await send(
               { ...x, op: "order", draft, answers: givenRows(x) },
-              draft ? "Draft saved" : "Order reserved",
+              draft
+                ? "Draft saved"
+                : saved?.status === "Reserved"
+                  ? "Order saved"
+                  : "Order reserved",
             ),
             now = data && draft && data.orders.find((o) => o.id === x.id);
           // The next step is on its page: send the quote, or send it again.
           if (now && (now.asked || now.quote)) detail(now);
         },
         // A draft that is changed stays a draft unless they say otherwise.
-        drafting = saved?.status === "Draft";
+        drafting = saved?.status === "Draft",
+        booked = saved && !drafting,
+        // Gives its place away, so it is asked first. The server refuses it with money on it.
+        undo = () =>
+          window.confirm(
+            `Make order #${saved.id} a draft again? Other ${our.bookings} can take its ${our.things} from then on. ${who(saved).name} is not told.`,
+          ) && save(true);
       return form(
         () => save(drafting),
         <>
@@ -3483,7 +3566,9 @@ export default function App({ shop: own }) {
           <OrderDelivery {...{ x, edit, d }} person={x.c > 0 ? who(x) : null} />
           {(Object.values(s.times || {}).some(Boolean) ||
             products.some((p) => p.times) ||
-            x.rush) && (
+            x.rush ||
+            // Pieces that may be back without anybody having counted them.
+            (x.start <= today && orders.some((o) => isLate(o)))) && (
             <label className="check">
               <input
                 type="checkbox"
@@ -3693,19 +3778,35 @@ export default function App({ shop: own }) {
               return <p className="danger">{e.message}</p>;
             }
           })()}
-          {submit(drafting ? "Save draft" : "Reserve order", x.pricing)}
-          <button
-            type="button"
-            disabled={busy || !!x.pricing}
-            onClick={(e) =>
-              e.currentTarget.form.reportValidity() && save(!drafting)
-            }
-          >
-            {drafting ? "Reserve order" : "Save draft"}
-          </button>
+          {submit(
+            drafting
+              ? "Save draft"
+              : saved?.status === "Reserved"
+                ? "Save order"
+                : "Reserve order",
+            x.pricing,
+          )}
+          {!(booked && (saved.paid > 0 || saved.held)) && (
+            <button
+              type="button"
+              disabled={busy || !!x.pricing}
+              onClick={(e) =>
+                e.currentTarget.form.reportValidity() &&
+                (booked ? undo() : save(!drafting))
+              }
+            >
+              {drafting
+                ? "Reserve order"
+                : booked
+                  ? "Back to draft"
+                  : "Save draft"}
+            </button>
+          )}
         </>,
       );
     }
+    // What came by card goes back to the card (Stripe payments).
+    const mostBack = x.paid - (x.cardPaid || 0);
     if (m === "Payment" || m === "Refund")
       return form(
         (f) =>
@@ -3730,7 +3831,7 @@ export default function App({ shop: own }) {
               step=".01"
               name="amount"
               defaultValue={
-                (m === "Payment" ? total(x) - x.paid : x.paid) / 100
+                (m === "Payment" ? total(x) - x.paid : mostBack) / 100
               }
             />
           </label>
@@ -3749,7 +3850,29 @@ export default function App({ shop: own }) {
     if (m.startsWith("Cancel order")) {
       const until = new Date(today + "T12:00:00");
       until.setMonth(until.getMonth() + (s.rainMonths || 12));
-      const rain = savable(x);
+      const rain = savable(x),
+        // Nobody writes to a customer about a draft they never heard of.
+        told = who(x).email && (x.status !== "Draft" || x.quote || x.agreement);
+      if (!x.paid)
+        return form(
+          () =>
+            send(
+              { op: "status", id: x.id, status: "Canceled" },
+              "Order canceled",
+            ),
+          <>
+            <p>
+              {who(x).name} · {spanText(x)}
+            </p>
+            <p>
+              {told
+                ? who(x).name + " gets an email that it is canceled. "
+                : who(x).name + " is not told. "}
+              You cannot bring a canceled order back.
+            </p>
+            {submit("Cancel order")}
+          </>,
+        );
       return form(
         (f) =>
           send(
@@ -3794,10 +3917,36 @@ export default function App({ shop: own }) {
     }
     // A crew counted pieces missing and nobody has decided on a charge yet.
     const undecided = x.missing?.some((l) => l.amount == null);
+    // Money at Stripe is moved there, by the owner. Until an open link or a hold is settled
+    // the server takes no change that could contradict it.
+    const owner = d.workspace.kind === "Owner",
+      byCard = x.cardPaid || 0,
+      stuck = x.checkout
+        ? "A card payment link is open. This order cannot change until it is paid or ends" +
+          (owner
+            ? ", or you end it under Stripe payments."
+            : ". The owner can end it.")
+        : x.authorization
+          ? `The deposit is held on the ${our.whose("person")} card. Before this order can be edited or canceled, ` +
+            (owner ? "release or keep it." : "the owner has to release it.")
+          : "",
+      atStripe = (label) => (
+        <button
+          onClick={() => {
+            const box = document.getElementById("stripe");
+            if (!box) return;
+            box.open = true;
+            box.scrollIntoView({ block: "center" });
+            box.querySelector("summary").focus();
+          }}
+        >
+          {label}
+        </button>
+      );
     const act = (status, label, plain) => (
       <button
         disabled={busy}
-        className={status === "Canceled" ? "danger" : plain ? "" : "primary"}
+        className={plain ? "" : "primary"}
         onClick={() => send({ op: "status", id: x.id, status }, labels[status])}
       >
         {label}
@@ -3831,6 +3980,11 @@ export default function App({ shop: own }) {
         <b>{spanText(x)}</b>
         {x.over && x.status !== "Canceled" && (
           <small className="screenOnly">Taken past your jobs limit</small>
+        )}
+        {isLate(x) && (
+          <small>
+            Still out. Nobody else can book it until you count it back in.
+          </small>
         )}
         {active(x) && blocked(d, x) && (
           <small>
@@ -3936,6 +4090,12 @@ export default function App({ shop: own }) {
         {(x.status === "Canceled"
           ? x.payments?.some((p) => p.remaining > 0)
           : x.status !== "Draft") && <Cards d={d} o={x} total={total} />}
+        {stuck &&
+          d.workspace.kind !== "Viewer" &&
+          (x.checkout ||
+            ["Requested", "Draft", "Reserved"].includes(x.status)) && (
+            <p className="screenOnly">{stuck}</p>
+          )}
         {/* A viewer cannot change anything. */}
         {d.workspace.kind !== "Viewer" && (
           <div className="row actions">
@@ -3978,12 +4138,14 @@ export default function App({ shop: own }) {
                   ))}
               </>
             )}
-            {x.paid > 0 && (
+            {x.paid > byCard && (
               <button onClick={() => show("Refund", x)}>Refund</button>
             )}
+            {byCard > 0 && owner && atStripe("Refund to the card")}
             {["Requested", "Draft", "Reserved"].includes(x.status) && (
               <>
                 <button
+                  disabled={!!stuck}
                   onClick={() =>
                     show("Edit order", {
                       ...x,
@@ -4002,31 +4164,36 @@ export default function App({ shop: own }) {
                   Edit order
                 </button>
                 {/* A quote request is declined further up. */}
-                {x.asked && x.status === "Draft" && !x.paid ? null : x.paid ? (
+                {!(x.asked && x.status === "Draft" && !x.paid) && (
                   <button
                     className="danger"
+                    disabled={!!stuck}
                     onClick={() => show("Cancel order #" + x.id, x)}
                   >
                     Cancel order
                   </button>
-                ) : (
-                  act("Canceled", "Cancel order")
                 )}
               </>
             )}
-            {!!x.deposit && x.status !== "Canceled" && (
-              <button
-                disabled={busy}
-                onClick={() =>
-                  send(
-                    { op: "deposit", id: x.id },
-                    x.held ? "Deposit released" : "Deposit recorded",
-                  )
-                }
-              >
-                {x.held ? "Release deposit" : "Record deposit"}
-              </button>
-            )}
+            {x.authorization
+              ? owner && atStripe("Release or keep the deposit")
+              : null}
+            {!!x.deposit &&
+              x.status !== "Canceled" &&
+              !x.authorization &&
+              may("deposit") && (
+                <button
+                  disabled={busy}
+                  onClick={() =>
+                    send(
+                      { op: "deposit", id: x.id },
+                      x.held ? "Deposit released" : "Deposit recorded",
+                    )
+                  }
+                >
+                  {x.held ? "Release deposit" : "Record deposit"}
+                </button>
+              )}
             {x.status === "Returned" && act("Archived", "Archive")}
             {x.status === "Archived" && act("Returned", "Restore")}
           </div>
@@ -4056,15 +4223,17 @@ export default function App({ shop: own }) {
                   {kind} PDF
                 </button>
               ) : (
-                <button
-                  key={kind}
-                  disabled={busy}
-                  onClick={() =>
-                    send({ op: "issue", kind, id: x.id }, kind + " created")
-                  }
-                >
-                  Create {kind.toLowerCase()}
-                </button>
+                may("issue") && (
+                  <button
+                    key={kind}
+                    disabled={busy}
+                    onClick={() =>
+                      send({ op: "issue", kind, id: x.id }, kind + " created")
+                    }
+                  >
+                    Create {kind.toLowerCase()}
+                  </button>
+                )
               );
             })}
             <button
@@ -4153,13 +4322,9 @@ export default function App({ shop: own }) {
           <button className="identity" onClick={() => show("Workspace")}>
             <span>{s.name}</span>
           </button>
-          <button
-            className="search"
-            aria-label="Search"
-            onClick={() => show("Search", { q: "" })}
-          >
+          <button className="search" onClick={() => show("Search", { q: "" })}>
             <I.Search /> <span>Search</span>
-            <kbd>⌘ K</kbd>
+            <kbd aria-hidden="true">⌘ K</kbd>
           </button>
           <div className="grow" />
           <button
@@ -4174,7 +4339,9 @@ export default function App({ shop: own }) {
           </button>
           <button
             className="portrait"
-            aria-label="Your account"
+            aria-label={
+              d.workspace.email.slice(0, 2).toUpperCase() + ", your account"
+            }
             onClick={() => show("Workspace")}
           >
             {d.workspace.email.slice(0, 2).toUpperCase()}
@@ -4205,7 +4372,10 @@ export default function App({ shop: own }) {
                 "Connections",
                 "Visitors",
               ].includes(tab) ||
-              (tab === "Inventory" && inventory !== "Products")
+              (tab === "Inventory" && inventory !== "Products") ||
+              !may(
+                { Inventory: "product", Customers: "customer" }[tab] || "order",
+              )
             ) && (
               <button
                 className="primary"

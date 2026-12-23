@@ -63,5 +63,10 @@ export SIGNUDOC_WEBHOOK_ID=$(python3 -I -c 'import json,sys;print(json.loads(sys
 export RELAY_TEST_ADMIN="review-$(python3 -I -c 'import uuid;print(uuid.uuid4())')@example.com"
 bash test.sh >"$data/relay.log" 2>&1 & pids+=($!)
 curl -fsS --retry 15 --retry-connrefused --retry-delay 1 -o /dev/null http://127.0.0.1:3188/
-# Any arguments run instead of the test, with everything up (e.g. "sleep 900" to explore).
-if [ $# -gt 0 ]; then "$@"; else python3 agreement-test.py; fi
+# Any arguments run instead of the tests, with everything up (e.g. "sleep 900" to explore).
+if [ $# -gt 0 ]; then "$@"; exit; fi
+status=0
+python3 agreement-test.py || status=1
+# Not about agreements: what pages do after a press. It needs the browser too.
+python3 pages-test.py || status=1
+exit $status

@@ -144,7 +144,7 @@ export function bookable(d, cart, view, today) {
       ? l.qty
       : Math.min(
           l.qty,
-          left(d, p, r.start, r.end, null, r) - (spoken[p.id] || 0),
+          left(d, p, r.start, r.end, null, r, today) - (spoken[p.id] || 0),
         );
     spoken[p.id] = (spoken[p.id] || 0) + Math.max(0, qty);
     return qty > 0 ? [{ id: p.id, qty, name: p.name, ...terms(p) }] : [];

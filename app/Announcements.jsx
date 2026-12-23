@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import * as I from "lucide-react";
 import { hourText, kindsFor } from "./emails";
+import { pushStep } from "./here";
 import { useWords } from "./useWords";
 const EmailEditor = dynamic(() => import("./EmailEditor"), { ssr: false });
 const A_MINUTE = 20; // how many leave, see WAITING in server/announcements.mjs
@@ -170,10 +171,10 @@ export default function Announcements(props) {
     why = useRef("");
   useEffect(() => {
     if (!open) return;
-    const on = () => history.state?.announcement === step.current,
+    const on = () => history.state === 0,
       went = () => {
         if (on()) return; // the editor was closed
-        step.current = null;
+        step.current = false;
         go(null);
         set(null);
         if (why.current) props.tell(why.current);
@@ -181,8 +182,8 @@ export default function Announcements(props) {
         // Whoever works with the keyboard goes on from the top of the list.
         setTimeout(() => top.current?.focus(), 0);
       };
-    step.current = Math.random();
-    history.pushState({ announcement: step.current }, "");
+    step.current = true;
+    pushStep(0);
     window.addEventListener("popstate", went);
     return () => {
       window.removeEventListener("popstate", went);

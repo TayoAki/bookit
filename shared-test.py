@@ -150,6 +150,12 @@ for role, code in [("Manager", 200), ("Clerk", 403), ("Crew", 403), ("Viewer", 4
     post(s, "accept", key=key(role.lower() + email), password=pw)
     check(f"{role}: {code} on Connections, and their page is told of no crew", s.get(url + "/connections").status_code == code and
           s.get(url + "/api").ok and "crew" not in s.get(url + "/api").json()["workspace"])
+post(a, "invite", email="later" + email, space=space, role="Clerk")
+asks = sql(f"select subject,body from jobs where recipient='later{email}'")
+lasts = sql(f"select round(extract(epoch from expires-now())/3600) from tickets where email='later{email}'")
+check("an invitation says who invites to what, and waits a week", get(a, "/api")["settings"]["name"] in asks and email in asks and "Clerk" in asks and "7 days" in asks and lasts == "168", (asks, lasts))
+check("the owner sees until when", [v["expires"][:4].isdigit() for v in get(a)["pending"] if v["email"] == "later" + email] == [True], get(a).get("pending"))
+post(a, "cancel", space=space, email="later" + email)
 signs_in = lambda who: sql(f"select count(*) from staff where email='{who}'") == "1"
 who = {v["kind"]: v for v in get(a)["team"]}["Viewer"]
 post(a, "remove", space=space, who=who["who"], role="Viewer")

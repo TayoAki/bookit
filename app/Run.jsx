@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as I from "lucide-react";
 import { comesBack, date, days, lineText, total } from "./lib";
 import { place } from "./areas";
+import { dayText } from "./limit";
 import {
   aboutTime,
   byAbout,
@@ -79,18 +80,21 @@ function Stop({ d, v, at, order, moving, act }) {
     // A crew is only sent what is left to collect (app/api/crew.js).
     due = o.due ?? total(o) - o.paid,
     phone = (c.phone || "").replace(/[^\d+]/g, "");
-  const when = out
-    ? ready != null && [
-        "Ready by " + clock(ready),
-        v.leave !== by &&
-          (v.drive == null
-            ? "leave by "
-            : "about " + v.drive + " min drive, leave by ") + byAbout(v.leave),
-      ]
-    : ready != null && [
-        `${our.Booking} ends ` + clock(ready),
-        by > v.open && "by " + byAbout(by) + " keeps the next stop on time",
-      ];
+  const when = v.overdue
+    ? ["Was due back " + dayText(o.end)]
+    : out
+      ? ready != null && [
+          "Ready by " + clock(ready),
+          v.leave !== by &&
+            (v.drive == null
+              ? "leave by "
+              : "about " + v.drive + " min drive, leave by ") +
+              byAbout(v.leave),
+        ]
+      : ready != null && [
+          `${our.Booking} ends ` + clock(ready),
+          by > v.open && "by " + byAbout(by) + " keeps the next stop on time",
+        ];
   return (
     <li className={done ? "done" : ""}>
       <div className="stopTime">
@@ -155,6 +159,12 @@ function Stop({ d, v, at, order, moving, act }) {
           o.agreement?.status !== "signed" && (
             <p className="danger">{our.Booking} agreement not signed.</p>
           )}
+        {/* A crew is not sent what the deposit is. */}
+        {!moving && out && !done && o.deposit > 0 && !o.held && (
+          <p className="danger">
+            Security deposit of {money(o.deposit)} not taken yet.
+          </p>
+        )}
         {!moving && o.status === "Requested" && (
           <p className="danger">
             Not confirmed yet. Open the order to reserve it.

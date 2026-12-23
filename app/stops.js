@@ -2,7 +2,15 @@
 // by the browser and the server. The server adds where each order is and which collections
 // it waits for (d.route, from routeFacts in server/places.mjs); the rest is worked out here.
 import { place } from "./areas.js";
-import { active, clockText, comesBack, inStock, returnable } from "./lib.js";
+import {
+  active,
+  clockText,
+  comesBack,
+  date,
+  inStock,
+  isLate,
+  returnable,
+} from "./lib.js";
 const at = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
 // A copy of a list with `n` entries at `i` replaced.
 const put = (list, i, n, ...items) => [
@@ -42,22 +50,30 @@ export const canGive = (o, leg) =>
   (leg === "out" || returnable(o));
 export const hasLeg = (o, leg) =>
   canGive(o, leg) && (leg === "out" || o.status !== "Requested");
+// Whether a leg is a stop on `day`. What should have been collected before today and is
+// still out is on today's run too, until it is counted back in. `today` is the store's.
+export const onDay = (o, leg, day, today = date()) =>
+  o[leg === "out" ? "start" : "end"] === day ||
+  (leg === "back" && day === today && isLate(o, today));
 // For each order that goes out on a day: the orders whose collection has to come first,
 // because it uses the same pieces. All of a day at once: the server asks for every day that
 // has a delivery, while other people wait to save.
 export function waitsOn(d, day) {
   const items = new Map(),
     after = new Map(),
-    when = (x, key) => (x.timed ? x[key] : ""),
+    comes = (x) => onDay(x, "back", day, d.today),
+    // Late already, so it can be fetched first thing.
+    when = (x, key) =>
+      x.timed && !(key === "toTime" && x.end < day) ? x[key] : "",
     // Collected already today or not, the plan for the day stays the same.
     counts = (x) => active(x) || (x.status === "Returned" && x.end === day);
   for (const o of d.orders) {
-    if (o.start > day || o.end < day || !counts(o)) continue;
+    if (o.start > day || (o.end < day && !comes(o)) || !counts(o)) continue;
     for (const { id, qty } of o.lines.filter(comesBack)) {
       if (!items.has(id)) items.set(id, { away: 0, back: [], out: [] });
       const item = items.get(id);
       if (o.start < day) item.away += qty;
-      if (o.end === day) item.back.push([o, qty]);
+      if (comes(o)) item.back.push([o, qty]);
       if (o.start === day) item.out.push([o, qty]);
     }
   }
@@ -100,9 +116,10 @@ export function dayStops(d, day) {
     least = s.start?.stop ?? 15,
     list = [];
   for (const o of d.orders)
-    for (const [leg, date, kind] of legs) {
-      if (o[date] !== day || !hasLeg(o, leg)) continue;
-      const setup = Math.max(
+    for (const [leg, , kind] of legs) {
+      if (!onDay(o, leg, day, d.today) || !hasLeg(o, leg)) continue;
+      const late = leg === "back" && o.end < day,
+        setup = Math.max(
           0,
           ...o.lines.map((l) => {
             const p = d.products.find((p) => p.id === l.id);
@@ -110,7 +127,9 @@ export function dayStops(d, day) {
             return p?.service && !p.keep ? 0 : (p?.times || store).setup || 0;
           }),
         ),
-        ready = o.timed ? at(leg === "out" ? o.fromTime : o.toTime) : null,
+        // A late one can be collected as soon as the crew gets there.
+        ready =
+          o.timed && !late ? at(leg === "out" ? o.fromTime : o.toTime) : null,
         fact = d.route?.[o.id] || {},
         turn = o.turn?.[leg],
         crew = crewOf(s, o, leg);
@@ -120,6 +139,7 @@ export function dayStops(d, day) {
         leg,
         kind,
         crew,
+        overdue: late,
         done: (leg === "out" ? ["Out", "Returned"] : ["Returned"]).includes(
           o.status,
         ),

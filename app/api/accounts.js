@@ -43,6 +43,36 @@ export async function signedIn(c, req, slug) {
   );
   return rows[0]?.customer ?? null;
 }
+// The customer records that belong to a login: the one it was made for and, once somebody
+// has shown that its email address is theirs, every other with that address, such as the one
+// each guest checkout makes. A colleague who shares a company's record has an address of
+// their own, so theirs count and not the company's.
+export const ownRecords = (d, { user, login }) => {
+  const same = (v) =>
+    String(v || "")
+      .trim()
+      .toLowerCase();
+  return [
+    user.id,
+    ...(login.proven && same(login.email)
+      ? d.people
+          .filter((p) => p !== user && same(p.email) === same(login.email))
+          .map((p) => p.id)
+      : []),
+  ];
+};
+// The same from the tables, for a request that does not load the whole store.
+export async function signedRecords(c, req, slug, space) {
+  const customer = await signedIn(c, req, slug);
+  if (customer == null) return null;
+  const { rows } = await c.query(
+    `select p.id from visitors v join clients l using(cid) join spaces s on s.id=$2 join customers p on p.space=s.id
+       where v.token=$1 and lower(p.f_email)=lower(l.email)
+         and coalesce(l.proven,(s.data->'settings'->>'verify')::boolean,false)`,
+    [hash(req.cookies.get("relay_customer_" + slug)?.value || ""), space],
+  );
+  return [...new Set([customer, ...rows.map((v) => v.id)])];
+}
 export async function accounts(db, d, req, slug) {
   const run = (sql, ...args) => {
     let i = 0;
@@ -472,8 +502,9 @@ export async function accounts(db, d, req, slug) {
     });
     return ok("Profile saved");
   }
-  const profile = () =>
-    user
+  const profile = () => {
+    const mine = user && new Set(ownRecords(d, { user, login: member }));
+    return user
       ? {
           id: user.id,
           name: user.name,
@@ -492,7 +523,7 @@ export async function accounts(db, d, req, slug) {
           customerAmount: user.customerAmount,
           orders: d.orders
             // A draft is the store's own, unless the customer asked for it.
-            .filter((o) => o.c === user.id && (o.status !== "Draft" || o.asked))
+            .filter((o) => mine.has(o.c) && (o.status !== "Draft" || o.asked))
             .map((o) => ({
               id: o.id,
               start: o.start,
@@ -520,6 +551,7 @@ export async function accounts(db, d, req, slug) {
             })),
         }
       : null;
+  };
   return {
     user,
     login: member,

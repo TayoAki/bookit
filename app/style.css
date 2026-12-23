@@ -2686,7 +2686,7 @@ div.fullDays {
 .newsTitle {
   overflow-wrap: anywhere;
 }
-:is(.newsTitle, .mailPane h2):focus {
+:is(.newsTitle, .mailPane h2, .receipt h1):focus {
   outline: none;
 }
 .newsText {
@@ -3216,10 +3216,14 @@ article > .files {
     white-space: nowrap;
   }
   .identity small,
-  .search span,
   .search kbd,
   .portrait {
     display: none;
+  }
+  /* The name of the button, for a screen reader. */
+  .search span {
+    position: absolute;
+    clip-path: inset(50%);
   }
   .search {
     justify-content: center;

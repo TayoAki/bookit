@@ -239,27 +239,28 @@ export async function expiring(c, space, d) {
     .sort((a, b) => a.o.start.localeCompare(b.o.start))
     .map(({ o, expires }) => ({ order: o.id, expires }));
 }
-// What a customer may open: files the store ticked, on bookings the customer knows of.
+// What a customer may open: files the store ticked, on bookings the customer knows of, under
+// any of the records that are theirs (ownRecords in app/api/accounts.js).
 const open =
-  "m.shared and m.purpose in ('order','answer') and o.customer=$2 and (o.f_status<>'Draft' or o.record ? 'asked')";
-export async function customerFiles(c, space, customer) {
+  "m.shared and m.purpose in ('order','answer') and o.customer=any($2::int[]) and (o.f_status<>'Draft' or o.record ? 'asked')";
+export async function customerFiles(c, space, customers) {
   const files = {};
   for (const { booking, ...file } of (
     await c.query(
       `select m.booking,m.id,m.kind,m.name,m.mime='application/pdf' as pdf from media m join orders o on o.space=m.space and o.id=m.booking
          where m.space=$1 and ${open} order by m.added`,
-      [space, customer],
+      [space, customers],
     )
   ).rows)
     (files[booking] ??= []).push(file);
   return files;
 }
-export const customerMay = async (c, space, customer, id) =>
+export const customerMay = async (c, space, customers, id) =>
   !!(await one(
     c,
     `select 1 as yes from media m join orders o on o.space=m.space and o.id=m.booking where m.space=$1 and ${open} and m.id=$3`,
     space,
-    customer,
+    customers,
     id,
   ));
 // Bytes a store uses, small copies included.

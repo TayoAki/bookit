@@ -3,7 +3,14 @@
 // a job is a delivered order ("Deliveries") or any order ("Bookings"). With `back`, bringing
 // it back on a later day is one more job. `dates` ({from, to, most}) replace the day's number
 // for those days; 0 closes them.
-import { clockText, comesBack, date, restriction, shiftStamp } from "./lib.js";
+import {
+  clockText,
+  comesBack,
+  date,
+  dayText,
+  restriction,
+  shiftStamp,
+} from "./lib.js";
 const fail = (msg) => {
   throw Object.assign(Error(msg), { status: 400 });
 };
@@ -11,14 +18,7 @@ export const stretches = [30, 60, 90, 120, 180, 240];
 const real = (v) =>
   typeof v === "string" && /^\d{4}-\d\d-\d\d$/.test(v) && date(0, v) === v;
 const at = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
-// "Sat, Jun 6"
-export const dayText = (day) =>
-  new Date(day + "T12:00:00Z").toLocaleDateString("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  });
+export { dayText };
 // The limits an owner sends in, checked, or null when none is set.
 export function cleanLimit(raw, today = date()) {
   if (!raw) return null;

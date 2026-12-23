@@ -1,9 +1,15 @@
 // Exact examples for the rules in app/lib.js and app/areas.js.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   left,
   busy,
   blocked,
+  freeAt,
+  mayDo,
+  missingDue,
+  readable,
+  stillOut,
   dueNow,
   afterCancel,
   asks,
@@ -242,6 +248,31 @@ assert.equal(period({ basis: "Fixed", keep: true }), " each");
   assert.equal(ask(d(store, on("2027-05-20", 6)), "2027-05-01", more), 9);
   assert.equal(ask(d(store, on("2027-05-10", 6)), "2027-05-01", more), 4);
 }
+// A store's colour can be read in white, on white and on the grey page behind the cards.
+{
+  const light = (hex) =>
+      [1, 3, 5]
+        .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+        .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+        .reduce((n, v, i) => n + v * [0.2126, 0.7152, 0.0722][i], 0),
+    page = readFileSync(
+      new URL("app/style.css", import.meta.url),
+      "utf8",
+    ).match(/--page: (#[0-9a-f]{6})/)[1];
+  for (const accent of ["#d9455f", "#8f5bd8", "#cc0999", "#ffd400", "#1d4fd7"])
+    assert.ok(
+      (light(page) + 0.05) / (light(readable(accent)) + 0.05) >= 4.5,
+      accent + " on the page",
+    );
+}
+// What a role may do is one rule for the server and for the buttons of the pages.
+{
+  const who = (op) =>
+    ["Owner", "Manager", "Clerk", "Crew", "Viewer"].filter((r) => mayDo(r, op));
+  assert.deepEqual(who("settings"), ["Owner"]);
+  assert.deepEqual(who("product"), ["Owner", "Manager"]);
+  assert.deepEqual(who("order"), ["Owner", "Manager", "Clerk"]);
+}
 // Missing pieces and a kept deposit: outside tax, and counted once when one pays the other.
 {
   const o = {
@@ -258,13 +289,18 @@ assert.equal(period({ basis: "Fixed", keep: true }), " each");
     { id: 2, qty: 1, amount: null },
   ];
   assert.deepEqual([due(), tax(o)], [2400, 1000]);
+  // What the deposit still has to pay of it: after the customer paid some, only the rest.
+  assert.equal(missingDue(o), 2400);
+  assert.equal(missingDue({ ...o, paid: o.paid + 900 }), 1500);
+  assert.equal(missingDue({ ...o, paid: o.paid + 2400 }), 0);
+  assert.equal(missingDue({ ...o, paid: 0 }), 2400); // the rental itself is not its business
   // Captured: the money comes in and the same amount is recorded as kept.
   const capture = (n) => {
     o.kept = (o.kept || 0) + n;
     o.paid += n;
   };
   capture(1000);
-  assert.deepEqual([due(), o.covered], [1400, 1000]);
+  assert.deepEqual([due(), o.covered, missingDue(o)], [1400, 1000, 1400]);
   capture(5000);
   assert.deepEqual([due(), o.covered, tax(o)], [0, 2400, 1000]);
   capture(-6000);
@@ -393,6 +429,41 @@ assert.equal(period({ basis: "Fixed", keep: true }), " each");
   assert.equal(say({ raincheck: undefined }), "Kept $130");
   assert.equal(say({ raincheck: undefined, paid: 0 }), "Nothing paid");
 }
+{
+  // What did not come back is not free today, whatever the booking said, and is free again
+  // from tomorrow. `today` is the store's.
+  const late = { ...d({}, booked({ start: S, end: "2027-05-17" })), today: S },
+    from = (start, end, x) => free(late, { start, end, ...x }),
+    o = late.orders[0];
+  assert.equal(from("2027-05-18", "2027-05-19"), 1);
+  o.status = "Out";
+  late.today = "2027-05-17"; // its last day: not late yet
+  assert.equal(from("2027-05-17", "2027-05-18"), 1);
+  assert.deepEqual(stillOut(late, p), []);
+  late.today = "2027-05-20";
+  assert.equal(from("2027-05-20", "2027-05-21"), 0);
+  assert.equal(from("2027-05-19", "2027-05-22"), 0);
+  assert.equal(from("2027-05-21", "2027-05-22"), 1);
+  assert.deepEqual(stillOut(late, p), [o]);
+  // Staff who have it in their hands say so.
+  assert.equal(from("2027-05-20", "2027-05-21", { rush: true }), 1);
+  // The settings do not say how long a late order keeps its items.
+  assert.equal(blocked(late, o), null);
+  assert.equal(busy(late, p, o).until, "2027-05-21T00:00");
+  // By the clock it is free from the start of tomorrow, never later today.
+  const at = (a, b, n = "2027-05-20") => t(n, a, b);
+  assert.equal(freeAt(late, p, at("09:00", "10:00")), "");
+  assert.equal(free(late, at("00:00", "01:00", "2027-05-21")), 1);
+  o.end = "2027-03-01"; // out for months
+  o.start = "2027-02-01";
+  assert.equal(freeAt(late, p, at("09:00", "10:00")), "");
+  // Back in, or kept by the customer for good: nothing is late.
+  o.status = "Returned";
+  assert.equal(from("2027-05-20", "2027-05-21"), 1);
+  o.status = "Out";
+  o.lines[0].gone = true;
+  assert.equal(from("2027-05-20", "2027-05-21"), 1);
+}
 console.log(
-  "Setup, travel and cleaning gaps, booking deposits, delivery areas, rain-check expiry, units, kept items, missing pieces, bills, refunds and what is due first: assertions passed",
+  "Setup, travel and cleaning gaps, late returns, booking deposits, delivery areas, rain-check expiry, units, kept items, missing pieces, bills, refunds and what is due first: assertions passed",
 );

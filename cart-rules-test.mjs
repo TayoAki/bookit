@@ -10,7 +10,7 @@ import {
   cleanCart,
   workday,
 } from "./app/cart.js";
-import { date } from "./app/lib.js";
+import { date, dayText, restriction } from "./app/lib.js";
 import { limitView } from "./app/limit.js";
 import { words } from "./app/words.js";
 const day = (n) => date(n),
@@ -172,8 +172,19 @@ assert.deepEqual(
   [date(-1), date(0)].map(
     (today) => bookable(mind, soon, limitView(mind), today).problem,
   ),
-  ["", "Check minimum days and advance notice."],
+  ["", `The first day you can book is ${dayText(date(1))}.`],
 );
+// Each refusal says what would do.
+{
+  const s = { minimum: 3, lead: 0, opens: "08:00", closes: "18:00" },
+    says = (last, slot) => restriction(s, date(0), date(last), slot, date(0));
+  assert.equal(says(2), "Choose at least 3 days.");
+  assert.equal(
+    says(3, { timed: true, fromTime: "03:00", toTime: "10:00" }),
+    "Choose times between 8:00 AM and 6:00 PM.",
+  );
+  assert.equal(says(3), "");
+}
 // An item that stands on two lines is not promised twice.
 r = ask(store(), {
   ...cart(),

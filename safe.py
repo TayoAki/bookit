@@ -8,6 +8,7 @@ write(a,'product',name='Tripod',rate=2000,stock=1,visible=True)
 d=get(a,'/business');start=datetime.date.today()+datetime.timedelta(days=7)
 r=write(a,'trialOrder',start=str(start),end=str(start+datetime.timedelta(days=1)))
 assert r['test']['rate']==2160 and not get(a,'/api')['orders']
+assert r['test']['parts']==[['1 × Tripod',2000],['Tax',160]],r['test']
 run('site',heading='Lens store',accent='#cc0999',privacy='Example notice')
 assert run('plan',plan='Starter')['state']=='active'
 write(a,'rules',status=402)

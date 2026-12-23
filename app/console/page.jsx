@@ -13,6 +13,8 @@ import {
   ChevronRight,
 } from "lucide-react";
 import "./console.css";
+import { cash } from "../areas";
+import { clockText } from "../lib";
 import { LIBRARY, shrink, upload } from "../photos";
 const title = [
   "Setup",
@@ -103,10 +105,10 @@ export default function Console() {
               ? 0
               : 3,
         );
+        // Opening hours are part of the first step.
         const last =
-          location.hash === "#Launch"
-            ? 6
-            : Number(localStorage.getItem("setup-" + v.space));
+          { "#Launch": 6, "#Hours": 0 }[location.hash] ??
+          Number(localStorage.getItem("setup-" + v.space));
         if (Number.isInteger(last) && last >= 0 && last < 7) select(last);
       } else
         msg(
@@ -210,7 +212,7 @@ export default function Console() {
   ];
   const done = [
     c.setup,
-    s.week?.length,
+    s.week?.length && s.opens && s.closes,
     d.listed,
     d.connected || c.offline,
     c.draft,
@@ -288,12 +290,16 @@ export default function Console() {
       />
       {c.test && (
         <p>
-          {c.test.item} ·{" "}
-          {new Intl.NumberFormat("en", {
-            style: "currency",
-            currency: s.currency || "USD",
-          }).format(c.test.rate / 100)}{" "}
-          · {c.test.start} to {c.test.end}
+          {c.test.item} · {cash(s, c.test.rate)} · {c.test.start} to{" "}
+          {c.test.end}
+          {c.test.parts?.length > 1 && (
+            <small>
+              {c.test.parts
+                .map(([name, amount]) => name + " " + cash(s, amount))
+                .join(" + ")}
+              . Questions at checkout got sample answers.
+            </small>
+          )}
         </p>
       )}
     </>,
@@ -490,9 +496,17 @@ export default function Console() {
       </>,
       "Save business",
     ),
-    <a href="/#Settings">
-      Choose operating days, booking windows and rental terms →
-    </a>,
+    <>
+      <p>
+        {s.opens && s.closes
+          ? `Pickup and return times: ${clockText(s.opens)} to ${clockText(s.closes)}.`
+          : "You have not set opening hours, so any pickup and return time can be chosen, even 3:00 AM."}{" "}
+        Set the hours under Business profile.
+      </p>
+      <a href="/#Settings">
+        Choose operating days, booking windows and rental terms →
+      </a>
+    </>,
     <a href="/#Inventory">Create your first product or import a CSV →</a>,
     <>
       <p>
