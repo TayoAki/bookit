@@ -12,6 +12,7 @@ import { valid } from "./commercial.mjs";
 import { active, firstDue, total } from "../app/lib.js";
 import { noLinks } from "../app/emails.js";
 import { QUOTE_DAYS } from "../app/quotes.js";
+import { words } from "../app/words.js";
 import { checkoutSession, offerLink } from "./cards.mjs";
 import {
   need,
@@ -29,7 +30,7 @@ import { wrongSignature } from "./hooks.mjs";
 import { clock, money, payLink, send } from "./letters.mjs";
 import { followUp, followUpEmail, offerProblem } from "./emails.mjs";
 import { bookQuoted, reprice } from "./booking.mjs";
-import { agreementPdf } from "./agreement-pdf.mjs";
+import { agreementPdf, fileName } from "./agreement-pdf.mjs";
 import {
   signing,
   createEnvelope,
@@ -53,20 +54,13 @@ const rank = (s) => ({ sent: 0, viewed: 1, expired: 2 })[s] ?? 3;
 const same = (a, b) => a?.envelope === b?.envelope && a?.round === b?.round;
 // What differs between the two documents. `days` is how long the customer has to sign.
 const kinds = {
-  agreement: {
-    label: "rental agreement",
-    slug: "rental-agreement",
-    key: "relay-agreement",
-    days: 30,
-  },
-  quote: {
-    label: "quote",
-    slug: "quote",
-    key: "relay-quote",
-    days: QUOTE_DAYS,
-  },
+  agreement: { key: "relay-agreement", days: 30 },
+  quote: { key: "relay-quote", days: QUOTE_DAYS },
 };
 export const quoteDays = kinds.quote.days;
+// What a store calls them.
+const called = (w, kind) =>
+  kind === "quote" ? "quote" : `${words(w.data.settings).booking} agreement`;
 // A payment link lives 23 hours (Stripe allows 24); minutes to wait after each failure.
 const LINK_SECONDS = 23 * 3600,
   RETRY_MINUTES = [5, 15, 60, 180];
@@ -84,10 +78,15 @@ async function save(c, w, o, action, actor) {
 // Creates the next round's envelope. The PDF is built the same way every time for a
 // round and the round is the idempotency key, so a retry gets the same envelope back.
 async function create(w, o, delivery, kind = "agreement") {
-  const { label, slug, key, days } = kinds[kind],
-    quote = kind === "quote";
+  const { key, days } = kinds[kind],
+    quote = kind === "quote",
+    our = words(w.data.settings);
   const customer = w.data.people.find((p) => p.id === o.c);
-  need(customer?.email, "Add the customer's email address first.", 409);
+  need(
+    customer?.email,
+    `Add the ${our.whose("person")} email address first.`,
+    409,
+  );
   const round = (o.agreement?.round || 0) + 1;
   if (quote) {
     // Price it as reserving it will, so the customer signs what they will be charged.
@@ -108,13 +107,13 @@ async function create(w, o, delivery, kind = "agreement") {
   const name = (noLinks(customer.name) || customer.email).trim().slice(0, 120);
   const env = await createEnvelope({
     pdf,
-    filename: slug + "-" + o.id + ".pdf",
+    filename: fileName(w, kind, o.id),
     // SignuDoc takes titles up to 160 characters and names up to 120.
     title: (
       "Booking #" +
       o.id +
       " " +
-      label +
+      called(w, kind) +
       " · " +
       (w.data.settings.name || "")
     ).slice(0, 160),
@@ -187,10 +186,11 @@ function payable(w, o) {
 // was, the acceptance stays on record, the customer is told the store will confirm, and
 // the owners are told why (in apply).
 async function accept(c, w, o) {
-  const a = o.agreement;
+  const a = o.agreement,
+    our = words(w.data.settings);
   let problem;
   if (["Canceled", "Archived"].includes(o.status))
-    problem = "The booking was canceled before the customer accepted.";
+    problem = `The booking was canceled before the ${our.person} accepted.`;
   else if (o.status === "Draft") problem = await bookQuoted(c, w, o, a);
   else if (
     // The store reserved it by hand while the quote was out.
@@ -199,11 +199,11 @@ async function accept(c, w, o) {
     (o.deposit || 0) !== a.quoted.deposit
   )
     a.problem =
-      "The booking was reserved by hand and no longer matches the quote the customer accepted (" +
+      `The booking was reserved by hand and no longer matches the quote the ${our.person} accepted (` +
       money(w, a.quoted.total) +
       "; the booking is now " +
       money(w, total(o)) +
-      "). Agree the terms with the customer before asking for payment.";
+      `). Agree the terms with the ${our.person} before asking for payment.`;
   if (problem) {
     a.accepted = "unconfirmed";
     a.problem = problem;
@@ -229,7 +229,8 @@ async function apply(c, w, o, env) {
   if (next === "signed" && a.kind === "quote") await accept(c, w, o);
   if (next === "declined")
     a.reason = env.signers?.find((s) => s.declineReason)?.declineReason || "";
-  const what = a.kind === "quote" ? "Quote" : "Rental agreement",
+  const our = words(w.data.settings),
+    what = a.kind === "quote" ? "Quote" : `${our.Booking} agreement`,
     word = a.kind === "quote" && next === "signed" ? "accepted" : next;
   if (["signed", "declined", "expired"].includes(next))
     await notifyOwners(
@@ -237,7 +238,7 @@ async function apply(c, w, o, env) {
       w,
       what + " " + word + " · booking #" + o.id,
       "The " +
-        what.toLowerCase() +
+        called(w, a.kind) +
         " for booking #" +
         o.id +
         " (" +
@@ -251,7 +252,7 @@ async function apply(c, w, o, env) {
         (a.accepted === "reserved"
           ? " The booking is now reserved." +
             (a.payment === "pending"
-              ? " Relay is emailing the customer a payment link."
+              ? ` Relay is emailing the ${our.person} a payment link.`
               : "")
           : "") +
         (a.accepted === "unconfirmed"
@@ -308,7 +309,12 @@ export async function agreement(req) {
       return { w, s };
     });
     if (guest) need(w.config.published !== false, "Store offline", 404);
-    need(signing(), "Rental agreements are not set up on this server.", 503);
+    const our = words(w.data.settings);
+    need(
+      signing(),
+      `${our.Booking} agreements are not set up on this server.`,
+      503,
+    );
     const actor = guest ? "Store" : s.email;
     if (b.op === "switch") {
       need(s.kind === "Owner", "Only the owner can change this.");
@@ -385,7 +391,7 @@ export async function agreement(req) {
         "Only an agreement that is out for signature can be canceled.",
         409,
       );
-      await retire(a, "Canceled in Relay by " + s.email);
+      await retire(a, "Canceled in Relay by " + s.email, our);
       a = await commit(
         w.id,
         o.id,
@@ -411,11 +417,11 @@ export async function agreement(req) {
         });
       if (a && !(open(a) && a.status !== "expired"))
         return Response.json({
-          message: "Please contact the store about your rental agreement.",
+          message: `Please contact the store about your ${our.booking} agreement.`,
         });
       if (b.op === "email" && a)
         return Response.json({
-          message: "Please contact the store about your rental agreement.",
+          message: `Please contact the store about your ${our.booking} agreement.`,
         });
       if (!a) {
         const next = await create(
@@ -458,13 +464,13 @@ export async function agreement(req) {
         409,
       );
       need(!o.askDelivery, "Set the delivery price first.", 409);
-      if (open(a)) await retire(a, "Replaced by a new quote");
+      if (open(a)) await retire(a, "Replaced by a new quote", our);
       // Only one quote can be accepted. The emailed one closes before this one goes out,
       // and opens again if this one cannot be made.
       const asWas = (y) => {
         need(
           y.quote?.status !== "accepted" || o.quote?.status === "accepted",
-          "The customer just accepted the emailed quote. Refresh this order.",
+          `The ${our.person} just accepted the emailed quote. Refresh this order.`,
           409,
         );
         need(
@@ -528,7 +534,9 @@ export async function agreement(req) {
           );
         throw e;
       }
-      return Response.json({ message: "Quote sent to the customer by email." });
+      return Response.json({
+        message: `Quote sent to the ${our.person} by email.`,
+      });
     }
     if (b.op === "send") {
       // Staff send the first agreement, or replace one that is only open in the store,
@@ -541,7 +549,7 @@ export async function agreement(req) {
         "An agreement is already out or signed.",
         409,
       );
-      if (open(a)) await retire(a, "Replaced by a new agreement");
+      if (open(a)) await retire(a, "Replaced by a new agreement", our);
       const next = await create(w, o, "email");
       await commit(
         w.id,
@@ -554,7 +562,7 @@ export async function agreement(req) {
         actor,
       );
       return Response.json({
-        message: "Agreement sent to the customer by email.",
+        message: `Agreement sent to the ${our.person} by email.`,
       });
     }
     need(false);
@@ -596,7 +604,8 @@ export async function quotePayment(id, oid) {
     }
   await tx(async (c) => {
     const { w, o } = await load(c, " for update"),
-      b = o?.agreement;
+      b = o?.agreement,
+      our = words(w?.data.settings);
     // Changed meanwhile: whoever changed it, or the worker's next pass, takes it from here.
     if (
       b?.payment !== "pending" ||
@@ -615,7 +624,7 @@ export async function quotePayment(id, oid) {
               money(w, due) +
               " (the other " +
               money(w, total(o) - o.paid - due) +
-              " is due before the rental)"
+              ` is due before the ${our.booking})`
             : "Balance due: " + money(w, due),
         ],
         after:
@@ -633,7 +642,7 @@ export async function quotePayment(id, oid) {
           c,
           w,
           "Payment link not sent · booking #" + o.id,
-          "The customer accepted the quote for booking #" +
+          `The ${our.person} accepted the quote for booking #` +
             o.id +
             ", but Relay could not create a Stripe payment link. Create one from the order's Stripe payments panel.",
         );
@@ -651,11 +660,11 @@ async function finish(a, reason) {
 }
 // The same for staff canceling or replacing it, who must not lose a signature that
 // arrived in the meantime.
-async function retire(a, reason) {
+async function retire(a, reason, our) {
   await finish(a, reason);
   need(
     agreementStatus(await envelope(a.envelope)) !== "signed",
-    "The customer has just signed it. Choose Check status to record it.",
+    `The ${our.person} has just signed it. Choose Check status to record it.`,
     409,
   );
 }
@@ -677,13 +686,14 @@ export async function download(req) {
         (v) => v?.status === "signed" && (!round || String(v.round) === round),
       );
       need(a, "No signed document yet.", 404);
-      return { ...a, order: o.id };
+      const more = which === "certificate" ? "-certificate" : "";
+      return { ...a, name: fileName(w, a.kind, o.id, more) };
     });
     const r = await file(a.envelope, which);
     return new Response(r.body, {
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="${kinds[a.kind || "agreement"].slug}-${a.order}${which === "certificate" ? "-certificate" : ""}.pdf"`,
+        "Content-Disposition": `attachment; filename="${a.name}"`,
         "Cache-Control": "no-store",
       },
     });

@@ -739,7 +739,13 @@ aside nav button.selected {
 aside nav button.selected svg {
   color: #9db8ff;
 }
-aside nav button > :nth-child(2) {
+/* The name of a page can be a long word of the store's own. */
+aside nav button > span {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+aside nav button > :nth-child(3) {
   margin-left: auto;
 }
 em {
@@ -835,6 +841,18 @@ kbd {
   max-width: 1480px;
   margin: auto;
   padding: 28px 32px 56px;
+}
+.title {
+  flex-wrap: wrap;
+}
+.title > div {
+  flex: 1 1 0;
+  min-width: 108px;
+}
+.title > .primary {
+  flex: none;
+  max-width: 100%;
+  white-space: normal;
 }
 .title p {
   margin-top: 2px;
@@ -1163,6 +1181,10 @@ td .asset {
 td .link {
   font-weight: 650;
 }
+/* Beside columns that do not break, the name would shrink to a letter on each line. */
+td .link > span:last-child {
+  min-width: 130px;
+}
 .wrap {
   min-width: 200px;
   white-space: normal;
@@ -1303,6 +1325,7 @@ td .link small {
 }
 .days > div:first-child {
   justify-content: start;
+  overflow-wrap: anywhere;
   font-weight: 600;
   background: var(--sunken);
 }
@@ -1979,6 +2002,16 @@ dialog article {
   width: 48px;
   height: 48px;
   color: var(--good);
+}
+/* A button with a long word of the store takes two lines, not more than its card. */
+:is(.receipt, .empty, .balance, .shop form) > button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* As wide as the card, so an amount still fits on one line of a narrow phone. */
+.balance > button {
+  padding-inline: 12px;
 }
 .catalog {
   display: grid;
@@ -2732,6 +2765,50 @@ progress {
   overflow-wrap: anywhere;
 }
 
+/* ---------------------------------------------------------------- Your words */
+.wordPair {
+  max-height: none;
+  overflow: visible;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.wordPair > legend {
+  padding: 0 0 8px;
+}
+.wordPair .two {
+  align-items: start;
+}
+.wordPair label {
+  margin: 0;
+  font-weight: 500;
+}
+.wordPair .danger {
+  margin-top: 6px;
+}
+.wordTry {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+.wordTry dl,
+.wordTry dl > div {
+  display: grid;
+  gap: 10px 16px;
+}
+.wordTry dl > div {
+  grid-template-columns: minmax(0, 230px) minmax(0, 1fr);
+}
+.wordTry dt {
+  color: var(--muted);
+}
+.wordTry dd {
+  overflow-wrap: anywhere;
+}
+
 /* ---------------------------------------------------------------- Photos and files */
 .unseen,
 .pick > input {
@@ -3078,6 +3155,20 @@ article > .files {
     font-size: 14px;
   }
 }
+/* Two days with their times, and the longest states, go on two lines before a table scrolls. */
+@media (min-width: 721px) and (max-width: 1340px) {
+  table.orders td:is(:nth-child(3), :nth-child(4)) {
+    min-width: 158px;
+    white-space: normal;
+    overflow-wrap: normal;
+  }
+  table.orders td:nth-child(4) {
+    min-width: 172px;
+  }
+  table.orders .status {
+    white-space: normal;
+  }
+}
 @media (max-width: 1000px) {
   .siteHero:has(.heroItems) {
     display: block;
@@ -3173,6 +3264,12 @@ article > .files {
     background: none;
     border: 0;
   }
+  /* On the narrowest phones "Customers" is a little wider than its place. */
+  .tabbar button > span {
+    max-width: calc(100% + 8px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .tabbar button svg {
     width: 23px;
     height: 23px;
@@ -3252,6 +3349,10 @@ article > .files {
 @media (max-width: 720px) {
   .two.wide {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .wordTry dl > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
   }
   /* Each field on a line of its own, the last one beside the button. */
   .choiceRow {
@@ -3622,6 +3723,20 @@ article > .files {
     background: var(--card);
     border-top: 1px solid var(--line);
     box-shadow: 0 -10px 28px -14px #0f1b3059;
+  }
+  .cartBar > span {
+    overflow-wrap: anywhere;
+  }
+  .cartBar > button {
+    flex: none;
+  }
+}
+@media (max-width: 400px) {
+  /* A long button, or one with a long word of the store's own, goes on to a second line. */
+  dialog details button:not(.row > *) {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: break-word;
   }
 }
 @media (max-width: 360px) {

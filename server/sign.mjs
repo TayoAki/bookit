@@ -13,7 +13,7 @@ export const signing = () =>
   );
 
 async function call(path, init = {}) {
-  need(signing(), "Rental agreements are not set up on this server.", 503);
+  need(signing(), "Signing is not set up on this server.", 503);
   let r;
   try {
     r = await fetch(base() + path, {

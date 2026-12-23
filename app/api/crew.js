@@ -70,6 +70,7 @@ export function crewView(d, { workspace, staff, route, files, texts }) {
       "deliveryOnly",
       "crews",
       "start",
+      "words",
     ]),
     route,
     orders: orders.map((o) => ({

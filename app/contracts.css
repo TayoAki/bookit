@@ -51,8 +51,13 @@ dialog.contracts > .contractWriter {
   width: auto;
   font-weight: 600;
 }
+.contractHead > .row {
+  flex-wrap: wrap;
+}
 .contractHead .check {
   gap: 6px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 .contractBody section a {
   color: var(--blue);

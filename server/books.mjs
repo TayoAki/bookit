@@ -12,6 +12,7 @@ import { validEmail } from "../app/emails.js";
 import { counted, moneyParts, taxParts } from "../app/figures.js";
 import { date, lineText, total } from "../app/lib.js";
 import { hiddenAnswer } from "../app/questions.js";
+import { words, worded } from "../app/words.js";
 const add = (list, of) => list.reduce((n, v) => n + of(v), 0),
   between = (n, most) => Math.min(Math.max(n, 0), Math.max(most, 0));
 
@@ -281,7 +282,8 @@ const missingText = (o) =>
 
 export const digest = (v) =>
   createHash("sha256").update(JSON.stringify(v)).digest("hex");
-// What an invoice says, whatever day it had to go on.
+// What an invoice says, whatever day it had to go on. The store's own words stay out of its
+// lines: on the day an owner changes them every invoice would be sent again.
 const says = ({ who, total, tax, day, lines }) =>
   digest([who, total, tax, day, lines]);
 export const mark = (invoice) => (invoice.void ? "void" : says(invoice));
@@ -320,8 +322,10 @@ export function todo(book, sent = {}) {
 // ------------------------------------------------------------- What goes over the line
 // `company` is what Relay knows of the QuickBooks company: {items: {rental: id, …}, usesTax,
 // rate, deposit, currency, numbers}.
-export const products = {
-  rental: "Rentals",
+// productsFor(our) has their names in a store's own words. One that is there keeps the name it
+// was made with: Relay knows it by its id.
+export const productsFor = worded((our) => ({
+  rental: our.Bookings,
   delivery: "Delivery",
   other: "Extras",
   missing: "Missing or damaged items",
@@ -330,7 +334,8 @@ export const products = {
   refunds: "Refunds",
   tax: "Sales tax",
   canceledtax: "Sales tax on canceled bookings",
-};
+}));
+export const products = productsFor(words());
 const taxText = "Sales tax",
   heldText = "Sales tax in money kept";
 const dollars = (cents) => cents / 100,

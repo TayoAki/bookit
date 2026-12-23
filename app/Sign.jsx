@@ -1,5 +1,6 @@
 import { LockKeyhole } from "lucide-react";
 import { useEffect, useState as state } from "react";
+import { useWords } from "./useWords";
 // After booking, the guest signs the rental agreement in SignuDoc's signing page,
 // framed in the store. The frame says when they are done; the store then asks Relay
 // to confirm the signature with SignuDoc, so the result never rests on the frame.
@@ -7,6 +8,8 @@ import { useEffect, useState as state } from "react";
 // inside another site emails it instead. On a store's own domain Relay does that by itself
 // (agreements.mjs).
 export default function SignAgreement({ sign }) {
+  const our = useWords(),
+    sentence = `Sign the ${our.booking} agreement`;
   const [url, show] = state("");
   const [done, finish] = state("");
   const framed = typeof window !== "undefined" && window.self !== window.top;
@@ -56,7 +59,7 @@ export default function SignAgreement({ sign }) {
     return (
       <div
         role="dialog"
-        aria-label="Sign the rental agreement"
+        aria-label={sentence}
         style={{
           position: "fixed",
           inset: 0,
@@ -67,12 +70,12 @@ export default function SignAgreement({ sign }) {
         }}
       >
         <div className="row between" style={{ padding: "8px 16px" }}>
-          <b>Rental agreement</b>
+          <b>{our.Booking} agreement</b>
           <button onClick={() => show("")}>Close</button>
         </div>
         <iframe
           src={url}
-          title="Sign the rental agreement"
+          title={sentence}
           style={{ flex: 1, width: "100%", border: 0 }}
         />
       </div>
@@ -90,7 +93,7 @@ export default function SignAgreement({ sign }) {
         }
       }}
     >
-      Sign the rental agreement
+      {sentence}
     </button>
   );
 }

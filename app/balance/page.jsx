@@ -6,6 +6,8 @@
 import { useEffect, useRef, useState } from "react";
 import { currencyAmount, spanText } from "../lib";
 import SignAgreement, { Secure } from "../Sign";
+import { words } from "../words";
+import { Words, useWords } from "../useWords";
 // Into view, wherever on a phone's screen the customer is.
 const reveal = (el) => el?.scrollIntoView({ block: "nearest" });
 const ask = async (b) => {
@@ -36,7 +38,8 @@ const Rows = ({ list, money }) =>
   ));
 // A quote as the customer reads it, with its price, its terms and the form to accept it.
 function Quote({ d, money, busy, message, accept }) {
-  const { quote: q } = d;
+  const { quote: q } = d,
+    our = useWords();
   if (q.state !== "open")
     return (
       <p>
@@ -91,7 +94,7 @@ function Quote({ d, money, busy, message, accept }) {
       >
         {q.terms && (
           <>
-            <h2>Rental terms</h2>
+            <h2>{our.Booking} terms</h2>
             <p className="quoteTerms">{q.terms}</p>
           </>
         )}
@@ -108,7 +111,7 @@ function Quote({ d, money, busy, message, accept }) {
         <label className="check">
           <input type="checkbox" name="accepted" required />
           {q.terms
-            ? "I accept this quote and the rental terms"
+            ? `I accept this quote and the ${our.booking} terms`
             : "I accept this quote"}
         </label>
         {message}
@@ -156,6 +159,9 @@ export default function Balance() {
     keep(b);
     ask({ op: "balance", ...b }).then(set, (e) => tell(e.message));
   }, []);
+  useEffect(() => {
+    if (d) document.title = d.store;
+  }, [d]);
   const money = (v) => currencyAmount(v, d?.currency || "USD");
   const due = d ? d.total - d.paid : 0,
     closed = d && ["Canceled", "Draft"].includes(d.status);
@@ -205,7 +211,8 @@ export default function Balance() {
       )}
     </p>
   );
-  return (
+  const inWords = (page) => <Words value={words(d)}>{page}</Words>;
+  return inWords(
     <main className="entry">
       <article className="balance">
         {back === "received" && (
@@ -296,6 +303,6 @@ export default function Balance() {
         {!d && !message && !back && <p role="status">Loading…</p>}
         {d?.quote?.state !== "open" && said}
       </article>
-    </main>
+    </main>,
   );
 }

@@ -4,6 +4,7 @@
 import { one } from "./db.mjs";
 import { clock } from "./letters.mjs";
 import { getsOffers, offersText, offerStop } from "../app/emails.js";
+import { words } from "../app/words.js";
 const address = (v) =>
   String(v || "")
     .trim()
@@ -147,6 +148,9 @@ export async function answerOffers(c, w, { user, login }, yes) {
     login.offers,
   ]);
 }
+// Where somebody agreed or unsubscribed. The record keeps one name for good.
+const where = (v, our) =>
+  v === "Customer account" ? `${our.Person} account` : v || "";
 
 // Everyone with an address: customers and people on the list, with whether they get offers
 // and why (not), whether they said yes themselves (`joined`), and the latest days they
@@ -158,6 +162,7 @@ export async function people(c, w) {
       ),
     ),
     { today } = clock(w),
+    our = words(w.data.settings),
     dealt = standings(w.data, today),
     list = new Map();
   for (const p of w.data.people)
@@ -199,7 +204,7 @@ export async function people(c, w) {
       rented,
       asked,
       since: v?.unsubscribed || v?.consent || null,
-      source: v?.unsubscribed ? v.via : v?.source || "",
+      source: where(v?.unsubscribed ? v.via : v?.source, our),
       wording: v?.wording || "",
       note: v?.bounced ? v.note : "",
     };

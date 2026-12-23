@@ -4,7 +4,8 @@
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import * as I from "lucide-react";
-import { emailKinds, hourText } from "./emails";
+import { hourText, kindsFor } from "./emails";
+import { useWords } from "./useWords";
 const EmailEditor = dynamic(() => import("./EmailEditor"), { ssr: false });
 const A_MINUTE = 20; // how many leave, see WAITING in server/announcements.mjs
 
@@ -296,7 +297,8 @@ function Announcement({
   leave,
   show,
 }) {
-  const [a, set] = useState(first),
+  const our = useWords(),
+    [a, set] = useState(first),
     [error, fail] = useState(""),
     [busy, wait] = useState(""),
     [writing, write] = useState(false),
@@ -502,7 +504,7 @@ function Announcement({
         <p>
           <small>
             {a.online
-              ? "Button: " + (a.button || "See what we rent")
+              ? "Button: " + (a.button || `See our ${our.things}`)
               : "No button, because your store is offline."}
             {a.coupon && " · Coupon: " + a.coupon}
           </small>
@@ -675,7 +677,7 @@ function Announcement({
           d={d}
           kind="news"
           title={editable ? "Announcement" : a.title}
-          when={emailKinds.news.when}
+          when={kindsFor(our).news.when}
           back="Announcement"
           setup={{ subject: a.subject, body: a.body }}
           owner={editable}
@@ -688,7 +690,7 @@ function Announcement({
                 <input
                   maxLength={30}
                   disabled={!editable}
-                  placeholder="See what we rent"
+                  placeholder={`See our ${our.things}`}
                   value={more.button}
                   onChange={(e) => {
                     fill({ ...more, button: e.target.value });
@@ -802,9 +804,10 @@ function LeftOut({ unasked, unsubscribed, bounced, recent, show }) {
     </>
   );
 }
-// Everyone who signed up, or the past customers among them, by what they rented and when.
+// Everyone who signed up, or the past customers among them, by what they booked and when.
 function Group({ d, who, group }) {
-  const past = who.who === "customers",
+  const our = useWords(),
+    past = who.who === "customers",
     items = who.items || [],
     kinds = who.categories || [],
     [chosen, choose] = useState(items.length + kinds.length > 0),
@@ -861,12 +864,12 @@ function Group({ d, who, group }) {
             )
           }
         />
-        Only past customers
+        Only past {our.people}
       </label>
       {past && (
         <div className="newsFilters">
           <fieldset className="newsWhen">
-            <legend>Who rented</legend>
+            <legend>Who booked</legend>
             <label className="check">
               <input
                 type="radio"

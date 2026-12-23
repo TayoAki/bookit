@@ -29,7 +29,7 @@ import {
   latin,
   mark,
   paymentBody,
-  products,
+  productsFor,
   quoted,
   refundBody,
   readOff,
@@ -43,6 +43,7 @@ import { ask, ready, revoke, trade, trouble } from "./intuit.mjs";
 import { notifyOwners } from "./jobs.mjs";
 import { clock } from "./letters.mjs";
 import { reveal, seal } from "./secrets.mjs";
+import { words } from "../app/words.js";
 
 const LEASE = "now()+interval '3 minutes'",
   A_TURN = 5,
@@ -591,7 +592,7 @@ const adopt = (x, row, { set, body }, v) => {
 // an earlier time that this database knows nothing of, such as before a backup was restored.
 // The payments and refunds of an invoice made just now cannot be.
 async function create(x, row, flight, day) {
-  const { kind, set } = flight,
+  const { kind } = flight,
     { invoice } = row.docs;
   // The day a booking was made is counted in London and can be one ahead of the store's.
   if (
@@ -685,10 +686,11 @@ async function follow(x, row, now) {
 }
 // Relay's products there, made when first needed. Names are unique, so none is made twice.
 async function stock(x, names) {
-  const { q } = x;
+  const { q } = x,
+    called = productsFor(words(x.w.data.settings));
   for (const name of names) {
     if (q.items[name]) continue;
-    const Name = products[name] + " (Relay)",
+    const Name = (latin(called[name]) || name) + " (Relay)",
       body = {
         Name,
         Type: "Service",
@@ -1055,8 +1057,7 @@ function why(x, row, e, step) {
       "A refund that did not go through is still in QuickBooks. Delete the " +
       money(amount) +
       " refund receipt there, then choose Leave it out.",
-    person:
-      "This customer was removed in QuickBooks. Bring them back there, then choose Try again.",
+    person: `This ${words(x.w.data.settings).person} was removed in QuickBooks. Bring them back there, then choose Try again.`,
     other:
       "QuickBooks did not accept this booking" +
       (e.text ? ": “" + e.text.replace(/[.\s]+$/, "") + "”" : "") +

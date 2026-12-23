@@ -1,7 +1,6 @@
 import {
   active,
   date,
-  days,
   deposit,
   left,
   subtotal,
@@ -21,6 +20,7 @@ import { firstPayment, quoteUntil } from "./quotes.js";
 import { limitFull, takeAnyway } from "./limit.js";
 import { cash } from "./areas.js";
 import { personKey } from "./figures.js";
+import { cleanWords, words } from "./words.js";
 // A broken rule, worded for whoever pressed the button: status 400 lets it reach them.
 function check(v, msg) {
   if (!v) throw Object.assign(Error(msg), { status: 400 });
@@ -55,7 +55,8 @@ export function init(d) {
     d[k] ??= [];
 }
 export function priceOrder(d, r, email, publicOrder) {
-  const c = d.people.find((c) => c.id === r.c);
+  const our = words(d.settings),
+    c = d.people.find((c) => c.id === r.c);
   const pct = publicOrder ? 0 : amount(r.pct, 10000);
   let sum = subtotal(r),
     discountable = subtotal({
@@ -72,12 +73,12 @@ export function priceOrder(d, r, email, publicOrder) {
     check(v?.enabled, "Coupon not active.");
     check(
       (!v.start || v.start <= r.start) && (!v.end || r.end <= v.end),
-      "Rental period outside coupon dates.",
+      "These dates are outside the coupon dates.",
     );
     check(sum >= v.minimum, "Minimum spend not reached.");
     check(
       !customerOff || v.stack,
-      "This code cannot be combined with a customer discount.",
+      `This code cannot be combined with ${our.a("person")} discount.`,
     );
     const used = d.orders.filter(
       (o) =>
@@ -94,7 +95,7 @@ export function priceOrder(d, r, email, publicOrder) {
             (o.c === r.c && r.c) ||
             (addr && d.people.find((p) => p.id === o.c)?.email === addr),
         ),
-      "This customer already used the code.",
+      `This ${our.person} already used the code.`,
     );
     const eligible = r.lines
       .filter((l) => !l.noDiscount)
@@ -236,7 +237,7 @@ function priceDraft(d, o) {
   check(
     !quoted ||
       (total(o) === total(was) && (o.deposit || 0) === (was.deposit || 0)),
-    "Prices, tax or discounts changed since the customer was sent this quote. It says " +
+    `Prices, tax or discounts changed since the ${words(d.settings).person} was sent this quote. It says ` +
       say(was) +
       " and would now be " +
       say(o) +
@@ -360,7 +361,7 @@ export function countBack(d, o, rows, priced) {
   cover(o);
   check(
     total(o) >= o.paid,
-    "The customer already paid for these pieces. Refund that first, then change the count.",
+    `The ${words(d.settings).person} already paid for these pieces. Refund that first, then change the count.`,
   );
 }
 // Upcoming orders that need more of these items than the store will have for them.
@@ -474,12 +475,13 @@ function sequence(d, { day, run, stops }) {
 // Puts a price on a draft that the customer can accept from a link. The caller makes the
 // link and sends the email. Asking only for a link leaves a quote that still stands as it is.
 function sendQuote(d, o, { message, email }) {
-  const today = day(d),
+  const our = words(d.settings),
+    today = day(d),
     q = o?.quote;
   check(o?.status === "Draft", "This order is not a draft any more.");
   check(
     o.start >= today,
-    "This rental starts in the past. Change its dates first.",
+    `This ${our.booking} starts in the past. Change its dates first.`,
   );
   check(
     !["sent", "viewed"].includes(o.agreement?.status),
@@ -488,7 +490,7 @@ function sendQuote(d, o, { message, email }) {
   check(!o.askDelivery, "Set the delivery price first.");
   check(
     email === false || d.people.find((p) => p.id === o.c)?.email,
-    "This customer has no email address. Make a link instead.",
+    `This ${our.person} has no email address. Make a link instead.`,
   );
   const priced = structuredClone(o);
   priceOrder(d, priced);
@@ -521,6 +523,12 @@ function sendQuote(d, o, { message, email }) {
 export function operate(d, b) {
   const op = b.op,
     o = d.orders.find((o) => o.id === b.id);
+  // The other settings are the owner's alone; a manager may choose the words too.
+  if (op === "words") {
+    check(b.words, "Refresh and try again.");
+    d.settings.words = cleanWords(b.words);
+    return true;
+  }
   if (op === "sendQuote") {
     sendQuote(d, o, b);
     return true;
@@ -599,7 +607,7 @@ export function operate(d, b) {
     const p = d.products.find((p) => p.id === b.product);
     check(
       p && !p.service && valid(b.start) && valid(b.end) && b.start < b.end,
-      "Choose equipment and valid dates.",
+      `Choose ${words(d.settings).things} and valid dates.`,
     );
     let qty = amount(b.qty);
     check(
@@ -725,7 +733,8 @@ export function operate(d, b) {
 // store restrictions, deposits, refunds) and runs the store's automations. Used by the
 // API and by accepted quotes. `count` is what a returned order is missing (countBack).
 export function setStatus(d, o, status, keep, count) {
-  const { products, orders } = d;
+  const our = words(d.settings),
+    { products, orders } = d;
   check(
     (
       {
@@ -797,8 +806,8 @@ export function setStatus(d, o, status, keep, count) {
     check(
       (o.delivery ? date(-1, o.start) : o.start) <= day(d) && o.end >= day(d),
       o.delivery
-        ? "Delivery can be marked from the day before the rental."
-        : "Pickup must be within the rental dates.",
+        ? `Delivery can be marked from the day before the ${our.booking}.`
+        : `Pickup must be within the ${our.booking} dates.`,
     );
     for (let l of o.lines.filter((l) => !l.service))
       check(
@@ -813,7 +822,7 @@ export function setStatus(d, o, status, keep, count) {
           ),
         l.keep
           ? "Not enough " + l.name + " in stock."
-          : "Return outstanding equipment first.",
+          : `Return outstanding ${our.things} first.`,
       );
     // What the customer keeps is handed over for good.
     for (const l of o.lines.filter((l) => l.keep && !l.service)) {

@@ -13,8 +13,10 @@ import {
   cleanContract,
   contractUses,
   contractsFor,
+  usesFor,
 } from "../app/contract.js";
-import { agreementPdf } from "./agreement-pdf.mjs";
+import { words } from "../app/words.js";
+import { agreementPdf, fileName } from "./agreement-pdf.mjs";
 import { quoteDays } from "./agreements.mjs";
 import { clock } from "./letters.mjs";
 
@@ -30,15 +32,15 @@ async function staff(c, req) {
   return s;
 }
 // A made-up booking, to preview a contract before the store has one.
-const sample = (w, items = 1) => ({
+const sample = (w, items = 1, our = words(w.data.settings)) => ({
   w: {
     data: {
       settings: w.data.settings,
       people: [
         {
           id: 1,
-          name: "Sample Customer",
-          email: "customer@example.com",
+          name: `Sample ${our.Person}`,
+          email: "sample@example.com",
           phone: "555 0100",
           address: "1 Example Street",
         },
@@ -53,7 +55,7 @@ const sample = (w, items = 1) => ({
     end: "2030-01-12",
     lines: Array.from({ length: items }, (_, i) => ({
       id: i + 1,
-      name: "Sample item",
+      name: `Sample ${our.thing}`,
       qty: 2,
       rate: 4500,
       basis: "Daily",
@@ -155,7 +157,7 @@ export async function contracts(req) {
         await print(long.w, long.o, kind, together).catch((e) => {
           need(
             together.length < 2 || e.status !== 400,
-            contractUses[kind] +
+            usesFor(words(w.data.settings))[kind] +
               " would be too long with the " +
               together.length +
               " contracts that print in them. Shorten one, or print fewer together.",
@@ -236,7 +238,7 @@ export async function contractFile(req) {
     return new Response(pdf, {
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `inline; filename="${kind === "quote" ? "quote" : "rental-agreement"}-${o.id}.pdf"`,
+        "Content-Disposition": `inline; filename="${fileName(w, kind, o.id)}"`,
         "Cache-Control": "no-store",
       },
     });

@@ -8,7 +8,7 @@
 // the lowest latitude and longitude in thousandths of a degree, then for every code its
 // last characters and how far it lies above those two, three base 36 digits each.
 import { execFileSync } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile, mkdir } from "node:fs/promises";
+import { mkdtemp, rm, writeFile, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { lands } from "./places.mjs";

@@ -962,9 +962,22 @@ check("now the other business can", word == "connected")
 word, _ = go(realm=B)
 v = see()
 check("another company starts from nothing", v["state"] == "setup" and v["settings"]["since"] == str(today) and not v["locked"] and v["counts"] == {"waiting": 0, "problem": 0, "sent": 0, "left": 0}, v)
+# This store found its own words meanwhile (app/words.js).
+owner("words", words={"booking": "event", "bookings": "events"})
 qb("start", **{**good, "since": day(15)})
 sync()
 check("and gets its own books", len(books(B)["Invoice"]) == 1 and right(far, B))
+named = lambda realm: sorted(v["Name"] for v in books(realm)["Item"])
+check("a product has the store's word for a booking", named(B) == ["Events (Relay)"], named(B))
+stand("log")
+owner("words", words={"booking": "party", "bookings": "parties"})
+sync()
+check("other words are no reason to send anything again", writes() == [] and card()["state"] == "on", writes())
+redo(far, 12, 16)
+check("and a product that is there keeps its name, for later changes too", right(far, B) and named(B) == ["Events (Relay)"], (named(B), row(far)))
+owner("words", words={})
+sync()
+check("the company from before the words has Relay's names", "Rentals (Relay)" in named(A) and "Events (Relay)" not in named(A), named(A))
 
 # ------------------------------------------------------------------ Nobody sees the keys
 keys = [k for r in (A, B, C) for k in books(r)["keys"]]

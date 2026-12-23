@@ -205,7 +205,7 @@ check("the longer form of the same code is the same place", code == 200 and orde
 code, body = ask("33701", address="9 Near Rd, Apt 99999", n=64)
 check("a number at the end that is no postal code is no clash", code == 200 and order(body["receipt"])["checkPlace"] is True, (code, body.get("error")))
 setup(miles=miles(minimum=9000))
-refused("under the smallest order", "Delivery to 33602 starts at $90 of rentals.", ask("33602", n=66))
+refused("under the smallest order", "Delivery to 33602 starts at $90 of equipment.", ask("33602", n=66))
 setup(miles=miles(), areas=json.dumps([{"name": "Tampa", "codes": "336", "fee": 9900, "minimum": 0}]))
 code, body = ask("33602", n=66, feeSeen=9900)
 check("an area wins over the distance", code == 200 and order(body["receipt"])["fee"] == 9900 and order(body["receipt"])["area"] == "Tampa", (code, body.get("error")))

@@ -4,6 +4,7 @@ import { brief, need, one, tx, failure } from "./db.mjs";
 import { ensureContact, leave, SPAM } from "./contacts.mjs";
 import { notifyOwners } from "./jobs.mjs";
 import { nudge } from "./sending.mjs";
+import { words } from "../app/words.js";
 import { signedEvent } from "./signed.mjs";
 import { deliver, delivery } from "../app/api/delivery.js";
 // States only move forward, as webhooks can arrive out of order.
@@ -127,7 +128,7 @@ export async function mailHook(req) {
               (m.booking != null ? " (booking #" + m.booking + ")" : "") +
               ".\n\n" +
               detail +
-              "\n\nRelay will not email this address again. Call the customer, then correct the address on their page in Relay. If the address is right, choose Try this address again there.",
+              `\n\nRelay will not email this address again. Call the ${words(w.data.settings).person}, then correct the address on their page in Relay. If the address is right, choose Try this address again there.`,
           );
       }
       if (state === "complained") {

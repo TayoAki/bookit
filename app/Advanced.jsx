@@ -1,7 +1,7 @@
 import { csv, parseCSV } from "./csv";
 import { billDays, lineTotal } from "./lib";
 import { useState } from "react";
-import { date, days, total, left } from "./lib";
+import { date, total, left } from "./lib";
 import {
   byCustomer,
   counted,
@@ -14,6 +14,8 @@ import SalesTax from "./SalesTax";
 import { TimeSettings, DeliverySettings, DepositSettings } from "./Operations";
 import { QuestionSettings } from "./Questions";
 import { LimitSettings } from "./Limit";
+import { heading, ownHeading, worded, words } from "./words";
+import { useWords } from "./useWords";
 export function download(name, headers, rows) {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(
@@ -23,29 +25,50 @@ export function download(name, headers, rows) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
-const criteria = [
-  "Order total",
-  "Order balance due",
-  "Number of items",
-  "Customer orders",
-  "Coupon",
-  "Order tags",
-  "Product",
-  "Order status",
-  "Customer tags",
-  "Payment status",
-];
-const actions = [
-  "Create task",
-  "Create invoice",
-  "Create contract",
-  "Create quote",
-  "Tag order",
-  "Tag customer",
-  "Finalize invoice",
-];
+// What a rule looks at and what it does: the name it is saved under, and what the owner
+// reads.
+const criteriaFor = worded((our) => ({
+  "Order total": "Order total",
+  "Order balance due": "Order balance due",
+  "Number of items": "Number of items",
+  "Customer orders": `${our.Person} orders`,
+  Coupon: "Coupon",
+  "Order tags": "Order tags",
+  Product: "Product",
+  "Order status": "Order status",
+  "Customer tags": `${our.Person} tags`,
+  "Payment status": "Payment status",
+}));
+const criteria = Object.keys(criteriaFor(words()));
+export const actionsFor = worded((our) => ({
+  "Create task": "Create task",
+  "Create invoice": "Create invoice",
+  "Create contract": "Create contract",
+  "Create quote": "Create quote",
+  "Tag order": "Tag order",
+  "Tag customer": `Tag ${our.person}`,
+  "Finalize invoice": "Finalize invoice",
+}));
+// The reports there are, by the names the code uses.
+const reportsFor = worded((our) => ({
+  "Equipment performance": `${our.Thing} performance`,
+  Availability: "Availability",
+  "Customer performance": `${our.Person} performance`,
+  "New and repeat customers": `New and repeat ${our.people}`,
+  "Sales tax": "Sales tax",
+  Payments: "Payments",
+  "Order balances": "Order balances",
+}));
+const reports = Object.keys(reportsFor(words()));
+const choices = (named) =>
+  Object.entries(named).map(([k, label]) => (
+    <option key={k} value={k}>
+      {label}
+    </option>
+  ));
 export function Rules({ x, patch }) {
-  const groups = x.groups || [],
+  const our = useWords(),
+    groups = x.groups || [],
     more = x.more || [],
     fresh = { field: criteria[0], op: "at least", value: "" };
   function set(i, v) {
@@ -84,9 +107,7 @@ export function Rules({ x, patch }) {
                     })
                   }
                 >
-                  {criteria.map((k) => (
-                    <option key={k}>{k}</option>
-                  ))}
+                  {choices(criteriaFor(our))}
                 </select>
                 <select
                   aria-label="Operator"
@@ -150,9 +171,7 @@ export function Rules({ x, patch }) {
                 value={a.action}
                 onChange={(e) => update({ action: e.target.value })}
               >
-                {actions.map((k) => (
-                  <option key={k}>{k}</option>
-                ))}
+                {choices(actionsFor(our))}
               </select>
             </label>
             {(a.action === "Create task" || a.action.startsWith("Tag")) && (
@@ -188,7 +207,8 @@ export function Rules({ x, patch }) {
   );
 }
 export function Reports({ d, money, table, exportCSV }) {
-  const [type, choose] = useState("Equipment performance"),
+  const our = useWords(),
+    [type, choose] = useState(reports[0]),
     [start, from] = useState(""),
     [end, until] = useState(""),
     [range, name] = useState("All dates");
@@ -210,7 +230,7 @@ export function Reports({ d, money, table, exportCSV }) {
     rows,
     note = "";
   if (type === "Equipment performance") {
-    columns = ["Equipment", "Orders", "Unit days", "Rental charges"];
+    columns = [our.Things, "Orders", "Unit days", `${our.Booking} charges`];
     rows = d.products.map((p) => {
       let a = orders.flatMap((o) =>
         o.lines
@@ -229,7 +249,7 @@ export function Reports({ d, money, table, exportCSV }) {
       ];
     });
   } else if (type === "Availability") {
-    columns = ["Equipment", "Stock", "Available", "Allocated"];
+    columns = [our.Things, "Stock", "Available", "Allocated"];
     rows = d.products.map((p) => {
       let free = left(d, p, start || date(), date(1, end || start || date()));
       if (p.service) return [p.name, "Service", "Not tracked", "—"];
@@ -242,7 +262,7 @@ export function Reports({ d, money, table, exportCSV }) {
       return [p.name, capacity, free, capacity - free];
     });
   } else if (type === "Customer performance") {
-    columns = ["Customer", "Orders", "Revenue", "Average", "Due"];
+    columns = [our.Person, "Orders", "Revenue", "Average", "Due"];
     rows = byCustomer(d, start, end).map((v) => [
       v.name,
       v.orders,
@@ -251,7 +271,7 @@ export function Reports({ d, money, table, exportCSV }) {
       cash(v.due),
     ]);
   } else if (type === "New and repeat customers") {
-    columns = ["Booking", "Customers", "Bookings", "Revenue", "Share"];
+    columns = ["Booking", our.People, "Bookings", "Revenue", "Share"];
     const { all, ...v } = newAndRepeat(d, start, end),
       parts = [
         ["First booking", v.first],
@@ -301,17 +321,7 @@ export function Reports({ d, money, table, exportCSV }) {
             pick("Last month");
         }}
       >
-        {[
-          "Equipment performance",
-          "Availability",
-          "Customer performance",
-          "New and repeat customers",
-          "Sales tax",
-          "Payments",
-          "Order balances",
-        ].map((n) => (
-          <option key={n}>{n}</option>
-        ))}
+        {choices(reportsFor(our))}
       </select>
       <select
         aria-label="Period"
@@ -363,7 +373,7 @@ export function Reports({ d, money, table, exportCSV }) {
             disabled={!!wrong}
             onClick={() =>
               download(
-                type,
+                reportsFor(our)[type],
                 columns,
                 rows.map((r) =>
                   r.map((v) => (v?.cents == null ? v : v.cents / 100)),
@@ -395,6 +405,7 @@ export function Reports({ d, money, table, exportCSV }) {
   );
 }
 export function Options({ s, d, products }) {
+  const our = useWords();
   const [unfolded, unfold] = useState(false),
     // Saving starts these sections again from what was saved. They stay open.
     [seen, see] = useState({}),
@@ -486,7 +497,8 @@ export function Options({ s, d, products }) {
           Store headline
           <input
             name="headline"
-            defaultValue={s.headline || "Rent equipment"}
+            placeholder={heading(our)}
+            defaultValue={ownHeading(s)}
           />
         </label>
         <label>

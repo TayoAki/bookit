@@ -28,6 +28,7 @@ import {
   plain,
   storeStop,
 } from "../app/emails.js";
+import { words } from "../app/words.js";
 const WAITING = 10,
   DRAFTS = 50,
   WEEK = 7 * 86400000,
@@ -52,7 +53,7 @@ function cleanAudience(raw, d, had) {
   need(
     items.length + categories.length ||
       !(list(raw.items).length + list(raw.categories).length),
-    "What you chose under Who rented is not in your store any more. Choose again.",
+    "What you chose under Who booked is not in your store any more. Choose again.",
     409,
   );
   need(
@@ -133,7 +134,9 @@ export const newsParts = (w, { button, coupon }, today) => {
   return {
     lines: [offer && "Your code: " + coupon + " (" + offer + ")"],
     button: online(w) && {
-      label: String(button || "").trim() || "See what we rent",
+      label:
+        String(button || "").trim() ||
+        `See our ${words(w.data.settings).things}`,
       url: storeLink(w),
     },
   };

@@ -1,12 +1,14 @@
+import { useWords } from "./useWords";
 // What kind of thing an item is. The three choices are stored as two facts: `service` (no
 // stock is counted), fixed once the item exists, and `keep` (it never comes back).
-const kinds = {
-  rental: "Rental: it comes back",
-  keep: "Customer keeps it",
-  service: "Service",
-};
 export default function ItemType({ x, patch }) {
-  const kind = x.keep ? "keep" : x.service ? "service" : "rental";
+  const our = useWords(),
+    kinds = {
+      rental: "It comes back",
+      keep: `${our.Person} keeps it`,
+      service: "Service",
+    },
+    kind = x.keep ? "keep" : x.service ? "service" : "rental";
   return (
     <label>
       Product type

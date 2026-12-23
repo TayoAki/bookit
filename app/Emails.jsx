@@ -8,14 +8,15 @@ import countries from "./countries.json";
 import {
   consentText,
   emailGroups,
-  emailKinds,
   hourText,
+  kindsFor,
   timingText,
 } from "./emails";
 import Announcements, { Counting, resultText } from "./Announcements";
 import { SignupForm } from "./Signup";
 import Fold from "./Fold";
 import TextHistory from "./TextHistory";
+import { useWords } from "./useWords";
 const EmailEditor = dynamic(() => import("./EmailEditor"), { ssr: false });
 
 async function ask(path, body) {
@@ -96,7 +97,8 @@ function Letter({ m, to, open }) {
 // The emails about one order, or to one customer with what they said about offers.
 // `loaded` hears the list each time it comes in.
 export function EmailHistory({ order, customer, loaded }) {
-  const [v, set] = useState(null),
+  const our = useWords(),
+    [v, set] = useState(null),
     [error, fail] = useState(""),
     [how, note] = useState(null),
     [busy, wait] = useState(false);
@@ -153,7 +155,7 @@ export function EmailHistory({ order, customer, loaded }) {
               {v.status === "Bounces"
                 ? v.note + " Correct the address above, or try it once more."
                 : v.status === "Customer"
-                  ? "A customer of yours who has not unsubscribed."
+                  ? `${our.A("person")} of yours who has not unsubscribed.`
                   : v.since
                     ? [
                         v.source,
@@ -354,6 +356,7 @@ export default function Emails({ d, tell, open, go, money }) {
 }
 
 function Automatic({ v, act, busy, write, go, d, money }) {
+  const our = useWords();
   return (
     <>
       <article className="pad">
@@ -377,7 +380,7 @@ function Automatic({ v, act, busy, write, go, d, money }) {
           <fieldset className="sheet" disabled={!v.owner}>
             <legend>How your emails go out</legend>
             <p>
-              Customers see <b>{d.settings.name}</b>{" "}
+              {our.People} see <b>{d.settings.name}</b>{" "}
               {v.from ? "at " + v.from : "as the sender"}, and their replies go
               to {d.settings.email || "your store email"}.
               {!d.settings.email && (
@@ -467,7 +470,7 @@ function Automatic({ v, act, busy, write, go, d, money }) {
       {emailGroups.map((title, i) => (
         <article className="pad" key={title}>
           <h2>{title}</h2>
-          {Object.entries(emailKinds)
+          {Object.entries(kindsFor(our))
             .filter(([k, known]) => known.group === i && v.kinds[k])
             .map(([k, known]) => {
               const own = v.kinds[k],
@@ -526,7 +529,7 @@ function Automatic({ v, act, busy, write, go, d, money }) {
           from you. The unfinished booking email is the exception, because they
           asked for it.
           {v.stop && " " + v.stop} Payment links and invoices always go out. The
-          emails for customers’ sign-in and passwords are under Settings.
+          sign-in and password emails for {our.people} are under Settings.
         </small>
       </p>
       <Counting />
@@ -535,7 +538,8 @@ function Automatic({ v, act, busy, write, go, d, money }) {
 }
 
 function Sent({ v, open }) {
-  const [show, pick] = useState("all"),
+  const our = useWords(),
+    [show, pick] = useState("all"),
     [list, set] = useState(null),
     [more, left] = useState(false),
     [error, fail] = useState("");
@@ -599,7 +603,7 @@ function Sent({ v, open }) {
       {list && !list.length && (
         <p>
           {show === "all"
-            ? "Nothing yet. Emails to your customers appear here."
+            ? `Nothing yet. Emails to your ${our.people} appear here.`
             : "No problems."}
         </p>
       )}
@@ -617,7 +621,8 @@ const lists = {
   all: "Everyone",
 };
 function People({ v, space, tell }) {
-  const [group, pick] = useState("offers"),
+  const our = useWords(),
+    [group, pick] = useState("offers"),
     [q, find] = useState(""),
     [r, set] = useState(null),
     [error, fail] = useState(""),
@@ -699,7 +704,7 @@ function People({ v, space, tell }) {
                   {p.status === "Not asked"
                     ? "Not asked about offers yet"
                     : p.status === "Customer"
-                      ? "Customer of yours"
+                      ? `${our.Person} of yours`
                       : p.status}
                   {p.since && " · " + day(p.since)}
                   {p.source && " · " + p.source}
@@ -790,7 +795,8 @@ function People({ v, space, tell }) {
 }
 
 function Signups({ d, v, act, busy, go }) {
-  const [f, set] = useState(v.signup),
+  const our = useWords(),
+    [f, set] = useState(v.signup),
     offer = v.coupons.find((c) => c.name === f.coupon)?.text || "",
     lost = f.coupon && !offer;
   const field = (k) => ({
@@ -911,7 +917,7 @@ function Signups({ d, v, act, busy, go }) {
           </div>
           <small>
             Checkout also has an “Email me offers” box while this form is on,
-            unticked until the customer ticks it.
+            unticked until the {our.person} ticks it.
           </small>
         </div>
       </div>

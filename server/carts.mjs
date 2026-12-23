@@ -9,6 +9,7 @@ import { cleanCart } from "../app/cart.js";
 import { billDays, duration } from "../app/lib.js";
 import { clock } from "./letters.mjs";
 import { cartText, cartView, validEmail } from "../app/emails.js";
+import { words } from "../app/words.js";
 const uuid = (v) =>
   typeof v === "string" &&
   /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
@@ -61,7 +62,7 @@ export async function keepCart(req, b) {
         cart.end &&
         duration(cart) > 0 &&
         billDays(cart) <= 365,
-      "Choose items and dates first.",
+      `Choose ${words(w.data.settings).items} and dates first.`,
       400,
     );
     const id = uuid(b.id) ? b.id : randomUUID();

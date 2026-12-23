@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as I from "lucide-react";
 import Fold from "../Fold";
+import { useWords } from "../useWords";
 const day = (v) =>
     new Date(v).toLocaleDateString("en-US", {
       month: "short",
@@ -67,7 +68,8 @@ async function ask(space, body, query = "") {
   return result;
 }
 export default function QuickBooks({ d, money, tell, change, came }) {
-  const { space, kind } = d.workspace,
+  const our = useWords(),
+    { space, kind } = d.workspace,
     owner = kind === "Owner",
     [v, set] = useState(null),
     // Which button is at work, by its op and booking.
@@ -222,9 +224,9 @@ export default function QuickBooks({ d, money, tell, change, came }) {
           <>
             <p>
               Each booking becomes an invoice in QuickBooks, with its payments,
-              refunds and the sales tax you charged. Each customer’s name, email
-              and phone go with it. You choose which bookings go over before
-              anything is sent.
+              refunds and the sales tax you charged. Each {our.person}’s name,
+              email and phone go with it. You choose which bookings go over
+              before anything is sent.
             </p>
             <div className="row">{connect}</div>
             <small>
@@ -393,7 +395,8 @@ function Connect({ image, busy, go, children }) {
 // The four questions. Before the start every answer is kept at once, so nothing is lost when
 // the owner looks something up in QuickBooks; later they are saved with a button.
 function Questions({ v, busy, act, check, space, load, first, open }) {
-  const [f, set] = useState(v.settings),
+  const our = useWords(),
+    [f, set] = useState(v.settings),
     [reach, count] = useState({ count: v.count, taxed: v.taxed }),
     [error, fail] = useState(""),
     [asking, wait] = useState(false),
@@ -473,7 +476,7 @@ function Questions({ v, busy, act, check, space, load, first, open }) {
       }}
     >
       <label>
-        Which account is your rental income in?
+        Which account is your {our.booking} income in?
         {choose("income", income, { disabled: v.locked })}
         {v.locked ? (
           <small>

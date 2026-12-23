@@ -12,6 +12,7 @@ import {
 } from "./app/cart.js";
 import { date } from "./app/lib.js";
 import { limitView } from "./app/limit.js";
+import { words } from "./app/words.js";
 const day = (n) => date(n),
   item = (id, more = {}) => ({
     id,
@@ -124,6 +125,20 @@ assert.equal(
   cartHint({ gone: 2, via: "again", dated: false }),
   "We filled in what you had last time. Check the date and the items before you book. 2 items are no longer offered. Choose your dates.",
 );
+// In the store's own words, one or many.
+const pieces = words({ words: { thing: "piece" } });
+assert.deepEqual(
+  [
+    cartHint(null, pieces),
+    cartHint({ gone: 1, via: "again", dated: true }, pieces),
+    cartHint({ gone: 3, via: "", dated: true }, pieces),
+  ],
+  [
+    "The pieces from your email are not offered any more. Here is what we have now.",
+    "We filled in what you had last time. Check the date and the pieces before you book. 1 piece is no longer offered.",
+    "3 pieces are no longer offered.",
+  ],
+);
 
 // ---------------------------------------------------------------- What a store keeps
 assert.equal(cleanCart(null, []), null);
@@ -171,7 +186,7 @@ assert.deepEqual([r.lines.map((l) => l.qty), r.problem], [[6, 4], ""]);
 assert.equal(ask(store({ open: false })).problem, "Bookings are paused.");
 assert.equal(
   ask(store({ away: true, closed: day(20), reopen: day(40) })).problem,
-  "Closed for the selected rental period.",
+  "Closed on these dates.",
 );
 const taken = {
   id: 9,

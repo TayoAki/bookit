@@ -31,7 +31,7 @@ import {
   whoMay,
   whyNot,
 } from "./texts.mjs";
-import { account, hookUrl, proven } from "./text-account.mjs";
+import { account, proven } from "./text-account.mjs";
 import { learnFrom, noMore, sendOne, unlinked } from "./text-send.mjs";
 import { timeText } from "./text-card.mjs";
 import { signed } from "./twilio.mjs";
@@ -39,6 +39,7 @@ import { crewSees } from "../app/api/crew.js";
 import { date, total } from "../app/lib.js";
 import { phoneText } from "../app/phone.js";
 import { canOnWay, meaning, textKinds, textSetup } from "../app/texts.js";
+import { words } from "../app/words.js";
 
 const desk = ["Owner", "Manager", "Clerk"],
   legs = ["out", "back"];
@@ -121,7 +122,7 @@ export async function textsGet(req) {
         });
       }
       const p = await personOf(c, w.id, Number(q.get("customer")) || 0);
-      need(p, "Customer unavailable.", 404);
+      need(p, `${words(w.data.settings).Person} unavailable.`, 404);
       const phone = numberOf(w, p.phone),
         list = await history(
           c,
@@ -182,7 +183,8 @@ export async function textsPost(req) {
       need(s.space === b.space, "Workspace changed. Refresh first.", 409);
       // Nobody can change the order or the customer between looking and writing.
       const w = await load(c, s.space, b.look ? "" : " for update of s"),
-        r = await row(c, w.id, "texts");
+        r = await row(c, w.id, "texts"),
+        our = words(w.data.settings);
       need(
         valid(w),
         "Subscription expired. Open Business to restore access.",
@@ -191,7 +193,7 @@ export async function textsPost(req) {
       if (["agree", "refuse"].includes(b.op)) {
         need(r && r.state !== "off", "Connect Twilio first.", 409);
         const person = await personOf(c, w.id, Number(b.customer) || 0);
-        need(person, "Customer unavailable.", 404);
+        need(person, `${our.Person} unavailable.`, 404);
         need(
           (person.phone || "") === b.phone,
           "The phone number changed. Look again.",
@@ -254,7 +256,7 @@ export async function textsPost(req) {
       need(
         !why,
         s.kind === "Crew"
-          ? "Relay cannot text this customer. Text them from your own phone."
+          ? `Relay cannot text this ${our.person}. Text them from your own phone.`
           : why,
         409,
       );
@@ -360,10 +362,10 @@ const xml = (v) =>
         "'": "&apos;",
       })[k],
   );
-const answer = (words) =>
+const answer = (said) =>
   new Response(
     '<?xml version="1.0" encoding="UTF-8"?><Response>' +
-      (words ? "<Message>" + xml(words) + "</Message>" : "") +
+      (said ? "<Message>" + xml(said) + "</Message>" : "") +
       "</Response>",
     { headers: { "Content-Type": "text/xml; charset=utf-8" } },
   );
@@ -428,7 +430,7 @@ async function fared(space, r, ref, f) {
   if (!t || (t.provider && t.provider !== sid)) return;
   // Not what the store's new number says about the one it had before.
   const current = !f.From || f.From === r.data.number;
-  const { words } =
+  const { words: why } =
     state !== "failed"
       ? {}
       : current
@@ -438,7 +440,7 @@ async function fared(space, r, ref, f) {
     `update texts set state=$3,provider=$4,code=$5,detail=$6,sent=coalesce(sent,now()),body=${unlinked}
        where space=$1 and ref=$2 and (provider is null or provider=$4)
          and (state in ('queued','sending','skipped') or (state='sent' and $3<>'sent') or (state='failed' and provider is null))`,
-    [space, ref, state, sid, state === "failed" ? code : null, words || null],
+    [space, ref, state, sid, state === "failed" ? code : null, why || null],
   );
   if (state === "delivered" && t.kind === "test" && current)
     await proven(space, { quiet: true });

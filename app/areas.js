@@ -2,6 +2,7 @@
 // codes it covers, a fee and the smallest order it will deliver there. "337" covers every
 // code that starts with 337, and the longest match wins, so one code can have its own price.
 import { currencyAmount, lineTotal } from "./lib.js";
+import { words } from "./words.js";
 const plain = (v) =>
   String(v ?? "")
     .toUpperCase()
@@ -161,7 +162,7 @@ export function deliveryQuote(s, zip, r, far) {
           where +
           " starts at " +
           cash(s, minimum) +
-          " of rentals.",
+          ` of ${words(s).things}.`,
       };
   if (match)
     return {

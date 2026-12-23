@@ -429,8 +429,7 @@ export function deposit(s, o, products, customer) {
 // already tomorrow on the server's clock.
 export function restriction(s, start, end, slot = {}, today = date()) {
   const r = { ...slot, start, end };
-  if (!start || !end || !(duration(r) > 0))
-    return "Choose a valid rental period.";
+  if (!start || !end || !(duration(r) > 0)) return "Choose valid dates.";
   if (billDays(r) < (s.minimum || 1) || start < date(s.lead || 0, today))
     return "Check minimum days and advance notice.";
   if (
@@ -441,7 +440,7 @@ export function restriction(s, start, end, slot = {}, today = date()) {
   )
     return "Choose pickup and return during business hours.";
   if (s.away && start < s.reopen && spanEnd(r) > s.closed)
-    return "Closed for the selected rental period.";
+    return "Closed on these dates.";
   if (
     s.week &&
     [start, end].some(

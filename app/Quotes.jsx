@@ -6,6 +6,7 @@ import Modal from "./Modal";
 import { date, left, total } from "./lib";
 import { limitFull } from "./limit";
 import { firstPayment, quoteState, quoteUntil } from "./quotes";
+import { useWords } from "./useWords";
 
 const day = (v) =>
   new Date(v.slice(0, 10) + "T12:00:00").toLocaleDateString("en-US", {
@@ -22,7 +23,8 @@ const dayOf = (at) =>
   });
 
 export function QuoteReceipt({ d, receipt, done }) {
-  const { name } = d.settings;
+  const { name } = d.settings,
+    our = useWords();
   return (
     <article className="receipt">
       <I.CircleCheck />
@@ -31,7 +33,7 @@ export function QuoteReceipt({ d, receipt, done }) {
         {d.mailed && "We emailed a copy to " + d.mailed + ". "}
         {name} will write back with a price. Nothing is booked yet.
       </p>
-      <button onClick={done}>Browse equipment</button>
+      <button onClick={done}>Browse {our.things}</button>
     </article>
   );
 }
@@ -78,7 +80,8 @@ function QuoteLink({ link }) {
 export function QuotePanel({ d, x, send, busy, money, warning, error }) {
   const [dialog, open] = useState(""),
     [link, keep] = useState(""),
-    [said, say] = useState("");
+    [said, say] = useState(""),
+    our = useWords();
   const o = d.orders.find((v) => v.id === x.id) || x,
     may = ["Owner", "Manager", "Clerk"].includes(d.workspace.kind),
     person = d.people.find((p) => p.id === o.c) || {},
@@ -122,7 +125,7 @@ export function QuotePanel({ d, x, send, busy, money, warning, error }) {
     say(email ? "We emailed it to " + person.email + "." : "");
     open("");
   };
-  const words = {
+  const stands = {
     open: (
       <p>
         {q?.emailed ? "Quote sent " : "Quote link made "}
@@ -131,19 +134,19 @@ export function QuotePanel({ d, x, send, busy, money, warning, error }) {
     ),
     ended: (
       <p>
-        This quote ended on {q && day(q.until)}. Send it again if the customer
-        still wants it.
+        This quote ended on {q && day(q.until)}. Send it again if the{" "}
+        {our.person} still wants it.
       </p>
     ),
     changed: (
       <p role="alert">
-        This draft changed after the quote was sent, so the customer cannot
+        This draft changed after the quote was sent, so the {our.person} cannot
         accept it. Send it again.
       </p>
     ),
     accepted: (
       <p role="alert">
-        {q?.name || "The customer"} accepted on {q?.at && dayOf(q.at)}. Not
+        {q?.name || `The ${our.person}`} accepted on {q?.at && dayOf(q.at)}. Not
         reserved: {q?.problem}
       </p>
     ),
@@ -164,7 +167,7 @@ export function QuotePanel({ d, x, send, busy, money, warning, error }) {
       )}
       {short.length > 0 && <p>Not free on these dates: {short.join(", ")}.</p>}
       {full && <p>{full}</p>}
-      {words[state]}
+      {stands[state]}
       {signing && <p>A quote is out for signature.</p>}
       {said && <p role="status">{said}</p>}
       {link && state === "open" && <QuoteLink link={link} />}
@@ -199,15 +202,16 @@ export function QuotePanel({ d, x, send, busy, money, warning, error }) {
       )}
       {may && o.start < today && (
         <small>
-          This rental starts in the past. Change its dates to send a quote.
+          This {our.booking} starts in the past. Change its dates to send a
+          quote.
         </small>
       )}
       {may &&
         d.workspace.signing &&
         d.workspace.contracts?.includes("quote") && (
           <small>
-            An emailed quote covers the price and your rental terms, not your
-            contracts. Send it for signature to include them.
+            An emailed quote covers the price and your {our.booking} terms, not
+            your contracts. Send it for signature to include them.
           </small>
         )}
       {dialog === "send" && (
@@ -246,7 +250,7 @@ export function QuotePanel({ d, x, send, busy, money, warning, error }) {
               </p>
             )}
             <label>
-              Message to the customer (optional)
+              Message to the {our.person} (optional)
               <textarea
                 name="message"
                 data-focus
@@ -292,13 +296,13 @@ export function QuotePanel({ d, x, send, busy, money, warning, error }) {
             }}
           >
             <label>
-              Message to the customer (optional)
+              Message to the {our.person} (optional)
               <textarea name="message" data-focus maxLength={1000} />
             </label>
             {person.email && (
               <label className="check">
                 <input type="checkbox" name="email" defaultChecked />
-                Email the customer
+                Email the {our.person}
               </label>
             )}
             <button className="danger" disabled={busy}>

@@ -3,6 +3,7 @@
 import { mail, audit } from "./db.mjs";
 import { billRows, cover, firstDue, total } from "../app/lib.js";
 import { noLinks } from "../app/emails.js";
+import { words } from "../app/words.js";
 import { clock, money, opening, payLink, send } from "./letters.mjs";
 // Every Stripe money movement on an order goes through this ledger, on the store's own date.
 export function ledger(w, o, entry) {
@@ -48,7 +49,7 @@ export async function balanceEmail(c, w, o, { whole = false, force } = {}) {
           money(w, first) +
           " of " +
           money(w, due) +
-          ". The rest is due before the rental."
+          `. The rest is due before the ${words(w.data.settings).booking}.`
         : "Balance due: " +
           money(w, due) +
           (o.paid

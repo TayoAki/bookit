@@ -189,7 +189,7 @@ for role in ("Manager", "Clerk", "Crew", "Viewer"):
 # ------------------------------------------------------------------ Before anything is connected
 v = card()
 check("the card is there and says what texts are for", v["state"] == "off" and "your own Twilio account" in v["line"] and v["form"]["Use case"] == "Account notifications", v)
-check("the words for Twilio name the store and where the box is", "Sunny's Party sends rental customers" in v["form"]["What you send"] and "/?store=" + prefix in v["form"]["How people agree"]
+check("the words for Twilio name the store and where the box is", "Sunny's Party texts its customers" in v["form"]["What you send"] and "/?store=" + prefix in v["form"]["How people agree"]
       and "[Name]" not in v["form"]["Sample text 1"] and "Reply STOP" in v["form"]["Sample text 1"], v["form"])
 check("a store without texts asks nobody", get(guest, path)["texts"] is None and "Msg frequency" not in requests.get(url + "/policies?store=" + prefix).text)
 d, before = request()
@@ -622,8 +622,19 @@ says("nor to collect what was not delivered", texts("onway", id=del_id, leg="bac
 says("nor to somebody who did not agree", texts("onway", id=quiet_id, leg="out"), 409, "has not agreed to texts")
 hand_over(del_id, -1, 0)
 code, v = texts("onway", s=crew, id=del_id, leg="back")
-check("collecting has a text of its own", code == 200 and out(dw[1])[-1]["body"].startswith("Sunny's Party: we are on our way to collect the rental."), (v, out(dw[1])[-1]))
+check("collecting has a text of its own", code == 200 and out(dw[1])[-1]["body"].startswith("Sunny's Party: we are on our way to collect the equipment."), (v, out(dw[1])[-1]))
 says("a crew does not read why somebody gets no texts", texts("onway", s=crew, id=quiet_id, leg="out"), 409, "Relay cannot text this customer. Text them from your own phone.")
+# ---- With the store's own words
+write(a, "words", words={"booking": "event", "bookings": "events"})
+v = card()
+check("the page reads as the text will", v["sample"]["task"] == "set up your event" and v["kinds"]["onway"]["text"] == "{store_name}: we are on our way to {task}." and not v["kinds"]["onway"]["edited"], (v["sample"], v["kinds"]))
+own_id, _ = booked(who=dw, first=1, last=2, **route)
+send()
+code, v = texts("onway", s=crew, id=own_id, leg="out")
+check("on our way says what this store calls a booking", code == 200 and out(dw[1])[-1]["body"] == "Sunny's Party: we are on our way to set up your event. Reply STOP to stop.", (v, out(dw[1])[-1:]))
+check("what was sent before reads as it did", of(dw, "body").count("set up your rental") == 1, of(dw, "body"))
+write(a, "words", words={})
+check("and the standard words are back", card()["sample"]["task"] == "set up your rental")
 lost_id, lost = booked(first=1, last=2, **route)
 send()
 had = len(out(lost[1]))

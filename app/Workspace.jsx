@@ -1,6 +1,8 @@
 import { useState, useEffect } from "react";
 import { HOLD_DAYS, holdMayLapse, firstDue, missingCharge } from "./lib";
 import { storeSlug } from "./here";
+import { useWords } from "./useWords";
+import { worded } from "./words";
 export const endpoint = (pub) =>
   pub
     ? "/api?shop&store=" +
@@ -171,6 +173,7 @@ const CrewTie = ({ label, name, crews, value, change }) => (
   </select>
 );
 export function Workspace({ d, go }) {
+  const our = useWords();
   const [w, set] = useState(),
     [message, msg] = useState(""),
     [asked, ask] = useState("Viewer"),
@@ -243,7 +246,7 @@ export function Workspace({ d, go }) {
             target="_blank"
             rel="noreferrer"
           >
-            Preview rental store ↗
+            Preview your store ↗
           </a>
           <details>
             <summary>Add a business</summary>
@@ -308,10 +311,10 @@ export function Workspace({ d, go }) {
               </form>
               <h3>Staff</h3>
               <p>
-                Managers run operations. Clerks manage rentals and customers.
-                Crew see the jobs, what to bring and what is still owed at the
-                door, but no prices, revenue, reports or customer list. Viewers
-                have read access to business records.
+                Managers run operations. Clerks manage {our.bookings} and{" "}
+                {our.people}. Crew see the jobs, what to bring and what is still
+                owed at the door, but no prices, revenue, reports or{" "}
+                {our.person} list. Viewers have read access to business records.
                 {w.crews.length > 0 &&
                   " Choose a crew for someone to show them only that crew’s jobs."}
               </p>
@@ -415,6 +418,7 @@ export function Workspace({ d, go }) {
   );
 }
 export function Cards({ d, o, total }) {
+  const our = useWords();
   const [message, msg] = useState(""),
     [busy, wait] = useState(false);
   // `start` is the amount the prompt offers first; `max` is the most it can be.
@@ -469,7 +473,7 @@ export function Cards({ d, o, total }) {
       <>
         {button("remind", "Email a payment link")}
         <small>
-          The customer can pay from it any time until the booking is paid.
+          The {our.person} can pay from it any time until the booking is paid.
         </small>
       </>
     );
@@ -516,7 +520,7 @@ export function Cards({ d, o, total }) {
           )}
           {!canceled && !!o.deposit && !o.held && holdMayLapse(o) && (
             <p>
-              Card holds last about {HOLD_DAYS} days and this rental ends{" "}
+              Card holds last about {HOLD_DAYS} days and this {our.booking} ends{" "}
               {o.end}, so a hold placed now may lapse before the return.
             </p>
           )}
@@ -576,11 +580,12 @@ export function Cards({ d, o, total }) {
 
 // Owner switch: ask guests to sign the rental agreement right after they book.
 export function Agreements({ d }) {
-  const [busy, wait] = useState(false);
+  const our = useWords(),
+    [busy, wait] = useState(false);
   if (!d.workspace.signing || d.workspace.kind !== "Owner") return null;
   return (
     <details>
-      <summary>Rental agreements</summary>
+      <summary>{our.Booking} agreements</summary>
       <label>
         <input
           type="checkbox"
@@ -605,39 +610,40 @@ export function Agreements({ d }) {
             }
           }}
         />{" "}
-        Ask customers to sign the rental agreement after they book
+        Ask {our.people} to sign the {our.booking} agreement after they book
       </label>
       <p>
         The agreement lists the booking, then your contracts (Settings →
-        Contracts) or, without one, your rental terms. Customers sign it in your
-        store; you can also send it by email from any order.
+        Contracts) or, without one, your {our.booking} terms. {our.People} sign
+        it in your store; you can also send it by email from any order.
       </p>
     </details>
   );
 }
-const agreementText = {
-  sent: "Sent, waiting for the customer",
-  viewed: "The customer opened it",
+const agreementText = worded((our) => ({
+  sent: `Sent, waiting for the ${our.person}`,
+  viewed: `The ${our.person} opened it`,
   signed: "Signed",
-  declined: "The customer declined",
+  declined: `The ${our.person} declined`,
   voided: "Canceled",
   expired: "Expired before it was signed",
-};
-const quoteText = {
-  ...agreementText,
-  sent: "Quote sent, waiting for the customer",
-  viewed: "The customer opened the quote",
+}));
+const quoteText = worded((our) => ({
+  ...agreementText(our),
+  sent: `Quote sent, waiting for the ${our.person}`,
+  viewed: `The ${our.person} opened the quote`,
   signed: "Accepted",
-};
-const paymentText = {
-  pending: "A payment link is on its way to the customer.",
-  sent: "A payment link was emailed to the customer.",
+}));
+const paymentText = worded((our) => ({
+  pending: `A payment link is on its way to the ${our.person}.`,
+  sent: `A payment link was emailed to the ${our.person}.`,
   failed:
     "The payment link could not be created. Create one under Stripe payments.",
-};
+}));
 // The order's rental agreement, or on a draft its quote: status, and sending, checking
 // or canceling it.
 export function Agreement({ d, o }) {
+  const our = useWords();
   const [busy, wait] = useState(false);
   const [message, msg] = useState("");
   if (!d.workspace.signing || !["Owner", "Manager"].includes(d.workspace.kind))
@@ -679,17 +685,21 @@ export function Agreement({ d, o }) {
   return (
     <details>
       <summary>
-        {draft ? "Quote for signature" : quote ? "Quote" : "Rental agreement"}
+        {draft
+          ? "Quote for signature"
+          : quote
+            ? "Quote"
+            : `${our.Booking} agreement`}
       </summary>
       {message && <p role="alert">{message}</p>}
       <p>
         {!a
           ? draft
-            ? "Email this draft as a quote. When the customer signs it, the booking is reserved."
+            ? `Email this draft as a quote. When the ${our.person} signs it, the booking is reserved.`
             : "Not sent yet."
           : inStore
-            ? "Waiting for the customer to sign in the store"
-            : (quote ? quoteText : agreementText)[a.status] +
+            ? `Waiting for the ${our.person} to sign in the store`
+            : (quote ? quoteText : agreementText)(our)[a.status] +
               (a.status === "signed" ? " on " + a.signedAt : "") +
               (a.accepted === "reserved" ? ". The booking is reserved." : "") +
               (a.reason ? ": " + a.reason : "") +
@@ -699,17 +709,20 @@ export function Agreement({ d, o }) {
       </p>
       {unbooked && (
         <p role="alert">
-          The customer accepted, but the booking is not reserved. {a.problem}
+          The {our.person} accepted, but the booking is not reserved.{" "}
+          {a.problem}
         </p>
       )}
       {a?.accepted === "reserved" && a.problem && (
         <p role="alert">{a.problem}</p>
       )}
-      {a?.payment && paymentText[a.payment] && <p>{paymentText[a.payment]}</p>}
+      {a?.payment && paymentText(our)[a.payment] && (
+        <p>{paymentText(our)[a.payment]}</p>
+      )}
       {a?.outdated && !unbooked && (
         <p role="alert">
-          The booking changed after this was sent. Send an updated one if the
-          customer should sign the new terms.
+          The booking changed after this was sent. Send an updated one if the{" "}
+          {our.person} should sign the new terms.
         </p>
       )}
       {draft &&

@@ -36,12 +36,13 @@ import {
 import { clockText } from "../app/lib.js";
 import { phoneText, startsOf, tollFree } from "../app/phone.js";
 import {
-  cleanWords,
+  cleanText,
   fillText,
   ownKinds,
   textSample,
   textSetup,
 } from "../app/texts.js";
+import { words } from "../app/words.js";
 const ours = (url, space) => url === hookUrl(space);
 const hourText = (h) =>
   clockText(String(h).padStart(2, "0") + ":00").replace(":00", "");
@@ -55,6 +56,7 @@ const sampleOf = (w, r) =>
       "/balance?store=" +
       w.slug +
       "#1024.a1b2c3d4e5f6",
+    our: words(w.data.settings),
   });
 // A time in the store's own zone.
 export const timeText = (w, at) =>
@@ -73,6 +75,7 @@ const lastTest = (c, space) =>
   );
 async function view(c, w, r) {
   const name = w.data.settings.name,
+    our = words(w.data.settings),
     { why } = standing(r?.data),
     policies = home(w) + (own(w) ? "/policies" : "/policies?store=" + w.slug),
     // What Twilio's own form asks before it approves a number.
@@ -80,9 +83,9 @@ async function view(c, w, r) {
       "Use case": "Account notifications",
       "What you send":
         name +
-        " sends rental customers texts about their own booking: confirmation, a reminder the day before, on our way, a late return, and a balance due. No marketing.",
+        ` texts its ${our.people} about their own booking: confirmation, a reminder the day before, on our way, a late return, and a balance due. No marketing.`,
       "How people agree":
-        "Customers tick a box that is not ticked beforehand on our booking page " +
+        `${our.People} tick a box that is not ticked beforehand on our booking page ` +
         storeLink(w) +
         ", or tell our staff, who record when and how.",
       "Sample text 1": sample(w, r, "confirmed"),
@@ -108,7 +111,7 @@ async function view(c, w, r) {
           ? "Texts go out from " + number + " between " + hours + "."
           : "Texts wait because your store is offline. Open Business to bring it back."
         : r.state === "paused"
-          ? "Texts are paused. Nothing goes out, and customers are not asked about texts."
+          ? `Texts are paused. Nothing goes out, and ${our.people} are not asked about texts.`
           : r.state === "waiting"
             ? waits[why]
             : r.problem,
@@ -123,11 +126,13 @@ async function view(c, w, r) {
     // Only owners of a store in a country Relay cannot place see this.
     country: startsOf(countryOf(w))
       ? ""
-      : "Relay does not know how phone numbers in your country begin, so customers are not asked about texts. Write your country in English under Business, Business profile.",
+      : `Relay does not know how phone numbers in your country begin, so ${our.people} are not asked about texts. Write your country in English under Business, Business profile.`,
     // Twilio cannot reach a Relay that runs on the owner's own computer.
     local: local(),
     sample: sampleOf(w, r),
-    kinds: Object.fromEntries(ownKinds.map((k) => [k, textSetup(r.data, k)])),
+    kinds: Object.fromEntries(
+      ownKinds.map((k) => [k, textSetup(r.data, k, our)]),
+    ),
     test: test && {
       ref: test.ref,
       phone: phoneText(test.phone),
@@ -137,11 +142,15 @@ async function view(c, w, r) {
     },
   };
 }
-const sample = (w, r, kind) =>
-  fillText(kind, textSetup(r?.data, kind).text, {
-    ...sampleOf(w, r),
-    first_name: "[Name]",
-  });
+const sample = (w, r, kind) => {
+  const our = words(w.data.settings);
+  return fillText(
+    kind,
+    textSetup(r?.data, kind, our).text,
+    { ...sampleOf(w, r), first_name: "[Name]" },
+    our,
+  );
+};
 
 const SID = /^AC[0-9a-f]{32}$/i;
 // What the owner is told when Twilio refuses or does not answer while they wait.
@@ -346,13 +355,14 @@ const ops = {
     need(ownKinds.includes(b.kind), "Choose a text.", 400);
     await lock(async (c, w, r) => {
       need(r && r.state !== "off", "Connect Twilio first.", 409);
-      const before = textSetup(r.data, b.kind),
+      const our = words(w.data.settings),
+        before = textSetup(r.data, b.kind, our),
         text =
           b.text === undefined
             ? before.edited
               ? before.text
               : ""
-            : cleanWords(b.kind, b.text, sampleOf(w, r)),
+            : cleanText(b.kind, b.text, sampleOf(w, r), our),
         on = b.on === undefined ? before.on : !!b.on;
       await put(c, w.id, "texts", {
         data: {

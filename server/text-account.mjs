@@ -15,6 +15,7 @@ import {
   textProblem,
 } from "./twilio.mjs";
 import { phoneText, tollFree } from "../app/phone.js";
+import { words } from "../app/words.js";
 const HOUR = 3600000;
 // The row and what opens the account. Throws when the key it was sealed with has changed.
 export const account = async (c, space) => {
@@ -110,7 +111,7 @@ export async function learn(c, w, r, change, { quiet, ...more } = {}) {
       c,
       w,
       "Texts are on",
-      "Texts to your customers go out from " +
+      `Texts to your ${words(w.data.settings).people} go out from ` +
         phoneText(data.number) +
         " from now on. You can change the words in Connections: " +
         process.env.RELAY_ORIGIN +

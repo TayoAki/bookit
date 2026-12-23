@@ -1,12 +1,14 @@
 // Photos and files as every screen names and addresses them, and how a browser sends one.
-export const KINDS = {
+import { worded, words } from "./words.js";
+export const kindsFor = worded((our) => ({
   setup: "Setup photo",
   damage: "Damage photo",
   certificate: "Certificate of insurance",
   permit: "Permit",
   other: "Other",
-  answer: "From the customer",
-};
+  answer: `From the ${our.person}`,
+}));
+export const KINDS = kindsFor(words());
 const isPdf = (name) => /\.pdf$/i.test(name || "");
 // What a file is kept as. A PDF is no photo, whatever was chosen for the pictures with it.
 export const kindOf = (kind, name) =>

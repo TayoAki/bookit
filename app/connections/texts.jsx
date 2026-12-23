@@ -8,8 +8,9 @@ import {
   ownKinds,
   straight,
   STOP,
-  textKinds,
+  textKindsFor,
 } from "../texts";
+import { useWords } from "../useWords";
 
 // What to tell Twilio, which wants to know before it lets a number send.
 function ForTwilio({ form }) {
@@ -240,14 +241,15 @@ function Test({ v, act, busy, refresh }) {
 // One text: a switch, how it reads, and its words. What somebody types stays theirs until
 // they save it, whatever else on the page is saved meanwhile.
 function Moment({ kind, v, act, busy, note }) {
-  const setup = v.kinds[kind],
-    { name, when, fields, text: standard } = textKinds[kind],
+  const our = useWords(),
+    setup = v.kinds[kind],
+    { name, when, fields, text: standard } = textKindsFor(our)[kind],
     [draft, write] = useState(null),
     area = useRef(),
     caret = useRef(null),
     id = useId(),
     text = draft ?? setup.text,
-    reads = fillText(kind, text, v.sample);
+    reads = fillText(kind, text, v.sample, our);
   useEffect(() => {
     if (caret.current === null) return;
     area.current?.setSelectionRange(caret.current, caret.current);

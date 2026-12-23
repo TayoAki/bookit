@@ -2,6 +2,7 @@
 // figures come from taxReport() in figures.js; the screen and both files show the same cents.
 import { useMemo, useState } from "react";
 import { taxReport } from "./figures";
+import { useWords } from "./useWords";
 const month = (v) =>
   new Date(v + "-15T12:00:00").toLocaleDateString("en-US", {
     month: "long",
@@ -28,7 +29,8 @@ export default function SalesTax({
   to,
   wrong,
 }) {
-  const [basis, count] = useState("Rental date"),
+  const our = useWords(),
+    [basis, count] = useState("Rental date"),
     [group, sort] = useState("Postal code"),
     paid = basis === "Payment date",
     r = useMemo(
@@ -86,7 +88,7 @@ export default function SalesTax({
       [
         "Payment date",
         "Booking",
-        "Customer",
+        our.Person,
         "Method",
         "Postal code",
         "Area",
@@ -119,8 +121,8 @@ export default function SalesTax({
       file("Sales tax bookings"),
       [
         "Booking",
-        "Customer",
-        "Rental date",
+        our.Person,
+        `${our.Booking} date`,
         "Status",
         "Postal code",
         "Area",
@@ -174,7 +176,7 @@ export default function SalesTax({
               <label>
                 Count by
                 <select value={basis} onChange={(e) => count(e.target.value)}>
-                  <option>Rental date</option>
+                  <option value="Rental date">{our.Booking} date</option>
                   <option>Payment date</option>
                 </select>
               </label>

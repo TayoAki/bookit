@@ -24,9 +24,11 @@ import {
   escapeHtml as esc,
   firstName,
   HOURS,
+  kindsFor,
   noLinks,
   plain,
 } from "../app/emails.js";
+import { words } from "../app/words.js";
 import { ensureContact } from "./contacts.mjs";
 
 const LETTERS =
@@ -235,7 +237,8 @@ export function letter(
   },
 ) {
   const s = w.data.settings,
-    known = emailKinds[kind],
+    our = words(s),
+    known = kindsFor(our)[kind],
     { subject, body } = wording || emailSetup(w, kind),
     fill = { ...emailValues(w, o, person), ...values },
     about = (details ?? (o ? facts(w, o, back) : "")) || "",
@@ -249,7 +252,7 @@ export function letter(
       .join(", "),
     why =
       known.why ||
-      "You get this because you rented from us, asked us about a rental or signed up for our emails.";
+      `You get this because you booked with us, asked us about ${our.a("booking")} or signed up for our emails.`;
   const text = [
     emailText(body, fill),
     note,
@@ -269,7 +272,8 @@ export function letter(
       live.logo &&
       w.config.published === true &&
       process.env.RELAY_ORIGIN + "/files?id=" + live.logo,
-    font = "font-family:Arial,Helvetica,sans-serif;",
+    // A word that is too long for a phone breaks, or the whole email gets wider than it.
+    font = "font-family:Arial,Helvetica,sans-serif;word-break:break-word;",
     rows = (list) => list.map(esc).join("<br>");
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(title)}</title></head>
 <body style="margin:0;padding:0;background:#f3f5f8">

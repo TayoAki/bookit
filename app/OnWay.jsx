@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import * as I from "lucide-react";
 import { date } from "./lib";
+import { useWords } from "./useWords";
 // What was sent from this page, until the server's next answer has it too.
 const told = new Map();
 // How far a text has come. Of two answers the further one is the newer.
@@ -38,7 +39,8 @@ export async function askTexts(path, body) {
 }
 export const went = (v) => ["sending", "sent", "delivered"].includes(v?.state);
 export default function OnWay({ d, o, leg, person, phone }) {
-  const key = [d.workspace.space, o.id, leg, date()].join("/"),
+  const our = useWords(),
+    key = [d.workspace.space, o.id, leg, date()].join("/"),
     [sent, set] = useState(() => told.get(key)),
     [asked, count] = useState(0),
     [busy, wait] = useState(false),
@@ -94,7 +96,9 @@ export default function OnWay({ d, o, leg, person, phone }) {
             ", this is " +
             d.settings.name +
             ". We are on our way to " +
-            (leg === "out" ? "set up your rental." : "collect the rental."),
+            (leg === "out"
+              ? `set up your ${our.booking}.`
+              : `collect the ${our.things}.`),
         )
       }
     >

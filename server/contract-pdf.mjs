@@ -5,8 +5,9 @@
 // A block becomes a list of items: { h, draw(x, top) } for a line of text, { h } for
 // space, plus `keep` on a heading's lines, which stay with what follows. Tables lay their
 // cells out the same way and break between rows, or inside a row taller than a page.
-import { contractFields, fieldValue, tableGrid } from "../app/contract.js";
-import { W, M, ink, line, shade } from "./pdf-writer.mjs";
+import { fieldsFor, fieldValue, tableGrid } from "../app/contract.js";
+import { words } from "../app/words.js";
+import { W, M, line, shade } from "./pdf-writer.mjs";
 
 const TEXT = 10,
   CELL = 9.5,
@@ -56,6 +57,7 @@ const number = (n, type) =>
   })[type] + ".";
 
 export function printContract(pen, body, booking, missing = new Set()) {
+  const fields = fieldsFor(words(booking.store));
   const runs = (node, bold) =>
     (node.content || []).map((n) => {
       const on = (m) => n.marks?.some((v) => v.type === m);
@@ -70,7 +72,7 @@ export function printContract(pen, body, booking, missing = new Set()) {
         const value = fieldValue(n.attrs.name, booking)
           .replace(/\s+/g, " ")
           .trim();
-        if (!value) missing.add(contractFields[n.attrs.name]);
+        if (!value) missing.add(fields[n.attrs.name]);
         return { ...style, text: value || BLANK };
       }
       return { ...style, text: n.text.replaceAll("\n", " ") };

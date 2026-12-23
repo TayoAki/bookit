@@ -81,6 +81,9 @@ import { cartFrom, cartHint, workday } from "./cart";
 import KeepCart, { useKeptCart } from "./KeepCart";
 import { SignupForm, SignupPopup } from "./Signup";
 import { offersText } from "./emails";
+import { heading, ownHeading, words, worded } from "./words";
+import { Words } from "./useWords";
+import WordSettings from "./Words";
 // Only the owner opens this, so its editor is not part of the page everyone loads.
 const ContractEditor = dynamic(() => import("./ContractEditor"), {
   ssr: false,
@@ -118,6 +121,13 @@ const names = [
   "Automations",
   "Connections",
 ];
+// Pages and dialogs have fixed names: they stand in links (#Customers) and the code asks for
+// them. Where a store reads one in its own words, this is what it reads.
+const titlesFor = worded((our) => ({
+  Customers: our.People,
+  Customer: our.Person,
+  "Your rental": `Your ${our.booking}`,
+}));
 const icons = [
   I.LayoutDashboard,
   I.ClipboardList,
@@ -334,8 +344,8 @@ export default function App({ shop: own }) {
       }
       if (!res.ok) throw Error((await res.json()).error);
       const data = await res.json();
-      if (pub && data.settings.siteDesign?.title)
-        document.title = data.settings.siteDesign.title;
+      if (pub)
+        document.title = data.settings.siteDesign?.title || data.settings.name;
       if (pub && data.settings.siteDesign?.icon) {
         const link = document.createElement("link");
         link.rel = "icon";
@@ -402,7 +412,7 @@ export default function App({ shop: own }) {
         const link = cartFrom(location.hash, data);
         if (data.settings.open) {
           if (link) inCart({ ...link.cart, discount: 0, applied: "" });
-          show("Your rental", { hint: cartHint(link) });
+          show("Your rental", { hint: cartHint(link, words(data.settings)) });
         }
         history.replaceState(null, "", location.pathname + location.search);
       }
@@ -413,7 +423,7 @@ export default function App({ shop: own }) {
     } catch (e) {
       error(
         e.message ||
-          "Could not load the rental desk. Check your connection and retry.",
+          "Could not load this page. Check your connection and retry.",
       );
     }
   }
@@ -649,12 +659,15 @@ export default function App({ shop: own }) {
       if (!shop) modal("");
       load();
     });
+  const our = words(d?.settings),
+    titled = (name) => titlesFor(our)[name] || name,
+    inWords = (page) => <Words value={our}>{page}</Words>;
   if (!d)
     return (
       <main className="entry">
         <article>
           {!own && <Logo />}
-          {locked ? <SignIn /> : !err && <p role="status">Loading rentals…</p>}
+          {locked ? <SignIn /> : !err && <p role="status">Loading…</p>}
           {warning}
         </article>
       </main>
@@ -956,10 +969,8 @@ export default function App({ shop: own }) {
                 .filter(([n]) => n)
                 .map(([n, unit]) => n + " " + unit + (n === 1 ? "" : "s"))
                 .join(" ")
-            : billDays(r) +
-              " rental " +
-              (billDays(r) === 1 ? "day" : "days")}{" "}
-          · {count} {count === 1 ? "item" : "items"}
+            : billDays(r) + (billDays(r) === 1 ? " day" : " days")}{" "}
+          · {our.count(count, "thing")}
         </small>
         <dl>
           {[
@@ -1143,7 +1154,9 @@ export default function App({ shop: own }) {
     return { r, now, all, open };
   };
   if (!shop && d.workspace.kind === "Crew")
-    return <Crew {...{ d, send, busy, money, warning, notice, form }} />;
+    return inWords(
+      <Crew {...{ d, send, busy, money, warning, notice, form }} />,
+    );
   if (shop) {
     const { r, now, all, open } = bill(),
       // A quote can be for a place the store has no delivery price for.
@@ -1164,7 +1177,7 @@ export default function App({ shop: own }) {
           a price to accept.
         </p>
       );
-    return (
+    return inWords(
       <main
         className={
           "shop tenant " +
@@ -1209,7 +1222,7 @@ export default function App({ shop: own }) {
         {!receipt && (
           <section className="siteHero">
             <div>
-              <h1>{s.siteDesign?.heading || s.headline || "Rent equipment"}</h1>
+              <h1>{s.siteDesign?.heading || ownHeading(s) || heading(our)}</h1>
               {(s.siteDesign?.hero || s.message) && (
                 <p>{s.siteDesign?.hero || s.message}</p>
               )}
@@ -1279,7 +1292,7 @@ export default function App({ shop: own }) {
                         money(d.card.amount) +
                         " to hold your date. The other " +
                         money(d.card.full - d.card.amount) +
-                        " is due before your rental."
+                        ` is due before your ${our.booking}.`
                       : "Pay now to hold your date."
                     : "Contact " +
                       s.email +
@@ -1312,7 +1325,9 @@ export default function App({ shop: own }) {
                   </div>
                 )}
                 {d.card && <Secure store={s.name} />}
-                <button onClick={() => confirm(null)}>Browse equipment</button>
+                <button onClick={() => confirm(null)}>
+                  Browse {our.things}
+                </button>
               </article>
             ) : (
               <>
@@ -1402,9 +1417,12 @@ export default function App({ shop: own }) {
                     />
                   ))}
                 </div>
-                {!products.length && <Empty>No equipment listed yet.</Empty>}
+                {!products.length && <Empty>No {our.things} listed yet.</Empty>}
                 {m === "Your rental" && (
-                  <Modal title={asking ? "Ask for a quote" : m} close={close}>
+                  <Modal
+                    title={asking ? "Ask for a quote" : titled(m)}
+                    close={close}
+                  >
                     {s.accounts === "Checkout" && !d.profile ? (
                       <>
                         <p>
@@ -1479,7 +1497,7 @@ export default function App({ shop: own }) {
                               if (!rec.length && !kits.length) return null;
                               return (
                                 <article>
-                                  <b>Recommended with your rental</b>
+                                  <b>Recommended for your {our.booking}</b>
                                   {rec.map((p) => (
                                     <button
                                       type="button"
@@ -1655,7 +1673,7 @@ export default function App({ shop: own }) {
                                 }
                               />
                               <label>
-                                Rental notes
+                                {our.Booking} notes
                                 <textarea name="note" maxLength={1500} />
                               </label>
                               {/* Nobody sees it. A robot that fills in every field
@@ -1715,10 +1733,10 @@ export default function App({ shop: own }) {
                                     <>
                                       <b>Booking deposit {money(now)}</b> holds
                                       your date. The other {money(all - now)} is
-                                      due before your rental.
+                                      due before your {our.booking}.
                                     </>
                                   ) : (
-                                    "Nothing to pay now. The total is due before your rental."
+                                    `Nothing to pay now. The total is due before your ${our.booking}.`
                                   )}
                                 </p>
                               )}
@@ -1754,7 +1772,7 @@ export default function App({ shop: own }) {
                                   >
                                     {d.hold
                                       ? "Release hold"
-                                      : "Hold items for 10 minutes"}
+                                      : `Hold ${our.items} for 10 minutes`}
                                   </button>
                                   {d.hold && (
                                     <small>
@@ -1782,7 +1800,7 @@ export default function App({ shop: own }) {
                                       required
                                       name="accepted"
                                     />
-                                    I accept the rental terms
+                                    I accept the {our.booking} terms
                                   </label>
                                 </>
                               )}
@@ -1832,7 +1850,7 @@ export default function App({ shop: own }) {
                               )}
                             </>
                           ) : (
-                            <Empty action={close} text="Browse equipment">
+                            <Empty action={close} text={`Browse ${our.things}`}>
                               Your cart is empty.
                             </Empty>
                           )}
@@ -1845,7 +1863,7 @@ export default function App({ shop: own }) {
             )}
           </>
         )}
-        {picked > 0 && !receipt && s.open && !m && (
+        {picked > 0 && !receipt && s.open && (
           <div className="cartBar">
             <span>
               <b>
@@ -1857,7 +1875,7 @@ export default function App({ shop: own }) {
                 )}
               </b>
               <small>
-                {picked} {picked === 1 ? "item" : "items"}
+                {our.count(picked, "thing")}
                 {(cart.delivery || s.tax > 0) &&
                   ", before " +
                     [cart.delivery && "delivery", s.tax > 0 && "tax"]
@@ -1911,7 +1929,7 @@ export default function App({ shop: own }) {
           {s.siteDesign?.footer && <p>{s.siteDesign.footer}</p>}
           <small>Bookings by Relay</small>
         </footer>
-      </main>
+      </main>,
     );
   }
   const queue = activeOrders.filter(
@@ -1933,7 +1951,7 @@ export default function App({ shop: own }) {
   function stats() {
     let metrics = [
       ["Revenue", money(collected), I.Wallet, "Last 30 days"],
-      ["On rent", inUse.length, I.Box, "Active orders"],
+      ["Out", inUse.length, I.Box, "Active orders"],
       [
         handing[0],
         queue.filter((o) => o.status === "Reserved").length,
@@ -1997,7 +2015,9 @@ export default function App({ shop: own }) {
     return (
       <article className="schedule">
         <div className="row between head">
-          <h2>{full ? "Equipment schedule" : "Rental schedule"}</h2>
+          <h2>
+            {full ? `Schedule of ${our.things}` : `${our.Booking} schedule`}
+          </h2>
           <div className="row controls">
             <button onClick={() => shift(window.innerWidth < 720 ? 0 : -2)}>
               Today
@@ -2019,7 +2039,7 @@ export default function App({ shop: own }) {
         <div className="scroll">
           <div className="grid">
             <div className="track days">
-              <div>Equipment</div>
+              <div>{our.Things}</div>
               {week.map((a) => (
                 <div className={a === today ? "today" : ""} key={a}>
                   {fmt(a, { weekday: "short" })} <b>{Number(a.slice(-2))}</b>
@@ -2151,7 +2171,7 @@ export default function App({ shop: own }) {
           </div>
         </div>
         {!shown.length && (
-          <Empty action={() => search("")}>No matching equipment.</Empty>
+          <Empty action={() => search("")}>No matching {our.things}.</Empty>
         )}
         <div className="row between legend">
           <div className="row">
@@ -2185,9 +2205,10 @@ export default function App({ shop: own }) {
         <table className={"cards " + kind}>
           <thead>
             <tr>
-              {head.map((h) => (
+              {/* By place: a store's own word can be the name of another column. */}
+              {head.map((h, i) => (
                 <th
-                  key={h}
+                  key={i}
                   className={["Total", "Balance"].includes(h) ? "num" : ""}
                 >
                   {h}
@@ -2223,7 +2244,7 @@ export default function App({ shop: own }) {
   }
   function orderTable(rows, none) {
     return table(
-      ["Order", "Customer", "Rental period", "Status", "Total", "Balance"],
+      ["Order", our.Person, "Dates", "Status", "Total", "Balance"],
       rows.map((o) => (
         <tr key={o.id} onClick={() => detail(o)}>
           <td>
@@ -2265,7 +2286,7 @@ export default function App({ shop: own }) {
       "relay-orders",
       [
         "Order",
-        "Customer",
+        our.Person,
         "Start",
         "Return",
         "Status",
@@ -2297,7 +2318,13 @@ export default function App({ shop: own }) {
         type="search"
         aria-label="Filter"
         placeholder={
-          "Find " + (tab === "Schedule" ? "equipment" : tab.toLowerCase()) + "…"
+          "Find " +
+          (tab === "Schedule"
+            ? our.things
+            : tab === "Customers"
+              ? our.people
+              : tab.toLowerCase()) +
+          "…"
         }
         value={q}
         onChange={(e) => search(e.target.value)}
@@ -2338,7 +2365,7 @@ export default function App({ shop: own }) {
         "Settings saved",
       ),
     <>
-      <h2>Rental business</h2>
+      <h2>{our.Booking} business</h2>
       <button type="button" onClick={() => show("Workspace")}>
         Workspace and staff
       </button>
@@ -2404,14 +2431,15 @@ export default function App({ shop: own }) {
         </label>
       </div>
       <label>
-        Rental terms
+        {our.Booking} terms
         <textarea name="terms" defaultValue={s.terms} />
       </label>
       {d.workspace.kind === "Owner" && (
         <div className="row between">
           <small>
-            Customers accept these at checkout. For agreements and quotes, you
-            can write full contracts with headings, tables and booking details.
+            {our.People} accept these at checkout. For agreements and quotes,
+            you can write full contracts with headings, tables and booking
+            details.
           </small>
           <button
             type="button"
@@ -2422,6 +2450,7 @@ export default function App({ shop: own }) {
           </button>
         </div>
       )}
+      <WordSettings {...{ d, send, busy }} />
       <RuleLibrary key={"rules" + d.rev} d={d} money={money} />
       <Templates key={d.rev} d={d} money={money} />
       <AccountSettings d={d} />
@@ -2467,7 +2496,7 @@ export default function App({ shop: own }) {
                     {
                       rank: 1,
                       text:
-                        "Customers get no delivery price. " +
+                        `${our.People} get no delivery price. ` +
                         d.workspace.priceless,
                       open: () => go("Settings"),
                     },
@@ -2504,7 +2533,7 @@ export default function App({ shop: own }) {
               })),
               ...(d.expiring || []).map(({ order, expires }) => ({
                 rank: 3,
-                text: `Certificate for #${order} runs out ${fmt(expires)}, before the rental ends. Add a new one.`,
+                text: `Certificate for #${order} runs out ${fmt(expires)}, before the ${our.booking} ends. Add a new one.`,
                 open: () => detail(d.orders.find((o) => o.id === order)),
               })),
             ]}
@@ -2537,7 +2566,7 @@ export default function App({ shop: own }) {
           <div className="cbcharts">
             <article className="trend">
               <div className="row between">
-                <h2>Rental revenue</h2>
+                <h2>{our.Booking} revenue</h2>
                 <small>Last 30 days · by start date</small>
               </div>
               <div className="bars">
@@ -2582,7 +2611,7 @@ export default function App({ shop: own }) {
                   <span>Active orders</span>
                 </div>
                 <div>
-                  <b>On rent</b>
+                  <b>Out</b>
                   <strong>{inUse.length}</strong>
                   <b>Other active</b>
                   <strong>{activeOrders.length - inUse.length}</strong>
@@ -2597,13 +2626,16 @@ export default function App({ shop: own }) {
         <>
           <div className="row between viewBar">
             <div className="segments">
-              {["Equipment", "Delivery run"].map((v) => (
+              {Object.entries({
+                Equipment: our.Things,
+                "Delivery run": "Delivery run",
+              }).map(([v, label]) => (
                 <button
                   key={v}
                   className={v === view ? "on" : ""}
                   onClick={() => look(v)}
                 >
-                  {v}
+                  {label}
                 </button>
               ))}
             </div>
@@ -2666,11 +2698,9 @@ export default function App({ shop: own }) {
           )}
           {tab === "Customers" && (
             <button
-              onClick={() =>
-                download("customers", ...customerSheet(d, clients))
-              }
+              onClick={() => download(our.people, ...customerSheet(d, clients))}
             >
-              Export customers
+              Export {our.people}
             </button>
           )}
           {tab === "Inventory" && (
@@ -2714,7 +2744,7 @@ export default function App({ shop: own }) {
           <OrderTools {...{ list, orderTable, d, money }} />
         ) : tab === "Inventory" ? (
           table(
-            ["Equipment", "Category", "Rate", "Stock", "Free today", "Store"],
+            [our.Things, "Category", "Rate", "Stock", "Free today", "Store"],
             gear.map((p) => (
               <tr key={p.id} onClick={() => item(p)}>
                 <td>
@@ -2783,7 +2813,7 @@ export default function App({ shop: own }) {
               <input type="checkbox" />
               <span>
                 {lineText(l)}
-                {l.keep && <small>Stays with the customer</small>}
+                {l.keep && <small>Stays with the {our.person}</small>}
               </span>
             </label>
           ))}
@@ -2830,7 +2860,7 @@ export default function App({ shop: own }) {
           <input
             data-focus
             aria-label="Search records"
-            placeholder="Search orders, gear, customers"
+            placeholder={`Search orders, ${our.things}, ${our.people}`}
             value={x.q}
             onChange={(e) => patch({ q: e.target.value })}
           />
@@ -2891,14 +2921,14 @@ export default function App({ shop: own }) {
               id: x.id,
               op: "customer",
             },
-            "Customer saved",
+            `${our.Person} saved`,
           ),
         <>
           {worth && <CustomerValue v={worth} money={money} />}
           {customerFields}
           <CustomerTerms person={x} />
           <label>
-            Customer discount (%)
+            {our.Person} discount (%)
             <input
               name="discount"
               type="number"
@@ -2909,7 +2939,7 @@ export default function App({ shop: own }) {
             />
           </label>
           <label>
-            Customer tags
+            {our.Person} tags
             <input name="tags" defaultValue={x.tags} />
           </label>
           {d.workspace.kind === "Owner" && (
@@ -2917,7 +2947,7 @@ export default function App({ shop: own }) {
               <Access {...{ d, x, send }} />
               {x.id && (
                 <details>
-                  <summary>Customer privacy</summary>
+                  <summary>{our.Person} privacy</summary>
                   <p>
                     Removes contact details, account access, draft documents and
                     the files on their orders. Finalized documents, audit
@@ -2933,7 +2963,7 @@ export default function App({ shop: own }) {
                         return error(e.message);
                       }
                       const a = document.createElement("a");
-                      a.download = "customer-" + x.id + ".json";
+                      a.download = our.person + "-" + x.id + ".json";
                       a.href = URL.createObjectURL(
                         new Blob([
                           JSON.stringify(
@@ -2958,7 +2988,7 @@ export default function App({ shop: own }) {
                       setTimeout(() => URL.revokeObjectURL(a.href), 3000);
                     }}
                   >
-                    Export customer data
+                    Export {our.person} data
                   </button>
                   <button
                     className="danger"
@@ -2978,13 +3008,13 @@ export default function App({ shop: own }) {
                         send({ op: "erase", id: x.id }, "Profile anonymized");
                     }}
                   >
-                    Anonymize customer
+                    Anonymize {our.person}
                   </button>
                 </details>
               )}
             </>
           )}
-          {submit("Save customer")}
+          {submit(`Save ${our.person}`)}
           {remove("customer")}
           {x.id && (
             <>
@@ -3108,7 +3138,7 @@ export default function App({ shop: own }) {
           </div>
           <p>
             {/* What customers read, so the owner sees what the choices above do. */}
-            Customers see{" "}
+            {our.People} see{" "}
             <b>
               {money(x.rate || 0)}
               {period({ ...x, unit: x.unit?.trim() })}
@@ -3265,13 +3295,13 @@ export default function App({ shop: own }) {
                 defaultValue={(x.replace || 0) / 100}
               />
               <small>
-                Filled in for you when an order comes back short. Customers do
-                not see it before that.
+                Filled in for you when an order comes back short. {our.People}{" "}
+                do not see it before that.
               </small>
             </label>
           )}
           <label>
-            What the customer should have ready
+            What the {our.person} should have ready
             <textarea
               name="prep"
               maxLength={500}
@@ -3385,15 +3415,15 @@ export default function App({ shop: own }) {
         () => save(drafting),
         <>
           <label>
-            Customer
+            {our.Person}
             <select
               required
               data-focus
               value={x.c}
               onChange={(e) => patch({ c: +e.target.value })}
             >
-              <option value="">Select customer</option>
-              <option value="-1">+ New customer</option>
+              <option value="">Select {our.person}</option>
+              <option value="-1">+ New {our.person}</option>
               {people.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
@@ -3460,12 +3490,12 @@ export default function App({ shop: own }) {
                 checked={!!x.rush}
                 onChange={(e) => patch({ rush: e.target.checked })}
               />
-              Allow less time between rentals
+              Allow less time between {our.bookings}
             </label>
           )}
           <input
-            placeholder="Find equipment or scan barcode"
-            aria-label="Find equipment"
+            placeholder={`Find ${our.things} or scan barcode`}
+            aria-label={`Find ${our.things}`}
             value={x.find || ""}
             onChange={(e) => patch({ find: e.target.value })}
             onKeyDown={(e) => {
@@ -3531,7 +3561,7 @@ export default function App({ shop: own }) {
               <option value="">All products</option>
               <option>On this order</option>
               <option>Services</option>
-              <option>Rental products</option>
+              <option>Everything but services</option>
             </select>
             <select
               aria-label="Collection filter"
@@ -3756,7 +3786,7 @@ export default function App({ shop: own }) {
           </label>
           <small>
             To give some or all of it back, refund it from the order first, then
-            cancel. The customer is emailed what you choose.
+            cancel. The {our.person} is emailed what you choose.
           </small>
           {submit("Cancel order")}
         </>,
@@ -3804,7 +3834,7 @@ export default function App({ shop: own }) {
         )}
         {active(x) && blocked(d, x) && (
           <small>
-            Equipment is tied up from {when(blocked(d, x).from)} to{" "}
+            Tied up from {when(blocked(d, x).from)} to{" "}
             {when(blocked(d, x).until)}, with setup, travel and cleaning.
           </small>
         )}
@@ -3819,7 +3849,7 @@ export default function App({ shop: own }) {
               <Art p={prod(l.id)} />
               <span className="grow">
                 {lineText(l)}
-                {l.keep && <small>Stays with the customer</small>}
+                {l.keep && <small>Stays with the {our.person}</small>}
               </span>
               {money(lineTotal(l, x))}
             </div>
@@ -3830,7 +3860,7 @@ export default function App({ shop: own }) {
             <b>Some of this order did not come back.</b>
             <span>
               The crew counted {x.missing.map(lineText).join(", ")} missing or
-              broken. The customer has not been charged.
+              broken. The {our.person} has not been charged.
             </span>
           </div>
         )}
@@ -3898,7 +3928,7 @@ export default function App({ shop: own }) {
         {openBalance(x) > 0 && !asks(x) && (
           <small className="screenOnly">
             You refunded {money(givenBack(x))}, so that much is open again.
-            Relay does not remind the customer of it.
+            Relay does not remind the {our.person} of it.
             {["Requested", "Reserved"].includes(x.status) &&
               " If they do not owe it, lower the price with Edit order."}
           </small>
@@ -3917,7 +3947,7 @@ export default function App({ shop: own }) {
                 className="primary"
                 onClick={() => show("Count back in #" + x.id, x)}
               >
-                Return equipment
+                Return {our.things}
               </button>
             )}
             {x.status === "Returned" && returnable(x) && (
@@ -4050,7 +4080,7 @@ export default function App({ shop: own }) {
       </>
     );
   }
-  return (
+  return inWords(
     <div className="layout">
       {drawer && (
         <button
@@ -4090,7 +4120,7 @@ export default function App({ shop: own }) {
                   onClick={() => go(n)}
                 >
                   <Icon />
-                  {n}
+                  <span>{titled(n)}</span>
                   {i === 1 && pending > 0 && <em>{pending}</em>}
                   {i === 6 && <I.ArrowUpRight size={15} />}
                   {n === "Connections" && trouble.length > 0 && (
@@ -4153,7 +4183,7 @@ export default function App({ shop: own }) {
         <div className="body">
           <div className="row title between">
             <div>
-              <h1>{tab}</h1>
+              <h1>{titled(tab)}</h1>
               {tab === "Overview" && (
                 <p>
                   {fmt(today, {
@@ -4191,7 +4221,7 @@ export default function App({ shop: own }) {
                 {tab === "Inventory"
                   ? "New item"
                   : tab === "Customers"
-                    ? "New customer"
+                    ? `New ${our.person}`
                     : "New order"}
               </button>
             )}
@@ -4226,7 +4256,7 @@ export default function App({ shop: own }) {
                 onClick={() => go(n)}
               >
                 <Icon />
-                {n}
+                <span>{titled(n)}</span>
                 {n === "Orders" && pending > 0 && <em>{pending}</em>}
               </button>
             );
@@ -4237,7 +4267,7 @@ export default function App({ shop: own }) {
         </button>
       </div>
       {m && m !== "Workspace" && (
-        <Modal key={m + "-" + x.id} title={m} close={close}>
+        <Modal key={m + "-" + x.id} title={titled(m)} close={close}>
           {dialog()}
         </Modal>
       )}
@@ -4247,7 +4277,7 @@ export default function App({ shop: own }) {
           {notice}
         </div>
       )}
-    </div>
+    </div>,
   );
 }
 function ExtraLines({ rows, update }) {

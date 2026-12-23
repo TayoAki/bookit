@@ -4,12 +4,20 @@ import { pool } from "../../server/db.mjs";
 import { row } from "../../server/connections.mjs";
 import { asksTexts } from "../../server/texts.mjs";
 import { counting } from "../../server/stats.mjs";
+import { words } from "../words";
 import Choice from "./Choice";
-export default async function Policies({ searchParams }) {
-  const query = await searchParams,
-    w = await lookup(query.store, "/policies", query),
+const find = async ({ searchParams }) => {
+  const query = await searchParams;
+  return lookup(query.store, "/policies", query);
+};
+export async function generateMetadata(props) {
+  return { title: (await find(props)).data.settings.name };
+}
+export default async function Policies(props) {
+  const w = await find(props),
     b = brand(w),
     s = w.data.settings,
+    our = words(s),
     texts = await row(pool, w.id, "texts"),
     how = counting(w, await row(pool, w.id, "visitors"));
   return (
@@ -17,7 +25,7 @@ export default async function Policies({ searchParams }) {
       <a href={w.own ? "/" : "/?store=" + w.slug}>← {s.name}</a>
       <h1>Store policies</h1>
       {[
-        ["Rental terms", b.conditions || s.terms, "terms"],
+        [`${our.Booking} terms`, b.conditions || s.terms, "terms"],
         ["Privacy", b.privacy, "privacy"],
         ["Cancellation and refunds", b.refund],
       ].map(([label, content, id]) => (

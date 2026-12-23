@@ -40,6 +40,7 @@ import {
   total,
 } from "../app/lib.js";
 import { quoteState } from "../app/quotes.js";
+import { words } from "../app/words.js";
 export function gateway() {
   const key = process.env.STRIPE_SECRET_KEY;
   need(
@@ -94,7 +95,7 @@ async function refundFailed(c, w, o, pi, amount) {
       money(w, amount) +
       " for booking #" +
       o.id +
-      ". The customer has not been refunded; the amount is back on the order and can be refunded again.",
+      `. The ${words(w.data.settings).person} has not been refunded; the amount is back on the order and can be refunded again.`,
   );
 }
 // The deposit hold is gone at Stripe: it lapsed, or was canceled outside Relay.
@@ -114,7 +115,7 @@ async function lapse(c, w, o) {
       o.start +
       " – " +
       o.end +
-      "). The customer's card is no longer held. Authorize the deposit again from the order if you still need it.",
+      `). The ${words(w.data.settings).whose("person")} card is no longer held. Authorize the deposit again from the order if you still need it.`,
   );
 }
 // Apply a finished Checkout Session to its order. Shared by the webhook and by the
@@ -155,7 +156,7 @@ async function settle(c, w, o, session, state, stripe) {
           c,
           w,
           "Paid, not reserved · booking #" + o.id,
-          "The customer paid " +
+          `The ${words(w.data.settings).person} paid ` +
             money(w, pending.amount) +
             " for booking #" +
             o.id +
@@ -231,7 +232,8 @@ export function checkoutSession(
   page = "/",
   base = process.env.RELAY_ORIGIN,
 ) {
-  const back = base + page + "?store=" + w.slug,
+  const our = words(w.data.settings),
+    back = base + page + "?store=" + w.slug,
     metadata = { business: w.id, order: String(o.id) };
   return gateway().checkout.sessions.create(
     {
@@ -255,7 +257,7 @@ export function checkoutSession(
                 (hold
                   ? "Security deposit"
                   : o.paid || amount === total(o)
-                    ? "Rental payment"
+                    ? `${our.Booking} payment`
                     : "Booking deposit") +
                 " #" +
                 o.id,
@@ -325,6 +327,7 @@ function linked(w, o) {
     store: s.name,
     email: s.email,
     currency: s.currency || "USD",
+    words: s.words,
     id: o.id,
     status: o.status,
     ...(shows
@@ -402,6 +405,7 @@ async function acceptQuote(b) {
     need(name.length >= 2 && name.length <= 100, "Type your full name.", 400);
     need(b.accepted === true, "Tick the box to accept the quote.", 400);
     const now = q.now,
+      our = words(w.data.settings),
       problem = await bookQuoted(
         c,
         w,
@@ -414,7 +418,7 @@ async function acceptQuote(b) {
                 money(w, now) +
                 " of " +
                 money(w, q.total) +
-                ". The rest is due before the rental."
+                `. The rest is due before the ${our.booking}.`
               : owed(w, o),
           ],
           button: payButton(w, o),
@@ -436,7 +440,7 @@ async function acceptQuote(b) {
         problem
           ? "The booking could not be reserved: " +
             problem +
-            " The customer was told that you will contact them."
+            ` The ${our.person} was told that you will contact them.`
           : "The booking is now reserved.",
         "",
         facts(w, o),
@@ -480,7 +484,8 @@ export async function pay(req) {
         need(w.config.published !== false, "Store offline", 404);
       await sweep(c, w);
       const stripe = gateway(),
-        origin = process.env.RELAY_ORIGIN;
+        origin = process.env.RELAY_ORIGIN,
+        our = words(w.data.settings);
       let result = {};
       if (b.op === "connect") {
         if (!w.prefs.account)
@@ -595,7 +600,7 @@ export async function pay(req) {
         result.link = await balanceEmail(c, w, o, { force: true });
         result.message = email
           ? "Emailed to " + email + ". You can also copy the link and text it:"
-          : "This customer has no email address. Copy the link and send it:";
+          : `This ${our.person} has no email address. Copy the link and send it:`;
       } else if (["charge", "hold"].includes(b.op)) {
         const hold = b.op === "hold";
         need(
@@ -624,7 +629,7 @@ export async function pay(req) {
           result.message =
             "Card holds expire about " +
             HOLD_DAYS +
-            " days after the customer authorizes them. This rental ends on " +
+            ` days after the ${our.person} authorizes them. This ${our.booking} ends on ` +
             o.end +
             ", so the hold may lapse before the return. Relay emails you if it does.";
       } else if (["sync", "expire"].includes(b.op)) {
@@ -636,11 +641,10 @@ export async function pay(req) {
           delete o.checkout;
         } else
           result.message = {
-            open: "Still waiting for the customer to pay.",
-            paid: "The customer paid.",
-            held: "The customer authorized the deposit.",
-            lapsed:
-              "The customer authorized the deposit, but the hold has since expired.",
+            open: `Still waiting for the ${our.person} to pay.`,
+            paid: `The ${our.person} paid.`,
+            held: `The ${our.person} authorized the deposit.`,
+            lapsed: `The ${our.person} authorized the deposit, but the hold has since expired.`,
             expired: "The payment link expired.",
           }[outcome];
       } else if (b.op === "refund") {
@@ -672,8 +676,7 @@ export async function pay(req) {
           pending,
         });
         if (pending)
-          result.message =
-            "Stripe has not finished this refund yet. It counts on the order already. Relay emails the customer when it goes through, and you if it fails.";
+          result.message = `Stripe has not finished this refund yet. It counts on the order already. Relay emails the ${words(w.data.settings).person} when it goes through, and you if it fails.`;
         else await tell(c, w, o, "refund", amount);
       } else if (["capture", "release"].includes(b.op)) {
         need(o.authorization, "No deposit is on hold.", 409);

@@ -7,12 +7,12 @@ import Art from "./Art";
 import Fold from "./Fold";
 import Modal from "./Modal";
 import {
-  KINDS,
   LIBRARY,
   addFiles,
   changeFile,
   filesOf,
   forget,
+  kindsFor,
   known,
   learn,
   photoUrl,
@@ -24,6 +24,7 @@ import {
   waiting,
   watch,
 } from "./photos";
+import { useWords } from "./useWords";
 const WAIT = "Wait for the photos to finish.",
   KEEP =
     "The photo this item had was not sent. Try again, or remove it to save without it.",
@@ -529,14 +530,20 @@ const useSending = (order) =>
     () => waiting(order),
     () => waiting(order),
   );
+// "certificate of insurance: roof.pdf", for the middle of a sentence.
+const called = (f, kinds) => {
+  const kind = kinds[f.kind];
+  return kind[0].toLowerCase() + kind.slice(1) + (f.name ? ": " + f.name : "");
+};
 // A small picture that opens in full, or a PDF, which is saved.
-const Thumb = ({ f, open }) =>
-  f.pdf ? (
+function Thumb({ f, open }) {
+  const kinds = kindsFor(useWords());
+  return f.pdf ? (
     <a
       className="thumb"
       href={photoUrl(f.id)}
       download
-      aria-label={"Save PDF: " + (f.name || KINDS[f.kind])}
+      aria-label={"Save PDF: " + (f.name || kinds[f.kind])}
     >
       <I.FileText aria-hidden="true" />
       PDF
@@ -545,28 +552,29 @@ const Thumb = ({ f, open }) =>
     <button
       type="button"
       className="thumb"
-      aria-label={
-        "Open " + KINDS[f.kind].toLowerCase() + (f.name ? ": " + f.name : "")
-      }
+      aria-label={"Open " + called(f, kinds)}
       onClick={open}
     >
       <img src={photoUrl(f.id, true)} alt="" loading="lazy" />
     </button>
   );
-const looks = (files) =>
+}
+const looks = (files, kinds) =>
   files
     .filter((f) => !f.pdf)
     .map((f) => ({
       id: f.id,
       src: photoUrl(f.id),
-      alt: f.name || KINDS[f.kind],
-      note: [KINDS[f.kind], f.name].filter(Boolean).join(": "),
+      alt: f.name || kinds[f.kind],
+      note: [kinds[f.kind], f.name].filter(Boolean).join(": "),
     }));
 // The files of one order: adding, looking, and for the office changing them. A crew adds
 // photos of the setup and of damage. `first` is the kind it most likely needs, `only` the one
 // this place is about. `loaded` hears the list, `reload` when a certificate changed.
 export function OrderFiles({ order, d, only, first, loaded, reload }) {
-  const { kind: role, space: workspace } = d.workspace,
+  const our = useWords(),
+    kinds = kindsFor(our),
+    { kind: role, space: workspace } = d.workspace,
     crew = role === "Crew",
     may = role !== "Viewer",
     office = may && !crew && !only,
@@ -652,7 +660,7 @@ export function OrderFiles({ order, d, only, first, loaded, reload }) {
       expires: what === "certificate" ? expires : "",
     }).then(() => until(""));
   const shown = (list || []).filter((f) => !only || f.kind === only),
-    photos = looks(shown);
+    photos = looks(shown, kinds);
   return (
     <section className="files">
       {office && (
@@ -660,7 +668,7 @@ export function OrderFiles({ order, d, only, first, loaded, reload }) {
           <label>
             What is it?
             <select value={kind} onChange={(e) => pick(e.target.value)}>
-              {Object.entries(KINDS)
+              {Object.entries(kinds)
                 .filter(([k]) => k !== "answer")
                 .map(([k, name]) => (
                   <option key={k} value={k}>
@@ -681,7 +689,7 @@ export function OrderFiles({ order, d, only, first, loaded, reload }) {
                 onChange={(e) => until(e.target.value)}
               />
               <small>
-                Relay reminds you if this is before the rental ends.
+                Relay reminds you if this is before the {our.booking} ends.
               </small>
             </label>
           )}
@@ -719,7 +727,7 @@ export function OrderFiles({ order, d, only, first, loaded, reload }) {
               <span>Choose from this phone:</span>
               {(only ? [only] : ["setup", "damage"]).map((k) => (
                 <Pick key={k} add={add(k)} className="link">
-                  {KINDS[k]}s
+                  {kinds[k]}s
                 </Pick>
               ))}
             </div>
@@ -747,7 +755,7 @@ export function OrderFiles({ order, d, only, first, loaded, reload }) {
               </span>
             )}
             <div className="grow">
-              <b>{KINDS[f.kind]}</b>
+              <b>{kinds[f.kind]}</b>
               <small role="status">
                 {f.failed ? "Not sent yet" : "Sending…"}
               </small>
@@ -778,12 +786,12 @@ export function OrderFiles({ order, d, only, first, loaded, reload }) {
               open={() => show(photos.findIndex((v) => v.id === f.id))}
             />
             <div className="grow">
-              <b>{KINDS[f.kind]}</b>
+              <b>{kinds[f.kind]}</b>
               {f.name && <span className="fileName">{f.name}</span>}
               {f.kind === "certificate" && f.expires && (
                 <span className={f.expires < end ? "late" : ""}>
                   Runs out {day(f.expires)}
-                  {f.expires < end && ", before the rental ends"}
+                  {f.expires < end && `, before the ${our.booking} ends`}
                 </span>
               )}
               <small>
@@ -794,7 +802,7 @@ export function OrderFiles({ order, d, only, first, loaded, reload }) {
                   : f.kind !== "answer" && f.author
                     ? " by " + f.author
                     : ""}
-                {f.shared && " · The customer sees it"}
+                {f.shared && ` · The ${our.person} sees it`}
               </small>
               {edit !== f.id && (office || (may && f.mine)) && (
                 <div className="row actions">
@@ -803,7 +811,7 @@ export function OrderFiles({ order, d, only, first, loaded, reload }) {
                       type="button"
                       className="link"
                       id={"edit-" + f.id}
-                      aria-label={"Edit " + called(f)}
+                      aria-label={"Edit " + called(f, kinds)}
                       onClick={() => open(f.id)}
                     >
                       Edit
@@ -812,7 +820,7 @@ export function OrderFiles({ order, d, only, first, loaded, reload }) {
                   <button
                     type="button"
                     className="link"
-                    aria-label={"Remove " + called(f)}
+                    aria-label={"Remove " + called(f, kinds)}
                     aria-disabled={busy === "remove" + f.id || undefined}
                     onClick={() =>
                       !busy &&
@@ -851,11 +859,10 @@ export function OrderFiles({ order, d, only, first, loaded, reload }) {
   );
 }
 const inSight = (el) => el?.scrollIntoView({ block: "nearest" });
-const called = (f) =>
-  KINDS[f.kind].toLowerCase() + (f.name ? ": " + f.name : "");
 // Changing what a file is, inside its row.
 function FileForm({ f, accounts, busy, trouble, save, close }) {
-  const [v, set] = useState({
+  const our = useWords(),
+    [v, set] = useState({
       kind: f.kind,
       name: f.name,
       expires: f.expires || "",
@@ -881,7 +888,7 @@ function FileForm({ f, accounts, busy, trouble, save, close }) {
             value={v.kind}
             onChange={(e) => put({ kind: e.target.value })}
           >
-            {Object.entries(KINDS)
+            {Object.entries(kindsFor(our))
               .filter(([k]) => k !== "answer")
               .map(([k, name]) => (
                 <option key={k} value={k}>
@@ -908,7 +915,9 @@ function FileForm({ f, accounts, busy, trouble, save, close }) {
             value={v.expires}
             onChange={(e) => put({ expires: e.target.value })}
           />
-          <small>Relay reminds you if this is before the rental ends.</small>
+          <small>
+            Relay reminds you if this is before the {our.booking} ends.
+          </small>
         </label>
       )}
       {accounts && accounts !== "Off" ? (
@@ -919,13 +928,14 @@ function FileForm({ f, accounts, busy, trouble, save, close }) {
             onChange={(e) => put({ shared: e.target.checked })}
           />
           <span>
-            Show to customer
+            Show to {our.person}
             <small>They see it in My bookings.</small>
           </span>
         </label>
       ) : (
         <small>
-          To show files to customers, turn on customer accounts in Settings.
+          To show files to {our.people}, turn on {our.person} accounts in
+          Settings.
         </small>
       )}
       {trouble}
@@ -1017,8 +1027,9 @@ export function Pictures({ title, ids }) {
 }
 // What the store shows a customer of their booking.
 export function BookingFiles({ files, order }) {
-  const [look, show] = useState(null),
-    photos = looks(files || []);
+  const kinds = kindsFor(useWords()),
+    [look, show] = useState(null),
+    photos = looks(files || [], kinds);
   if (!files?.length) return null;
   return (
     <section className="files">
@@ -1039,7 +1050,7 @@ export function BookingFiles({ files, order }) {
         .map((f) => (
           <a key={f.id} className="filePdf" href={photoUrl(f.id)} download>
             <I.FileText size={18} aria-hidden="true" />
-            {f.name || KINDS[f.kind]} (PDF)
+            {f.name || kinds[f.kind]} (PDF)
           </a>
         ))}
       {look != null && (

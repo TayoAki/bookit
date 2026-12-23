@@ -28,7 +28,7 @@ export default async function Site(props) {
     <>
       <App shop={w.slug} />
       <noscript>
-        Turn on JavaScript to see what {w.data.settings.name} rents.
+        Turn on JavaScript to see what {w.data.settings.name} has to offer.
       </noscript>
     </>
   );

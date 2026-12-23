@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as I from "lucide-react";
 import { Value } from "./DnsRecord";
+import { useWords } from "./useWords";
 const count = (n) => n.toLocaleString("en-US"),
   day = (v, more) =>
     new Date(v + "T12:00:00").toLocaleDateString("en-US", {
@@ -164,7 +165,8 @@ const asking = {
     "Relay does not know the country of your store, so it only counts people who allowed it on your store’s policies page. An owner can write the country in English under Business, Business profile.",
 };
 export default function Visitors({ d }) {
-  const [days, choose] = useState(30),
+  const our = useWords(),
+    [days, choose] = useState(30),
     [r, set] = useState(null),
     [error, fail] = useState(""),
     [asked, ask] = useState(false),
@@ -334,7 +336,7 @@ export default function Visitors({ d }) {
                   none="Nothing to show yet."
                 />
                 <Rows
-                  title="Most viewed items"
+                  title={`Most viewed ${our.items}`}
                   list={r.items}
                   all={r.items[0]?.n}
                   text={count}

@@ -3,24 +3,29 @@
 // (Tiptap JSON); anything not listed here is refused on save, so everything saved prints.
 import { place } from "./areas.js";
 import { lineText } from "./lib.js";
+import { words, worded } from "./words.js";
+
+// What has "For" in its name here is written in a store's own words (words.js). The constant
+// beside it, in Relay's words, is for the names of the entries.
 
 // Blanks Relay fills in from the booking.
-export const contractFields = {
+export const fieldsFor = worded((our) => ({
   store_name: "Store name",
   store_email: "Store email",
   booking_number: "Booking number",
-  customer_name: "Customer name",
-  customer_email: "Customer email",
-  customer_phone: "Customer phone",
-  customer_address: "Customer address",
+  customer_name: `${our.Person} name`,
+  customer_email: `${our.Person} email`,
+  customer_phone: `${our.Person} phone`,
+  customer_address: `${our.Person} address`,
   delivery_address: "Delivery address",
   pickup: "Pickup",
   return: "Return",
-  items: "Items",
+  items: our.Items,
   total: "Total",
   tax: "Tax",
   deposit: "Security deposit",
-};
+}));
+export const contractFields = fieldsFor(words());
 const longDate = (day, time) =>
   day
     ? new Date(day + "T00:00:00Z").toLocaleDateString("en-US", {
@@ -57,10 +62,11 @@ export function fieldValue(
 }
 
 // Each document a contract can print in.
-export const contractUses = {
-  agreement: "Rental agreements",
+export const usesFor = worded((our) => ({
+  agreement: `${our.Booking} agreements`,
   quote: "Quotes",
-};
+}));
+export const contractUses = usesFor(words());
 export const CONTRACT_LIMITS = {
   contracts: 20,
   name: 80,
@@ -277,15 +283,15 @@ const facts = (...rows) => ({
     ],
   })),
 });
-export const contractStarters = {
+export const startersFor = worded((our) => ({
   rental: {
-    name: "Rental contract",
+    name: `${our.Booking} contract`,
     body: {
       type: "doc",
       content: [
-        h(1, "Rental contract"),
+        h(1, `${our.Booking} contract`),
         p(
-          "This contract is between {store_name} (the store) and {customer_name} (the customer).",
+          `This contract is between {store_name} (the store) and {customer_name} (the ${our.person}).`,
         ),
         facts(
           ["Booking", "#{booking_number}"],
@@ -296,36 +302,36 @@ export const contractStarters = {
           ["Total", "{total}"],
           ["Security deposit", "{deposit}"],
         ),
-        h(2, "1. Equipment"),
+        h(2, `1. ${our.Things}`),
         p(
-          "The customer rents: {items}. The equipment stays the property of the store.",
+          `The ${our.person} agrees to ${our.verb}: {items}. The store stays the owner of the ${our.things}.`,
         ),
         h(2, "2. Pickup and return"),
         p(
-          "The rental starts on {pickup} and ends on {return}. The customer checks the equipment at pickup and tells the store about any problem before using it.",
+          `The booking starts on {pickup} and ends on {return}. The ${our.person} checks the ${our.things} at pickup and tells the store about any problem before the first use.`,
         ),
         p(
-          "Equipment returned late is charged at [late fee] for each day or part of a day.",
+          "Anything returned late is charged at [late fee] for each day or part of a day.",
         ),
         h(2, "3. Payment and deposit"),
         p(
-          "The customer pays {total} for the rental and a refundable security deposit of {deposit}. The store returns the deposit within [number] days of the return, less any amount owed under this contract.",
+          `The ${our.person} pays {total} for the ${our.booking} and a refundable security deposit of {deposit}. The store returns the deposit within [number] days of the return, less any amount owed under this contract.`,
         ),
-        h(2, "4. Care of the equipment"),
-        p("The customer agrees to:"),
+        h(2, `4. Care of the ${our.things}`),
+        p(`The ${our.person} agrees to:`),
         list(
-          "use the equipment only for its intended purpose and follow the store's instructions;",
-          "keep it secure and protected from weather and theft;",
-          "not lend it, rent it out, alter it or repair it without the store's written agreement;",
-          "return it clean, complete and in the condition it was received, apart from normal wear.",
+          `use the ${our.things} only for the intended purpose and follow the store's instructions;`,
+          "keep everything secure and protected from weather and theft;",
+          "not lend, rent out, alter or repair anything without the store's written agreement;",
+          "return everything clean, complete and in the condition it was received, apart from normal wear.",
         ),
         h(2, "5. Loss and damage"),
         p(
-          "The customer is responsible for loss of or damage to the equipment from pickup until return, and pays the reasonable cost of repair or, if it cannot be repaired, its replacement value.",
+          `The ${our.person} is responsible for loss of or damage to the ${our.things} from pickup until return, and pays the reasonable cost of repair or, if repair is not possible, the replacement value.`,
         ),
         h(2, "6. Cancellation"),
         p(
-          "The customer may cancel up to [number] days before pickup for a full refund. After that, the store may keep [percentage] of the rental total.",
+          `The ${our.person} may cancel up to [number] days before pickup for a full refund. After that, the store may keep [percentage] of the ${our.booking} total.`,
         ),
       ],
     },
@@ -341,20 +347,21 @@ export const contractStarters = {
         ),
         h(2, "What it covers"),
         p(
-          "For a fee of [waiver fee], the store will not charge the customer for accidental damage to the rented equipment up to [limit], after the first [amount the customer pays].",
+          `For a fee of [waiver fee], the store will not charge the ${our.person} for accidental damage to the ${our.things} up to [limit], after the first [amount the ${our.person} pays].`,
         ),
         h(2, "What it does not cover"),
         list(
           "loss or theft, or missing parts and accessories;",
           "damage caused on purpose, by misuse or by carelessness;",
-          "damage while someone other than the customer was using the equipment;",
-          "damage the customer did not report to the store within [number] hours.",
+          `damage while someone other than the ${our.person} was using the ${our.things};`,
+          `damage the ${our.person} did not report to the store within [number] hours.`,
         ),
         p("This waiver is not insurance."),
       ],
     },
   },
-};
+}));
+export const contractStarters = startersFor(words());
 // The store's plain terms as a contract, one paragraph per line.
 export const termsContract = (terms) => ({
   type: "doc",

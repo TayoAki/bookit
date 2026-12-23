@@ -5,23 +5,24 @@
 // the postal address and the unsubscribe link, so no wording can lose them.
 import { cleanDocument, inline, p } from "./contract.js";
 import { date } from "./lib.js";
+import { words, worded } from "./words.js";
 
 // Blanks Relay fills in.
-const booking = {
+const blanks = worded((our) => ({
   first_name: "First name",
-  customer_name: "Customer name",
+  customer_name: `${our.Person} name`,
   store_name: "Store name",
   store_email: "Store email",
   booking_number: "Booking number",
   event_day: "Event day",
   start: "Start",
   end: "End",
-  items: "Items",
+  items: our.Items,
   place: "Delivery address or pickup",
   total: "Total",
   paid: "Paid so far",
   balance: "Left to pay",
-};
+}));
 const happened = { update: "What happened" };
 export const emailGroups = [
   "Before they book",
@@ -43,7 +44,10 @@ const days = (value, min, max, text) => ({
 // `joined` go only to people who said yes to offers themselves, in every country: the
 // company that sends Relay's email asks for that, and all stores share one account there.
 // `why` tells someone why they got it, where the usual sentence is not true.
-export const emailKinds = {
+//
+// kindsFor(our) has the texts in a store's own words. emailKinds is for the rest: which
+// kinds there are, their fields, timing and rules.
+export const kindsFor = worded((our, booking = blanks(our)) => ({
   welcome: {
     name: "Welcome",
     group: 0,
@@ -57,13 +61,13 @@ export const emailKinds = {
     subject: "Welcome to {store_name}",
     body: [
       "Hi {first_name},",
-      "Thank you for joining our list. We will write when there is something worth knowing: new items, open dates and offers.",
+      `Thank you for joining our list. We will write when there is something worth knowing: new ${our.items}, open dates and offers.`,
     ],
   },
   asked: {
     name: "Quote request received",
     group: 0,
-    when: "When a customer asks for a quote",
+    when: `When ${our.a("person")} asks for a quote`,
     fields: booking,
     subject: "We got your quote request",
     body: [
@@ -93,7 +97,7 @@ export const emailKinds = {
       items: booking.items,
     },
     why: "You get this because you ticked the box at checkout to be sent your cart.",
-    hint: "While this email is on, checkout shows a box your customer can tick to get it. Relay keeps nothing about people who do not tick it.",
+    hint: `While this email is on, checkout shows a box your ${our.person} can tick to get it. Relay keeps nothing about people who do not tick it.`,
     subject: "Your cart at {store_name}",
     body: [
       "Hi {first_name},",
@@ -120,7 +124,7 @@ export const emailKinds = {
   requested: {
     name: "Booking request received",
     group: 1,
-    when: "When a customer books in your store",
+    when: `When ${our.a("person")} books in your store`,
     fields: booking,
     subject: "We got your booking request #{booking_number}",
     body: [
@@ -168,7 +172,7 @@ export const emailKinds = {
   balance: {
     name: "Balance due",
     group: 1,
-    when: "The number of days before the rental that you chose under Settings, or when you press Email the balance",
+    when: `The number of days before the ${our.booking} that you chose under Settings, or when you press Email the balance`,
     fields: { ...booking, ...happened },
     subject: "{update} for booking #{booking_number}",
     body: ["Hi {first_name},", "Here is what is left to pay for your booking."],
@@ -176,10 +180,10 @@ export const emailKinds = {
   ready: {
     name: "Get ready",
     group: 2,
-    when: "Before the event, with what each item needs",
+    when: `Before the event, with what each ${our.thing} needs`,
     timing: { days: days(3, 2, 14, "before the event") },
     fields: booking,
-    subject: "Your rental is coming up on {event_day}",
+    subject: `Your ${our.booking} is coming up on {event_day}`,
     body: [
       "Hi {first_name},",
       "Your booking is almost here. Please check the details below, and reply if anything has changed.",
@@ -188,7 +192,7 @@ export const emailKinds = {
   tomorrow: {
     name: "Pickup or delivery tomorrow",
     group: 2,
-    when: "The day before the rental starts",
+    when: `The day before the ${our.booking} starts`,
     fields: { ...booking, ...happened },
     subject: "{update}: booking #{booking_number}",
     body: ["Hi {first_name},", "See you tomorrow. Here are the details."],
@@ -207,12 +211,12 @@ export const emailKinds = {
   back: {
     name: "Return or collection tomorrow",
     group: 2,
-    when: "The day before the rental ends",
+    when: `The day before the ${our.booking} ends`,
     fields: { ...booking, ...happened },
     subject: "{update}: booking #{booking_number}",
     body: [
       "Hi {first_name},",
-      "Your rental ends tomorrow. Please have everything ready.",
+      `Your ${our.booking} ends tomorrow. Please have everything ready.`,
     ],
   },
   overdue: {
@@ -223,7 +227,7 @@ export const emailKinds = {
     subject: "Return overdue: booking #{booking_number}",
     body: [
       "Hi {first_name},",
-      "Your rental was due back on {end}. Please bring it back today, or reply to tell us when you can.",
+      "Your return was due on {end}. Please bring everything back today, or reply to tell us when you can.",
     ],
   },
   returned: {
@@ -232,15 +236,18 @@ export const emailKinds = {
     when: "When the order is back with you",
     fields: { ...booking, ...happened },
     subject: "{update}: booking #{booking_number}",
-    body: ["Hi {first_name},", "Thank you for renting with {store_name}."],
+    body: ["Hi {first_name},", `Thank you for ${our.doing} with {store_name}.`],
   },
   missing: {
-    name: "Missing or broken items",
+    name: `Missing or broken ${our.items}`,
     group: 3,
     when: "When you set or change a charge for them",
     fields: booking,
-    subject: "Missing or broken items: booking #{booking_number}",
-    body: ["Hi {first_name},", "Here is an update on the items you returned."],
+    subject: `Missing or broken ${our.items}: booking #{booking_number}`,
+    body: [
+      "Hi {first_name},",
+      `Here is an update on the ${our.items} you returned.`,
+    ],
   },
   review: {
     name: "Thank you, please review us",
@@ -252,7 +259,7 @@ export const emailKinds = {
     subject: "How was it, {first_name}?",
     body: [
       "Hi {first_name},",
-      "Thank you for renting with {store_name}. Would you leave us a short review? It helps other people find us.",
+      `Thank you for ${our.doing} with {store_name}. Would you leave us a short review? It helps other people find us.`,
     ],
   },
   rain: {
@@ -300,7 +307,7 @@ export const emailKinds = {
     subject: "Is {last_event} coming around again?",
     body: [
       "Hi {first_name},",
-      "Last year you rented from {store_name}. If you are planning it again, now is a good time to book: {next_event} is still open for the items below.",
+      `Last year you booked with {store_name}. If you are planning it again, now is a good time to book: {next_event} is still open for the ${our.items} below.`,
     ],
   },
   canceled: {
@@ -330,7 +337,7 @@ export const emailKinds = {
     subject: "Your hold for {event_day} has ended",
     body: [
       "Hi {first_name},",
-      "We could not keep holding booking #{booking_number}, so its items are open to other customers again. Still want them? Reply and we will see what we can do.",
+      `We could not keep holding booking #{booking_number}, so its ${our.items} are open to other ${our.people} again. Still want them? Reply and we will see what we can do.`,
     ],
   },
   refund: {
@@ -418,10 +425,11 @@ export const emailKinds = {
       "Thank you for accepting our quote. We will contact you to confirm your booking.",
     ],
   },
-};
-const defaults = (k) => ({
-  subject: inline([emailKinds[k].subject]),
-  body: { type: "doc", content: emailKinds[k].body.map((v) => p(v)) },
+}));
+export const emailKinds = kindsFor(words());
+const defaults = (known) => ({
+  subject: inline([known.subject]),
+  body: { type: "doc", content: known.body.map((v) => p(v)) },
 });
 
 export const HOURS = { from: 9, to: 18 };
@@ -474,7 +482,7 @@ function without(doc, sentence) {
 }
 // One email as this store has it: Relay's own version with the owner's changes over it.
 export function emailSetup(w, kind) {
-  const known = emailKinds[kind],
+  const known = kindsFor(words(w.data?.settings))[kind],
     own = w.emails?.kinds?.[kind] || {},
     timing = Object.fromEntries(
       Object.entries(known.timing || {}).map(([k, v]) => [
@@ -483,7 +491,7 @@ export function emailSetup(w, kind) {
       ]),
     );
   return {
-    ...defaults(kind),
+    ...defaults(known),
     ...(own.subject ? { subject: own.subject, body: own.body } : {}),
     edited: !!own.subject,
     timing,
@@ -499,11 +507,11 @@ export function emailSetup(w, kind) {
 
 const LIMITS = { characters: 5000, nodes: 600, depth: 8 };
 const blocks = ["paragraph", "heading", "bulletList", "orderedList"];
-const words = ["text", "hardBreak", "field"];
+const inlines = ["text", "hardBreak", "field"];
 const holds = {
   doc: blocks,
-  paragraph: words,
-  heading: words,
+  paragraph: inlines,
+  heading: inlines,
   bulletList: ["listItem"],
   orderedList: ["listItem"],
   listItem: ["paragraph", "bulletList", "orderedList"],
@@ -656,7 +664,7 @@ export function emailHtml(doc, values) {
 export const offerRules = {
   "United States": "anyone who has not unsubscribed",
   Canada:
-    "people who signed up, people who rented in the last two years, and people who asked for a quote in the last six months",
+    "people who signed up, people who booked in the last two years, and people who asked for a quote in the last six months",
 };
 // The country as the list above spells it: a business may have typed "USA".
 export const countryName = (v) => {
@@ -764,8 +772,8 @@ export function audienceText(d, a) {
     ...(a.categories || []),
   ];
   return (
-    "Past customers who signed up" +
-    (things.length ? ", who rented " + things.join(" or ") : "") +
+    `Past ${words(d.settings).people} who signed up` +
+    (things.length ? ", who booked " + things.join(" or ") : "") +
     (a.months
       ? ", with no booking for " +
         a.months +

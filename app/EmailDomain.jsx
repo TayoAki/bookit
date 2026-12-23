@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import DnsRecord from "./DnsRecord";
 import { ask } from "./editor";
+import { useWords } from "./useWords";
 const when = (v) =>
   new Date(v).toLocaleString("en-US", {
     month: "short",
@@ -257,9 +258,10 @@ export default function EmailDomain({ v: card, d, tell, change }) {
   );
 }
 function Before({ v, name }) {
+  const our = useWords();
   return (
     <label>
-      Email address customers see
+      Email address {our.people} see
       <span className="atDomain">
         <input
           name="local"

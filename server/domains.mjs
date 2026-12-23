@@ -20,6 +20,7 @@ import { hostName } from "./host.mjs";
 import { valid } from "./commercial.mjs";
 import { notifyOwners } from "./jobs.mjs";
 import { few } from "./connections.mjs";
+import { words } from "../app/words.js";
 
 // ---- Settings: the name stores' CNAME records point at, and Relay's own addresses for
 // domains without "www." in front, which cannot have a CNAME. Owners are told to enter
@@ -493,7 +494,7 @@ export async function look(row, { asked = false, ...how } = {}) {
           ? "https://" + row.host + " works. " + closed(w)
           : "Your store now opens at https://" +
               row.host +
-              "\n\nShare this address from now on. Relay uses it in the emails it sends your customers. The old address still works.",
+              `\n\nShare this address from now on. Relay uses it in the emails it sends your ${words(w.data.settings).people}. The old address still works.`,
       );
     if (v.state === "broken" && now.state === "live")
       await notifyOwners(

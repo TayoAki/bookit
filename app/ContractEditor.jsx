@@ -15,16 +15,18 @@ import {
 import * as I from "lucide-react";
 import {
   CONTRACT_LIMITS,
-  contractFields,
-  contractStarters,
-  contractUses,
+  fieldsFor,
+  startersFor,
   termsContract,
+  usesFor,
 } from "./contract";
 import { Tools, ask, fieldNode, useFullScreen } from "./editor";
+import { useWords } from "./useWords";
+import { worded } from "./words";
 import "./contracts.css";
 
 // Tables and page breaks sit between paragraphs only, never inside a list or a cell.
-const extensions = [
+const extensionsFor = worded((our) => [
   StarterKit.configure({
     document: false,
     blockquote: false,
@@ -42,7 +44,7 @@ const extensions = [
   TableRow,
   TableHeader,
   TableCell,
-  fieldNode(contractFields),
+  fieldNode(fieldsFor(our)),
   Node.create({
     name: "pageBreak",
     group: "layout",
@@ -53,17 +55,19 @@ const extensions = [
       mergeAttributes(HTMLAttributes, { "data-page-break": "" }),
     ],
   }),
-];
+]);
 
 const request = (body) => ask("/contract", body);
-const usedIn = (c) =>
-  c.uses.length
-    ? "Prints in " +
-      c.uses.map((k) => contractUses[k].toLowerCase()).join(" and ")
+const usedIn = (c, our) => {
+  const names = { agreement: `${our.booking} agreements`, quote: "quotes" };
+  return c.uses.length
+    ? "Prints in " + c.uses.map((k) => names[k]).join(" and ")
     : "Not in use";
+};
 
 export default function ContractEditor({ d, close }) {
-  const box = useRef(),
+  const our = useWords(),
+    box = useRef(),
     dirty = useRef(false),
     saving = useRef(false),
     now = useRef({});
@@ -155,8 +159,8 @@ export default function ContractEditor({ d, close }) {
           </div>
           <p>
             Contracts print after the booking details in the agreements and
-            quotes your customers sign, in place of your rental terms. If more
-            than one is in use, they print in this order.
+            quotes your {our.people} sign, in place of your {our.booking} terms.
+            If more than one is in use, they print in this order.
           </p>
           {error && (
             <p role="alert">
@@ -168,7 +172,7 @@ export default function ContractEditor({ d, close }) {
             <div className="line row between" key={c.id}>
               <span className="grow">
                 <b>{c.name}</b>
-                <small>{usedIn(c)}</small>
+                <small>{usedIn(c, our)}</small>
               </span>
               <button onClick={() => edit({ ...c, key: c.id })}>Edit</button>
               <button
@@ -208,23 +212,25 @@ export default function ContractEditor({ d, close }) {
             <>
               <h3>Start a contract</h3>
               <div className="row actions">
-                {Object.entries(contractStarters).map(([k, v]) => (
+                {Object.entries(startersFor(our)).map(([k, v]) => (
                   <button key={k} onClick={() => start(v.name, v.body)}>
                     {v.name}
                   </button>
                 ))}
                 {terms && (
                   <button
-                    onClick={() => start("Rental terms", termsContract(terms))}
+                    onClick={() =>
+                      start(`${our.Booking} terms`, termsContract(terms))
+                    }
                   >
-                    From your rental terms
+                    From your {our.booking} terms
                   </button>
                 )}
                 <button onClick={() => start("", null)}>Blank</button>
               </div>
               <small>
                 The ready-made contracts are examples, not legal advice. Have a
-                lawyer check yours before customers sign it.
+                lawyer check yours before {our.people} sign it.
               </small>
             </>
           )}
@@ -235,7 +241,8 @@ export default function ContractEditor({ d, close }) {
 }
 
 function Writer({ d, open, dirty, saving, back, saved }) {
-  const edits = useRef(0);
+  const our = useWords(),
+    edits = useRef(0);
   const [meta, setMeta] = useState({ name: open.name, uses: open.uses }),
     [known, know] = useState({ id: open.id, rev: open.rev }),
     [message, say] = useState(null), // { text, notes, bad }
@@ -248,7 +255,7 @@ function Writer({ d, open, dirty, saving, back, saved }) {
     say((m) => (m && !m.bad ? null : m));
   };
   const editor = useEditor({
-    extensions,
+    extensions: extensionsFor(our),
     content: open.body,
     immediatelyRender: false,
     autofocus: open.name ? false : undefined,
@@ -350,7 +357,7 @@ function Writer({ d, open, dirty, saving, back, saved }) {
         />
         <span className="row">
           <small>Print in</small>
-          {Object.entries(contractUses).map(([k, label]) => (
+          {Object.entries(usesFor(our)).map(([k, label]) => (
             <label className="check" key={k}>
               <input
                 type="checkbox"
@@ -373,7 +380,7 @@ function Writer({ d, open, dirty, saving, back, saved }) {
           {busy === "save" ? "Saving…" : "Save"}
         </button>
       </div>
-      {editor && <Tools editor={editor} fields={contractFields} tables />}
+      {editor && <Tools editor={editor} fields={fieldsFor(our)} tables />}
       {message && (
         <div className="contractNote" role={message.bad ? "alert" : "status"}>
           {message.text}

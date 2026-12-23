@@ -3,6 +3,7 @@ import { cash, farText, postalIn, typedCode } from "./areas";
 import { date } from "./lib";
 import { canGive, crewOf, crewsOf, hasLeg, legs } from "./stops";
 import { useDistance } from "./useDistance";
+import { useWords } from "./useWords";
 // Who brings an order and who fetches it. A choice is saved at once and the order stays open,
 // so the crew is read from the store's data and not from the copy in the dialog. Not on the
 // invoice, which is this dialog on paper.
@@ -81,7 +82,8 @@ export const startCode = (s, start) =>
 const dollars = (cents) => (cents ? cents / 100 : "");
 // The price by distance in settings: its fields, what it comes to, and a place to try it.
 export function MilesPrice({ d, start, setStart, value, set, used }) {
-  const { settings: s, workspace } = d,
+  const our = useWords(),
+    { settings: s, workspace } = d,
     { land, unit } = workspace.postal,
     [tried, attempt] = useState(""),
     from = startCode(s, start),
@@ -197,7 +199,7 @@ export function MilesPrice({ d, start, setStart, value, set, used }) {
           ) : far === undefined ? (
             "Checking…"
           ) : far === null ? (
-            "We do not know this postal code. A customer who enters it is asked to contact you."
+            `We do not know this postal code. ${our.A("person")} who enters it is asked to contact you.`
           ) : (
             tried.trim() +
             " is about " +

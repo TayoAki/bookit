@@ -5,9 +5,23 @@
 import { addedRows, lineText, lineTotal, tax, total } from "../app/lib.js";
 import { place } from "../app/areas.js";
 import { contractsFor } from "../app/contract.js";
+import { words } from "../app/words.js";
 import { pdfWriter, W, H, M, ink, quiet } from "./pdf-writer.mjs";
 import { printContract } from "./contract-pdf.mjs";
 
+// What the file is called, such as "rental-agreement-12.pdf". A download's name goes in a
+// header, which takes plain letters only: a store's word loses its accents there, and one
+// with other letters is left out.
+export function fileName(w, kind, id, more = "") {
+  const word = words(w.data.settings)
+      .booking.normalize("NFD")
+      .replace(/[\p{M}'’]/gu, "")
+      .toLowerCase(),
+    slug = /^[a-z -]+$/.test(word) ? word.replace(/[ -]+/g, "-") + "-" : "";
+  return (
+    (kind === "quote" ? "quote" : slug + "agreement") + `-${id}${more}.pdf`
+  );
+}
 // With `quote` ({ days }), the document is a quote: signing it accepts the booking. It
 // names no dates of its own, so a retried send builds the same bytes on any day. A copy
 // for signing on paper has no sending date to go by, so it names one (`quote.from`).
@@ -18,8 +32,9 @@ export async function agreementPdf(
   quote,
   contracts = contractsFor(w, quote ? "quote" : "agreement"),
 ) {
-  const kind = quote ? "Quote" : "Rental agreement";
   const s = w.data.settings,
+    our = words(s),
+    kind = quote ? "Quote" : `${our.Booking} agreement`,
     currency = s.currency || "USD",
     customer = w.data.people.find((p) => p.id === o.c) || {};
   const money = (v) => currency + " " + (Number(v || 0) / 100).toFixed(2);
@@ -33,10 +48,11 @@ export async function agreementPdf(
   write([s.name, s.email].filter(Boolean).join(" · "), 10, quiet, 14);
   write("Booking #" + o.id, 12, ink, 4);
   write(
-    "Customer: " + [customer.name, customer.email].filter(Boolean).join(" · "),
+    `${our.Person}: ` +
+      [customer.name, customer.email].filter(Boolean).join(" · "),
   );
   write(
-    "Rental period: " +
+    "Dates: " +
       [o.start, o.fromTime].filter(Boolean).join(" ") +
       " to " +
       [o.end, o.toTime].filter(Boolean).join(" "),
@@ -92,8 +108,8 @@ export async function agreementPdf(
           quote.days +
           " days from " +
           (quote.from || "the date it was sent") +
-          ". By signing, the customer accepts it and books the rental on the terms above."
-      : "By signing, the customer agrees to the booking and terms above.",
+          `. By signing, the ${our.person} accepts it and books the ${our.booking} on the terms above.`
+      : `By signing, the ${our.person} agrees to the booking and terms above.`,
     10,
     quiet,
     4,
@@ -116,7 +132,7 @@ export async function agreementPdf(
       size,
       color,
     );
-  under("Customer signature", 9, 5, quiet);
+  under(`${our.Person} signature`, 9, 5, quiet);
   under(customer.name || "", 10, 17, ink);
   const page = pen.pageCount();
   return {

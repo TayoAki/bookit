@@ -324,7 +324,7 @@ check("a visitor cannot make a draft of a booking", code == 200 and order(body["
 refused("without the required phone", "phone", ask({"Chair": 1}, quote=True, **{**AN, "phone": ""}))
 refused("without a required answer", "Answer “How many tables", ask({"Chair": 1}, quote=True, **{**AN, "answers": []}))
 settings(quotes="Beside", away=True, closed=day(18), reopen=day(25))
-refused("while the store is closed", "Closed for the selected rental period.", ask({"Chair": 1}, quote=True, **AN))
+refused("while the store is closed", "Closed on these dates.", ask({"Chair": 1}, quote=True, **AN))
 settings(quotes="Beside", questions="[]", areas=json.dumps([dict(name="Downtown", codes="33701", fee=2000, minimum=10000)]), areasOnly=True)
 there = dict(delivery=True, address="1 Main St", quote=True)
 refused("under the smallest order of an area", "starts at $100", ask({"Chair": 1}, zip="33701", **there))

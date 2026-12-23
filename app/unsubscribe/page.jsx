@@ -23,6 +23,9 @@ export default function Unsubscribe() {
     key(k);
     ask({ op: "about", k }).then(set, (e) => tell(e.message));
   }, []);
+  useEffect(() => {
+    if (v) document.title = v.store;
+  }, [v]);
   const act = async (op) => {
     wait(true);
     tell("");

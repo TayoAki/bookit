@@ -7,8 +7,9 @@ import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import TextAlign from "@tiptap/extension-text-align";
 import * as I from "lucide-react";
-import { emailKinds } from "./emails";
+import { kindsFor } from "./emails";
 import { InsertField, Tools, ask, fieldNode, useFullScreen } from "./editor";
+import { useWords } from "./useWords";
 import "./contracts.css";
 
 const message = (fields) => [
@@ -65,14 +66,14 @@ export default function EmailEditor({
   owner,
   close,
   saved,
-  title = emailKinds[kind].name,
-  when = emailKinds[kind].when,
+  title,
+  when,
   back = "Emails",
   extra,
   more,
   saveOp = "save",
 }) {
-  const known = emailKinds[kind],
+  const known = kindsFor(useWords())[kind],
     box = useRef(),
     dirty = useRef(false),
     saving = useRef(false),
@@ -224,7 +225,7 @@ export default function EmailEditor({
     <dialog
       ref={box}
       className="contracts mailEditor"
-      aria-label={title}
+      aria-label={title || known.name}
       onKeyDown={(e) => {
         if (e.key === "Escape" && !e.nativeEvent.isComposing) {
           e.preventDefault();
@@ -249,8 +250,8 @@ export default function EmailEditor({
             <I.ArrowLeft /> {back}
           </button>
           <div className="grow">
-            <h2>{title}</h2>
-            <small>{when}</small>
+            <h2>{title || known.name}</h2>
+            <small>{when || known.when}</small>
           </div>
           {owner && (
             <button className="primary" disabled={!!busy} onClick={save}>

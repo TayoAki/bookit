@@ -3,6 +3,7 @@
 import { init, priceOrder, setStatus, trigger } from "../app/ops.js";
 import { contractKinds } from "../app/contract.js";
 import { total } from "../app/lib.js";
+import { words } from "../app/words.js";
 import { mailInvoices, sweep } from "./jobs.mjs";
 import { clock, money, owed, send } from "./letters.mjs";
 import { credit } from "./results.mjs";
@@ -98,15 +99,16 @@ export function reprice(d, o) {
 // Reserved button, at the price the customer accepted: `quoted` is its total and deposit,
 // `outdated` that the draft changed since. Returns why not, if it cannot.
 export async function bookQuoted(c, w, o, { quoted, outdated }, extra) {
+  const our = words(w.data.settings);
   if (outdated)
-    return "The draft changed after this quote was sent, so the customer accepted the earlier version. Send an updated quote.";
+    return `The draft changed after this quote was sent, so the ${our.person} accepted the earlier version. Send an updated quote.`;
   await sweep(c, w); // release lapsed requests first, as the Reserved button does
   const priced = reprice(w.data, o),
     deposit = priced.deposit || 0;
   if (priced.problem) return priced.problem;
   if (total(priced) !== quoted.total || deposit !== quoted.deposit)
     return (
-      "Prices changed after the quote was sent. The customer accepted a total of " +
+      `Prices changed after the quote was sent. The ${our.person} accepted a total of ` +
       money(w, quoted.total) +
       " and a deposit of " +
       money(w, quoted.deposit) +

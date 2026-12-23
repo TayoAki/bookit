@@ -1,10 +1,11 @@
 import { PrintedFields } from "./Fields";
-import { Rules, download } from "./Advanced";
+import { Rules, actionsFor, download } from "./Advanced";
 import { useState } from "react";
-import { spanEnd, spanText, period } from "./lib";
+import { spanEnd, spanText } from "./lib";
 import { lineTotal, lineText, date, total, left, active } from "./lib";
 import { openBalance } from "./lib";
-import { Plus, Download, ArrowRight } from "lucide-react";
+import { Plus } from "lucide-react";
+import { useWords } from "./useWords";
 const sections = {
   Coupons: "coupons",
   Bundles: "kits",
@@ -32,6 +33,7 @@ const initial = {
   end: "",
 };
 export function Modules({ tab, d, money, send, show, detail, table, who }) {
+  const our = useWords();
   const [final, finalize] = useState("All"),
     [payment, pay] = useState("All"),
     [since, from] = useState(""),
@@ -73,7 +75,7 @@ export function Modules({ tab, d, money, send, show, detail, table, who }) {
   );
   const documents = () =>
     table(
-      ["Document", "Customer", "Created", "Order", "Total", "Status"],
+      ["Document", our.Person, "Created", "Order", "Total", "Status"],
       data.map((v) => (
         <tr key={v.id}>
           <td>
@@ -114,7 +116,7 @@ export function Modules({ tab, d, money, send, show, detail, table, who }) {
           " · " +
           r.scope
         : key === "rules"
-          ? r.event + " → " + r.action
+          ? r.event + " → " + (actionsFor(our)[r.action] || r.action)
           : r.ids
               .map((id) => {
                 const p = d.products.find((p) => p.id === id);
@@ -195,7 +197,7 @@ export function Modules({ tab, d, money, send, show, detail, table, who }) {
                     [
                       "Type",
                       "Number",
-                      "Customer",
+                      our.Person,
                       "Order",
                       "Date",
                       "Status",
@@ -253,7 +255,8 @@ export function Modules({ tab, d, money, send, show, detail, table, who }) {
                           ? "In progress"
                           : "Scheduled"
                       : key === "kits" || key === "groups"
-                        ? v.ids.length + " items"
+                        ? v.ids.length +
+                          (v.ids.length === 1 ? " item" : " items")
                         : v.enabled
                           ? "Active"
                           : "Inactive"}
@@ -342,7 +345,8 @@ export function ModuleForm({
   warning,
   price,
 }) {
-  const k = x.op;
+  const our = useWords(),
+    k = x.op;
   if (k === "document")
     return (
       <>
@@ -521,8 +525,8 @@ export function ModuleForm({
               />
             </label>
           </div>
-          {check("One use per customer", "once")}
-          {check("Stack with customer discount", "stack")}
+          {check(`One use per ${our.person}`, "once")}
+          {check(`Stack with ${our.person} discount`, "stack")}
           {select("Eligible items", "scope", [
             "All products",
             "Specific products",
@@ -550,7 +554,7 @@ export function ModuleForm({
         (k === "coupons" && x.scope !== "All products")) && (
         <fieldset>
           <legend>
-            {x.scope === "Specific collections" ? "Collections" : "Equipment"}
+            {x.scope === "Specific collections" ? "Collections" : our.Things}
           </legend>
           {!selection.length && <p>Add a collection or item first.</p>}
           {selection.map((p) => (
@@ -588,7 +592,7 @@ export function ModuleForm({
       {k === "blocks" && (
         <>
           <label>
-            Equipment
+            {our.Things}
             <select name="product" defaultValue={x.product}>
               {d.products
                 .filter((p) => !p.service)

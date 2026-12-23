@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { customerValues } from "./figures";
 import { rainCheck } from "./lib";
 import { quoteText } from "./quotes";
+import { useWords } from "./useWords";
 // Made once: a list of thousands of customers is drawn again on every click.
 const dayText = new Intl.DateTimeFormat("en-US", {
     month: "short",
@@ -22,11 +23,12 @@ export const others = ({ ids, key }) =>
       (ids.length > 2 ? "s" : "") +
       (key[0] === "#" ? " of the same person" : " with the same email");
 export function CustomerValue({ v, money }) {
+  const our = useWords();
   return (
     <div className="sum">
       <h3>
         {v.bookings > 1
-          ? "Repeat customer"
+          ? `Repeat ${our.person}`
           : v.bookings
             ? "First booking"
             : "No bookings yet"}
@@ -100,7 +102,8 @@ const sorts = {
 // part at a time; sorting, searching and the export still take all of them.
 const part = 200;
 export function CustomerList({ d, clients, money, table, open, Avatar }) {
-  const [sort, by] = useState("As added"),
+  const our = useWords(),
+    [sort, by] = useState("As added"),
     [most, show] = useState(part),
     values = useMemo(() => customerValues(d), [d]),
     rows = clients.map((p) => ({ p, v: values.get(p.id) }));
@@ -121,7 +124,7 @@ export function CustomerList({ d, clients, money, table, open, Avatar }) {
       )}
       {table(
         [
-          "Customer",
+          our.Person,
           "Email",
           "Phone",
           "Bookings",
@@ -160,7 +163,7 @@ export function CustomerList({ d, clients, money, table, open, Avatar }) {
       {rows.length > most && (
         <div className="head row">
           <small>
-            Showing {most} of {rows.length} customers
+            Showing {most} of {our.count(rows.length, "person")}
           </small>
           <button type="button" onClick={() => show(most + part)}>
             Show more

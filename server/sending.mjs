@@ -19,6 +19,7 @@ import { hostName } from "./host.mjs";
 import { notifyOwners } from "./jobs.mjs";
 import { deliver, delivery } from "../app/api/delivery.js";
 import { validEmail } from "../app/emails.js";
+import { words } from "../app/words.js";
 const MINUTE = 60000,
   HOUR = 60 * MINUTE,
   DAY = 24 * HOUR;
@@ -248,7 +249,7 @@ async function tell(c, w) {
       c,
       w,
       "Your emails now come from " + now,
-      "Customers see " +
+      `${words(w.data.settings).People} see ` +
         now +
         " as the sender from now on. Their replies go to " +
         (w.data.settings.email || "your store email") +
@@ -690,7 +691,7 @@ export const card = {
       none: mayUse(w)
         ? {
             state: "off",
-            line: "Customers see an address at your own domain, such as hello@partyco.com, instead of Relay's. You need a domain and access to its settings.",
+            line: `${words(w.data.settings).People} see an address at your own domain, such as hello@partyco.com, instead of Relay's. You need a domain and access to its settings.`,
           }
         : { state: "locked", line: locked },
       expired: {

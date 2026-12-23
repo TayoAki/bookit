@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import countries from "./countries.json";
 import { postal, twoCodes, typedCode } from "./areas";
+import { useWords } from "./useWords";
 function Country(props) {
   return (
     <label>
@@ -101,11 +102,12 @@ export function AddressBook({ person }) {
   );
 }
 export function CustomerTerms({ person }) {
-  const [policy, set] = useState(person.depositPolicy || "Default");
+  const our = useWords(),
+    [policy, set] = useState(person.depositPolicy || "Default");
   return (
     <>
       <label>
-        Customer type
+        {our.Person} type
         <select
           name="customerType"
           defaultValue={person.customerType || "Individual"}
@@ -116,7 +118,7 @@ export function CustomerTerms({ person }) {
       </label>
       <AddressBook person={person} />
       <details>
-        <summary>Customer tax and security deposit</summary>
+        <summary>{our.Person} tax and security deposit</summary>
         <label>
           Tax rate override (%)
           <input
@@ -130,7 +132,7 @@ export function CustomerTerms({ person }) {
           />
         </label>
         <label>
-          Customer deposit
+          {our.Person} deposit
           <select
             name="depositPolicy"
             value={policy}
@@ -152,8 +154,8 @@ export function CustomerTerms({ person }) {
         ) && (
           <label>
             {policy === "Fixed amount"
-              ? "Customer deposit ($)"
-              : "Customer deposit (%)"}
+              ? `${our.Person} deposit ($)`
+              : `${our.Person} deposit (%)`}
             <input
               key={policy}
               name="customerAmount"

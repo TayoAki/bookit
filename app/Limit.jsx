@@ -18,6 +18,7 @@ import {
   stretchText,
 } from "./limit";
 import { useNewer } from "./Questions";
+import { useWords } from "./useWords";
 
 const byId = (products) => new Map(products.map((p) => [p.id, p]));
 const joined = (list) =>
@@ -26,7 +27,8 @@ const joined = (list) =>
     : list.slice(0, -1).join(", ") + " and " + list.at(-1);
 
 export function LimitSettings({ s }) {
-  const load = () => ({
+  const our = useWords(),
+    load = () => ({
       counts: s.delivery ? "Deliveries" : "Bookings",
       back: false,
       minutes: 60,
@@ -116,10 +118,10 @@ export function LimitSettings({ s }) {
           </label>
         </div>
         <small>
-          Works with start times. Rentals booked by the day count toward the day
-          only.
+          Works with start times. {our.Bookings} booked by the day count toward
+          the day only.
           {!s.clock &&
-            " To ask for times, tick “Customers must choose a start and end time” above."}
+            ` To ask for times, tick “${our.People} must choose a start and end time” above.`}
         </small>
         <h3>Special days</h3>
         <small>

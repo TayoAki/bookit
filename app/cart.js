@@ -3,6 +3,7 @@
 // a person or a key, so a forwarded link gives nothing away.
 import { billDays, date, duration, left, restriction, terms } from "./lib.js";
 import { limitProblem } from "./limit.js";
+import { words } from "./words.js";
 const day = (v) =>
     typeof v === "string" && /^\d{4}-\d\d-\d\d$/.test(v) && date(0, v) === v,
   time = (v) => typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v),
@@ -102,18 +103,20 @@ export function cartFrom(hash, d) {
   };
 }
 // What to say above a cart that came from a link, or from one that holds nothing any more.
-export function cartHint(link) {
+export function cartHint(link, our = words()) {
   if (!link)
-    return "The items from your email are not offered any more. Here is what we have now.";
+    return `The ${our.items} from your email are not offered any more. Here is what we have now.`;
   const { gone, via, dated } = link;
   return [
     via === "again"
-      ? "We filled in what you had last time. Check the date and the items before you book."
+      ? `We filled in what you had last time. Check the date and the ${our.items} before you book.`
       : via === "cart"
         ? "Here is the cart you left."
         : "",
     gone &&
-      (gone === 1 ? "1 item is" : gone + " items are") + " no longer offered.",
+      our.count(gone, "thing") +
+        (gone === 1 ? " is" : " are") +
+        " no longer offered.",
     !dated && "Choose your dates.",
   ]
     .filter(Boolean)

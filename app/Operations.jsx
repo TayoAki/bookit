@@ -9,6 +9,7 @@ import {
   typedMiles,
 } from "./Crews";
 import { useDistance } from "./useDistance";
+import { useWords } from "./useWords";
 const units = { minutes: 1, hours: 60, days: 1440 };
 const split = (m) =>
   !m
@@ -67,7 +68,8 @@ function Length({ label, name, value, change }) {
   );
 }
 export function TimeSettings({ s }) {
-  const [t, set] = useState({ setup: 0, travel: 0, clean: 0, ...s.times });
+  const our = useWords(),
+    [t, set] = useState({ setup: 0, travel: 0, clean: 0, ...s.times });
   const gap = t.travel + t.clean + t.travel + t.setup,
     next = 14 * 60 + gap,
     field = (key, label, name) => (
@@ -82,26 +84,26 @@ export function TimeSettings({ s }) {
     <details open={!!gap}>
       <summary>Setup, travel and cleaning time</summary>
       <p>
-        Relay keeps an item unavailable for these times around every rental, so
-        you never have to block them by hand. An item can have its own setup and
-        cleaning time.
+        Relay keeps an item unavailable for these times around every{" "}
+        {our.booking}, so you never have to block them by hand. An item can have
+        its own setup and cleaning time.
       </p>
       <div className="two">
-        {field("setup", "Setup before a rental", "setupTime")}
+        {field("setup", `Setup before ${our.a("booking")}`, "setupTime")}
         {field("travel", "Travel each way (delivered orders)", "travelTime")}
       </div>
       <div className="two">
         {field(
           "clean",
-          "Takedown, cleaning and drying after a rental",
+          `Takedown, cleaning and drying after ${our.a("booking")}`,
           "cleanTime",
         )}
         <span />
       </div>
       {gap > 0 && (
         <p role="status">
-          Example: after a delivered rental ends at 2:00 PM, the same item can
-          start its next delivered rental at{" "}
+          Example: after {our.a("booking")} with delivery ends at 2:00 PM, the
+          same item can start its next one at{" "}
           <b>
             {clockText(
               String(Math.floor(next / 60) % 24).padStart(2, 0) +
@@ -119,17 +121,18 @@ export function TimeSettings({ s }) {
       )}
       <label className="check">
         <input name="clock" type="checkbox" defaultChecked={!!s.clock} />
-        Customers must choose a start and end time
+        {our.People} must choose a start and end time
       </label>
       <small>
-        Rentals booked by day, without times, only use lengths of a day or more:
-        1 day of cleaning keeps the item free the day after.
+        {our.Bookings} booked by day, without times, only use lengths of a day
+        or more: 1 day of cleaning keeps the item free the day after.
       </small>
     </details>
   );
 }
 export function ItemTimes({ x, patch, s }) {
-  const store = { setup: 0, clean: 0, ...s.times };
+  const our = useWords(),
+    store = { setup: 0, clean: 0, ...s.times };
   return (
     <>
       <label>
@@ -155,7 +158,7 @@ export function ItemTimes({ x, patch, s }) {
       {x.times && (
         <div className="two">
           <Length
-            label="Setup before a rental"
+            label={`Setup before ${our.a("booking")}`}
             value={x.times.setup}
             change={(setup) => patch({ times: { ...x.times, setup } })}
           />
@@ -170,7 +173,8 @@ export function ItemTimes({ x, patch, s }) {
   );
 }
 export function DeliverySettings({ s, d, unfolded, unfold }) {
-  const { land, problem } = d.workspace.postal,
+  const our = useWords(),
+    { land, problem } = d.workspace.postal,
     [price, setPrice] = useState(s.miles ? "miles" : "flat"),
     [miles, setMiles] = useState(() => typedMiles(s)),
     [start, moveStart] = useState(() => ({
@@ -202,13 +206,13 @@ export function DeliverySettings({ s, d, unfolded, unfold }) {
       <details open={!!mode}>
         <summary>Delivery</summary>
         <label>
-          How customers get their rental
+          How {our.people} get their order
           <select value={mode} onChange={(e) => choose(e.target.value)}>
             <option value="">They pick it up</option>
             <option value="offer">
               Pickup, or delivery if they ask for it
             </option>
-            <option value="always">We deliver every rental</option>
+            <option value="always">We deliver every order</option>
           </select>
         </label>
         {mode && (
@@ -348,7 +352,8 @@ export function DeliverySettings({ s, d, unfolded, unfold }) {
   );
 }
 export function DepositSettings({ s }) {
-  const [mode, choose] = useState(s.upfront || "Full amount"),
+  const our = useWords(),
+    [mode, choose] = useState(s.upfront || "Full amount"),
     [later, set] = useState(s.balanceDays != null);
   const percent = mode === "Percentage",
     part = percent || mode === "Fixed amount";
@@ -356,8 +361,8 @@ export function DepositSettings({ s }) {
     <details open={mode !== "Full amount" || later}>
       <summary>Booking deposit, balance and cancellations</summary>
       <p>
-        What a customer pays to hold their date. It counts toward the total.
-        (The refundable security deposit is set separately above.)
+        What {our.a("person")} pays to hold their date. It counts toward the
+        total. (The refundable security deposit is set separately above.)
       </p>
       <div className="two">
         <label>
@@ -422,11 +427,11 @@ export function DepositSettings({ s }) {
           checked={later}
           onChange={(e) => set(e.target.checked)}
         />
-        Email customers to pay the balance before the rental
+        Email {our.people} to pay the balance before the {our.booking}
       </label>
       {later && (
         <label>
-          Days before the rental
+          Days before the {our.booking}
           <input
             required
             name="balanceDays"

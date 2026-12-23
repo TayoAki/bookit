@@ -3,6 +3,7 @@
 // Connections page; server/texts.mjs writes and sends them.
 import { currencyAmount, date } from "./lib.js";
 import { hasLeg } from "./stops.js";
+import { words, worded } from "./words.js";
 const booking = {
   first_name: "First name",
   store_name: "Store name",
@@ -11,7 +12,9 @@ const booking = {
   end: "End",
   store_phone: "Your phone number",
 };
-export const textKinds = {
+// textKindsFor(our) has them in a store's own words. textKinds is for the rest: which kinds
+// there are, their fields and which are hidden.
+export const textKindsFor = worded((our) => ({
   confirmed: {
     name: "Booking confirmed",
     when: "When a booking is confirmed, and again when its dates or times change",
@@ -20,7 +23,7 @@ export const textKinds = {
   },
   tomorrow: {
     name: "Pickup or delivery tomorrow",
-    when: "The day before the rental starts",
+    when: `The day before the ${our.booking} starts`,
     fields: { ...booking, handoff: "Pickup or delivery" },
     text: "{store_name}: your {handoff} is tomorrow, {start}. Questions? Call {store_phone}.",
   },
@@ -38,7 +41,7 @@ export const textKinds = {
   },
   balance: {
     name: "Balance due",
-    when: "The number of days before the rental that you chose under Settings, or when you press Text the balance",
+    when: `The number of days before the ${our.booking} that you chose under Settings, or when you press Text the balance`,
     fields: { ...booking, balance: "Balance", pay: "Payment link" },
     text: "{store_name}: {balance} is still due for booking #{booking_number}. {pay}",
   },
@@ -57,16 +60,18 @@ export const textKinds = {
     text: "{store_name}: this is a test. Your texts are working.",
   },
   reply: { name: "Their text", hidden: true, fields: {}, text: "" },
-};
+}));
+export const textKinds = textKindsFor(words());
 export const ownKinds = Object.keys(textKinds).filter(
   (k) => !textKinds[k].hidden,
 );
-// One kind as this store has it. `data` is what its connection keeps.
-export function textSetup(data, kind) {
+// One kind as this store has it. `data` is what its connection keeps. The functions below take
+// the store's words last: whoever leaves them out gets Relay's own.
+export function textSetup(data, kind, our = words()) {
   const own = data?.own?.[kind] || {};
   return {
     on: own.on ?? true,
-    text: own.text || textKinds[kind].text,
+    text: own.text || textKindsFor(our)[kind].text,
     edited: !!own.text,
   };
 }
@@ -94,7 +99,7 @@ export const STOP = "Reply STOP to stop.";
 const field = /\{([^{}]*)\}/g;
 // The words with the booking's own facts in them. A sentence about something the store or the
 // booking does not have is left out; a question belongs to the sentence after it.
-export function fillText(kind, words, values) {
+export function fillText(kind, wording, values, our = words()) {
   const write = (text) =>
       straight(text)
         .split(/(?<=[.!])\s+/)
@@ -107,7 +112,7 @@ export function fillText(kind, words, values) {
         .join(" ")
         .trim(),
     store = straight(values.store_name),
-    said = write(words) || write(textKinds[kind].text);
+    said = write(wording) || write(textKindsFor(our)[kind].text);
   return [
     store && !said.toLowerCase().includes(store.toLowerCase()) && store + ":",
     said,
@@ -151,7 +156,13 @@ export function countText(text) {
   );
 }
 // Values to show and count a text with. `link` is a payment link of the usual length.
-export const textSample = ({ store, phone, currency, link }) => ({
+export const textSample = ({
+  store,
+  phone,
+  currency,
+  link,
+  our = words(),
+}) => ({
   first_name: "Dana",
   store_name: store,
   booking_number: "1024",
@@ -159,19 +170,19 @@ export const textSample = ({ store, phone, currency, link }) => ({
   end: "Sun, Jan 11 at 4 PM",
   store_phone: phone,
   handoff: "delivery",
-  task: "set up your rental",
+  task: `set up your ${our.booking}`,
   balance: currencyAmount(24000, currency),
   pay: "Pay here: " + link,
 });
 // Checks an owner's words and returns them, or "" when they are the standard ones.
-export function cleanWords(kind, text, sample) {
+export function cleanText(kind, text, sample, our = words()) {
   const refuse = (message) => {
       throw Object.assign(Error(message), { status: 400 });
     },
-    words = straight(text);
-  if (!words) refuse("Write something, or switch this text off.");
-  if (words.length > 300) refuse("Keep the words to 300 characters.");
-  for (const [all, name] of words.matchAll(field)) {
+    said = straight(text);
+  if (!said) refuse("Write something, or switch this text off.");
+  if (said.length > 300) refuse("Keep the words to 300 characters.");
+  for (const [all, name] of said.matchAll(field)) {
     if (textKinds[kind].fields[name]) continue;
     refuse(
       Object.values(textKinds).some((v) => v.fields[name])
@@ -179,13 +190,13 @@ export function cleanWords(kind, text, sample) {
         : all + " is not a field Relay knows.",
     );
   }
-  if (/\b(bit\.ly|tinyurl\.com|goo\.gl|t\.co|ow\.ly|is\.gd)\b/i.test(words))
+  if (/\b(bit\.ly|tinyurl\.com|goo\.gl|t\.co|ow\.ly|is\.gd)\b/i.test(said))
     refuse(
       "Phone companies block short links like this. Use the full address.",
     );
-  const { parts } = segments(fillText(kind, words, sample));
+  const { parts } = segments(fillText(kind, said, sample, our));
   if (parts > 3) refuse("Keep it to 3 texts. This one is " + parts + ".");
-  return words === textKinds[kind].text ? "" : words;
+  return said === textKindsFor(our)[kind].text ? "" : said;
 }
 
 // ---- Permission

@@ -1,5 +1,5 @@
 import { endpoint } from "./Workspace";
-import { defaults } from "./templates";
+import { accountText, defaultsFor } from "./templates";
 import { lineText, spanText } from "./lib";
 async function challenge(key) {
   if (!window.grecaptcha)
@@ -21,11 +21,34 @@ import { BookingFiles } from "./Photos";
 import PhoneAndTexts from "./AgreeTexts";
 import { storeSlug } from "./here";
 import { useState } from "react";
-export function AccountSettings({ d }) {
-  const s = d.settings;
+import { useWords } from "./useWords";
+import { useNewer } from "./Questions";
+// One email about an account, in today's words until the owner writes their own.
+function AccountEmail({ kind, i, saved }) {
+  const load = () => ({ subject: saved[0], body: saved[1] }),
+    [v, set] = useState(load),
+    write = (e) => set({ ...v, [e.target.name.slice(0, -1)]: e.target.value });
+  useNewer(saved, v, load, set);
   return (
     <details>
-      <summary>Customer accounts</summary>
+      <summary>{kind}</summary>
+      <label>
+        Subject
+        <input name={"subject" + i} value={v.subject} onChange={write} />
+      </label>
+      <label>
+        Message
+        <textarea rows={5} name={"body" + i} value={v.body} onChange={write} />
+      </label>
+    </details>
+  );
+}
+export function AccountSettings({ d }) {
+  const s = d.settings,
+    our = useWords();
+  return (
+    <details>
+      <summary>{our.Person} accounts</summary>
       <label>
         Account access
         <select name="accounts" defaultValue={s.accounts || "Off"}>
@@ -41,7 +64,7 @@ export function AccountSettings({ d }) {
           name="registration"
           defaultChecked={s.registration ?? true}
         />
-        Customers can create accounts
+        {our.People} can create accounts
       </label>
       <label className="check">
         <input
@@ -63,22 +86,13 @@ export function AccountSettings({ d }) {
         Use {"{name}"} and {"{store}"} for personalization. Keep {"{link}"} in
         action emails.
       </p>
-      {Object.entries(defaults).map(([k, v], i) => (
-        <details key={k}>
-          <summary>{k}</summary>
-          <label>
-            Subject
-            <input name={"subject" + i} defaultValue={(d.mail?.[k] || v)[0]} />
-          </label>
-          <label>
-            Message
-            <textarea
-              rows={5}
-              name={"body" + i}
-              defaultValue={(d.mail?.[k] || v)[1]}
-            />
-          </label>
-        </details>
+      {Object.keys(defaultsFor(our)).map((k, i) => (
+        <AccountEmail
+          key={k}
+          kind={k}
+          i={i}
+          saved={accountText(d.mail, k, our)}
+        />
       ))}
       <h3>{d.delivery ? "Email delivery enabled" : "Local outbox"}</h3>
       <p>
@@ -208,7 +222,8 @@ function Members({ d, x, send }) {
 }
 export function Portal({ link, d, reload, money, close, again }) {
   const u = link ? null : d.profile,
-    s = d.settings;
+    s = d.settings,
+    our = useWords();
   const [mode, set] = useState(u ? "profile" : link ? "redeem" : "signin"),
     [msg, tell] = useState(""),
     [busy, wait] = useState(false),
@@ -379,8 +394,8 @@ export function Portal({ link, d, reload, money, close, again }) {
             <>
               <p>{s.terms}</p>
               <label className="check">
-                <input required type="checkbox" name="consent" />I accept the
-                rental terms
+                <input required type="checkbox" name="consent" />
+                {`I accept the ${our.booking} terms`}
               </label>
             </>
           )}
@@ -444,7 +459,7 @@ export function Portal({ link, d, reload, money, close, again }) {
                   }
                   onClick={() => again(o)}
                 >
-                  Rent again
+                  {our.Verb} again
                 </button>
               )}
             </article>

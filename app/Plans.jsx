@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { cleanPlan, charge, assignTemplate } from "./pricing";
-import { date, left } from "./lib";
+import { date } from "./lib";
 const weekdays = "Sun Mon Tue Wed Thu Fri Sat".split(" ");
 function Week({ value = [], change }) {
   return (

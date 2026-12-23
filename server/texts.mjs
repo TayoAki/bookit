@@ -21,6 +21,7 @@ import {
   textKinds,
   textSetup,
 } from "../app/texts.js";
+import { words } from "../app/words.js";
 
 // ---- The store
 // Where its customers' numbers are from: its country or, without one, that of its money.
@@ -221,6 +222,7 @@ const dayText = (day, time) =>
   }) + (time ? " at " + clockText(time).replace(":00", "") : "");
 function textValues(w, r, { o, person, leg }) {
   const s = w.data.settings,
+    our = words(s),
     values = {
       first_name: firstName(person),
       store_name: s.name,
@@ -235,7 +237,10 @@ function textValues(w, r, { o, person, leg }) {
     end: dayText(o.end, o.timed && o.toTime),
     balance: currencyAmount(owes, s.currency || "USD"),
     handoff: o.delivery ? "delivery" : "pickup",
-    task: leg === "back" ? "collect the rental" : "set up your rental",
+    task:
+      leg === "back"
+        ? `collect the ${our.things}`
+        : `set up your ${our.booking}`,
     // Each link is a new key on the order, so it is made only for words that have one.
     get pay() {
       const link =
@@ -254,8 +259,9 @@ export const enqueue = async (
   kind,
   id,
   { o, person, phone, leg, about, due },
-) =>
-  !!(
+) => {
+  const our = words(w.data.settings);
+  return !!(
     await c.query(
       "insert into texts(id,space,phone,customer,booking,kind,body,about,due) values($1,$2,$3,$4,$5,$6,$7,$8,$9) on conflict do nothing",
       [
@@ -267,14 +273,16 @@ export const enqueue = async (
         kind,
         fillText(
           kind,
-          textSetup(r.data, kind).text,
+          textSetup(r.data, kind, our).text,
           textValues(w, r, { o, person, leg }),
+          our,
         ),
         about ?? null,
         due || new Date(),
       ],
     )
   ).rowCount;
+};
 export const known = (c, id) => one(c, "select * from texts where id=$1", id);
 const today = (w) => clock(w).today;
 export const textId = {
@@ -296,7 +304,7 @@ export async function whyNot(c, w, r, kind, person) {
     );
   if (!textSetup(r.data, kind).on)
     return "“" + textKinds[kind].name + "” is switched off in Connections.";
-  const name = person?.name || "This customer",
+  const name = person?.name || `This ${words(w.data.settings).person}`,
     number = numberOf(w, person?.phone);
   if (!String(person?.phone || "").trim())
     return name + " has no phone number.";

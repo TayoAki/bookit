@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as I from "lucide-react";
 import { comesBack, date, days, lineText, total } from "./lib";
-import { farText, place } from "./areas";
+import { place } from "./areas";
 import {
   aboutTime,
   byAbout,
@@ -18,6 +18,7 @@ import { PhotosButton } from "./Photos";
 import OnWay from "./OnWay";
 import { AnswerList } from "./Questions";
 import { answersOf } from "./questions";
+import { useWords } from "./useWords";
 const minuteOf = (time) =>
   Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
 const plural = (n, word) => n + " " + word + (n === 1 ? "" : "s");
@@ -68,7 +69,8 @@ function Waits({ d, v, place: at, order }) {
   });
 }
 function Stop({ d, v, at, order, moving, act }) {
-  const { money, send, busy, show, detail, who, office, viewer } = act,
+  const our = useWords(),
+    { money, send, busy, show, detail, who, office, viewer } = act,
     { o, kind, done, ready, by } = v,
     c = who(o) || {},
     out = v.leg === "out",
@@ -86,7 +88,7 @@ function Stop({ d, v, at, order, moving, act }) {
             : "about " + v.drive + " min drive, leave by ") + byAbout(v.leave),
       ]
     : ready != null && [
-        "Rental ends " + clock(ready),
+        `${our.Booking} ends ` + clock(ready),
         by > v.open && "by " + byAbout(by) + " keeps the next stop on time",
       ];
   return (
@@ -151,7 +153,7 @@ function Stop({ d, v, at, order, moving, act }) {
           out &&
           d.workspace?.agreements &&
           o.agreement?.status !== "signed" && (
-            <p className="danger">Rental agreement not signed.</p>
+            <p className="danger">{our.Booking} agreement not signed.</p>
           )}
         {!moving && o.status === "Requested" && (
           <p className="danger">
@@ -244,7 +246,8 @@ function Stop({ d, v, at, order, moving, act }) {
 }
 // One crew's stops of the day, in the best order Relay finds or the one staff chose.
 function CrewRun({ d, day, title, crew, list, date: dayText, act }) {
-  const { send, busy, office } = act,
+  const our = useWords(),
+    { send, busy, office } = act,
     s = d.settings,
     // While staff change the order, its keys are here. A stop that comes in meanwhile
     // goes where it fits, and one that left drops out.
@@ -360,8 +363,8 @@ function CrewRun({ d, day, title, crew, list, date: dayText, act }) {
       ) : (
         run.stops.some((v) => v.ready != null) && (
           <small>
-            Arrive by the time shown to be ready for every customer, using the
-            setup and travel times in Settings.
+            Arrive by the time shown to be ready for every {our.person}, using
+            the setup and travel times in Settings.
           </small>
         )
       )}

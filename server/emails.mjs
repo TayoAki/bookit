@@ -1,7 +1,7 @@
 // When Relay writes to a store's customers by itself: the reminders around a booking and
 // the offers after it. The worker calls remind() for every store about twice a minute, so
 // each email has a fixed key and goes out once, inside the hours the store chose.
-import { hash, one } from "./db.mjs";
+import { hash } from "./db.mjs";
 import { valid } from "./commercial.mjs";
 import { signing } from "./sign.mjs";
 import { standings } from "./contacts.mjs";
@@ -46,6 +46,7 @@ import { bookable } from "../app/cart.js";
 import { counted } from "../app/figures.js";
 import { limitView } from "../app/limit.js";
 import { answerWords } from "../app/questions.js";
+import { words } from "../app/words.js";
 const HOUR = 3600000,
   address = (v) =>
     String(v || "")
@@ -115,7 +116,10 @@ export async function welcome(c, w, person) {
     person: { name: person.name },
     key: [w.id, "welcome", hash(person.email)].join("/"),
     lines: [offer && "Your code: " + code + " (" + offer + ")"],
-    button: { label: "See what we rent", url: storeLink(w) },
+    button: {
+      label: `See our ${words(w.data.settings).things}`,
+      url: storeLink(w),
+    },
   });
 }
 
@@ -156,7 +160,8 @@ function finished(w, o) {
 function due(w, o, { today, tomorrow }, setup) {
   const list = [],
     key = (...v) => [w.id, o.id, ...v].join("/"),
-    add = (kind, id, make) => setup(kind).on && list.push([kind, id, make]);
+    add = (kind, id, make) => setup(kind).on && list.push([kind, id, make]),
+    our = words(w.data.settings);
   const timing = (kind) => setup(kind).timing,
     pay = () => ({ lines: [owed(w, o)], button: payButton(w, o) });
 
@@ -194,7 +199,7 @@ function due(w, o, { today, tomorrow }, setup) {
       add("finish", key("finish", "pay"), () => ({
         values: { update: "Pay to keep your booking" },
         lines: [
-          "We are holding your items until " +
+          `We are holding your ${our.items} until ` +
             new Intl.DateTimeFormat("en-US", {
               timeZone: w.prefs.zone || "America/New_York",
               weekday: "long",
@@ -243,8 +248,8 @@ function due(w, o, { today, tomorrow }, setup) {
     date(-timing("finish").days, o.start) <= today
   )
     add("finish", key("finish", "sign", o.start), () => ({
-      values: { update: "Sign your rental agreement" },
-      lines: ["Your rental agreement is not signed yet.", owed(w, o)],
+      values: { update: `Sign your ${our.booking} agreement` },
+      lines: [`Your ${our.booking} agreement is not signed yet.`, owed(w, o)],
       button: { label: "Read and sign it", url: payLink(w, o) },
     }));
 
@@ -404,8 +409,7 @@ function bookAgain(w, o, known) {
       label: "Book it again",
       url: cartLink(w, { ...cart, lines }, "again"),
     },
-    after:
-      "Prices may have changed. You can change the date and the items before you book.",
+    after: `Prices may have changed. You can change the date and the ${words(w.data.settings).items} before you book.`,
   };
 }
 
@@ -622,16 +626,17 @@ export function followUp(w, o) {
     : "";
 }
 export async function followUpEmail(c, w, o, which) {
-  const a = o.agreement;
+  const a = o.agreement,
+    our = words(w.data.settings);
   a.nudged = [...(a.nudged || []), which];
   const key = [w.id, o.id, "nudge", a.round, which].join("/");
   if (which === "sign")
     await send(c, w, "finish", {
       o,
       key,
-      values: { update: "Sign your rental agreement" },
+      values: { update: `Sign your ${our.booking} agreement` },
       lines: [
-        "Your rental agreement is not signed yet. We have just sent it to you again in a separate email, with a button to sign it.",
+        `Your ${our.booking} agreement is not signed yet. We have just sent it to you again in a separate email, with a button to sign it.`,
         owed(w, o),
       ],
     });

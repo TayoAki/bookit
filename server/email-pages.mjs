@@ -47,11 +47,13 @@ import {
   couponText,
   emailKinds,
   emailSetup,
+  kindsFor,
   offerRule,
   signupView,
   storeStop,
   validEmail,
 } from "../app/emails.js";
+import { words } from "../app/words.js";
 const text = (v, max) =>
   String(v ?? "")
     .replace(/[\p{Cc}]+/gu, " ")
@@ -120,11 +122,14 @@ async function overview(c, w, s) {
   };
 }
 // Links in an email are the customer's own: to pay, to sign, to unsubscribe.
-const row = (v) => ({
-  ...v,
-  body: v.body?.replace(/https?:\/\/\S+/g, "[link]"),
-  name: emailKinds[v.kind]?.name || (v.kind === "test" ? "Test" : "Account"),
-});
+const rows = (list, w) => {
+  const known = kindsFor(words(w.data.settings));
+  return list.map((v) => ({
+    ...v,
+    body: v.body?.replace(/https?:\/\/\S+/g, "[link]"),
+    name: known[v.kind]?.name || (v.kind === "test" ? "Test" : "Account"),
+  }));
+};
 const shown =
   "id,kind,recipient,subject,body,state,case when state<>'queued' then detail end as detail,tries,due,customer,booking,offer,created,sent from jobs where space=$1 and kind is not null and kind not in ('account','test')";
 // An announcement can be thousands of emails: they have their own tab.
@@ -156,14 +161,17 @@ export async function emailsGet(req) {
           Response.json(body, { headers: { "Cache-Control": "no-store" } });
       if (q.has("order"))
         return reply({
-          list: (
-            await c.query(
-              "select " +
-                shown +
-                " and booking=$2 order by created desc limit 100",
-              [s.space, Number(q.get("order")) || 0],
-            )
-          ).rows.map(row),
+          list: rows(
+            (
+              await c.query(
+                "select " +
+                  shown +
+                  " and booking=$2 order by created desc limit 100",
+                [s.space, Number(q.get("order")) || 0],
+              )
+            ).rows,
+            await loadBrief(c, s.space),
+          ),
         });
       if (q.has("domain"))
         return reply({
@@ -173,7 +181,7 @@ export async function emailsGet(req) {
       const w = await load(c, s.space);
       if (q.has("customer")) {
         const p = w.data.people.find((v) => v.id === Number(q.get("customer")));
-        need(p, "Customer unavailable.", 404);
+        need(p, `${words(w.data.settings).Person} unavailable.`, 404);
         const v = p.email && (await contact(c, w.id, p.email));
         return reply({
           space: w.id, // which store the buttons beside this act for
@@ -185,28 +193,34 @@ export async function emailsGet(req) {
             : {}),
           spam: v?.via || "",
           edit: s.kind !== "Viewer",
-          list: (
-            await c.query(
-              "select " +
-                shown +
-                " and (customer=$2 or lower(recipient)=lower($3)) order by created desc limit 100",
-              [w.id, p.id, p.email || "-"],
-            )
-          ).rows.map(row),
+          list: rows(
+            (
+              await c.query(
+                "select " +
+                  shown +
+                  " and (customer=$2 or lower(recipient)=lower($3)) order by created desc limit 100",
+                [w.id, p.id, p.email || "-"],
+              )
+            ).rows,
+            w,
+          ),
         });
       }
       if (q.has("sent"))
         return reply({
-          list: (
-            await c.query(
-              "select " +
-                shown +
-                single +
-                (q.get("sent") === "problems" ? " and " + troubled : "") +
-                " and created<$2::timestamptz order by created desc,id limit 50",
-              [w.id, q.get("before") || new Date(Date.now() + 60000)],
-            )
-          ).rows.map(row),
+          list: rows(
+            (
+              await c.query(
+                "select " +
+                  shown +
+                  single +
+                  (q.get("sent") === "problems" ? " and " + troubled : "") +
+                  " and created<$2::timestamptz order by created desc,id limit 50",
+                [w.id, q.get("before") || new Date(Date.now() + 60000)],
+              )
+            ).rows,
+            w,
+          ),
         });
       if (q.has("list")) {
         const all = await people(c, w),
@@ -225,10 +239,11 @@ export async function emailsGet(req) {
             );
         if (q.has("export")) {
           await audit(c, w.id, s.email, "Exported the email list");
-          const rows = list.map((v) => [
+          const { Person } = words(w.data.settings);
+          const lines = list.map((v) => [
             v.email,
             v.name,
-            v.status,
+            v.status === "Customer" ? Person : v.status,
             v.gets ? "Yes" : "No",
             v.since ? new Date(v.since).toISOString().slice(0, 10) : "",
             v.source,
@@ -246,7 +261,7 @@ export async function emailsGet(req) {
                   "Where",
                   "What they agreed to",
                 ],
-                ...rows,
+                ...lines,
               ]
                 .map((v) => v.map(cell).join(","))
                 .join("\r\n"),
@@ -307,6 +322,7 @@ function example(w, kind, o, b) {
     }[kind],
     link = (label) => ({ label, url: process.env.RELAY_ORIGIN + "/#preview" }),
     { balance } = emailValues(w, o),
+    our = words(w.data.settings),
     code = w.emails.signup?.coupon,
     offer = couponText(w.data, code, clock(w).today),
     left = "Left to pay: " + balance;
@@ -361,11 +377,11 @@ function example(w, kind, o, b) {
                   l.name +
                   ": " +
                   (prep ||
-                    "a sample. Write yours on the item, under What the customer should have ready."),
+                    `a sample. Write yours on the ${our.thing}, under What the ${our.person} should have ready.`),
               ),
           },
     button: {
-      welcome: link("See what we rent"),
+      welcome: link(`See our ${our.things}`),
       quote: link("See and accept your quote"),
       finish: link("Pay by card to keep it"),
       balance: link("Pay by card"),
@@ -385,7 +401,7 @@ function example(w, kind, o, b) {
     }[kind],
     after:
       kind === "again"
-        ? "Prices may have changed. You can change the date and the items before you book."
+        ? `Prices may have changed. You can change the date and the ${our.items} before you book.`
         : undefined,
     details: {
       rain: [

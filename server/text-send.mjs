@@ -26,6 +26,7 @@ import {
 import { clock } from "./letters.mjs";
 import { sendMessage, sentTo, textProblem } from "./twilio.mjs";
 import { asks, total } from "../app/lib.js";
+import { words } from "../app/words.js";
 export const LOST = "Relay could not find out whether it went out.";
 // A payment link must not stay readable in the history.
 export const unlinked =
@@ -37,8 +38,9 @@ const atOnce = (t) =>
 export function stale(t, o, person, w, at = Date.now()) {
   if (["hello", "test"].includes(t.kind)) return "";
   if (!o || !person) return "The booking is gone.";
+  const our = words(w.data.settings);
   if (numberOf(w, person.phone) !== t.phone)
-    return "The customer's phone number changed.";
+    return `The ${our.whose("person")} phone number changed.`;
   const now = clock(w, at);
   if (o.status === "Canceled") return "The booking was canceled first.";
   if (t.kind === "onway")
@@ -52,17 +54,17 @@ export function stale(t, o, person, w, at = Date.now()) {
   if (t.kind === "overdue")
     return o.status === "Out" && o.end < now.today
       ? ""
-      : "The rental came back first.";
+      : `The ${our.things} came back first.`;
   if (o.status !== "Reserved")
     return o.status === "Out"
-      ? "The customer already had the rental."
+      ? `The ${our.person} already had the ${our.things}.`
       : "The booking is not confirmed any more.";
   if (t.kind === "tomorrow")
     return o.start === now.tomorrow
       ? ""
       : "It could not go out the day before.";
   return o.start < now.today
-    ? "The rental had already started."
+    ? `The ${our.booking} had already started.`
     : t.about && t.about !== datesOf(o)
       ? "The dates changed first."
       : "";
@@ -173,19 +175,19 @@ export async function noMore(c, space, phone, via) {
 // What an error says about more than this one text: the account or the number, which stops
 // every text until the owner has put it right, or the person, who replied STOP.
 export async function learnFrom(t, code) {
-  const { whose, words } = textProblem(code),
+  const { whose, words: why } = textProblem(code),
     stops = ["token", "number", "account"].includes(whose);
   if (stops) await faulty(t.space, whose);
   else if (["approval", "trial"].includes(whose)) await unready(t.space, whose);
   if (code === 21610) await noMore(pool, t.space, t.phone, STOPPED);
-  return { stops, words };
+  return { stops, words: why };
 }
 // Twilio said no at once. When nothing can go out, the text waits with the others.
 async function refused(t, code) {
-  const { stops, words } = await learnFrom(t, code);
+  const { stops, words: why } = await learnFrom(t, code);
   return stops && t.kind !== "test"
     ? settled(t, { state: "queued", tries: t.tries - 1 })
-    : settled(t, { state: "failed", code, detail: words });
+    : settled(t, { state: "failed", code, detail: why });
 }
 const letters = (v) =>
   String(v)

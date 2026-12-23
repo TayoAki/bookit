@@ -106,11 +106,9 @@ import {
   itemPhotos,
 } from "../../server/media.mjs";
 
-import fs from "node:fs";
-import { randomBytes, timingSafeEqual } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import {
   date,
-  days,
   active,
   left,
   total,
@@ -155,6 +153,7 @@ import {
 } from "../limit";
 import { phoneText } from "../phone";
 import { contractKinds } from "../contract";
+import { cleanWords, words } from "../words";
 export const dynamic = "force-dynamic";
 // More quote requests than this in a day, and the owners get one email about all the rest.
 const MANY_QUOTES = 50;
@@ -254,7 +253,8 @@ function startOf(b, old) {
   };
 }
 function mutate(d, b, publicOrder, user) {
-  const { products, people, orders } = d;
+  const { products, people, orders } = d,
+    our = words(d.settings);
   let o = orders.find((x) => x.id === b.id);
   if (!publicOrder && b.op === "import") {
     check(
@@ -392,6 +392,10 @@ function mutate(d, b, publicOrder, user) {
         b.limit === undefined
           ? d.settings.limit
           : cleanLimit(JSON.parse(b.limit || "null"), d.today),
+      words:
+        b.words === undefined
+          ? d.settings.words
+          : cleanWords(JSON.parse(b.words || "null")),
       pickup: str(b.pickup),
       delivery: !!b.delivery || !!b.deliveryOnly,
       deliveryOnly: !!b.deliveryOnly,
@@ -477,7 +481,7 @@ function mutate(d, b, publicOrder, user) {
           !only,
           "The question “" +
             only?.ask +
-            "” is only about this item. Change it in Settings first.",
+            `” is only about this ${our.thing}. Change it in Settings first.`,
         );
         for (const q of d.settings.questions || [])
           q.items = q.items.filter((id) => id !== r.id);
@@ -699,15 +703,15 @@ function mutate(d, b, publicOrder, user) {
       );
       check(
         asking || quotes !== "Instead",
-        "This store prices each rental first. Ask for a quote.",
+        `This store prices each ${our.booking} first. Ask for a quote.`,
       );
       check(
         !d.settings.clock || b.timed,
-        "Choose the start and end times of your rental.",
+        `Choose the start and end times of your ${our.booking}.`,
       );
       check(
         !d.settings.deliveryOnly || b.delivery,
-        "Every rental here is delivered. Enter a delivery address.",
+        "Every booking here is delivered. Enter a delivery address.",
       );
       o = null;
     } else
@@ -726,13 +730,13 @@ function mutate(d, b, publicOrder, user) {
         duration(b) > 0 &&
         billDays(b) <= 365 &&
         (!publicOrder || start >= d.today),
-      "Choose a positive rental period up to 365 days.",
+      "Choose valid dates, 365 days at most.",
     );
     check(
       Array.isArray(b.lines) &&
         b.lines.length &&
         new Set(b.lines.map((l) => l.id)).size === b.lines.length,
-      "Choose at least one item and combine repeated quantities.",
+      `Choose at least one ${our.thing} and combine repeated quantities.`,
     );
     const problem = restriction(d.settings, start, end, b, d.today);
     check(!(publicOrder || d.settings.manual) || !problem, problem);
@@ -751,12 +755,12 @@ function mutate(d, b, publicOrder, user) {
       check(
         billDays(b) >= (d.settings.minimum || 1) &&
           start >= date(d.settings.lead || 0, d.today),
-        "Check the minimum rental period and advance booking window.",
+        "Check the minimum number of days and the advance booking window.",
       );
       // A quote brings its terms with it.
       check(
         asking || !d.settings.terms || b.accepted,
-        "Accept the rental terms.",
+        `Accept the ${our.booking} terms.`,
       );
       if (asking) {
         const email = str(b.email).toLowerCase(),
@@ -790,7 +794,7 @@ function mutate(d, b, publicOrder, user) {
     const slot = { ...b, rush: !publicOrder && !!b.rush };
     let lines = b.lines.map((l) => {
       let p = products.find((p) => p.id === l.id);
-      check(p && (!publicOrder || p.visible), "Item unavailable.");
+      check(p && (!publicOrder || p.visible), `${our.Thing} unavailable.`);
       if (publicOrder && !asking)
         check(
           JSON.stringify(terms(p)) === JSON.stringify(terms(l)),
@@ -806,7 +810,7 @@ function mutate(d, b, publicOrder, user) {
           publicOrder || !fits(true)
             ? p.name + " is unavailable. Change dates or quantity."
             : p.name +
-                " needs its setup, travel and cleaning time around another booking. Change the time, or tick “Allow less time between rentals”.",
+                ` needs its setup, travel and cleaning time around another booking. Change the time, or tick “Allow less time between ${our.bookings}”.`,
         );
       return { id: p.id, qty, ...terms(p), name: p.name };
     });
@@ -837,7 +841,7 @@ function mutate(d, b, publicOrder, user) {
     }
     check(
       people.some((p) => p.id === c),
-      "Select a customer.",
+      `Select ${our.a("person")}.`,
     );
     const zip = str(b.zip, 12);
     const quote =
@@ -1287,6 +1291,7 @@ async function handle(req) {
         idForStore,
       );
       need(w && !w.suspended, "Workspace suspended", 403);
+      const our = words(w.data.settings);
       if (shop && !preview)
         need(w.config.published !== false && valid(w), "Store offline", 404);
       if (post && !shop) {
@@ -1454,7 +1459,7 @@ async function handle(req) {
                       .join(", ") +
                     "\nCharge: " +
                     money(w, charge)
-                : "The charge for missing or broken items was removed.",
+                : `The charge for missing or broken ${our.items} was removed.`,
               owed(store, order),
             );
             button = payButton(store, order);
@@ -1470,7 +1475,7 @@ async function handle(req) {
                   money(w, now) +
                   " of " +
                   money(w, all) +
-                  ". The rest is due before the rental.",
+                  `. The rest is due before the ${our.booking}.`,
               );
             if (w.prefs.ready && now >= 50) {
               const key = token();
@@ -1516,7 +1521,7 @@ async function handle(req) {
                 ],
                 button: link,
               });
-              need(sent, "This customer has no email address.", 400);
+              need(sent, `This ${our.person} has no email address.`, 400);
             }
             // Only its hash is kept, so this is the one time the store can copy it.
             quoteLink = link.url;
@@ -1595,7 +1600,7 @@ async function handle(req) {
             await notifyOwners(
               c,
               { ...w, data: d },
-              "Missing or broken items · order #" + order.id,
+              `Missing or broken ${our.items} · order #` + order.id,
               [
                 staffUser.email +
                   " counted order #" +
@@ -1603,7 +1608,7 @@ async function handle(req) {
                   " back in. Missing or broken: " +
                   order.missing.map(lineText).join(", ") +
                   ".",
-                "The customer has not been charged. Open the order to set a charge.",
+                `The ${our.person} has not been charged. Open the order to set a charge.`,
                 ...(short.length
                   ? [
                       "",
@@ -1837,12 +1842,12 @@ async function handle(req) {
         d.holds = (d.holds || []).filter((h) => h.c !== portal.user.id);
       }
       if (["cartHold", "dropHold"].includes(b.op)) {
-        need(portal.user, "Sign in to hold items.");
+        need(portal.user, `Sign in to hold ${our.items}.`);
         if (b.op === "cartHold") {
           const { start, end, timed, fromTime, toTime } = b;
           need(
             d.settings.quotes !== "Instead",
-            "This store prices each rental first. Ask for a quote.",
+            `This store prices each ${our.booking} first. Ask for a quote.`,
             400,
           );
           need(
@@ -1860,7 +1865,7 @@ async function handle(req) {
             Array.isArray(b.lines) &&
               b.lines.length &&
               new Set(b.lines.map((l) => l.id)).size === b.lines.length,
-            "Select equipment.",
+            `Select ${our.things}.`,
             400,
           );
           const full = crowded(d, { ...b, quote: false });
@@ -1876,7 +1881,7 @@ async function handle(req) {
                   toTime,
                   delivery: !!b.delivery,
                 }) >= qty,
-              "Item unavailable.",
+              `${our.Thing} unavailable.`,
               409,
             );
             return { id: l.id, qty };
@@ -1912,7 +1917,7 @@ async function handle(req) {
           code: str(b.code).toUpperCase(),
           lines: b.lines.map((l) => {
             const p = d.products.find((p) => p.visible && p.id === l.id);
-            check(p, "Item missing.");
+            check(p, `${our.Thing} missing.`);
             return { id: p.id, ...terms(p), qty: number(l.qty, 1, 9999) };
           }),
         };
@@ -1973,7 +1978,7 @@ async function handle(req) {
             d,
             {
               op: "request",
-              name: "Test rental",
+              name: "Test booking",
               email: "test@example.com",
               phone: "5550100",
               start: b.start,

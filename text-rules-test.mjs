@@ -10,7 +10,7 @@ const {
   agreeNote,
   agreeText,
   canOnWay,
-  cleanWords,
+  cleanText,
   countText,
   fillText,
   FREE,
@@ -157,7 +157,7 @@ assert.equal(segments("🎈".repeat(35)).parts, 1);
 assert.equal(segments("🎈".repeat(36)).parts, 2);
 assert.equal(countText("a".repeat(118)), "1 text, 118 characters");
 assert.match(countText("🎈".repeat(36)), /^2 texts, 72 .*Emoji/);
-const clean = (kind, text) => cleanWords(kind, text, sample);
+const clean = (kind, text) => cleanText(kind, text, sample);
 assert.equal(clean("confirmed", textKinds.confirmed.text), "");
 assert.equal(clean("onway", " We’re  coming! "), "We're coming!");
 for (const [kind, text, why] of [

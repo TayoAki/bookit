@@ -1,6 +1,7 @@
 import { hash, local } from "../../server/db.mjs";
-import { defaults } from "../templates";
 import { noLinks } from "../emails";
+import { accountText, defaultsFor, ownText } from "../templates";
+import { words } from "../words";
 import { site, delivery } from "./delivery";
 import { book } from "./book";
 import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
@@ -68,6 +69,7 @@ export async function accounts(db, d, req, slug) {
   // Older logins count as proven where the store checks new ones now.
   if (member) member.proven ??= !!d.settings.verify;
   const s = d.settings,
+    our = words(s),
     active = s.accounts && s.accounts !== "Off",
     person = (id) => d.people.find((p) => p.id === id);
   const user = active && member ? person(member.customer) : null;
@@ -100,7 +102,7 @@ export async function accounts(db, d, req, slug) {
       name: label === email ? label : noLinks(label),
       link: link + "\nExpires in one hour.",
     };
-    const [subject, body] = (d.mail?.[kind] || defaults[kind]).map((v) =>
+    const [subject, body] = accountText(d.mail, kind, our).map((v) =>
       v.replace(/\{(store|link|name)\}/g, (_, k) => vars[k]),
     );
     await run("DELETE FROM messages WHERE email=? AND kind=?", email, kind);
@@ -128,24 +130,27 @@ export async function accounts(db, d, req, slug) {
       check(!b.captcha || site(), "Configure both reCAPTCHA keys first.");
       if (b.subject0 !== undefined)
         d.mail = Object.fromEntries(
-          Object.entries(defaults).map(([k, v], i) => {
-            const subject = trim(b["subject" + i], 180) || v[0],
-              body = trim(b["body" + i], 5000) || v[1];
-            check(
-              !/[\r\n]/.test(subject) &&
-                !subject.includes("{link}") &&
-                (!v[1].includes("{link}") || body.includes("{link}")),
-              k + " needs a single-line subject and a {link} in its message.",
-            );
-            return [k, [subject, body]];
-          }),
+          Object.entries(defaultsFor(our))
+            .map(([k, v], i) => {
+              const subject = trim(b["subject" + i], 180) || v[0],
+                body = trim(b["body" + i], 5000) || v[1];
+              check(
+                !/[\r\n]/.test(subject) &&
+                  !subject.includes("{link}") &&
+                  (!v[1].includes("{link}") || body.includes("{link}")),
+                k + " needs a single-line subject and a {link} in its message.",
+              );
+              return [k, [subject, body]];
+            })
+            // A text nobody changed is not kept, so it goes on following the store's words.
+            .filter(([k, text]) => ownText(k, text, our)),
         );
     }
     if (b.op === "customer" && b.id) {
       check(
         !b.remove ||
           !(await get("SELECT login FROM membership WHERE customer=?", b.id)),
-        "Customers with linked logins must retain their record.",
+        `${our.People} with linked logins must retain their record.`,
       );
       if (b.remove || trim(b.email).toLowerCase() !== person(b.id)?.email)
         await run(
@@ -155,7 +160,7 @@ export async function accounts(db, d, req, slug) {
     }
     if (!["invite", "cancelInvite", "access"].includes(b.op)) return false;
     const p = person(b.id);
-    check(active && p, "Enable accounts and save the customer first.");
+    check(active && p, `Enable accounts and save the ${our.person} first.`);
     const email = trim(b.email || p.email).toLowerCase();
     if (b.op === "access") {
       const login = b.login ?? p.id;
@@ -310,7 +315,7 @@ export async function accounts(db, d, req, slug) {
       );
     }
     if (b.op === "register") {
-      check(!s.terms || b.consent === "on", "Accept the rental terms.");
+      check(!s.terms || b.consent === "on", `Accept the ${our.booking} terms.`);
       check(
         !s.captcha || b.checkedCaptcha,
         "Registration verification failed.",
@@ -404,7 +409,7 @@ export async function accounts(db, d, req, slug) {
       check(
         ["Registration", "Invitation"].includes(m.kind) &&
           (!s.terms || b.consent === "on"),
-        "Accept the rental terms.",
+        `Accept the ${our.booking} terms.`,
       );
       let id = m.cid;
       if (m.kind === "Registration") {

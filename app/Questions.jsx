@@ -13,6 +13,7 @@ import {
   questionsOf,
   readAnswers,
 } from "./questions";
+import { useWords } from "./useWords";
 
 const newId = () => crypto.randomUUID().slice(0, 8);
 const dollars = (charge) => (charge ? String(charge.amount / 100) : "");
@@ -81,7 +82,8 @@ export function QuestionSettings({ s, products }) {
   const load = () => questionsOf(s).map(typed),
     [rows, set] = useState(load),
     [fresh, start] = useState(""),
-    add = useRef();
+    add = useRef(),
+    our = useWords();
   useNewer(questionsOf(s), rows, load, set);
   const change = (id, more) =>
       set(rows.map((q) => (q.id === id ? { ...q, ...more } : q))),
@@ -255,7 +257,7 @@ export function QuestionSettings({ s, products }) {
           )}
           {q.kind === "Photo" && (
             <small>
-              The customer adds up to three photos, for example of the yard.
+              The {our.person} adds up to three photos, for example of the yard.
             </small>
           )}
           <label className="check">
@@ -559,6 +561,7 @@ export function StaffAnswers({ s, x, patch, money, products }) {
 
 // What was answered, without prices: on the order, the packing slip and a crew's stops.
 export function AnswerList({ list }) {
+  const our = useWords();
   if (!list?.length) return null;
   return (
     <dl className="answers">
@@ -569,7 +572,7 @@ export function AnswerList({ list }) {
             {a.files?.length ? (
               <Pictures title={a.ask} ids={a.files} />
             ) : a.later ? (
-              "The customer will send it later."
+              `The ${our.person} will send it later.`
             ) : (
               <b>{a.text}</b>
             )}

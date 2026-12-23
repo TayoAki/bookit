@@ -3,11 +3,13 @@ import Count from "./Count";
 import { comesBack, lineText, missingCharge, spanText, total } from "./lib";
 import { shortages } from "./ops";
 import { OrderFiles } from "./Photos";
+import { useWords } from "./useWords";
 // Counting an order back in: how many of each item came back and, for anything missing or
 // broken, what the customer is charged. The same form changes the count of an order that is
 // already back. A crew only counts (`d.workspace.kind` is Crew): prices never reach it.
 export default function CountBack({ d, o, send, submit, form, money }) {
-  const crew = d.workspace.kind === "Crew",
+  const our = useWords(),
+    crew = d.workspace.kind === "Crew",
     again = o.status === "Returned",
     out = o.lines.filter(comesBack),
     [rows, set] = useState(() =>
@@ -114,14 +116,14 @@ export default function CountBack({ d, o, send, submit, form, money }) {
             : "These pieces leave"}{" "}
           your stock.{" "}
           {crew
-            ? "The office decides what the customer is charged."
+            ? `The office decides what the ${our.person} is charged.`
             : charge
-              ? "The customer is charged " +
+              ? `The ${our.person} is charged ` +
                 money(charge) +
                 (charge === before
                   ? ", as before."
                   : ", and gets an email about it.")
-              : "The customer is not charged."}
+              : `The ${our.person} is not charged.`}
         </p>
       )}
       {missing.length > 0 && <OrderFiles order={o.id} d={d} only="damage" />}
@@ -149,7 +151,7 @@ export default function CountBack({ d, o, send, submit, form, money }) {
         before > charge &&
         total(o) - (before - charge) < o.paid && (
           <p role="status">
-            The customer already paid for these pieces. Refund that first.
+            The {our.person} already paid for these pieces. Refund that first.
           </p>
         )}
       {submit(
