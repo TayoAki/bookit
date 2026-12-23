@@ -26,49 +26,55 @@ All account interactions ran on isolated loopback fixtures. No real emails were 
 
 Every suite ran on the production build under RELAY_RUNTIME=1 with PostgreSQL 16, in one sandbox, one after another. Stripe (stripe-mock), Resend, DNS, Twilio, QuickBooks, S3 and the certificate authority were stand-ins on this computer. SignuDoc, Caddy and Umami 3.5.1 were real. No account at any of these companies was used.
 
-| Suite            | Result                                                                                                                                                                                                                                                                                                       |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| verify.sh        | Passed: 47 setup, delivery and cancellation checks, 54 for items and returns, 174 for photos and files, 135 for crews, route and distance, 66 for customer value and sales tax, 156 for checkout, 57 for all of it together, 38 for the shared groundwork, 33 for contracts, and the suites without a count. |
-| payments-qa.sh   | Passed: 87 payment, 13 email delivery, 102 customer email and 220 news checks.                                                                                                                                                                                                                               |
-| agreement-qa.sh  | Passed: 101 checks.                                                                                                                                                                                                                                                                                          |
-| domains-qa.sh    | Passed: 124 checks, and 14 with Caddy in front of Relay's own address too.                                                                                                                                                                                                                                   |
-| files-qa.sh      | Passed: 45 checks.                                                                                                                                                                                                                                                                                           |
-| texts-qa.sh      | Passed: 219 checks.                                                                                                                                                                                                                                                                                          |
-| quickbooks-qa.sh | Passed: 218 checks, and the crash test with 120 stores.                                                                                                                                                                                                                                                      |
-| visitors-qa.sh   | Passed: 68 checks against the stand-in and 65 against Umami 3.5.1.                                                                                                                                                                                                                                           |
+| Suite            | Result                                                                                                                                                                                                                                                                                                                                                        |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| verify.sh        | Passed: 824 lines of PASS. 48 setup, delivery and cancellation checks, 54 for items and returns, 174 for photos and files, 135 for crews, route and distance, 68 for customer value and sales tax, 168 for checkout, 40 for the store's own words, 57 for all of it together, 46 for the shared groundwork, 34 for contracts, and the suites without a count. |
+| payments-qa.sh   | Passed: 465 checks. 111 payment, 15 email delivery, 118 customer email and 221 news checks.                                                                                                                                                                                                                                                                   |
+| agreement-qa.sh  | Passed: 108 checks with a real SignuDoc.                                                                                                                                                                                                                                                                                                                      |
+| domains-qa.sh    | Passed: 138 checks. 124, and 14 with Caddy in front of Relay's own address too.                                                                                                                                                                                                                                                                               |
+| files-qa.sh      | Passed: 45 checks.                                                                                                                                                                                                                                                                                                                                            |
+| texts-qa.sh      | Passed: 235 checks.                                                                                                                                                                                                                                                                                                                                           |
+| quickbooks-qa.sh | Passed: 222 checks, and the crash test with 120 stores.                                                                                                                                                                                                                                                                                                       |
+| visitors-qa.sh   | Passed: 133 checks. 68 against the stand-in and 65 against Umami 3.5.1.                                                                                                                                                                                                                                                                                       |
 
-The first time, visitors-qa.sh stopped at a mistake in a check of its own. After that check was put right, and after a small change to how dialogs scroll, verify.sh and visitors-qa.sh were run again on a clean build, and their numbers are from that run. The other suites were not repeated after that change to the style sheet. The timings, the longer runs and the browser runs under each part below were made on that part before the parts were combined.
+These are the numbers of the version with all 20 features. Every script ended with exit code 0 and no failed check. The timings, the longer runs and the browser runs under each part below were made on that part before the parts were combined.
 
 verify.sh covers enrollment expiry, single-use recovery, credential rollback, changed session identifiers, invalidated peer sessions, role checks, private support tickets, invalid origins, frame restrictions, expired plans, pending invitations, product ceilings, trial restoration, private storefront access, billing provider callbacks and duplicate delivery. The scoped role is refused the rows of other stores in 31 tables, seven internal tables entirely, and the secret of a connection. The script also runs 13 pricing assertions and a rollback-only read/write comparison across every workspace in the test database.
 
 Rules that run without a server:
 
-- figures-test.mjs: 6,000 made-up orders (60,000 with ORDERS=60000) with discounts, items without tax, part payments, refunds, failed refunds, kept deposits, missing pieces and cancellations. The parts equal the total and the money paid to the cent on each, and the lines, groups and rows of the sales tax report equal the orders, by rental date and by payment date. Worked examples cover a period that stays as filed when a booking is canceled later, three guest records with one email, a rain check that counts once, periods across years and leap days, three-decimal rates and reading CSV files.
+- checks-test.mjs, with the test database: settings that cannot be right, the name taken out of RELAY_DOMAIN_TARGET, the codes for a missing and for another RELAY_MFA_KEY, the line in the log about another address, what pg_dump is told for each way to write DATABASE_URL, and that every table and column in the SQL files is in the database.
+- operations-rules-test.mjs: when equipment is free, delivery and deposits, and the money rules every page shares. The lines of a bill add up to its total, money the store gave back is asked for by nobody but the store, what is due first, and a rain check is never worth a security deposit the store kept.
+- words-test.mjs and wording-test.mjs: see [The store's own words](#the-stores-own-words).
+- figures-test.mjs: 6,000 made-up orders (60,000 with ORDERS=60000) with discounts, items without tax, part payments, refunds, failed refunds, kept deposits, missing pieces and cancellations. The parts equal the total and the money paid to the cent on each, and the lines, groups and rows of the sales tax report equal the orders, by rental date and by payment date. Worked examples cover a period that stays as filed when a booking is canceled later, three guest records with one email, a rain check that counts once, money for a booking that is not confirmed yet, periods across years and leap days, three-decimal rates and reading CSV files.
 - delivery-rules-test.mjs: the order of a day's stops (along a road, without known places, promised times before distance, no collection before the rental ends, pieces that have to come back first, an order chosen by hand and when it lapses), splitting a day, distances in several countries, postal codes inside addresses, every branch of the price, and the texts and links of the run. A day of 150 stops, a split of 100 stops between 6 crews and a store with 5,000 orders have to stay within a time limit.
 - domains-rules-test.mjs: which names are accepted, the domain a name belongs to, every state a domain can be in and the words for it, when to look again, that three bad looks in a row are needed before a working address counts as broken, and that Relay never opens an address inside its own network because a stranger's DNS record says so.
 - checkout-rules-test.mjs: rules for checkout questions, quote requests and jobs a day. Every refusal and its words, prices that a visitor cannot set, charges that never double, the edges of "too close together", and 20,000 orders in under 200 ms.
 - cart-rules-test.mjs: links to a cart that are old, cut off or made up, and whether a store would still take a cart, with the day's limit and in a store that prices each rental first. Nothing is offered for a day that is closed or full.
-- text-rules-test.mjs: phone numbers of several countries and which of them Relay texts, how many texts some words take, the fields, what counts as STOP, START and HELP in a reply, when a text may go in the store's time zone, and what the crew's button may do.
+- text-rules-test.mjs: phone numbers of several countries and which of them Relay texts, how many texts some words take, the fields, what counts as STOP, START and HELP in a reply, when a text may go in the store's time zone, that no reminder asks for money the store gave back, and what the crew's button may do.
 - visitors-rules-test.mjs, against a stand-in for Umami: when a day begins in several zones and on the nights the clocks change, which countries ask first, everything a visit sends, who is never counted, one website for a store whatever fails and none for a deleted store, and the numbers of the page.
 - books-test.mjs: 8,000 random bookings, priced, changed, paid in parts, refunded, canceled, moved as rain checks, with refunds that fail later. After each event what QuickBooks should hold is compared with Relay's figures to the cent: money in and out, balance, tax and taxed sales. Also run once with 20,000.
 - Rules were broken on purpose, one at a time: 22 of the figures and rates, 20 of the checkout rules, 20 of the stops, prices and crews. Those that first slipped through got tests of their own, and now every one is caught.
 
 ## Payments and email
 
-bash payments-qa.sh runs four suites. The 102 customer email checks and the 220 news checks are described under Emails to customers.
+bash payments-qa.sh runs four suites. The 118 customer email checks and the 221 news checks are described under Emails to customers.
 
-payments-test.py, 87 checks, drives /pay, /hooks, /business and /plans-hook against Stripe's official stripe-mock, which rejects any request that does not match Stripe's API for the version the Stripe library pins. stripe-proxy.py supplies the documented states stripe-mock cannot hold, such as a completed Checkout Session, a lapsed hold or a refusal to cancel one. Webhook events wrap stripe-mock's sample objects and are signed as Stripe documents. The suite covers:
+payments-test.py, 111 checks, drives /pay, /hooks, /business and /plans-hook against Stripe's official stripe-mock, which rejects any request that does not match Stripe's API for the version the Stripe library pins. stripe-proxy.py supplies the documented states stripe-mock cannot hold, such as a completed Checkout Session, a lapsed hold or a refusal to cancel one. Webhook events wrap stripe-mock's sample objects and are signed as Stripe documents. The suite covers:
 
 - Connect onboarding
 - Online payment and its webhook, duplicate and forged deliveries, and events from another account
-- Refunds that succeed, are pending or require action, and that fail later
-- Deposit hold, capture, release and lapse
+- Refunds that succeed, are pending or require action, that fail later, and older ones that were waiting during the upgrade, also of a kept deposit
+- No reminder after a refund, through the real worker, and a rain check after a pending refund and after a kept deposit
+- Deposit hold, capture, release and lapse, and keeping a deposit while a payment link is open
+- The first payment after an edit, and every automation on a card payment
 - Kept deposits on an order with a discount and tax, and editing that order afterwards
 - Recovering a payment whose webhook never came, expiring finished or open links, and a fresh link for a shopper
-- Subscription checkout, billing portal and billing webhooks
+- Subscription checkout, billing portal and billing webhooks, one that was signed ten minutes ago and the same one twice
+- 20 webhooks with a wrong signature, which are one row and one alert a day, next to a real failure, which still counts
 - The store's own day on card payments, kept deposits, refunds and failed refunds, in a time zone whose day differs from the server's
 
-email-test.py, 13 checks, runs the real worker against a local Resend stand-in with every other outside connection blocked. It covers:
+email-test.py, 15 checks, runs the real worker against a local Resend stand-in with every other outside connection blocked. It covers:
 
 - Message shape and queue bookkeeping
 - A failed operator alert not stopping the worker
@@ -81,7 +87,7 @@ These suites do not show that real Stripe or Resend accept the account setup, th
 
 ## Emails to customers
 
-emails-test.py runs the real server and worker against the Resend stand-in, which also signs the delivery reports as Resend documents. It passed 102 checks:
+emails-test.py runs the real server and worker against the Resend stand-in, which also signs the delivery reports as Resend documents. It passed 118 checks:
 
 - The store's name as sender and its address for replies, wording with booking details, the plain and HTML text, tests and previews
 - Every reminder once, inside the store's hours and time zone, and none for bookings it no longer fits
@@ -89,21 +95,23 @@ emails-test.py runs the real server and worker against the Resend stand-in, whic
 - Who may get offers in the United States, Canada and elsewhere, one offer a week, booking emails before offers, and a limit for each store
 - Unsubscribing from the page and with the mail program's own button, joining again, and staff not being able to undo it
 - The sign-up form, its coupon and Welcome email, its limits against abuse, the list, its search and its export
+- An account opened with somebody else's email address, with and without a verification code, and links in names and addresses
+- A reminder of a quote that an owner saved with the old wording
 - What each role and plan may see and change, history without payment links, erasing a customer and closing a store
 
-agreement-test.py checks the reminders for quotes and unsigned agreements with a real SignuDoc: none on the day they are sent, one two days later and one before a quote runs out, none to people who do not want offers, and that the link in the reminder can be signed.
+agreement-test.py checks the reminders for quotes and unsigned agreements with a real SignuDoc: none on the day they are sent, one two days later and one before a quote runs out, none to people who do not want offers, and that the link in the reminder can be signed. Three workers at once make one reminder.
 
 The new pages were used in Chromium at desktop and iPhone size: every button on the Emails page, the editor and its Back button, the history on orders and customers, the card, foot-of-page form and box at checkout, and the unsubscribe page. At 320 pixels wide axe-core found no accessibility problems on them and nothing scrolled sideways. This found that the buttons beside a customer's email history were refused by the server; they work now and have a check.
 
 A database made by the previous version, with an email waiting and one sent, was updated twice in a row and kept both.
 
-news-test.py, 220 checks, covers Book again, Unfinished booking, Announcements, their results and the store's own address, against stand-ins for Resend, with its Domains API, and DNS:
+news-test.py, 221 checks, covers Book again, Unfinished booking, Announcements, their results and the store's own address, against stand-ins for Resend, with its Domains API, and DNS:
 
 - Nobody who did not agree: past customers, people who only ticked the box for their cart and people staff typed in get neither announcements nor Book again, with the store in the United States, Canada and the United Kingdom. The list of who got an announcement is compared with the list of who signed up. A made-up group in the request is not taken.
 - Nobody who left a second ago: people unsubscribe while their email waits in the queue, before their turn came, and with the button of their mail program while the worker is sending.
 - Nobody twice: Send pressed twice, two workers at once, an email service that takes an email and does not answer, and the same with the store's address changing in between. When the answer to an offer stays unclear for 23 hours, Relay does not try again and says so in the history. An email that was on its way to a service that failed is not tried again once someone pressed Stop.
 - Book again: the same weekday a year later; events that come once, by tag and by note, but not a tag like Memorial Day; items that are taken, hidden or partly free; people who booked, canceled or had an offer this week; regulars; two orders of one person.
-- Unfinished booking: nothing stored while it is off or without the tick, nor from another website or a robot; the cart is gone after booking, also with another address, after taking the tick away and after a week; the 41st new cart of a store in an hour is not kept.
+- Unfinished booking: nothing stored while it is off or without the tick, nor from another website or a robot, nor in a store that shows its items only after sign-in; the cart is gone after booking, also with another address, after taking the tick away and after a week; the 41st new cart of a store in an hour is not kept.
 - Announcements: groups compared with the same question asked in SQL, sending hours, the day the clocks change, scheduling, stopping, using one again, a coupon that ends, many wrong addresses, offers paused by Relay, an email service that takes no more today, a second window that changed the text, a category that was renamed or items that are gone (nobody gets it instead of everyone), and a store that goes offline.
 - Results: a request that is confirmed later, a booking that changes or is canceled, one after 14 days, one of two offers.
 - The store's own address: a domain of another store, of Relay and of another Resend account; no email from a domain whose store has not proved it, also after another store let it go; a full Resend plan; a domain that stops working and comes back; losing the plan; removing it while Resend is down; a domain Resend made but whose answer got lost; a Resend account that refuses everything. A domain that stood in Relay's Resend account before is neither handed to a store nor deleted. The key is in no log and no answer.
@@ -117,7 +125,7 @@ These checks do not show how real mail programs display the emails, whether they
 
 ## Setup time, delivery and deposits
 
-bash verify.sh runs operations-rules-test.mjs (the rules in app/lib.js and app/areas.js) and operations-test.py, which passed with 47 checks against a running server: gaps around timed and whole-day rentals, an item's own times, staff allowing less time, delivery areas, fees and minimums, stores that only deliver, canceling with and without a rain check, and the owner's new booking email. payments-test.py covers booking deposits, payment links, balance reminders and rain checks against stripe-mock.
+bash verify.sh runs operations-rules-test.mjs (the rules in app/lib.js and app/areas.js) and operations-test.py, which passed with 48 checks against a running server: gaps around timed and whole-day rentals, an item's own times, staff allowing less time, delivery areas, fees and minimums, stores that only deliver, canceling with and without a rain check, a guest's rain check on a later guest booking, and the owner's new booking email. payments-test.py covers booking deposits, payment links, balance reminders and rain checks against stripe-mock.
 
 items-test.py, also in verify.sh, passed 54 checks against a running server: amounts with units in the store, orders and emails; bundles with counts; items the customer keeps (finished on delivery, taken from stock once, promised to one customer only, no security deposit); counting an order back in with a charge, a refund first when the charge was already paid, found pieces and later orders left short; and the Crew role. For that role it reads the whole reply the server sends and fails on any price, payment, stock or report field, on customers without a current job, and on every change a crew may not make. payments-test.py covers a missing piece paid from a security deposit.
 
@@ -127,11 +135,11 @@ A made-up bounce-house business was also run through a busy weekend in Chromium:
 
 ## Checkout questions, quote requests and jobs per day
 
-checkout-test.py, in verify.sh, passed 156 checks against the running app:
+checkout-test.py, in verify.sh, passed 168 checks against the running app:
 
-- A customer cannot lower or skip a charge. Requests that leave the question out, send no answers, claim the charges came to nothing, name a choice that does not exist, send a number below zero or a half, or send lines, discounts, taxes, prices and a status of their own are refused or ignored, and the stored total is right to the cent. A price that goes up while somebody types is refused until the page shows it.
+- A customer cannot lower or skip a charge. Requests that leave the question out, send no answers, claim the charges came to nothing, name a choice that does not exist, send a number below zero or a half, or send lines, discounts, taxes, prices and a status of their own are refused or ignored, and the stored total is right to the cent. When the price, the first payment or the security deposit is not what the page showed, after a new tax rate or with a coupon that was not applied, nothing is booked until the page shows it.
 - Two customers cannot both take the last place. Two requests at the same moment, ten rounds: one gets the place each time. Two customers who accept quotes for the last tents at the same moment: one is reserved, the other is on record as not reserved.
-- Emailed quotes, accepted on the last day, a day late, after the draft was edited, after the tax changed, after a newer quote, with another key, with a made-up total, without a name or the tick, twice in a row, four times at once, and after the booking was canceled, declined or reserved by hand. One booking and one email of each kind every time.
+- Emailed quotes, accepted on the last day, a day late, after the draft was edited, after the tax changed, after a newer quote, with another key, with a made-up total, without a name or the tick, twice in a row, four times at once, and after the booking was canceled, declined or reserved by hand. By hand it is refused after the tax changed. One booking and one email of each kind every time.
 - What the store writes on a draft stays with the store. After a quote ended, or was accepted without being reserved, a charge added to the draft is not on the customer's page, nor are its dates or its new total.
 - An answer whose question became another kind or lost that choice: kept with its charge, the charge changed by staff, then answered anew.
 - Requests that a booking would not pass: more than the stock, a full day, no delivery price. Refused: closed days, missing phone, missing answer, under the smallest order.
@@ -194,7 +202,7 @@ The estimate of a distance was compared once with the roads on 3,186 random trip
 
 ## Customer value and sales tax
 
-money-test.py, in verify.sh, passed 66 checks:
+money-test.py, in verify.sh, passed 68 checks:
 
 - Tax rates with three decimals from Settings, the setup page and a customer, and refused rates.
 - Delivery left out of tax for orders, drafts, quotes, customers with their own rate and new invoices, and taxed when the line has another name. A changed setting leaves bookings alone until they are saved.
@@ -203,6 +211,7 @@ money-test.py, in verify.sh, passed 66 checks:
 - At eight in the evening in New York, when the server is a day ahead, the first day a customer can book, the date of the booking and handing it out the same evening follow the store's day.
 - An exported list goes back in. Three records of one person count as one, and are erased together or not at all, with every report the same before and after. An archived booking does not stop that. A new customer who gets a deleted record's number is never taken for the removed one.
 - A booking that got smaller after it was paid, refunded by the amount Relay names and then changed.
+- An invoice that is made by a payment, and the lines of the invoice email, which add up to its total.
 - What Crew and Clerk may not see or do.
 
 Old bookings: a store with 160 bookings and 23 documents was made with the version before. The new version opened the same database: every booking and document came to the same total and tax, before and after "Do not charge it" was chosen. 40 open deliveries could be paid to their old total and not a cent more. The old and the new arithmetic gave the same total, tax and amount due on 60,000 made-up orders. Places where the store's day or the delivery answer is set were broken on purpose, and checks failed for each.
@@ -225,10 +234,11 @@ In Chromium at 1360, 390 and 320 pixels: every state of the card, the store and 
 
 ## Texts
 
-texts-qa.sh passed 219 checks with the real server and worker against a stand-in for Twilio (twilio-stand-in.py), which signs its calls as Twilio documents and can hang, drop the line, answer with a fault, lose a text or hide its list:
+texts-qa.sh passed 235 checks with the real server and worker against a stand-in for Twilio (twilio-stand-in.py), which signs its calls as Twilio documents and can hang, drop the line, answer with a fault, lose a text or hide its list:
 
 - Nobody gets a text who did not agree: not for a confirmed booking, not from the buttons of the store, the office or the crew, and not before the booking is confirmed. The yes is kept with where, when and the words that stood there.
-- STOP drops what is waiting and stops everything after it, also in their own words, while texts are paused, for an erased customer, from a number Relay never texted, and when Relay did not hear it and learns it from the next refusal. Only START from that phone undoes it, not staff and not another tick.
+- STOP drops what is waiting and stops everything after it, also in their own words, while texts are paused, for an erased customer, from a number Relay never texted, and when Relay did not hear it and learns it from the next refusal. Only START from that phone undoes it, not staff and not another tick. An old START that Twilio sends again after a STOP changes nothing.
+- A customer who types a stranger's number sees no difference and cannot stop its texts. When two customers share a phone and one takes the yes back or is erased, the yes of the other stays.
 - Nothing goes twice: three workers at once, a line that drops after Twilio took the text, no answer for 13 seconds, a fault as the answer, and a worker killed after Twilio took the text. Relay then looks in Twilio's list and sends again only if the text is not there. While the list cannot be read it sends nothing.
 - While Twilio hangs, booking and confirming take no longer.
 - Calls to /text-hook without a signature, with another key's or with one changed field change nothing.
@@ -262,7 +272,7 @@ In Chromium at 1360, 390 and 320 pixels: a customer who comes by a link with a s
 
 No real Intuit account was used. quickbooks-fixture.mjs is a stand-in written after Intuit's documentation: sign-in, access keys that end, refresh keys that change with each use, request ids that are remembered, unique names, balances, closed books, sales tax on, off and worked out otherwise, and refusals with Intuit's error numbers. It keeps a list of everything a correct app never does, such as a payment above the open balance or a second use of a code. That list has to be empty at the end.
 
-quickbooks-qa.sh passed 218 checks through the running app (quickbooks-test.py). They cover connecting and every way it can fail, roles, plans, the questions, each kind of booking, changes by hand, removed invoices, customers and products, invoices moved to another customer there, customers made one, addresses QuickBooks refuses, sales tax switched off and on, another currency, closed books, every silence of QuickBooks at every write, throttling, ended access, two presses at once, pausing, disconnecting and connecting again, a second business, deletion, emails to the owners, and that no key, company number or request is in a reply, a log or the audit list.
+quickbooks-qa.sh passed 222 checks through the running app (quickbooks-test.py). They cover connecting and every way it can fail, roles, plans, the questions, each kind of booking, changes by hand, removed invoices, customers and products, invoices moved to another customer there, customers made one, addresses QuickBooks refuses, sales tax switched off and on, another currency, closed books, every silence of QuickBooks at every write, throttling, ended access, two presses at once, pausing, disconnecting and connecting again, a second business, a store with its own words, whose product is "Events (Relay)" and stays that after another change, deletion, emails to the owners, and that no key, company number or request is in a reply, a log or the audit list.
 
 The crash test in the same script (quickbooks-lives.mjs) passed with 120 stores. It looks for anything sent twice and any wrong amount:
 
@@ -277,7 +287,7 @@ In Chromium at 320, 390 and 1360 pixels, by keyboard too: connecting and coming 
 
 ## Rental agreements
 
-bash agreement-qa.sh passed 101 checks against a real SignuDoc 0.9.9 running locally, with Stripe's stripe-mock for payment links, set up from scratch through its own endpoints, with no stand-ins:
+bash agreement-qa.sh passed 108 checks against a real SignuDoc 0.9.9 running locally, with Stripe's stripe-mock for payment links, set up from scratch through its own endpoints, with no stand-ins:
 
 - A guest books through the real storefront and signs with the store's own Sign the rental agreement button inside the store page; the store confirms it with SignuDoc. The signed PDF names the booking, customer, item and total; the certificate is a separate file naming the signer; only signed-in staff can download them.
 - An agreement the owner emails is signed from SignuDoc's own invitation email and SignuDoc's webhook alone marks it signed, with one owner email. With the webhook switched off in SignuDoc, the order stays sent until Check status records the signature.
@@ -289,18 +299,20 @@ bash agreement-qa.sh passed 101 checks against a real SignuDoc 0.9.9 running loc
 - The store reserving, canceling or replacing while a quote is out; a signature whose webhook was missed, recorded when the store tries to cancel or replace the quote; an earlier signed quote still downloadable; declined and expired quotes; a store without card payments.
 - Stripe refusing the payment link: the booking stays reserved, the worker waits between tries, a later try succeeds, and after five the owner is told. A booking canceled first gets no link.
 - A quote by email and one for signature on the same draft: only one can be open, sending one for signature closes the emailed one, and when the customer accepts while the store sends the other, the booking is reserved or out for signature, never both.
+- Anonymizing a customer takes the reason for declining and voids a quote that is out.
+- At checkout, in Chromium: a coupon that was typed and not applied, then a new tax rate. Each time the customer reads the price first, and the third press books it.
 - With five of these safeguards removed on purpose (edited draft, changed price, canceled booking, missed webhook, wait between tries), the matching checks failed.
 
 SignuDoc's email stayed on disk; nothing was sent. A public SignuDoc host and a legal review of the agreement terms were not tested.
 
 ## Contracts
 
-contract-test.py passed 33 checks (it runs in verify.sh), reading the text back out of the PDFs with pdftotext. 13 of the agreement-qa.sh checks cover contracts in a real browser (Chromium) and a real SignuDoc:
+contract-test.py passed 34 checks (it runs in verify.sh), reading the text back out of the PDFs with pdftotext. 13 of the agreement-qa.sh checks cover contracts in a real browser (Chromium) and a real SignuDoc:
 
 - In the browser: writing a contract with headings, bold, lists, alignment, booking details, a merged table and a page break; pasting from a word processor; previewing before saving; saving with Ctrl+S; opening it again unchanged. Text typed over someone else's newer version stays on screen and overwrites nothing.
 - Leaving: repeated Escape and the browser's Back button ask first and keep the text; nobody can leave during a save, and a save that is lost leaves the text unsaved.
 - Signing: a contract written in the editor is sent, signed in SignuDoc's page and downloaded with the booking filled in. Deleting the contract afterwards leaves the signed document as it was, and a new delivery address marks it out of date.
-- Printing: contracts replace the plain terms only where they are in use, in the order of the list; a missing address or phone prints as a line and is reported; pasted spaces print as spaces; a quote for paper names its date. Contracts that would not fit in one document together are refused when saved.
+- Printing: contracts replace the plain terms only where they are in use, in the order of the list; a missing address or phone prints as a line and is reported; pasted spaces print as spaces; a quote for paper names its date; missing pieces and a kept deposit are lines, and the lines add up to the total. Contracts that would not fit in one document together are refused when saved.
 - Limits and access: bad, oversized, nested and unknown content is refused or dropped; four saves at once leave one winner; only the owner changes contracts, managers can print them, and other staff, other stores and the public store get nothing.
 
 Not tested: a legal review of the ready-made contracts.
@@ -330,9 +342,54 @@ After checkout questions, quotes, texts, visitor stats and QuickBooks were added
 
 Found and fixed by that: at checkout on a phone, a question that still needed an answer was hidden under the dialog's title when the browser jumped to it, and with the Tab key links, a photo button and the dates could end up under the title or the total. Seen and left as it was: at 320 pixels the last lines of the notes box can still be under the total, and a store name with a long word can break inside that word.
 
+## The store's own words
+
+In the repository:
+
+- wording-test.mjs, in verify.sh: a store with its own words finds no rental, equipment, rent or customer in what customers see, what staff see or what Relay sends. What stays on purpose is listed with a reason in the folder wording. For a store with the standard words, 375 sentences and 103 emails, texts and documents read as in the saved copy from the version just before, except for the changes listed there. The test was tried with mistakes put in on purpose: a changed standard email, error and document, a word the store does not have, a new leftover and a file on no list. It found each one.
+- words-test.mjs, in verify.sh: the ready sets, plurals, "a" or "an", what an owner may type (markup, 300 letters, numbers and other alphabets are refused, and an empty field means the standard word), a word that is saved twice, the emails about accounts and the file name of a document.
+- words-test.py, in verify.sh, passed 40 checks: only the owner and a manager save words; settings saved by a page from before keep them; one sentence in each place they reach; an email the owner wrote stays as typed.
+- texts-test.py and quickbooks-test.py: "set up your event" in a text, and the product "Events (Relay)".
+
+In Chromium, with stand-ins for Twilio, Resend, Intuit, Umami and DNS. Nothing answered for Stripe and SignuDoc; their states were written into the test database.
+
+- The whole app was walked through as visitor, customer, owner, manager, clerk, viewer and crew, the owner also at 390 pixels, with an order and a quote in every state and every card of Connections connected, waiting and broken. This was done with invented words and with each of Hire, Events, Decor and Party, about 21,300 texts each time. A script looked for "a event", "1 events" and the like, and the sentences with a store's word in them were read. The only usual words left were in emails sent before the store chose its words.
+- The same walk with the standard words, on this version and on the one before: every sentence that differs was changed on purpose.
+- Words that change while pages are open: a clerk with a half-written order is asked to refresh and loses nothing, a quiet page takes the new words by itself, and a visitor with an open cart can still book.
+- Odd words, such as names that code uses, one word for everything and Vietnamese letters, open every page and PDF without an error. Markup, web addresses, hidden characters and a word of a million letters are refused, and the saved words stay.
+- The version before on the database of a store with its own words reads, sells and saves, in the standard words. Saving its settings form drops the store's words.
+- Words of 24 letters at 320, 390 and 1360 pixels: no page scrolls sideways and nothing overlaps. The cart works by keyboard alone at 320 pixels. axe finds nothing that comes from the words.
+
+Found and fixed by it: saving Settings twice after a change of words kept Relay's emails about accounts as if the owner had written them; a word with a capital İ could be saved once and then stopped every later save; closing the cart on a phone lost the place of the keyboard; and a row of the contract editor was wider than a phone of 320 pixels.
+
+Seen and left as it was: a made-up word of 24 times w or m makes Customers, Connections and Settings scroll sideways by 20 to 62 pixels on a phone of 320 pixels. The table of the ready-made contract scrolls sideways in the editor on a phone, and axe asks for a way to reach it by keyboard; it was so before.
+
+## Three last reviews: money, privacy, upgrade
+
+The reviews looked for mistakes in the app with all its features. What they found is fixed and has checks in the suites above. The new checks were also run against the version before the fixes.
+
+**Money.** All 14 findings were reproduced on the version before, and at least one check for each fails there. Two of them, the balance of a canceled booking and the words "Rain check used", are tested in the rule the pages share, and the pages were looked at.
+
+- 1,380 random steps of bookings, payments, refunds, cancellations and rain checks in USD, GBP, EUR and CAD. After each one the order, payment page, emails, reports and the Stripe stand-in were compared to the cent, with no difference. Some steps found nothing to do.
+- QuickBooks stand-in in USD and GBP: a refund that fails before and after it was sent there, and one that fails after it went through.
+- Six people adding cash at once, and a card payment, cash, an edit, two refunds and a cancellation in the same moment. Every answer of "saved" was there once.
+- In Chromium at 1360, 390 and 320 pixels: an order with a refund that is not finished, the cancel dialog, a canceled order and the list of orders. The refused checkout was looked at at 390 pixels only.
+
+**Privacy.** At least one check of every fix fails on the version before, with two exceptions that were not seen failing there: the sign-ins of a deleted business, because the old version stops the test earlier, and that a typed number does not tell whether it gets texts, because that check was corrected after the run. shared-test.py checks that anonymizing leaves a final invoice what it prints and no more, and that the sign-ins of removed people and deleted businesses go while those of people who work elsewhere stay. private.py checks that a crew cannot open the preview of an offline store, and access.py that the operator's inspection has no customer's name.
+
+**Upgrade.** upgrade-test.sh starts the new version on the old tables: /health answers 503 "outdated", and the worker refuses with one alert and changes nothing. After the SQL files both work. A failing pg_dump and a folder that cannot be made give the reason in the log and leave no file. Tried by hand and not in the repository:
+
+- PostgreSQL that takes only TLS 1.3, with a certificate of a private authority: the SQL files, the worker and pg_dump with verify-full, require and no-verify.
+- The web service killed at each of the 26 points of a booking: the booking and its email are both saved or neither.
+- The worker killed at 100 points of a round, and at 180 points of a round that sends 14 bookings to the QuickBooks stand-in. After the next rounds nothing was there twice and nothing was missing. QuickBooks of a store whose worker was killed waits up to three minutes.
+- The worker of the version before next to two new ones, five times: every email and text went out once.
+- The SQL files on 1.8 GB, with 300 stores, 210,000 orders, 600,000 emails and 2,000 photos inside items, while three clients read and wrote: the tables were locked for 2.3 seconds in all.
+- Six upgrades of the version before while customers booked and staff saved. Of 273 answered bookings none was lost or doubled. In each run two or three requests got "Operation failed. Try again." and saved nothing.
+- npm ci from the public registry into an empty folder.
+
 ## The store's own day
 
-A server on UTC counts the wrong day in the evening of a store in New York. Orders, quotes, coupons, deposits, stock, offers, announcements, letters and the example of a contract now all take the store's day. The suites count days the same way, so they pass at any hour, also between midnight UTC and midnight in New York. Two tests were changed on purpose: contract-test.py expected the date of UTC on a quote for signing on paper and now expects the store's, and agreement-test.py counts its reminders from the store's day.
+A server on UTC counts the wrong day in the evening of a store in New York. Orders, quotes, coupons, deposits, stock, offers, announcements, letters and the example of a contract now all take the store's day. The suites count days the same way, so they also pass between midnight UTC and midnight in New York. Two fail between midnight and 1 am in New York, items-test.py and agreement-test.py, and visitors-test.py fails when midnight in Chicago falls inside its run. Two tests were changed on purpose: contract-test.py expected the date of UTC on a quote for signing on paper and now expects the store's, and agreement-test.py counts its reminders from the store's day.
 
 ## Upgrade and groundwork
 
@@ -367,11 +424,12 @@ Not tested:
 - Real iPhones and Android phones and their cameras, Safari and Firefox, a screen reader, and a printer. Prints were saved as PDF.
 - A real S3 bucket with versioning and a lifecycle rule.
 - A real certificate from Let's Encrypt, a real domain at a real DNS company, Railway, a real proxy or CDN in front of Relay, and reCAPTCHA on a store's address.
-- The upgrade of a hosted database, going back to an older release on a database that was upgraded to this version, and the desktop app on macOS for this version.
+- The upgrade of a hosted database, going back to a release older than the one before the store's own words on a database that was upgraded to this version, and the desktop app on macOS for this version.
 - Google Maps itself (the links were checked, not opened), real drives and traffic, and postal codes against addresses of real customers.
-- A real Resend account with a store's own domain, that domain's DNS company, and how mail programs show the emails.
+- A real Resend account with a store's own domain, that domain's DNS company, and how mail programs show the emails, also with long words of the store's own.
 - Texts with a real Twilio account, real phones and phone companies, Twilio's approval of a number, and texts on the desktop app. What Twilio answers is taken from its documentation.
 - Umami in the container that README.md describes (a build of the same version was used), and months of real visitors.
 - A real Intuit account (README.md lists what to check with one), Intuit's own button image, and a store with real books of many thousands of customers.
 - A day with several hundred quote requests.
+- Random bookings in AUD, and the sentence on the payment page for an amount under 50 cents.
 - Spreadsheet programs themselves (the files were read by a script), and whether the way the sales tax report counts fits a certain state's form.
