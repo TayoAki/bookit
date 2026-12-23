@@ -12,17 +12,29 @@ import {
   hash,
 } from "./db.mjs";
 import { notifyOwners, sweep, balanceEmail } from "./jobs.mjs";
-import { clock, facts, money, owed, send } from "./letters.mjs";
+import {
+  clock,
+  facts,
+  longDay,
+  money,
+  owed,
+  payButton,
+  send,
+} from "./letters.mjs";
 import { signing } from "./sign.mjs";
-import { reserve } from "./booking.mjs";
+import { bookQuoted, reserve } from "./booking.mjs";
 import {
   HOLD_DAYS,
   holdMayLapse,
   active,
   cover,
   dueNow,
+  lineText,
+  lineTotal,
+  tax,
   total,
 } from "../app/lib.js";
+import { quoteState } from "../app/quotes.js";
 export function gateway() {
   const key = process.env.STRIPE_SECRET_KEY;
   need(
@@ -47,7 +59,6 @@ async function save(c, w, o, action, actor) {
   ]);
   await audit(c, w.id, actor, action + (o ? " #" + o.id : ""));
 }
-const today = () => new Date().toISOString().slice(0, 10);
 const connected = (w) => ({ stripeAccount: w.prefs.account });
 // Every Stripe money movement on an order goes through this ledger, on the store's own date.
 function ledger(w, o, entry) {
@@ -100,7 +111,7 @@ async function refundFailed(c, w, o, pi, amount) {
 async function lapse(c, w, o) {
   delete o.authorization;
   o.held = false;
-  o.holdLapsed = today();
+  o.holdLapsed = clock(w).today;
   await notifyOwners(
     c,
     w,
@@ -198,9 +209,7 @@ async function settle(c, w, o, session, state, stripe) {
     409,
   );
   o.held = true;
-  o.heldAt = intent
-    ? new Date(intent.created * 1000).toISOString().slice(0, 10)
-    : today();
+  o.heldAt = clock(w, intent ? intent.created * 1000 : Date.now()).today;
   delete o.holdLapsed;
   return "held";
 }
@@ -309,47 +318,179 @@ const linkedOrder = (w, b) => {
   );
   return o;
 };
-export async function pay(req) {
-  try {
-    const b = await req.json();
-    await guard(req, b, { shop: ["balance", "online"].includes(b.op) });
-    // The pay page (app/balance) asks what its link is for.
-    if (b.op === "balance")
-      return await tx(async (c) => {
-        const w = await one(c, "select * from spaces where slug=$1", b.slug),
-          o = linkedOrder(w, b),
-          s = w.data.settings;
-        return Response.json({
-          store: s.name,
-          email: s.email,
-          currency: s.currency || "USD",
-          id: o.id,
-          status: o.status,
+// What an order is made of, line by line; the lines add up to its total.
+const rowsOf = (o) =>
+  [
+    ...o.lines.map((l) => [lineText(l), lineTotal(l, o)]),
+    ...(o.extras || [])
+      .filter((l) => !l.section)
+      .map((l) => [
+        (l.answer || l.qty === 1 ? "" : l.qty + " × ") + l.name,
+        l.qty * l.amount,
+      ]),
+    [o.feeName || "Delivery", Number(o.fee || 0)],
+    ["Discount", -(o.discount || 0)],
+    ["Tax", tax(o)],
+    ...(o.missing || []).map((m) => [
+      "Missing or broken: " + lineText(m),
+      m.qty * (m.amount || 0),
+    ]),
+    ["Security deposit kept", (o.kept || 0) - (o.covered || 0)],
+  ]
+    .filter(([, amount], i) => amount || i < o.lines.length)
+    .map(([text, amount]) => ({ text, amount }));
+// What the page of a payment link shows: a booking with what is left to pay, or a quote to
+// accept.
+function linked(w, o) {
+  const s = w.data.settings,
+    draft = o.status === "Draft",
+    q = draft && o.quote,
+    state = q && (valid(w) ? quoteState(o, clock(w).today) : "closed"),
+    // A draft the store is working on, or gave up on, is not the customer's to read.
+    shows =
+      !draft || (["open", "ended", "accepted"].includes(state) && !q.outdated);
+  return {
+    store: s.name,
+    email: s.email,
+    currency: s.currency || "USD",
+    id: o.id,
+    status: o.status,
+    ...(shows
+      ? {
           start: o.start,
           end: o.end,
           fromTime: o.fromTime,
           toTime: o.toTime,
           timed: o.timed,
-          lines: o.lines.map(({ qty, name, unit }) => ({ qty, name, unit })),
-          missing: (o.missing || [])
-            .filter((m) => m.amount)
-            .map(({ qty, name, unit, amount }) => ({
-              qty,
-              name,
-              unit,
-              amount,
-            })),
-          total: total(o),
-          paid: o.paid,
-          options: valid(w) && w.prefs.ready ? payOptions(w, o) : [],
-          // The rental agreement can be signed from the same page (agreements.mjs).
-          sign:
-            valid(w) &&
-            !!w.prefs.agreements &&
-            signing() &&
-            active(o) &&
-            o.agreement?.status !== "signed",
-        });
+        }
+      : {}),
+    rows: shows ? rowsOf(o) : [],
+    total: draft ? q?.total || 0 : total(o),
+    paid: o.paid,
+    options: valid(w) && w.prefs.ready ? payOptions(w, o) : [],
+    // The rental agreement can be signed from the same page (agreements.mjs).
+    sign:
+      valid(w) &&
+      !!w.prefs.agreements &&
+      signing() &&
+      active(o) &&
+      o.agreement?.status !== "signed",
+    quote: q
+      ? {
+          state,
+          until: q.until,
+          round: q.round,
+          total: q.total,
+          ...(state === "open"
+            ? {
+                deposit: q.deposit,
+                now: q.now,
+                terms: q.terms,
+                message: q.message,
+              }
+            : {}),
+        }
+      : undefined,
+  };
+}
+// The customer accepts a quote Relay emailed. A second tap, or a draft the store reserved
+// by hand meanwhile, gets the page as it is now. When the booking cannot be reserved the
+// draft stays as it was with the acceptance on record, and the store takes it from there.
+async function acceptQuote(b) {
+  return await tx(async (c) => {
+    const w = await one(
+        c,
+        "select * from spaces where slug=$1 for update",
+        b.slug,
+      ),
+      o = linkedOrder(w, b),
+      q = o.quote;
+    if (o.status !== "Draft" || q?.status === "accepted")
+      return Response.json(linked(w, o));
+    need(
+      valid(w),
+      "This store is not taking bookings here right now. Contact the store.",
+      409,
+    );
+    const state = q ? quoteState(o, clock(w).today) : "closed";
+    need(state !== "closed", "This quote is not open any more.", 409);
+    need(
+      state !== "ended",
+      "This quote ended on " +
+        longDay(q.until) +
+        ". Ask the store for a new one.",
+      409,
+    );
+    need(
+      state === "open" && q.round === b.round && q.total === b.total,
+      "This quote changed. Refresh to see the new one.",
+      409,
+    );
+    const name = String(b.name || "").trim();
+    need(name.length >= 2 && name.length <= 100, "Type your full name.", 400);
+    need(b.accepted === true, "Tick the box to accept the quote.", 400);
+    const now = q.now,
+      problem = await bookQuoted(
+        c,
+        w,
+        o,
+        { quoted: { total: q.total, deposit: q.deposit || 0 } },
+        {
+          lines: [
+            now && now < q.total && !o.paid
+              ? "Booking deposit due now: " +
+                money(w, now) +
+                " of " +
+                money(w, q.total) +
+                ". The rest is due before the rental."
+              : owed(w, o),
+          ],
+          button: payButton(w, o),
+        },
+      );
+    Object.assign(o.quote, {
+      status: "accepted",
+      name,
+      at: new Date().toISOString(),
+      problem,
+    });
+    if (problem) await send(c, w, "accepted", { o });
+    // What they were told to pay first, whatever the store's rule has become since.
+    else o.upfront = now;
+    await notifyOwners(
+      c,
+      w,
+      "Quote accepted · booking #" + o.id,
+      [
+        name + " accepted the quote for booking #" + o.id + ".",
+        problem
+          ? "The booking could not be reserved: " +
+            problem +
+            " The customer was told that you will contact them."
+          : "The booking is now reserved.",
+        "",
+        facts(w, o),
+        "Total " + money(w, q.total),
+        "",
+        "Open it in Relay: " + process.env.RELAY_ORIGIN + "/#Orders",
+      ].join("\n"),
+    );
+    await save(c, w, o, "Quote accepted", "Store");
+    return Response.json(linked(w, o));
+  });
+}
+export async function pay(req) {
+  try {
+    const b = await req.json();
+    await guard(req, b, {
+      shop: ["balance", "online", "accept"].includes(b.op),
+    });
+    if (b.op === "accept") return await acceptQuote(b);
+    // The pay page (app/balance) asks what its link is for.
+    if (b.op === "balance")
+      return await tx(async (c) => {
+        const w = await one(c, "select * from spaces where slug=$1", b.slug);
+        return Response.json(linked(w, linkedOrder(w, b)));
       });
     return await tx(async (c) => {
       const online = b.op === "online";

@@ -49,7 +49,30 @@ import Connections from "./Connections";
 import Todo from "./Todo";
 import Fold from "./Fold";
 import { here, storeSlug } from "./here";
-import { answersOf } from "./questions";
+import {
+  answerCharge,
+  answerLines,
+  answerRows,
+  answerText,
+  answersOf,
+  applies,
+  questionsOf,
+  readAnswers,
+} from "./questions";
+import {
+  AnswerFields,
+  AnswerList,
+  StaffAnswers,
+  costs,
+  givenRows,
+  staffAnswers,
+} from "./Questions";
+import { quoteText, waiting } from "./quotes";
+import { QuotePanel, QuoteReceipt } from "./Quotes";
+import { cartFull, DayLoad, JobsNote, LimitNote } from "./Limit";
+import { countsBy } from "./limit";
+import { cartFrom, cartHint, workday } from "./cart";
+import KeepCart, { useKeptCart } from "./KeepCart";
 import { SignupForm, SignupPopup } from "./Signup";
 import { offersText } from "./emails";
 // Only the owner opens this, so its editor is not part of the page everyone loads.
@@ -58,17 +81,21 @@ const ContractEditor = dynamic(() => import("./ContractEditor"), {
 });
 // A long form puts the reason for a refusal below what is on the screen.
 const reveal = (el) => el?.scrollIntoView({ block: "nearest" });
-const fmt = (s, opt = { month: "short", day: "numeric" }) =>
-  new Date(s + "T12:00:00").toLocaleDateString("en-US", opt);
+// Kept once written: the list of orders asks for thousands of them at every letter somebody
+// types in the form above it, and writing one takes long.
+const monthDay = { month: "short", day: "numeric" },
+  written = new Map();
+const fmt = (s, opt = monthDay) => {
+  const kept = opt === monthDay && written.get(s);
+  if (kept) return kept;
+  const text = new Date(s + "T12:00:00").toLocaleDateString("en-US", opt);
+  if (opt === monthDay) written.set(s, text);
+  return text;
+};
 const when = (at) =>
   fmt(at.slice(0, 10), { weekday: "short", month: "short", day: "numeric" }) +
   " " +
   clockText(at.slice(11));
-// Clock times for a rental that has none yet, inside the store's opening hours.
-const workday = (s, r = {}) => ({
-  fromTime: r.fromTime || (s.opens && s.opens > "10:00" ? s.opens : "10:00"),
-  toTime: r.toTime || (s.closes && s.closes < "16:00" ? s.closes : "16:00"),
-});
 const names = [
   "Overview",
   "Orders",
@@ -110,7 +137,16 @@ const labels = {
 };
 // An order with nothing to bring back is done once it is handed over.
 const statusText = (o) =>
-  o.status === "Returned" && !returnable(o) ? "Done" : labels[o.status];
+  o.status === "Returned" && !returnable(o)
+    ? "Done"
+    : o.declined
+      ? "Declined"
+      : quoteText(o) || labels[o.status];
+// What the list of orders can be narrowed to beside their status.
+const quoteFilters = {
+  "Quote requests": (o) => waiting(o),
+  "Quotes sent": (o) => /^Quote (sent|out of date|accepted)/.test(quoteText(o)),
+};
 const match = (q, ...v) =>
   v.join(" ").toLowerCase().includes(q.trim().toLowerCase());
 const initials = (n) =>
@@ -137,7 +173,15 @@ const Avatar = ({ person }) => (
 );
 function Status({ o }) {
   return (
-    <span className={"status " + o.status}>
+    <span
+      className={
+        "status " +
+        // The store has something to do here.
+        (waiting(o) || /accepted|out of date/.test(quoteText(o))
+          ? "Requested"
+          : o.status)
+      }
+    >
       <i />
       {statusText(o)}
       {o.status === "Out" && o.end < date() ? " · Late" : ""}
@@ -249,6 +293,8 @@ export default function App({ shop: own }) {
     trip = quoted?.waiting
       ? deliveryQuote(d.settings, cart.zip, cart, away.far)
       : quoted;
+  const inCart = (v) => basket((old) => ({ ...old, ...v })),
+    kept = useKeptCart(shop ? storeSlug() : "", cart, inCart);
   const patch = (p) => edit((old) => ({ ...old, ...p })),
     close = () => {
       if (!busy) {
@@ -333,8 +379,23 @@ export default function App({ shop: own }) {
         show("Store account", { link });
         history.replaceState(null, "", location.pathname + location.search);
       }
+      // A cart from an email. Before a sign-in that hides the store, the link stays for the
+      // page after it.
+      if (
+        pub &&
+        location.hash.startsWith("#cart=") &&
+        (data.settings.accounts !== "Browse" || data.profile)
+      ) {
+        const link = cartFrom(location.hash, data);
+        if (data.settings.open) {
+          if (link) inCart({ ...link.cart, discount: 0, applied: "" });
+          show("Your rental", { hint: cartHint(link) });
+        }
+        history.replaceState(null, "", location.pathname + location.search);
+      }
       set(data);
       lock(false);
+      return data;
     } catch (e) {
       error(
         e.message ||
@@ -383,6 +444,8 @@ export default function App({ shop: own }) {
         set(data);
         if (data.receipt) {
           confirm(data.receipt);
+          // The shorter page would open below its heading.
+          window.scrollTo(0, 0);
           basket({
             start: cart.start,
             end: cart.end,
@@ -396,10 +459,12 @@ export default function App({ shop: own }) {
       }
       if (!stay) modal("");
       tell(message || "");
-      return true;
+      return data;
     } catch {
       error(
-        "Connection interrupted. Refresh to check whether your change was saved.",
+        b.op === "request"
+          ? "Connection interrupted. We may have your request already: look for our email before you send it again."
+          : "Connection interrupted. Refresh to check whether your change was saved.",
       );
     } finally {
       wait(false);
@@ -468,7 +533,7 @@ export default function App({ shop: own }) {
         location.reload();
         return;
       }
-      if (pub && location.hash.startsWith("#code=")) {
+      if (pub && /^#(code|cart)=/.test(location.hash)) {
         if (e) load(true);
         return;
       }
@@ -512,22 +577,48 @@ export default function App({ shop: own }) {
     let t = setTimeout(() => tell(""), 3800);
     return () => clearTimeout(t);
   }, [notice]);
-  const warning = err && (
-    <div role="alert" ref={reveal}>
-      {err}{" "}
-      {!locked && (
-        <button
-          type="button"
-          onClick={() => {
-            if (!shop) modal("");
-            load();
-          }}
-        >
-          Refresh
-        </button>
-      )}
-    </div>
-  );
+  // Somebody else saved something. What was typed on an order or in a message stays, unless
+  // it is that same order they changed.
+  async function renew() {
+    const order = (v) => v.orders.find((o) => o.id === x.id),
+      typing = ["New order", "Edit order"].includes(m),
+      was = x.id && order(d),
+      data = await load();
+    if (!data) return;
+    const now = x.id && order(data);
+    if (x.id && !now) modal("");
+    else if (typing && JSON.stringify(now) !== JSON.stringify(was)) {
+      show("Order #" + x.id, {
+        ...now,
+        news: "Somebody else changed this order. This is how it is now. Make your change again.",
+      });
+    } else if (typing) patch({ tax: data.settings.tax });
+    else if (now)
+      edit(
+        now.status === was.status
+          ? now
+          : {
+              ...now,
+              news: "Somebody else changed this order. This is how it is now.",
+            },
+      );
+  }
+  const warn = (refresh) =>
+      err && (
+        <div role="alert" ref={reveal}>
+          {err}{" "}
+          {!locked && (
+            <button type="button" onClick={refresh}>
+              Refresh
+            </button>
+          )}
+        </div>
+      ),
+    warning = warn(() => {
+      if (!shop && ["New order", "Edit order"].includes(m)) return renew();
+      if (!shop) modal("");
+      load();
+    });
   if (!d)
     return (
       <main className="entry">
@@ -548,7 +639,14 @@ export default function App({ shop: own }) {
     who = (o) => people.find((p) => p.id === o.c),
     prod = (id) => products.find((p) => p.id === id),
     activeOrders = orders.filter(active),
-    queued = activeOrders.filter((o) => o.status === "Requested");
+    queued = activeOrders.filter((o) => o.status === "Requested"),
+    // Quote requests nobody answered yet, the oldest first.
+    unanswered = shop
+      ? []
+      : orders
+          .filter((o) => waiting(o))
+          .sort((a, b) => a.asked.localeCompare(b.asked)),
+    pending = queued.length + unanswered.length;
   // A new order, set up the way this store works.
   const blank = (start, c = "") => ({
     c,
@@ -622,7 +720,8 @@ export default function App({ shop: own }) {
       name={p.name}
       unit={p.unit}
       value={qty}
-      max={max}
+      // The store may still find a way: a quote can be for more than is free.
+      max={asking ? 9999 : max}
       set={(n) => change(add(r, p, n))}
     />
   );
@@ -634,7 +733,7 @@ export default function App({ shop: own }) {
         <Art p={p} />
         <div className="grow">
           <b>{p.name}</b>
-          <small className={qty > max ? "danger" : ""}>
+          <small className={qty > max && !asking ? "danger" : ""}>
             {priced(r, p)}
             {p.keep && shop && " · yours to keep"}
             {!p.service &&
@@ -656,7 +755,13 @@ export default function App({ shop: own }) {
   function offer(r, p, change, eager) {
     const at = room(r, p),
       { qty, max, free } = at,
-      [cost, per] = priced(r, p);
+      [cost, per] = priced(r, p),
+      // What cannot be booked can still be asked for, but not on a day the store is closed.
+      ask =
+        s.quotes === "Beside" &&
+        !asking &&
+        (!max || !!full) &&
+        !cartFull(d, r, true);
     return (
       <>
         <Gallery key={p.id} {...{ p, eager }} />
@@ -665,8 +770,8 @@ export default function App({ shop: own }) {
           {p.description && <p>{p.description}</p>}
           {p.keep && <span className="stock">Yours to keep</span>}
           {!p.service && (
-            <span className={"stock" + (max ? "" : " gone")}>
-              {max
+            <span className={"stock" + (max && !full ? "" : " gone")}>
+              {max && !full
                 ? s.hideQty
                   ? "Available"
                   : max + " available"
@@ -685,15 +790,26 @@ export default function App({ shop: own }) {
               <div className="step">
                 <button
                   type="button"
-                  className="primary"
-                  aria-label={"Add " + p.name}
-                  disabled={!max}
+                  className={ask ? "ask" : "primary"}
+                  aria-label={
+                    ask ? "Ask for a quote for " + p.name : "Add " + p.name
+                  }
+                  disabled={!ask && ((!max && !asking) || !!full)}
                   onClick={() => {
-                    change(add(r, p, 1));
+                    change({
+                      ...add(r, p, 1),
+                      ...(ask ? { quote: true } : {}),
+                    });
                     if (s.direct && !m) show("Your rental");
                   }}
                 >
-                  <I.Plus /> Add
+                  {ask ? (
+                    "Ask for a quote"
+                  ) : (
+                    <>
+                      <I.Plus /> Add
+                    </>
+                  )}
                 </button>
               </div>
             )}
@@ -827,7 +943,10 @@ export default function App({ shop: own }) {
             ...(r.extras || []).map((l) =>
               l.section
                 ? [<b key="b">{l.name}</b>, ""]
-                : [l.qty + " × " + l.name, money(l.qty * l.amount)],
+                : [
+                    (l.answer ? "" : l.qty + " × ") + l.name,
+                    money(l.qty * l.amount),
+                  ],
             ),
             r.fee && [
               r.feeName + (r.area ? " to " + r.area : ""),
@@ -854,7 +973,7 @@ export default function App({ shop: own }) {
             ))}
         </dl>
         <div className="sumTotal">
-          <b>Total</b>
+          <b>{asking ? "Estimated total" : "Total"}</b>
           <h2>{money(total(r))}</h2>
         </div>
         {after}
@@ -864,6 +983,33 @@ export default function App({ shop: own }) {
       </div>
     );
   };
+  const quotesOnly = s.quotes === "Instead",
+    email = (
+      <label>
+        Email
+        <input
+          type="email"
+          name="email"
+          autoComplete={shop ? "email" : "off"}
+          required={shop}
+          readOnly={shop && !!d.profile}
+          defaultValue={shop ? d.profile?.email || cart.email : x.email}
+          onInput={shop ? (e) => inCart({ email: e.target.value }) : undefined}
+        />
+      </label>
+    ),
+    phone = (
+      <label>
+        Phone
+        <input
+          type="tel"
+          name="phone"
+          autoComplete={shop ? "tel" : "off"}
+          required={shop && s.requirePhone}
+          defaultValue={shop ? d.profile?.phone : x.phone}
+        />
+      </label>
+    );
   const customerFields = (
     <>
       <label>
@@ -877,29 +1023,20 @@ export default function App({ shop: own }) {
           readOnly={shop && !!d.profile}
         />
       </label>
-      <div className="two">
-        <label>
-          Email
-          <input
-            type="email"
-            name="email"
-            autoComplete={shop ? "email" : "off"}
-            required={shop}
-            readOnly={shop && !!d.profile}
-            defaultValue={shop ? d.profile?.email : x.email}
-          />
-        </label>
-        <label>
-          Phone
-          <input
-            type="tel"
-            name="phone"
-            autoComplete={shop ? "tel" : "off"}
-            required={shop && s.requirePhone}
-            defaultValue={shop ? d.profile?.phone : x.phone}
-          />
-        </label>
-      </div>
+      {shop ? (
+        <>
+          {email}
+          {d.remember && !d.profile && (!cart.quote || quotesOnly) && (
+            <KeepCart v={d.remember} {...{ cart, kept }} change={inCart} />
+          )}
+          {phone}
+        </>
+      ) : (
+        <div className="two">
+          {email}
+          {phone}
+        </div>
+      )}
     </>
   );
   const submit = (label, off) => (
@@ -928,13 +1065,67 @@ export default function App({ shop: own }) {
       {warning}
     </form>
   );
+  // A cart that asks for a quote: a store can offer that beside booking, or only that.
+  const asking =
+      shop &&
+      (s.quotes === "Instead" || (s.quotes === "Beside" && !!cart.quote)),
+    // Why the store takes no more jobs for this cart, or "".
+    full = shop && cartFull(d, cart, asking),
+    // The questions this cart has to answer, and what the answers add to the price.
+    asked = shop ? questionsOf(s).filter((q) => applies(q, cart)) : [],
+    answers = shop ? readAnswers(s, cart, answerRows(cart.answers)) : [];
   const slug = shop && storeSlug(),
     accent = shop && readable(s.siteDesign?.accent || s.brand || ""),
     pictured = shop ? products.filter((p) => pictures(p).length) : [],
     picked = pieces(cart);
+  // What the cart comes to, the way the server will work it out.
+  const bill = () => {
+    const r = {
+      ...cart,
+      extras: answerLines(answers, cart.lines),
+      feeName: "Delivery",
+      fee: (!trip?.problem && trip?.fee) || 0,
+      tax: d.profile?.customerTax ?? s.tax,
+    };
+    r.feeExempt = untaxedFee(s, r);
+    if (d.profile?.discount && !r.applied) {
+      const temp = {
+        ...r,
+        c: d.profile.id,
+        code: "",
+      };
+      priceOrder({ ...d, people: [d.profile] }, temp);
+      r.discount = temp.discount;
+    }
+    const now = dueNow(s, r),
+      all = total(r),
+      // The total has no delivery in it yet.
+      open = !!trip && (trip.waiting || !!trip.problem);
+
+    return { r, now, all, open };
+  };
   if (!shop && d.workspace.kind === "Crew")
     return <Crew {...{ d, send, busy, money, warning, notice, form }} />;
-  if (shop)
+  if (shop) {
+    const { r, now, all, open } = bill(),
+      // A quote can be for a place the store has no delivery price for.
+      unpriced = asking && !!trip?.ask,
+      wrong = restriction(s, cart.start, cart.end, cart),
+      // What is wrong with the dates, next to both pairs of date fields.
+      shut = wrong ? (
+        <p role="alert">{wrong}</p>
+      ) : (
+        <LimitNote
+          {...{ d, cart, asking }}
+          set={(v) => basket({ ...v, discount: 0, applied: "" })}
+        />
+      ),
+      quoteNote = (
+        <p role="status">
+          Nothing is booked or charged. {s.name} checks your dates and sends you
+          a price to accept.
+        </p>
+      );
     return (
       <main
         className={
@@ -992,7 +1183,9 @@ export default function App({ shop: own }) {
           <Modal title={m} close={close}>
             <Portal
               link={x.link}
-              {...{ d, close, money }}
+              {...{ d, money }}
+              // Signing in may have opened the cart from an email.
+              close={() => modal((v) => (v === "Store account" ? "" : v))}
               reload={async () => {
                 basket((v) => ({ ...v, discount: 0, applied: "", code: "" }));
                 confirm(null);
@@ -1029,6 +1222,8 @@ export default function App({ shop: own }) {
                 <h2>Bookings are paused</h2>
                 <p>Contact {s.email}.</p>
               </article>
+            ) : receipt && d.asked ? (
+              <QuoteReceipt {...{ d, receipt }} done={() => confirm(null)} />
             ) : receipt ? (
               <article className="receipt">
                 <I.CircleCheck />
@@ -1091,23 +1286,23 @@ export default function App({ shop: own }) {
                       basket({ ...v, discount: 0, applied: "" }),
                     )}
                   </div>
-                  {restriction(s, cart.start, cart.end, cart) && (
-                    <p role="alert">
-                      {restriction(s, cart.start, cart.end, cart)}
-                    </p>
-                  )}
+                  {shut}
                   <ul className="facts">
                     {[
                       s.deliveryOnly
                         ? "We deliver, set up and collect"
                         : s.pickup && "Pickup at " + s.pickup,
-                      s.upfront === "Nothing"
-                        ? "Nothing to pay when you book"
-                        : ["Percentage", "Fixed amount"].includes(s.upfront) &&
-                          (s.upfront === "Percentage"
-                            ? s.upfrontAmount / 100 + "%"
-                            : money(s.upfrontAmount)) +
-                            " deposit holds your date",
+                      s.quotes === "Instead"
+                        ? "Ask for a quote: we send you a price to accept"
+                        : s.upfront === "Nothing"
+                          ? "Nothing to pay when you book"
+                          : ["Percentage", "Fixed amount"].includes(
+                              s.upfront,
+                            ) &&
+                            (s.upfront === "Percentage"
+                              ? s.upfrontAmount / 100 + "%"
+                              : money(s.upfrontAmount)) +
+                              " deposit holds your date",
                       s.minimum > 1 && "Minimum " + s.minimum + " days",
                       s.lead > 0 &&
                         "Book at least " +
@@ -1165,10 +1360,14 @@ export default function App({ shop: own }) {
                 </div>
                 {!products.length && <Empty>No equipment listed yet.</Empty>}
                 {m === "Your rental" && (
-                  <Modal title={m} close={close}>
+                  <Modal title={asking ? "Ask for a quote" : m} close={close}>
                     {s.accounts === "Checkout" && !d.profile ? (
                       <>
-                        <p>Sign in to complete your booking.</p>
+                        <p>
+                          {asking
+                            ? "Sign in to ask for a quote."
+                            : "Sign in to complete your booking."}
+                        </p>
                         <button onClick={() => show("Store account")}>
                           Open account
                         </button>
@@ -1179,7 +1378,12 @@ export default function App({ shop: own }) {
                           send({
                             ...f,
                             ...cart,
+                            email: f.email,
                             op: "request",
+                            quote: asking,
+                            answers: answerRows(cart.answers),
+                            // What the answers cost when the customer saw them.
+                            charges: answerCharge(answers, cart.lines),
                             // What the customer saw, or null when we could not say.
                             feeSeen: !trip
                               ? undefined
@@ -1188,6 +1392,16 @@ export default function App({ shop: own }) {
                                 : trip.fee,
                           }),
                         <>
+                          {x.hint && <p role="status">{x.hint}</p>}
+                          {cart.lines.length > 0 && (
+                            <>
+                              {s.quotes === "Instead" && quoteNote}
+                              {dates(cart, (v) =>
+                                basket({ ...v, discount: 0, applied: "" }),
+                              )}
+                              {shut}
+                            </>
+                          )}
                           <div>
                             {cart.lines.map((l) =>
                               line(cart, prod(l.id), basket),
@@ -1225,6 +1439,7 @@ export default function App({ shop: own }) {
                                       key={p.id}
                                       className="result"
                                       disabled={
+                                        !asking &&
                                         left(
                                           d,
                                           p,
@@ -1247,6 +1462,7 @@ export default function App({ shop: own }) {
                                       type="button"
                                       disabled={k.ids.some(
                                         (id) =>
+                                          !asking &&
                                           left(
                                             d,
                                             prod(id),
@@ -1267,9 +1483,6 @@ export default function App({ shop: own }) {
                             })()}
                           {cart.lines.length ? (
                             <>
-                              {dates(cart, (v) =>
-                                basket({ ...v, discount: 0, applied: "" }),
-                              )}
                               {s.accounts === "Optional" && !d.profile && (
                                 <button
                                   type="button"
@@ -1279,12 +1492,6 @@ export default function App({ shop: own }) {
                                 </button>
                               )}
                               {customerFields}
-                              {s.question && (
-                                <label>
-                                  {s.question}
-                                  <input required={s.required} name="answer" />
-                                </label>
-                              )}
                               {s.delivery && (
                                 <>
                                   {!s.deliveryOnly && (
@@ -1308,6 +1515,12 @@ export default function App({ shop: own }) {
                                           " · priced by distance"}
                                     </label>
                                   )}
+                                  {/* Only the delivery is full, so it is said where it is chosen too. */}
+                                  {cart.delivery &&
+                                    full &&
+                                    d.limit.counts === "Deliveries" && (
+                                      <p className="fullDays">{full}</p>
+                                    )}
                                   {cart.delivery && (
                                     <Destination
                                       profile={d.profile}
@@ -1342,27 +1555,31 @@ export default function App({ shop: own }) {
                                       <div>
                                         <p
                                           role={
-                                            trip.problem ? "alert" : "status"
+                                            trip.problem && !unpriced
+                                              ? "alert"
+                                              : "status"
                                           }
                                         >
                                           {trip.waiting
                                             ? "Checking the delivery price…"
-                                            : trip.problem ||
-                                              "Delivery" +
-                                                (trip.area
-                                                  ? " to " + trip.area
-                                                  : "") +
-                                                (trip.far === undefined
-                                                  ? ""
-                                                  : " · about " +
-                                                    farText(
-                                                      trip.far,
-                                                      s.miles.unit,
-                                                    )) +
-                                                " · " +
-                                                (trip.fee
-                                                  ? money(trip.fee)
-                                                  : "Free")}
+                                            : unpriced
+                                              ? "The store will price the delivery."
+                                              : trip.problem ||
+                                                "Delivery" +
+                                                  (trip.area
+                                                    ? " to " + trip.area
+                                                    : "") +
+                                                  (trip.far === undefined
+                                                    ? ""
+                                                    : " · about " +
+                                                      farText(
+                                                        trip.far,
+                                                        s.miles.unit,
+                                                      )) +
+                                                  " · " +
+                                                  (trip.fee
+                                                    ? money(trip.fee)
+                                                    : "Free")}
                                         </p>
                                         {trip.far !== undefined && (
                                           <small>
@@ -1375,10 +1592,34 @@ export default function App({ shop: own }) {
                                   )}
                                 </>
                               )}
+                              <AnswerFields
+                                list={asked}
+                                value={cart.answers}
+                                {...{ money, products }}
+                                store={storeSlug()}
+                                onChange={(q, value) =>
+                                  basket((v) => ({
+                                    ...v,
+                                    answers: { ...v.answers, [q.id]: value },
+                                    ...(costs(q)
+                                      ? { discount: 0, applied: "" }
+                                      : {}),
+                                  }))
+                                }
+                              />
                               <label>
                                 Rental notes
-                                <textarea name="note" />
+                                <textarea name="note" maxLength={1500} />
                               </label>
+                              {/* Nobody sees it. A robot that fills in every field
+                                  gives itself away. */}
+                              <input
+                                name="website"
+                                className="offscreen"
+                                tabIndex={-1}
+                                autoComplete="off"
+                                aria-hidden="true"
+                              />
                               {!s.noCodes && (
                                 <div className="two">
                                   <label>
@@ -1401,6 +1642,7 @@ export default function App({ shop: own }) {
                                     onClick={(e) =>
                                       send({
                                         ...cart,
+                                        answers: answerRows(cart.answers),
                                         email:
                                           e.target.form.elements.email.value,
                                         op: "estimate",
@@ -1411,7 +1653,83 @@ export default function App({ shop: own }) {
                                   </button>
                                 </div>
                               )}
-                              {s.terms && (
+                              {price(
+                                {
+                                  ...r,
+                                  deposit: deposit(s, r, products, d.profile),
+                                },
+                                open && (
+                                  <small>
+                                    The delivery charge is not in this total
+                                    yet.
+                                  </small>
+                                ),
+                              )}
+                              {!asking && duration(r) > 0 && now < all && (
+                                <p className="dueNow">
+                                  {now > 0 ? (
+                                    <>
+                                      <b>Booking deposit {money(now)}</b> holds
+                                      your date. The other {money(all - now)} is
+                                      due before your rental.
+                                    </>
+                                  ) : (
+                                    "Nothing to pay now. The total is due before your rental."
+                                  )}
+                                </p>
+                              )}
+                              {d.profile && !asking && (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={busy || (!d.hold && !!full)}
+                                    onClick={async () => {
+                                      wait(true);
+                                      try {
+                                        const r = await fetch(endpoint(true), {
+                                          method: "POST",
+                                          headers: {
+                                            "Content-Type": "application/json",
+                                          },
+                                          body: JSON.stringify({
+                                            ...cart,
+                                            op: d.hold
+                                              ? "dropHold"
+                                              : "cartHold",
+                                          }),
+                                        });
+                                        if (!r.ok)
+                                          return error((await r.json()).error);
+                                        await load(true);
+                                      } catch {
+                                        error("Could not update hold.");
+                                      } finally {
+                                        wait(false);
+                                      }
+                                    }}
+                                  >
+                                    {d.hold
+                                      ? "Release hold"
+                                      : "Hold items for 10 minutes"}
+                                  </button>
+                                  {d.hold && (
+                                    <small>
+                                      Original selection held until{" "}
+                                      {new Date(
+                                        d.hold.until,
+                                      ).toLocaleTimeString()}
+                                      . Changes are checked at booking.
+                                    </small>
+                                  )}
+                                </>
+                              )}
+                              {d.signup && !d.profile?.marketing && (
+                                <label className="check">
+                                  <input type="checkbox" name="offers" />
+                                  {offersText(s.name)}
+                                </label>
+                              )}
+                              {s.terms && !asking && (
                                 <>
                                   <p>{s.terms}</p>
                                   <label className="check">
@@ -1424,145 +1742,50 @@ export default function App({ shop: own }) {
                                   </label>
                                 </>
                               )}
-                              {d.signup && !d.profile?.marketing && (
-                                <label className="check">
-                                  <input type="checkbox" name="offers" />
-                                  {offersText(s.name)}
-                                </label>
+                              {s.quotes === "Beside" && asking && quoteNote}
+                              {full && <p role="alert">{full}</p>}
+                              <div className="row between payBar">
+                                <span>
+                                  <b>{duration(r) > 0 ? money(all) : "—"}</b>
+                                  <small>
+                                    {open
+                                      ? "Before delivery"
+                                      : asking
+                                        ? "Estimated total"
+                                        : duration(r) > 0 && now < all
+                                          ? money(now) + " to pay first"
+                                          : "Total"}
+                                  </small>
+                                </span>
+                                {submit(
+                                  asking
+                                    ? "Send quote request"
+                                    : "Request booking",
+                                  !!full ||
+                                    (!!trip &&
+                                      (trip.waiting
+                                        ? !away.failed
+                                        : !!trip.problem &&
+                                          !trip.missing &&
+                                          !unpriced)),
+                                )}
+                              </div>
+                              {s.quotes === "Beside" && (
+                                <button
+                                  type="button"
+                                  className="other"
+                                  disabled={
+                                    !asking && !!cartFull(d, cart, true)
+                                  }
+                                  onClick={() =>
+                                    basket((v) => ({ ...v, quote: !asking }))
+                                  }
+                                >
+                                  {asking
+                                    ? "Book instead"
+                                    : "Ask for a quote instead"}
+                                </button>
                               )}
-                              {(() => {
-                                const r = {
-                                  ...cart,
-                                  feeName: "Delivery",
-                                  fee: (!trip?.problem && trip?.fee) || 0,
-                                  tax: d.profile?.customerTax ?? s.tax,
-                                };
-                                r.feeExempt = untaxedFee(s, r);
-                                if (d.profile?.discount && !r.applied) {
-                                  const temp = {
-                                    ...r,
-                                    c: d.profile.id,
-                                    code: "",
-                                  };
-                                  priceOrder(
-                                    { ...d, people: [d.profile] },
-                                    temp,
-                                  );
-                                  r.discount = temp.discount;
-                                }
-                                const now = dueNow(s, r),
-                                  all = total(r),
-                                  // The total has no delivery in it yet.
-                                  open =
-                                    !!trip && (trip.waiting || !!trip.problem);
-                                return (
-                                  <>
-                                    {price(
-                                      {
-                                        ...r,
-                                        deposit: deposit(
-                                          s,
-                                          r,
-                                          products,
-                                          d.profile,
-                                        ),
-                                      },
-                                      open && (
-                                        <small>
-                                          The delivery charge is not in this
-                                          total yet.
-                                        </small>
-                                      ),
-                                    )}
-                                    {duration(r) > 0 && now < all && (
-                                      <p className="dueNow">
-                                        {now > 0 ? (
-                                          <>
-                                            <b>Booking deposit {money(now)}</b>{" "}
-                                            holds your date. The other{" "}
-                                            {money(all - now)} is due before
-                                            your rental.
-                                          </>
-                                        ) : (
-                                          "Nothing to pay now. The total is due before your rental."
-                                        )}
-                                      </p>
-                                    )}
-                                    {d.profile && (
-                                      <>
-                                        <button
-                                          type="button"
-                                          disabled={busy}
-                                          onClick={async () => {
-                                            wait(true);
-                                            try {
-                                              const r = await fetch(
-                                                endpoint(true),
-                                                {
-                                                  method: "POST",
-                                                  headers: {
-                                                    "Content-Type":
-                                                      "application/json",
-                                                  },
-                                                  body: JSON.stringify({
-                                                    ...cart,
-                                                    op: d.hold
-                                                      ? "dropHold"
-                                                      : "cartHold",
-                                                  }),
-                                                },
-                                              );
-                                              if (!r.ok)
-                                                return error(
-                                                  (await r.json()).error,
-                                                );
-                                              await load(true);
-                                            } catch {
-                                              error("Could not update hold.");
-                                            } finally {
-                                              wait(false);
-                                            }
-                                          }}
-                                        >
-                                          {d.hold
-                                            ? "Release hold"
-                                            : "Hold items for 10 minutes"}
-                                        </button>
-                                        {d.hold && (
-                                          <small>
-                                            Original selection held until{" "}
-                                            {new Date(
-                                              d.hold.until,
-                                            ).toLocaleTimeString()}
-                                            . Changes are checked at booking.
-                                          </small>
-                                        )}
-                                      </>
-                                    )}
-                                    <div className="row between payBar">
-                                      <span>
-                                        <b>
-                                          {duration(r) > 0 ? money(all) : "—"}
-                                        </b>
-                                        <small>
-                                          {open
-                                            ? "Before delivery"
-                                            : duration(r) > 0 && now < all
-                                              ? money(now) + " to pay first"
-                                              : "Total"}
-                                        </small>
-                                      </span>
-                                      {submit(
-                                        "Request booking",
-                                        !!trip &&
-                                          (trip.waiting
-                                            ? !away.failed
-                                            : !!trip.problem && !trip.missing),
-                                      )}
-                                    </div>
-                                  </>
-                                );
-                              })()}
                             </>
                           ) : (
                             <Empty action={close} text="Browse equipment">
@@ -1581,7 +1804,14 @@ export default function App({ shop: own }) {
         {picked > 0 && !receipt && s.open && !m && (
           <div className="cartBar">
             <span>
-              <b>{money(subtotal(cart))}</b>
+              <b>
+                {money(
+                  subtotal({
+                    ...cart,
+                    extras: answerLines(answers, cart.lines),
+                  }),
+                )}
+              </b>
               <small>
                 {picked} {picked === 1 ? "item" : "items"}
                 {(cart.delivery || s.tax > 0) &&
@@ -1592,7 +1822,7 @@ export default function App({ shop: own }) {
               </small>
             </span>
             <button className="primary" onClick={() => show("Your rental")}>
-              Review booking
+              {asking ? "Review request" : "Review booking"}
             </button>
           </div>
         )}
@@ -1639,6 +1869,7 @@ export default function App({ shop: own }) {
         </footer>
       </main>
     );
+  }
   const queue = activeOrders.filter(
     (o) =>
       o.status !== "Requested" &&
@@ -1723,6 +1954,7 @@ export default function App({ shop: own }) {
     const start = date(offset),
       end = date(offset + 7),
       week = Array.from({ length: 7 }, (_, i) => date(i, start)),
+      jobs = countsBy(d, { since: start }),
       shown = products
         .filter((p) => match(q, p.name, p.category, p.barcode, p.sku))
         .slice(0, full ? undefined : 5);
@@ -1755,6 +1987,7 @@ export default function App({ shop: own }) {
               {week.map((a) => (
                 <div className={a === today ? "today" : ""} key={a}>
                   {fmt(a, { weekday: "short" })} <b>{Number(a.slice(-2))}</b>
+                  <DayLoad limit={s.limit} day={a} n={jobs[a]} />
                 </div>
               ))}
             </div>
@@ -1898,6 +2131,7 @@ export default function App({ shop: own }) {
                 Setup, travel and cleaning
               </span>
             )}
+            {s.limit?.day && <span>1/{s.limit.day}: jobs that day</span>}
           </div>
           {!full && (
             <button className="link" onClick={() => go("Schedule")}>
@@ -2002,6 +2236,7 @@ export default function App({ shop: own }) {
         "Drop-off crew",
         "Collection crew",
         "Distance",
+        "Answers",
       ],
       orders.map((o) => [
         o.id,
@@ -2014,6 +2249,7 @@ export default function App({ shop: own }) {
         crewName(o, "out"),
         crewName(o, "back"),
         o.delivery && o.distance ? o.distance.n + " " + o.distance.unit : "",
+        answerText(o).replaceAll("\n", " | "),
       ]),
     );
   const lookup = (
@@ -2036,7 +2272,8 @@ export default function App({ shop: own }) {
     clients = people.filter((p) => match(q, p.name, p.email, p.phone, p.tags));
   const list = orders.filter(
     (o) =>
-      (filter === "All" || o.status === filter) &&
+      (filter === "All" ||
+        (quoteFilters[filter]?.(o) ?? o.status === filter)) &&
       match(
         q,
         who(o).name,
@@ -2150,7 +2387,7 @@ export default function App({ shop: own }) {
       <RuleLibrary key={"rules" + d.rev} d={d} money={money} />
       <Templates key={d.rev} d={d} money={money} />
       <AccountSettings d={d} />
-      <Options {...{ s, d }} />
+      <Options {...{ s, d, products }} />
       {submit("Save settings")}
       <button type="button" onClick={() => send({ op: "logout" })}>
         Sign out
@@ -2198,6 +2435,35 @@ export default function App({ shop: own }) {
                     },
                   ]
                 : []),
+              // They think they have a booking.
+              ...orders
+                .filter(
+                  (o) =>
+                    o.start >= today &&
+                    quoteText(o) === "Quote accepted, not reserved",
+                )
+                .map((o) => ({
+                  rank: 2,
+                  text:
+                    "Quote #" +
+                    o.id +
+                    " accepted, not reserved · " +
+                    who(o).name +
+                    " · " +
+                    fmt(o.start).replace(" ", "\u00a0"),
+                  open: () => detail(o),
+                })),
+              ...unanswered.map((o) => ({
+                rank: 2,
+                text:
+                  "Quote request #" +
+                  o.id +
+                  " · " +
+                  who(o).name +
+                  " · " +
+                  fmt(o.start).replace(" ", "\u00a0"),
+                open: () => detail(o),
+              })),
               ...(d.expiring || []).map(({ order, expires }) => ({
                 rank: 3,
                 text: `Certificate for #${order} runs out ${fmt(expires)}, before the rental ends. Add a new one.`,
@@ -2330,7 +2596,7 @@ export default function App({ shop: own }) {
     if (tab === "Emails")
       return d.workspace.emails ? (
         <Emails
-          {...{ d, tell, go }}
+          {...{ d, tell, go, money }}
           open={(id) => {
             const o = orders.find((v) => v.id === id);
             if (o) detail(o);
@@ -2398,6 +2664,9 @@ export default function App({ shop: own }) {
                 <option key={k} value={k}>
                   {labels[k]}
                 </option>
+              ))}
+              {Object.keys(quoteFilters).map((k) => (
+                <option key={k}>{k}</option>
               ))}
             </select>
           )}
@@ -2469,6 +2738,7 @@ export default function App({ shop: own }) {
           <p>{spanText(x)}</p>
           {x.delivery && <p>Deliver to {place(x) || "no address yet"}</p>}
           {crewLine && <p>{crewLine}</p>}
+          <AnswerList list={answersOf(x, s)} />
           {x.lines.map((l) => (
             <label className="check" key={l.id}>
               <input type="checkbox" />
@@ -2540,14 +2810,22 @@ export default function App({ shop: own }) {
     if (m === "Booking requests")
       return (
         <>
-          {queued.length ? (
-            queued.map((o) => (
-              <button className="result" key={o.id} onClick={() => detail(o)}>
-                #{o.id} · {who(o).name} · {fmt(o.start)}
-              </button>
-            ))
-          ) : (
-            <Empty>No pending requests.</Empty>
+          {queued.length
+            ? queued.map((o) => (
+                <button className="result" key={o.id} onClick={() => detail(o)}>
+                  #{o.id} · {who(o).name} · {fmt(o.start)}
+                </button>
+              ))
+            : !unanswered.length && <Empty>No pending requests.</Empty>}
+          {unanswered.length > 0 && (
+            <>
+              <h3>Quote requests</h3>
+              {unanswered.map((o) => (
+                <button className="result" key={o.id} onClick={() => detail(o)}>
+                  #{o.id} · {who(o).name} · {fmt(o.start)}
+                </button>
+              ))}
+            </>
           )}
         </>
       );
@@ -3047,9 +3325,21 @@ export default function App({ shop: own }) {
           {remove("product")}
         </>,
       );
-    if (m === "New order" || m === "Edit order")
+    if (m === "New order" || m === "Edit order") {
+      const saved = x.id && orders.find((o) => o.id === x.id),
+        save = async (draft) => {
+          const data = await send(
+              { ...x, op: "order", draft, answers: givenRows(x) },
+              draft ? "Draft saved" : "Order reserved",
+            ),
+            now = data && draft && data.orders.find((o) => o.id === x.id);
+          // The next step is on its page: send the quote, or send it again.
+          if (now && (now.asked || now.quote)) detail(now);
+        },
+        // A draft that is changed stays a draft unless they say otherwise.
+        drafting = saved?.status === "Draft";
       return form(
-        () => send({ ...x, op: "order" }, "Order reserved"),
+        () => save(drafting),
         <>
           <label>
             Customer
@@ -3101,6 +3391,7 @@ export default function App({ shop: own }) {
             update={(fields) => patch({ fields })}
           />
           {dates(x, edit)}
+          <JobsNote {...{ d, x, patch }} o={saved} />
           <OrderDelivery {...{ x, edit, d }} person={x.c > 0 ? who(x) : null} />
           {(Object.values(s.times || {}).some(Boolean) ||
             products.some((p) => p.times) ||
@@ -3252,6 +3543,7 @@ export default function App({ shop: own }) {
             />
             Use fixed discount
           </label>
+          <StaffAnswers {...{ s, x, patch, money, products }} />
           <ExtraLines
             rows={x.extras || []}
             update={(extras) => patch({ extras })}
@@ -3298,7 +3590,14 @@ export default function App({ shop: own }) {
             />
           </label>
           {(() => {
-            const preview = { ...x, discount: 0 };
+            const preview = {
+              ...x,
+              discount: 0,
+              extras: [
+                ...answerLines(staffAnswers(s, x), x.lines),
+                ...(x.extras || []),
+              ],
+            };
             try {
               priceOrder(d, preview);
               return price(preview);
@@ -3306,18 +3605,19 @@ export default function App({ shop: own }) {
               return <p className="danger">{e.message}</p>;
             }
           })()}
-          {submit("Reserve order", x.pricing)}
+          {submit(drafting ? "Save draft" : "Reserve order", x.pricing)}
           <button
             type="button"
             disabled={busy || !!x.pricing}
-            onClick={() =>
-              send({ ...x, op: "order", draft: true }, "Draft saved")
+            onClick={(e) =>
+              e.currentTarget.form.reportValidity() && save(!drafting)
             }
           >
-            Save draft
+            {drafting ? "Reserve order" : "Save draft"}
           </button>
         </>,
       );
+    }
     if (m === "Payment" || m === "Refund")
       return form(
         (f) =>
@@ -3396,10 +3696,10 @@ export default function App({ shop: own }) {
     }
     // A crew counted pieces missing and nobody has decided on a charge yet.
     const undecided = x.missing?.some((l) => l.amount == null);
-    const act = (status, label) => (
+    const act = (status, label, plain) => (
       <button
         disabled={busy}
-        className={status === "Canceled" ? "danger" : "primary"}
+        className={status === "Canceled" ? "danger" : plain ? "" : "primary"}
         onClick={() => send({ op: "status", id: x.id, status }, labels[status])}
       >
         {label}
@@ -3415,6 +3715,11 @@ export default function App({ shop: own }) {
             {who(x).name} · {who(x).email}
           </p>
         </div>
+        {x.news && (
+          <p role="alert" ref={reveal}>
+            {x.news}
+          </p>
+        )}
         <div className="row between orderHead">
           <div>
             <button className="link" onClick={() => person(who(x))}>
@@ -3422,15 +3727,23 @@ export default function App({ shop: own }) {
             </button>
             {who(x).phone && <a href={"tel:" + who(x).phone}>{who(x).phone}</a>}
           </div>
-          <Status o={x} />
+          {/* A quote sent from this page changes it while the page is open. */}
+          <Status o={d.orders.find((o) => o.id === x.id) || x} />
         </div>
         <b>{spanText(x)}</b>
+        {x.over && x.status !== "Canceled" && (
+          <small className="screenOnly">Taken past your jobs limit</small>
+        )}
         {active(x) && blocked(d, x) && (
           <small>
             Equipment is tied up from {when(blocked(d, x).from)} to{" "}
             {when(blocked(d, x).until)}, with setup, travel and cleaning.
           </small>
         )}
+        <QuotePanel
+          {...{ d, x, send, busy, money, error }}
+          warning={warn(renew)}
+        />
         {x.status === "Draft" && <Agreement d={d} o={x} />}
         <div>
           {x.lines.map((l) => (
@@ -3453,11 +3766,7 @@ export default function App({ shop: own }) {
             </span>
           </div>
         )}
-        {answersOf(x, s).map((a) => (
-          <p key={a.q}>
-            {a.ask} — {a.text}
-          </p>
-        ))}
+        <AnswerList list={answersOf(x, s)} />
         <div className="screenFields">
           <PrintedFields order={x} />
         </div>
@@ -3521,93 +3830,101 @@ export default function App({ shop: own }) {
         {(x.status === "Canceled"
           ? x.payments?.some((p) => p.remaining > 0)
           : x.status !== "Draft") && <Cards d={d} o={x} total={total} />}
-        <div className="row actions">
-          {["Requested", "Draft"].includes(x.status) &&
-            act("Reserved", "Confirm reservation")}
-          {x.status === "Reserved" && act("Out", "Check out")}
-          {x.status === "Out" && (
-            <button
-              className="primary"
-              onClick={() => show("Count back in #" + x.id, x)}
-            >
-              Return equipment
-            </button>
-          )}
-          {x.status === "Returned" && returnable(x) && (
-            <button
-              className={undecided ? "primary" : ""}
-              onClick={() => show("Count back in #" + x.id, x)}
-            >
-              {undecided ? "Set the charge" : "Change the count"}
-            </button>
-          )}
-          {x.status !== "Canceled" && x.paid < total(x) && (
-            <>
-              <button onClick={() => show("Payment", x)}>Add payment</button>
-              {["Draft", "Requested", "Reserved", "Out"].includes(x.status) &&
-                rainChecks(orders, x.c).map((o) => (
-                  <button
-                    key={o.id}
-                    disabled={busy}
-                    onClick={() =>
-                      send(
-                        { op: "credit", id: x.id, from: o.id },
-                        "Rain check applied",
-                      )
-                    }
-                  >
-                    Use rain check {money(rainCheck(o))} from #{o.id}
-                  </button>
-                ))}
-            </>
-          )}
-          {x.paid > 0 && (
-            <button onClick={() => show("Refund", x)}>Refund</button>
-          )}
-          {["Requested", "Draft", "Reserved"].includes(x.status) && (
-            <>
+        {/* A viewer cannot change anything. */}
+        {d.workspace.kind !== "Viewer" && (
+          <div className="row actions">
+            {["Requested", "Draft"].includes(x.status) &&
+              act("Reserved", "Confirm reservation", x.status === "Draft")}
+            {x.status === "Reserved" && act("Out", "Check out")}
+            {x.status === "Out" && (
               <button
+                className="primary"
+                onClick={() => show("Count back in #" + x.id, x)}
+              >
+                Return equipment
+              </button>
+            )}
+            {x.status === "Returned" && returnable(x) && (
+              <button
+                className={undecided ? "primary" : ""}
+                onClick={() => show("Count back in #" + x.id, x)}
+              >
+                {undecided ? "Set the charge" : "Change the count"}
+              </button>
+            )}
+            {x.status !== "Canceled" && x.paid < total(x) && (
+              <>
+                <button onClick={() => show("Payment", x)}>Add payment</button>
+                {["Draft", "Requested", "Reserved", "Out"].includes(x.status) &&
+                  rainChecks(orders, x.c).map((o) => (
+                    <button
+                      key={o.id}
+                      disabled={busy}
+                      onClick={() =>
+                        send(
+                          { op: "credit", id: x.id, from: o.id },
+                          "Rain check applied",
+                        )
+                      }
+                    >
+                      Use rain check {money(rainCheck(o))} from #{o.id}
+                    </button>
+                  ))}
+              </>
+            )}
+            {x.paid > 0 && (
+              <button onClick={() => show("Refund", x)}>Refund</button>
+            )}
+            {["Requested", "Draft", "Reserved"].includes(x.status) && (
+              <>
+                <button
+                  onClick={() =>
+                    show("Edit order", {
+                      ...x,
+                      news: undefined,
+                      // The charges of the answers come from the answers.
+                      extras: x.extras
+                        ?.filter((l) => !l.answer)
+                        .map((l) => ({
+                          ...l,
+                          key: crypto.randomUUID(),
+                        })),
+                      tax: s.tax,
+                    })
+                  }
+                >
+                  Edit order
+                </button>
+                {/* A quote request is declined further up. */}
+                {x.asked && x.status === "Draft" && !x.paid ? null : x.paid ? (
+                  <button
+                    className="danger"
+                    onClick={() => show("Cancel order #" + x.id, x)}
+                  >
+                    Cancel order
+                  </button>
+                ) : (
+                  act("Canceled", "Cancel order")
+                )}
+              </>
+            )}
+            {!!x.deposit && x.status !== "Canceled" && (
+              <button
+                disabled={busy}
                 onClick={() =>
-                  show("Edit order", {
-                    ...x,
-                    extras: x.extras?.map((l) => ({
-                      ...l,
-                      key: crypto.randomUUID(),
-                    })),
-                    tax: s.tax,
-                  })
+                  send(
+                    { op: "deposit", id: x.id },
+                    x.held ? "Deposit released" : "Deposit recorded",
+                  )
                 }
               >
-                Edit order
+                {x.held ? "Release deposit" : "Record deposit"}
               </button>
-              {x.paid ? (
-                <button
-                  className="danger"
-                  onClick={() => show("Cancel order #" + x.id, x)}
-                >
-                  Cancel order
-                </button>
-              ) : (
-                act("Canceled", "Cancel order")
-              )}
-            </>
-          )}
-          {!!x.deposit && x.status !== "Canceled" && (
-            <button
-              disabled={busy}
-              onClick={() =>
-                send(
-                  { op: "deposit", id: x.id },
-                  x.held ? "Deposit released" : "Deposit recorded",
-                )
-              }
-            >
-              {x.held ? "Release deposit" : "Record deposit"}
-            </button>
-          )}
-          {x.status === "Returned" && act("Archived", "Archive")}
-          {x.status === "Archived" && act("Returned", "Restore")}
-        </div>
+            )}
+            {x.status === "Returned" && act("Archived", "Archive")}
+            {x.status === "Archived" && act("Returned", "Restore")}
+          </div>
+        )}
         {warning}
         {x.status !== "Draft" && (x.status !== "Canceled" || x.agreement) && (
           <Agreement d={d} o={x} />
@@ -3698,7 +4015,7 @@ export default function App({ shop: own }) {
                 >
                   <Icon />
                   {n}
-                  {i === 1 && queued.length > 0 && <em>{queued.length}</em>}
+                  {i === 1 && pending > 0 && <em>{pending}</em>}
                   {i === 6 && <I.ArrowUpRight size={15} />}
                   {n === "Connections" && trouble.length > 0 && (
                     <em className="dot">
@@ -3741,11 +4058,13 @@ export default function App({ shop: own }) {
           <div className="grow" />
           <button
             className="bell"
-            aria-label="Booking requests"
+            aria-label={
+              "Booking requests" + (pending ? ", " + pending + " waiting" : "")
+            }
             onClick={() => show("Booking requests")}
           >
             <I.Bell />
-            {queued.length > 0 && <i />}
+            {pending > 0 && <i />}
           </button>
           <button
             className="portrait"
@@ -3831,9 +4150,7 @@ export default function App({ shop: own }) {
               >
                 <Icon />
                 {n}
-                {n === "Orders" && queued.length > 0 && (
-                  <em>{queued.length}</em>
-                )}
+                {n === "Orders" && pending > 0 && <em>{pending}</em>}
               </button>
             );
           })}

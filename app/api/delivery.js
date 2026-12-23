@@ -32,12 +32,15 @@ export async function verify(token, host) {
 // Resend refused the API key (401) or the sender (403: e.g. domain not verified), as
 // opposed to a problem with one message or a temporary outage.
 export const senderRejected = (e) => [401, 403].includes(e?.resendStatus);
-// Who an email to a store's customer comes from: the store's name, at the address Relay may
-// send from. Offers can have an address of their own (RELAY_FROM_OFFERS), so that a spam
-// report about one never holds up a booking email.
-export function sender(name, offer) {
+// Resend's own words for the account being out of emails for the day or month, as opposed to
+// too many at once.
+export const quotaReached = (e) => /quota/.test(e?.resendName || "");
+// Who an email to a store's customer comes from: the store's name, at the store's own
+// address (`own`) or the one Relay may send from. Offers can have an address of their own
+// (RELAY_FROM_OFFERS), so that a spam report about one never holds up a booking email.
+export function sender(name, offer, own) {
   const from =
-      (offer && process.env.RELAY_FROM_OFFERS) || process.env.RELAY_FROM,
+      own || (offer && process.env.RELAY_FROM_OFFERS) || process.env.RELAY_FROM,
     address = from.match(/<([^<>]+)>\s*$/)?.[1] || from.trim(),
     shown = String(name || "")
       .replace(/[\p{Cc}"\\<>]/gu, " ")
@@ -46,11 +49,12 @@ export function sender(name, offer) {
       .slice(0, 70);
   return shown ? `"${shown}" <${address}>` : from;
 }
-// Sends one email and returns Resend's id for it. Throws an Error carrying Resend's HTTP status as resendStatus (0 when Resend could not
-// be reached). Not `status`: that would be shown to a browser by failure().
+// Sends one email and returns Resend's id for it. Throws an Error carrying Resend's
+// HTTP status as resendStatus (0 when Resend could not be reached) and its error name. Not `status`: that would be shown to a browser by failure().
 export async function deliver(m) {
   if (!m || !delivery()) return;
-  let status = 0;
+  let status = 0,
+    name = "";
   try {
     const r = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -71,15 +75,16 @@ export async function deliver(m) {
       signal: AbortSignal.timeout(9000),
     });
     status = r.status;
-    const id = r.ok && (await r.json()).id;
-    if (!id) throw Error();
-    return id;
+    const said = await r.json().catch(() => ({}));
+    if (r.ok && said.id) return said.id;
+    name = String(said.name || "");
+    throw Error();
   } catch {
     throw Object.assign(
       Error(
         "Email delivery failed. Check delivery settings and request a new link.",
       ),
-      { resendStatus: status },
+      { resendStatus: status, resendName: name },
     );
   }
 }

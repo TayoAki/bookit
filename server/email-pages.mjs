@@ -11,14 +11,33 @@ import {
   guard,
   failure,
   audit,
+  brief,
   hits,
 } from "./db.mjs";
 import { valid, scope } from "./commercial.mjs";
-import { contact, ensureContact, join, leave, standings } from "./contacts.mjs";
-import { emailValues, hoursOf, letter, longDay, money } from "./letters.mjs";
+import { contact, ensureContact, join, leave, people } from "./contacts.mjs";
+import {
+  emailValues,
+  eventDay,
+  hoursOf,
+  letter,
+  longDay,
+  money,
+  opening,
+} from "./letters.mjs";
 import { welcome } from "./emails.mjs";
+import { dropCart, keepCart } from "./carts.mjs";
+import { newsGet, newsOps, newsParts, newsPost } from "./announcements.mjs";
+import { results } from "./results.mjs";
+import {
+  card as domainCard,
+  domainView,
+  offered as ownDomains,
+  ops as domainOps,
+  ownSender,
+} from "./sending.mjs";
 import { delivery } from "../app/api/delivery.js";
-import { date } from "../app/lib.js";
+import { date, lineText, spanText } from "../app/lib.js";
 import {
   SIGNUP,
   cleanEmail,
@@ -28,7 +47,6 @@ import {
   emailKinds,
   emailSetup,
   offerRule,
-  offerStop,
   signupView,
   storeStop,
   validEmail,
@@ -40,6 +58,9 @@ const text = (v, max) =>
     .slice(0, max);
 const load = (c, id, lock = "") =>
   one(c, "select * from spaces where id=$1" + lock, id);
+// Its settings only: the bookings of a big store take most of a second to read.
+const loadBrief = (c, id) =>
+  one(c, `select ${brief} from spaces s where id=$1`, id);
 const staff = async (c, req, kinds) => {
   const s = await session(c, req);
   need(s, "Staff access required", 401);
@@ -47,6 +68,8 @@ const staff = async (c, req, kinds) => {
   return s;
 };
 const desk = ["Owner", "Manager"];
+// A new store has no list of them until its first save.
+const coupons = (w) => w.data.coupons || [];
 
 // ---- What the Emails page shows
 async function overview(c, w, s) {
@@ -55,10 +78,11 @@ async function overview(c, w, s) {
     c,
     `select count(*) filter(where sent is not null)::int as sent,
        count(*) filter(where state in ('bounced','failed','blocked') or (state='queued' and tries>=6))::int as problems
-     from jobs where space=$1 and kind is not null and kind not in ('account','test') and created>now()-interval '30 days'`,
+     from jobs where space=$1 and kind is not null and kind not in ('account','test','news') and created>now()-interval '30 days'`,
     w.id,
   );
   return {
+    results: (await results(c, w)).kinds,
     kinds: Object.fromEntries(
       Object.keys(emailKinds)
         .filter((k) => !emailKinds[k].hidden)
@@ -66,6 +90,8 @@ async function overview(c, w, s) {
     ),
     notify: w.prefs.notify !== false,
     hours: hoursOf(w),
+    // When they next begin, or null while it is within them.
+    opens: opening(w),
     address: w.config.address || "",
     country: countryName(w.config.country),
     rule: offerRule(w.config.country),
@@ -74,11 +100,13 @@ async function overview(c, w, s) {
     review: review || "",
     paused: !!paused,
     signup: { popup: false, footer: false, coupon: "", ...SIGNUP, ...signup },
-    coupons: w.data.coupons
+    coupons: coupons(w)
       .map((v) => ({ name: v.name, text: couponText(w.data, v.name) }))
       .filter((v) => v.text),
     noCodes: !!w.data.settings.noCodes,
     zone: w.prefs.zone || "America/New_York",
+    // The store's own address, when its emails leave from there.
+    from: ownSender(w),
     plan: w.plan,
     balanceDays: w.data.settings.balanceDays ?? null,
     owner: s.kind === "Owner",
@@ -94,56 +122,12 @@ const row = (v) => ({
   name: emailKinds[v.kind]?.name || (v.kind === "test" ? "Test" : "Account"),
 });
 const shown =
-  "id,kind,recipient,subject,body,state,detail,tries,due,customer,booking,offer,created,sent from jobs where space=$1 and kind is not null and kind not in ('account','test')";
+  "id,kind,recipient,subject,body,state,case when state<>'queued' then detail end as detail,tries,due,customer,booking,offer,created,sent from jobs where space=$1 and kind is not null and kind not in ('account','test')";
+// An announcement can be thousands of emails: they have their own tab.
+const single = " and kind<>'news'";
 const troubled =
   "(state in ('bounced','failed','blocked','complained') or (state='queued' and tries>0))";
 
-// Everyone with an address: customers and people who joined the list, with whether they
-// get offers and why (not).
-async function people(c, w) {
-  const known = new Map(
-      (await c.query("select * from contacts where space=$1", [w.id])).rows.map(
-        (v) => [v.email, v],
-      ),
-    ),
-    dealt = standings(w.data),
-    list = new Map();
-  for (const p of w.data.people)
-    if (p.email)
-      list.set(p.email.toLowerCase(), { name: p.name, customer: p.id });
-  for (const v of known.values())
-    if (!list.has(v.email)) list.set(v.email, { name: v.name, customer: null });
-  // Without an address or a paid plan nobody gets offers, which the page says once at the
-  // top; each person is judged as if that were settled.
-  const ready = {
-    ...w,
-    plan: "Pro",
-    emails: {},
-    config: { address: "-", country: w.config.country || "-" },
-  };
-  return [...list].map(([email, p]) => {
-    const v = known.get(email),
-      stop = offerStop(ready, v, dealt.get(email));
-    return {
-      email,
-      ...p,
-      gets: !stop,
-      status: v?.bounced
-        ? "Bounces"
-        : v?.unsubscribed
-          ? "Unsubscribed"
-          : v?.consent
-            ? "Signed up"
-            : stop
-              ? "Not asked"
-              : "Customer",
-      since: v?.unsubscribed || v?.consent || null,
-      source: v?.unsubscribed ? v.via : v?.source || "",
-      wording: v?.wording || "",
-      note: v?.bounced ? v.note : "",
-    };
-  });
-}
 const groups = {
   offers: (v) => v.gets,
   joined: (v) => v.status === "Signed up",
@@ -177,6 +161,11 @@ export async function emailsGet(req) {
             )
           ).rows.map(row),
         });
+      if (q.has("domain"))
+        return reply({
+          space: s.space,
+          ...domainView(await loadBrief(c, s.space), s.kind === "Owner"),
+        });
       const w = await load(c, s.space);
       if (q.has("customer")) {
         const p = w.data.people.find((v) => v.id === Number(q.get("customer")));
@@ -208,6 +197,7 @@ export async function emailsGet(req) {
             await c.query(
               "select " +
                 shown +
+                single +
                 (q.get("sent") === "problems" ? " and " + troubled : "") +
                 " and created<$2::timestamptz order by created desc,id limit 50",
               [w.id, q.get("before") || new Date(Date.now() + 60000)],
@@ -273,6 +263,7 @@ export async function emailsGet(req) {
           ),
         });
       }
+      if (q.has("news")) return reply(await newsGet(c, w, q));
       return reply(await overview(c, w, s));
     });
   } catch (e) {
@@ -298,7 +289,7 @@ const sampleBooking = (w) => ({
   tax: w.data.settings.tax || 0,
   paid: 10000,
 });
-function example(w, kind, o) {
+function example(w, kind, o, b) {
   const update = {
       finish: "Pay to keep your booking",
       reserved: "Booking confirmed",
@@ -321,9 +312,19 @@ function example(w, kind, o) {
       quote_until: longDay(date(5)),
       rain_amount: money(w, 7500),
       rain_until: longDay(date(30)),
+      last_event: eventDay(o.start),
+      next_event: eventDay(date(364, o.start)),
+      ...(kind === "cart"
+        ? {
+            event_day: eventDay(o.start),
+            items: o.lines.map(lineText).join(", "),
+          }
+        : {}),
     },
     lines: {
+      news: kind === "news" ? newsParts(w, b).lines : [],
       welcome: [offer && "Your code: " + code + " (" + offer + ")"],
+      asked: ["Estimated total: " + emailValues(w, o).total],
       quote: ["Quote total: " + emailValues(w, o).total],
       finish: ["Booking deposit due now: " + money(w, 5000)],
       reserved: [left],
@@ -361,20 +362,36 @@ function example(w, kind, o) {
           },
     button: {
       welcome: link("See what we rent"),
+      quote: link("See and accept your quote"),
       finish: link("Pay by card to keep it"),
       balance: link("Pay by card"),
       ready: link("Pay by card"),
       review: link("Leave a review"),
       rain: link("See open dates"),
+      cart: link(
+        w.data.settings.quotes === "Instead"
+          ? "Go back to your cart"
+          : "Finish your booking",
+      ),
+      again: link("Book it again"),
+      news:
+        kind === "news" &&
+        newsParts(w, b).button &&
+        link(newsParts(w, b).button.label),
     }[kind],
-    details:
-      kind === "rain"
-        ? [
-            "Rain check from booking #" + o.id,
-            "Left to use: " + money(w, 7500),
-            "Good until " + longDay(date(30)),
-          ].join("\n")
+    after:
+      kind === "again"
+        ? "Prices may have changed. You can change the date and the items before you book."
         : undefined,
+    details: {
+      rain: [
+        "Rain check from booking #" + o.id,
+        "Left to use: " + money(w, 7500),
+        "Good until " + longDay(date(30)),
+      ].join("\n"),
+      cart: ["Your cart", spanText(o), ...o.lines.map(lineText)].join("\n"),
+      again: ["What you had last year", ...o.lines.map(lineText)].join("\n"),
+    }[kind],
     back: ["back", "overdue", "returned"].includes(kind),
     leave: process.env.RELAY_ORIGIN + "/#preview",
   };
@@ -387,14 +404,15 @@ function preview(w, b) {
       ? w.data.people.find((p) => p.id === real.c)
       : { name: "Jamie Sample" };
   return letter(w, b.kind, {
-    o: b.kind === "welcome" ? undefined : o,
+    // These are about no booking.
+    o: ["welcome", "cart", "news"].includes(b.kind) ? undefined : o,
     person,
-    ...example(w, b.kind, o),
+    ...example(w, b.kind, o, b),
     wording: b.body
       ? cleanEmail(
           b.kind,
           b,
-          w.data.coupons.map((v) => v.name),
+          coupons(w).map((v) => v.name),
         )
       : undefined,
   });
@@ -414,6 +432,14 @@ export async function emailsPost(req) {
     need(raw.length < 300000, "This email is too long.", 413);
     const b = JSON.parse(raw);
     await guard(req, b);
+    if (newsOps.includes(b.op))
+      return await newsPost(b, async (c, who) => {
+        const s = await staff(c, req, who === "desk" ? desk : ["Owner"]);
+        need(s.space === b.space, "Workspace changed. Refresh first.", 409);
+        return s;
+      });
+    // These call Resend, so nothing may be locked meanwhile.
+    if (Object.hasOwn(domainOps, b.op)) return await domainPost(req, b);
     return await tx(async (c) => {
       const person = ["join", "leave", "again"].includes(b.op),
         look = ["preview", "test"].includes(b.op),
@@ -468,7 +494,8 @@ export async function emailsPost(req) {
       }
       if (["preview", "test", "save", "set", "reset"].includes(b.op))
         need(
-          Object.hasOwn(emailKinds, b.kind) && !emailKinds[b.kind].hidden,
+          Object.hasOwn(emailKinds, b.kind) &&
+            (!emailKinds[b.kind].hidden || (look && b.kind === "news")),
           "Choose an email.",
           400,
         );
@@ -501,10 +528,12 @@ export async function emailsPost(req) {
           cleanEmail(
             b.kind,
             b,
-            w.data.coupons.map((v) => v.name),
+            coupons(w).map((v) => v.name),
           ),
         );
         timing(own);
+        if (emailKinds[b.kind].skip && b.skip !== undefined)
+          own.skip = text(b.skip, 300);
       } else if (b.op === "reset") {
         delete kinds[b.kind]?.subject;
         delete kinds[b.kind]?.body;
@@ -583,6 +612,34 @@ export async function emailsPost(req) {
     return failure(e);
   }
 }
+async function domainPost(req, b) {
+  const [s, w] = await tx(async (c) => {
+    const s = await staff(c, req, ["Owner"]);
+    need(s.space === b.space, "Workspace changed. Refresh first.", 409);
+    return [s, await loadBrief(c, s.space)];
+  });
+  need(ownDomains(), "This is not available here.", 404);
+  const done = await domainOps[b.op](w, b);
+  return tx(async (c) => {
+    await audit(
+      c,
+      w.id,
+      s.email,
+      {
+        domainSet: "Set up an email domain",
+        domainLocal: "Changed the address emails come from",
+        domainCheck: "Looked for the records of the email domain",
+        domainDrop: "Removed the email domain",
+      }[b.op],
+    );
+    const now = await loadBrief(c, s.space);
+    return Response.json({
+      ...done,
+      view: { space: w.id, ...domainView(now, true) },
+      card: { name: domainCard.name, ...(await domainCard.state(c, now)) },
+    });
+  });
+}
 const promised = (w) => {
   const s = w.emails.signup;
   return !!(s?.coupon && (s.popup || s.footer));
@@ -610,6 +667,8 @@ export async function list(req) {
     const b = await req.json();
     await guard(req, b, { shop: true });
     if (b.op === "signup") return await signup(b);
+    if (b.op === "cart") return await keepCart(req, b);
+    if (b.op === "cartDrop") return await dropCart(req, b);
     return await tx(async (c) => {
       const v = await one(
         c,

@@ -414,24 +414,30 @@ export function Portal({ link, d, reload, money, close, again }) {
           {u.orders.map((o) => (
             <article key={o.id}>
               <b>
-                #{o.id} · {o.done ? "Done" : o.status}
+                #{o.id} · {o.asking || (o.done ? "Done" : o.status)}
               </b>
               <p>{spanText({ ...o, timed: !!o.fromTime })}</p>
               {o.lines.map((l) => (
                 <p key={l.id}>{lineText(l)}</p>
               ))}
-              <p>
-                Total {money(o.total)} · Paid {money(o.paid)}
-              </p>
+              {/* A quote request has no price until the store sends one. */}
+              {o.total != null && (
+                <p>
+                  Total {money(o.total)}
+                  {!o.asking && " · Paid " + money(o.paid)}
+                </p>
+              )}
               <BookingFiles order={o.id} files={o.files} />
-              <button
-                disabled={
-                  !o.lines.every((l) => d.products.some((p) => p.id === l.id))
-                }
-                onClick={() => again(o)}
-              >
-                Rent again
-              </button>
+              {(!o.asking || o.asking === "Declined") && (
+                <button
+                  disabled={
+                    !o.lines.every((l) => d.products.some((p) => p.id === l.id))
+                  }
+                  onClick={() => again(o)}
+                >
+                  Rent again
+                </button>
+              )}
             </article>
           ))}
         </>

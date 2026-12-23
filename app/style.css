@@ -278,6 +278,11 @@ a.button.primary {
   background: var(--blue);
   border-color: var(--blue);
 }
+/* A finger or pointer that rests on it must not turn it into white on white. */
+.primary:disabled {
+  background: var(--blue);
+  border-color: var(--blue);
+}
 .primary:hover:not(:disabled),
 a.button.primary:hover {
   background: var(--blue-dark);
@@ -452,6 +457,10 @@ input[type="color"] {
 [role="alert"] {
   padding: 16px;
   border-radius: var(--r);
+}
+/* Brought into view, it is not left under the heading that stays at the top. */
+dialog [role="alert"] {
+  scroll-margin-top: 80px;
 }
 .empty {
   display: grid;
@@ -1962,7 +1971,7 @@ form > .gear {
   width: 44px;
   min-height: 44px;
 }
-.offer .step .primary {
+.offer .step :is(.primary, .ask) {
   width: auto;
   padding-inline: 18px;
 }
@@ -2071,6 +2080,130 @@ form > .gear {
 .record small {
   grid-column: 1/-1;
   overflow-wrap: anywhere;
+}
+
+/* ---------------------------------------------------------------- Checkout */
+/* Something after the bar with the booking button: it comes into view at the end. */
+.payBar:not(:last-child) {
+  margin-bottom: 0;
+}
+button.other {
+  width: 100%;
+}
+/* One question with choices, all of them in sight. */
+fieldset.answer {
+  max-height: none;
+}
+fieldset.answer legend {
+  font-weight: 600;
+}
+.answer > label {
+  margin-block: 0;
+  min-height: 44px;
+}
+.answer > .link {
+  min-height: 44px;
+}
+.staffAnswers,
+.quotePanel,
+.quoteSum {
+  display: grid;
+  gap: 14px;
+}
+.staffAnswers > div {
+  display: grid;
+  gap: 10px;
+}
+.answerCharge {
+  padding-left: 16px;
+  border-left: 3px solid var(--line);
+}
+/* What was asked in small print, and below it the answer. */
+.answers {
+  display: grid;
+  gap: 12px;
+}
+.answers dt {
+  font-size: 14px;
+  color: var(--muted);
+}
+.answers dd {
+  overflow-wrap: anywhere;
+}
+/* A few fields that belong together, with a button to remove them. */
+.choiceRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px;
+  gap: 10px;
+  align-items: end;
+}
+.choiceRow > button {
+  width: 44px;
+  padding: 0;
+}
+.specialDay {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 96px 44px;
+}
+.quotePanel {
+  padding: 16px;
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+.quoteSum > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+.quoteSum dt {
+  color: var(--muted);
+}
+.quoteSum dd {
+  min-width: 0;
+  font-weight: 600;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.quoteLink {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: end;
+}
+.quoteLink > small {
+  grid-column: 1/-1;
+}
+.quoteNote,
+.quoteTerms {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* Next to the dates: which days are full and what is still free. */
+p.fullDays {
+  padding: 10px 14px;
+  color: var(--warn);
+  background: var(--warn-tint);
+  border-radius: var(--r);
+}
+div.fullDays {
+  display: grid;
+  gap: 10px;
+}
+.fullDays > .row {
+  flex-wrap: wrap;
+}
+.fullDays > p[role="status"] {
+  padding: 10px 14px;
+  color: var(--warn);
+  background: var(--warn-tint);
+  border-radius: var(--r);
+}
+/* The words for screen readers in it stay in the part that scrolls sideways. */
+.dayLoad {
+  position: relative;
+  padding: 1px 6px;
+  font-size: 13px;
+  border-radius: 6px;
 }
 
 /* ---------------------------------------------------------------- Emails */
@@ -2282,6 +2415,90 @@ form > .gear {
 }
 .pad:has(.signupSetup) {
   max-width: 980px;
+}
+.newsHead {
+  flex-wrap: wrap;
+}
+.newsTitle {
+  overflow-wrap: anywhere;
+}
+:is(.newsTitle, .mailPane h2):focus {
+  outline: none;
+}
+.newsText {
+  display: -webkit-box;
+  overflow: hidden;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+}
+.newsRow {
+  flex-wrap: wrap;
+}
+.newsRow .grow {
+  flex-basis: 220px;
+}
+.newsRow small:empty {
+  display: none;
+}
+.newsCount {
+  display: grid;
+  gap: 8px;
+}
+.newsFilters {
+  display: grid;
+  gap: 18px;
+  padding-left: 16px;
+  border-left: 2px solid var(--line);
+}
+fieldset:is(.newsWhen, .newsPick) {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+:is(.newsWhen, .newsPick) > legend {
+  padding: 0;
+}
+.newsPick .picker {
+  margin-top: 8px;
+}
+.newsPick .picker small {
+  display: inline;
+}
+.newsMonths input {
+  max-width: 120px;
+}
+progress {
+  width: 100%;
+  height: 12px;
+  accent-color: var(--blue);
+}
+/* The box at checkout under the email field. */
+.keepCart {
+  display: grid;
+  gap: 4px;
+}
+.keepCart p:empty {
+  display: none;
+}
+.atDomain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.atDomain > input {
+  flex: 1 1 130px;
+  width: 0;
+}
+.atDomain > span {
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 /* ---------------------------------------------------------------- Photos and files */
@@ -2802,6 +3019,16 @@ article > .files {
   }
 }
 @media (max-width: 720px) {
+  .two.wide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* Each field on a line of its own, the last one beside the button. */
+  .choiceRow {
+    grid-template-columns: minmax(0, 1fr) 44px;
+  }
+  .choiceRow > label:not(:nth-last-child(2)) {
+    grid-column: 1/-1;
+  }
   h1 {
     font-size: 25px;
   }
@@ -2923,9 +3150,19 @@ article > .files {
   }
   /* An order: who and its status, when, then the number and what is owed. */
   table.orders tr {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) fit-content(55%);
     gap: 4px 12px;
     align-items: center;
+  }
+  /* A long status, such as a quote accepted and not reserved, leaves room for the name. */
+  :is(table.orders, .orderHead) .status {
+    white-space: normal;
+  }
+  .status i {
+    flex: none;
+  }
+  .orderHead .status {
+    max-width: 55%;
   }
   table.orders td {
     grid-column: auto !important;
@@ -3146,6 +3383,10 @@ article > .files {
   }
 }
 @media (max-width: 360px) {
+  /* Side by side the year of the day would be cut off. */
+  .newsDay {
+    grid-template-columns: 1fr;
+  }
   /* A time needs more than half of the smallest phones. */
   .two:has(input[type="time"]) {
     grid-template-columns: minmax(0, 1fr);

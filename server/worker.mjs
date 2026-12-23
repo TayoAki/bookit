@@ -1,19 +1,29 @@
 import { pathToFileURL } from "node:url";
 import { backup } from "./backup.mjs";
-import { pool, tx, one, local, beat, beats } from "./db.mjs";
+import { brief, pool, tx, one, local, beat, beats } from "./db.mjs";
 import { sweep } from "./jobs.mjs";
 import { sweepAgreements } from "./agreements.mjs";
+import { announce } from "./announcements.mjs";
 import { remind } from "./emails.mjs";
 import { contact } from "./contacts.mjs";
 import { checkStoreDomains } from "./domains.mjs";
 import { movePhotos, tidy } from "./media.mjs";
 import {
+  checkSenders,
+  lastTry,
+  letterKey,
+  ownSender,
+  refuse,
+  triedFrom,
+} from "./sending.mjs";
+import {
   deliver,
   delivery,
+  quotaReached,
   sender,
   senderRejected,
 } from "../app/api/delivery.js";
-import { validEmail } from "../app/emails.js";
+import { emailKinds, validEmail } from "../app/emails.js";
 // Emails that are not kept, and what stays of the others: their text without its links,
 // which open a customer's payment page.
 const passing = "(kind is null or kind in ('account','test'))",
@@ -82,7 +92,8 @@ export async function run() {
     await step("store domains", 10000, (signal) =>
       checkStoreDomains({ signal }),
     ),
-    // Places for: email domains, 10000; visitor sites, 10000.
+    await step("email domains", 10000, (signal) => checkSenders({ signal })),
+    // Place for visitor sites, 10000.
     await step("old photos", 10000, movePhotos),
     await step("tidy", 10000, tidy),
     await step("cleanups", 0, cleanUp),
@@ -101,7 +112,13 @@ async function stores() {
       if (!w) return;
       await sweep(c, w);
       await remind(c, w);
-      // Place for announcements.
+      // An announcement that cannot go on must not undo the reminders before it.
+      await c.query("savepoint announcement");
+      await announce(c, w).catch(async (e) => {
+        await c.query("rollback to savepoint announcement");
+        fault = e;
+        console.error("Worker announcement failed:", id, e.code || e.message);
+      });
     }).catch((e) => {
       // The stores after it still get their turn.
       fault = e;
@@ -109,7 +126,31 @@ async function stores() {
     });
   if (fault) throw fault;
 }
+// What is kept about people who never became customers or joined the list: a cart they asked
+// for goes after a week, and what is left of the email about it after 90 days. Until then its
+// unsubscribe link has to work.
+async function tidyMail() {
+  if (
+    await one(
+      pool,
+      "select 1 as done from heartbeat where id=$1 and at>now()-interval '1 hour'",
+      beats.tidyMail,
+    )
+  )
+    return;
+  await pool.query(
+    `delete from carts where changed<now()-interval '7 days';
+     update jobs set recipient='',subject='',body='',html=null
+       where kind='cart' and customer is null and recipient<>'' and created<now()-interval '90 days' and (sent is not null or state<>'queued');
+     delete from contacts k where consent is null and unsubscribed is null and bounced is null and created<now()-interval '90 days'
+       and not exists(select from customers p where p.space=k.space and lower(p.f_email)=k.email)
+       and not exists(select from jobs j where j.space=k.space and lower(j.recipient)=k.email and j.offer and j.created>now()-interval '90 days');
+     delete from announcements where state in ('sent','stopped') and ended<now()-interval '2 years'`,
+  );
+  await beat(pool, beats.tidyMail);
+}
 async function cleanUp() {
+  await tidyMail();
   await pool.query(
     "delete from limits where expires<now();delete from sessions where expires<now();delete from tickets where expires<now()",
   );
@@ -127,21 +168,27 @@ async function sendEmails() {
     // Booking emails go before any store's offers, and one store's offers cannot fill a
     // round: each store gets a few, and the rest wait for the next. What could not leave
     // for a week is not sent any more; cleanUp gives up on it.
-    const offers = {};
+    // Once Resend takes no more for now, offers wait and use up none of their tries.
+    const offers = {},
+      refused = new Map();
+    let full = false;
     for (let n = 0; n < 50; n++) {
       if (n && n % 10 === 0) await beat(pool, beats.worker);
       const did = await tx(async (c) => {
         const m = await one(
           c,
-          `select j.*,s.data->'settings'->>'name' as store,s.data->'settings'->>'email' as reply,s.emails->>'paused' as paused
+          `select j.*,s.data->'settings'->>'name' as store,s.data->'settings'->>'email' as reply,s.emails->>'paused' as paused,s.emails ? 'domain' as domain,
+               exists(select from announcements a where a.space=j.space and a.id=j.announcement and a.state='stopped') as stopped
              from jobs j left join spaces s on s.id=j.space
              where j.sent is null and j.tries<6 and j.due<=now() and j.due>=now()-interval '7 days' and coalesce(j.state,'queued')='queued'
-               and not (j.offer and j.space=any($1::uuid[]))
+               and not (j.offer and ($2 or j.space=any($1::uuid[])))
              order by j.offer,j.due limit 1 for update of j skip locked`,
           Object.keys(offers).filter((k) => offers[k] >= OFFERS_A_ROUND),
+          full,
         );
         if (!m) return false;
-        const known = m.kind && (await contact(c, m.space, m.recipient));
+        const known = m.kind && (await contact(c, m.space, m.recipient)),
+          before = lastTry(m);
         // Asked again now: things may have changed since it was queued.
         const stop = known?.bounced
           ? "Email to this address bounces."
@@ -149,7 +196,15 @@ async function sendEmails() {
             ? "They unsubscribed."
             : m.offer && m.paused
               ? "Offers are paused for this store."
-              : "";
+              : emailKinds[m.kind]?.joined && !known.consent
+                ? "They have not signed up for offers."
+                : // It was on its way when someone pressed Stop, and came back.
+                  m.stopped
+                  ? "The announcement was stopped."
+                  : // Resend knows an email it already took for a day.
+                    m.offer && before && Date.now() - before.at > 23 * 3600000
+                    ? "It may have arrived the first time, so Relay did not send it again."
+                    : "";
         if (stop) {
           await c.query(
             `update jobs set state='blocked',detail=$2,body=${unlinked},html=null where id=$1`,
@@ -158,14 +213,30 @@ async function sendEmails() {
           return true;
         }
         if (m.offer) offers[m.space] = (offers[m.space] || 0) + 1;
-        try {
-          const id = await deliver({
+        const w =
+            m.kind &&
+            m.domain &&
+            (await one(
+              c,
+              `select ${brief} from spaces s where s.id=$1`,
+              m.space,
+            )),
+          own = !w
+            ? ""
+            : before?.address.endsWith("@" + w.emails.domain?.name)
+              ? before.address
+              : before || refused.has(m.space)
+                ? ""
+                : ownSender(w);
+        let from = own;
+        const go = (own) =>
+          deliver({
             ...m,
             email: m.recipient,
-            code: m.id,
+            code: letterKey(m.id, own),
             ...(m.kind
               ? {
-                  from: sender(m.store, m.offer),
+                  from: sender(m.store, m.offer, own),
                   reply: validEmail(m.reply) ? m.reply : "",
                 }
               : { reply: "" }),
@@ -176,23 +247,47 @@ async function sendEmails() {
               "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
             },
           });
+        try {
+          const id = await go(own).catch(async (e) => {
+            // The store's own address does not work now. That is no fault of Relay's, and no
+            // reason for a customer to wait.
+            if (!own || e.resendStatus !== 403) throw e;
+            const id = await go((from = ""));
+            // Only now is it sure that the address was the reason, and not Relay's account.
+            refused.set(m.space, own);
+            return id;
+          });
           await c.query(
-            `update jobs set sent=now(),provider=$2,state=case when kind is null then null else 'sent' end,html=null,
+            `update jobs set sent=now(),provider=$2,detail=null,state=case when kind is null then null else 'sent' end,html=null,
                body=case when ${passing} then '' else ${unlinked} end where id=$1`,
             [m.id, id],
           );
           await beat(c, beats.mailAccepted);
         } catch (e) {
           if (senderRejected(e)) await beat(c, beats.mailRejected);
-          await c.query(
-            "update jobs set tries=tries+1,due=now()+interval '1 minute'*power(2,tries) where id=$1",
-            [m.id],
-          );
+          if (e.resendStatus === 429) full = true;
+          if (m.offer && full)
+            await c.query(
+              "update jobs set due=now()+$2::interval where id=$1",
+              [m.id, quotaReached(e) ? "1 hour" : "1 minute"],
+            );
+          else
+            await c.query(
+              "update jobs set tries=tries+1,due=now()+interval '1 minute'*power(2,tries),detail=$2 where id=$1",
+              [
+                m.id,
+                before?.address === from ||
+                (e.resendStatus >= 400 && e.resendStatus < 500)
+                  ? m.detail
+                  : triedFrom(from),
+              ],
+            );
         }
         return true;
       });
       if (!did) break;
     }
+    for (const v of refused) await refuse(...v);
   }
 }
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {

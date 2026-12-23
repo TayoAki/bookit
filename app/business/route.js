@@ -27,6 +27,7 @@ import {
   replaceCodes,
 } from "../../server/commercial.mjs";
 import { offered, rowOf } from "../../server/domains.mjs";
+import { forget, letGo } from "../../server/sending.mjs";
 import QRCode from "qrcode";
 const clean = (v, n = 300) =>
   String(v || "")
@@ -410,6 +411,13 @@ async function handle(req) {
               w.id,
             );
             if (files.length) after.push((signal) => discard(files, signal));
+            // The same for the domain its emails came from: the worker deletes it at Resend
+            // if this does not.
+            const sending = w.emails?.domain;
+            if (sending?.id) {
+              await letGo(c, sending);
+              after.push((signal) => forget(sending.id, signal));
+            }
             for (const table of [
               "jobs",
               "sessions",

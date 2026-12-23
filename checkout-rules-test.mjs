@@ -13,20 +13,34 @@ import {
   answerWords,
   applies,
   cleanQuestions,
+  fits,
   questionsOf,
   readAnswers,
   sampleAnswers,
 } from "./app/questions.js";
-import { quoteText, quoteUntil, waiting } from "./app/quotes.js";
+import {
+  firstPayment,
+  quoteState,
+  quoteText,
+  quoteUntil,
+  requestText,
+  waiting,
+} from "./app/quotes.js";
 import {
   cleanLimit,
   countsBy,
+  dayText,
+  limitFull,
   limitProblem,
   limitView,
   mostOn,
   nearTimes,
   nextOpen,
+  onlyClosed,
   places,
+  placesOf,
+  stretchText,
+  takeAnyway,
 } from "./app/limit.js";
 import { KINDS, photoUrl, pictures } from "./app/photos.js";
 const refused = (fn, words) =>
@@ -542,6 +556,19 @@ assert.deepEqual(
   );
 }
 
+// An answer still belongs to its question while the kind and the choice are there.
+{
+  const color = {
+    kind: "Choose one",
+    options: [{ id: "red" }, { id: "blue" }],
+  };
+  assert.ok(fits(color, { kind: "Choose one", value: "red" }));
+  assert.ok(!fits(color, { kind: "Choose one", value: "gold" }));
+  assert.ok(!fits(color, { kind: "Short text", value: "red" }));
+  assert.ok(fits({ kind: "Number" }, { kind: "Number", value: "3" }));
+  assert.ok(!fits({ kind: "Number" }, { kind: "Short text", value: "3" }));
+}
+
 // ---------------------------------------------------------------- Quotes
 {
   const today = "2026-06-02",
@@ -565,6 +592,34 @@ assert.deepEqual(
   assert.equal(waiting(sent, today), false);
   assert.equal(text(sent), "Quote sent");
   assert.equal(quoteText(sent, "2026-06-03"), "Quote ended");
+  // The first payment of 200.00 at half, and of what is left once something was paid.
+  const half = { upfront: "Percentage", upfrontAmount: 5000 },
+    big = {
+      lines: [],
+      extras: [{ qty: 1, amount: 20000 }],
+      fee: 0,
+      discount: 0,
+      tax: 0,
+      paid: 0,
+    };
+  assert.equal(firstPayment(half, big), 10000);
+  assert.equal(firstPayment(half, { ...big, paid: 4000 }), 16000);
+  assert.equal(firstPayment(half, { ...big, paid: 10000 }), 0);
+  assert.equal(firstPayment({ upfront: "Nothing" }, big), 0);
+  assert.equal(firstPayment({ upfront: "Nothing" }, { ...big, paid: 1 }), 0);
+  // Changed after it was sent: nobody can accept it until it is sent again.
+  const changed = { ...sent, quote: { ...sent.quote, outdated: true } };
+  assert.equal(text(changed), "Quote out of date");
+  assert.equal(requestText(changed, today), "The store is changing your quote");
+  assert.equal(quoteText(changed, "2026-06-03"), "Quote ended");
+  assert.equal(
+    text({
+      status: "Draft",
+      asked: "x",
+      agreement: { status: "sent", outdated: true },
+    }),
+    "Quote out of date",
+  );
   assert.equal(
     text({ ...draft, quote: { status: "accepted" } }),
     "Quote accepted, not reserved",
@@ -896,6 +951,118 @@ const see = (d, more) => limitView(d, { today, ...more });
     "pickup",
   ]);
   assert.ok(!/Dana|Oak|"id"/.test(JSON.stringify(view)));
+}
+// What staff read: the numbers, for the day or the time that has no room, and nothing about
+// places the order holds already, days that have passed or orders that are no job.
+{
+  const jobs = (n) =>
+      Array.from({ length: n }, (_, id) => job({ id, fromTime: "10:00" })),
+    items = new Map(),
+    full = (d, r, more) => limitFull(d, r, items, { today, ...more }),
+    d = store({ limit: limit({ counts: "Bookings", day: 2 }) }, jobs(3)),
+    on = dayText(job().start);
+  assert.equal(full(d, job({ id: 9 })), on + " is full: 3 of 2 jobs.");
+  assert.equal(
+    full(d, job({ id: 0 }), { omit: 0 }),
+    on + " is full: 2 of 2 jobs.",
+  );
+  assert.equal(
+    full(d, job({ id: 0 }), { omit: 0, had: placesOf(d, d.orders[0], items) }),
+    "",
+  );
+  assert.deepEqual(placesOf(d, job({ status: "Draft" }), items), []);
+  assert.deepEqual(placesOf(d, undefined, items), []);
+  assert.equal(limitFull(d, job(), items, { today: date(1, job().end) }), "");
+  assert.equal(full(store({ limit: null }, jobs(3)), job()), "");
+  const start = job().start;
+  assert.equal(
+    full(
+      store({
+        limit: limit({ dates: [{ from: start, to: start, most: 0 }] }),
+      }),
+      job({ delivery: true }),
+    ),
+    "You take no jobs on " + on + ".",
+  );
+  assert.equal(
+    full(
+      store(
+        { limit: limit({ counts: "Bookings", slot: 1, minutes: 90 }) },
+        jobs(1),
+      ),
+      job({ fromTime: "11:00" }),
+    ),
+    "11:00 AM on " +
+      on +
+      " is too close to other jobs: you take 1 within 1.5 hours.",
+  );
+  assert.equal(
+    takeAnyway(on + " is full: 3 of 2 jobs."),
+    "tick “Take it anyway” to add one more.",
+  );
+  assert.equal(
+    takeAnyway("11:00 AM is too close to other jobs."),
+    "tick “Take it anyway” to add this one.",
+  );
+}
+assert.deepEqual([30, 60, 90, 120].map(stretchText), [
+  "30 minutes",
+  "1 hour",
+  "1.5 hours",
+  "2 hours",
+]);
+// A request for a quote may ask for a full day and a taken time, and not for a closed day.
+{
+  const view = {
+      counts: "Bookings",
+      back: false,
+      pickup: true,
+      full: [job().start],
+      closed: [],
+      busy: { [job().start]: [[540, 660]] },
+    },
+    shut = { from: job().start, to: job().start };
+  assert.notEqual(limitProblem(view, job()), "");
+  assert.equal(limitProblem(onlyClosed(view), job()), "");
+  assert.notEqual(
+    limitProblem(onlyClosed({ ...view, closed: [shut] }), job()),
+    "",
+  );
+  assert.equal(onlyClosed(null), null);
+}
+// What the link of an emailed quote leads to, and what the customer's own list says.
+{
+  const on = "2026-06-10",
+    quote = (more, order) => ({
+      status: "Draft",
+      asked: "2026-06-01T10:00:00.000Z",
+      quote: { status: "sent", until: on, ...more },
+      ...order,
+    });
+  for (const [o, state, text] of [
+    [quote(), "open", "Quote sent, see your email"],
+    [quote({ until: "2026-06-09" }), "ended", "Quote ended"],
+    [quote({ outdated: true }), "changed", "The store is changing your quote"],
+    [quote({ status: "withdrawn" }), "closed", "Quote ended"],
+    [
+      quote({ status: "accepted", until: "2026-06-09", outdated: true }),
+      "accepted",
+      "Quote accepted, the store will confirm",
+    ],
+    [quote({ status: "accepted" }, { status: "Reserved" }), "accepted", ""],
+    [
+      quote({}, { status: "Canceled", declined: { at: on, message: "" } }),
+      "open",
+      "Declined",
+    ],
+  ]) {
+    assert.equal(quoteState(o, on), state);
+    assert.equal(requestText(o, on), text);
+  }
+  assert.equal(
+    requestText({ status: "Draft", asked: "2026-06-01T10:00:00.000Z" }, on),
+    "Quote requested",
+  );
 }
 
 // ---------------------------------------------------------------- Postal codes and photos

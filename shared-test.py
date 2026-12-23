@@ -50,7 +50,7 @@ check("another site's request is refused", r.status_code == 403, r.status_code)
 
 # ------------------------------------------------------------------ What a store page is told
 secret_place = "99 Depot Road"
-sql(f"update spaces set data=jsonb_set(core_load(id,data),'{{settings}}',core_load(id,data)->'settings'||'{{\"start\":{{\"address\":\"{secret_place}\"}},\"crews\":[{{\"id\":\"v1\",\"name\":\"Van 1\"}}],\"limit\":{{\"jobs\":3}}}}') where id='{space}'")
+sql(f"update spaces set data=jsonb_set(core_load(id,data),'{{settings}}',core_load(id,data)->'settings'||'{{\"start\":{{\"address\":\"{secret_place}\"}},\"crews\":[{{\"id\":\"v1\",\"name\":\"Van 1\"}}],\"limit\":{{\"counts\":\"Deliveries\",\"back\":false,\"day\":3,\"slot\":null,\"minutes\":60,\"dates\":[]}}}}') where id='{space}'")
 check("the store itself has them", get(a, "/api")["settings"]["start"]["address"] == secret_place)
 for accounts in ("Optional", "Browse"):
     sql(f"update spaces set data=jsonb_set(core_load(id,data),'{{settings,accounts}}','\"{accounts}\"') where id='{space}'")

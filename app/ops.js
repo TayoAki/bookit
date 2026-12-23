@@ -16,6 +16,8 @@ import {
   untaxedFee,
 } from "./lib.js";
 import { canGive, crewOf, crewsOf, hasLeg } from "./stops.js";
+import { firstPayment, quoteUntil } from "./quotes.js";
+import { limitFull, takeAnyway } from "./limit.js";
 // A broken rule, worded for whoever pressed the button: status 400 lets it reach them.
 function check(v, msg) {
   if (!v) throw Object.assign(Error(msg), { status: 400 });
@@ -131,7 +133,7 @@ function issue(d, o, kind) {
     id,
     kind,
     ...(own ? { own } : {}),
-    created: date(),
+    created: day(d),
     order: structuredClone(o),
     name: d.people.find((c) => c.id === o.c).name,
     billing: ((c) =>
@@ -204,7 +206,7 @@ export function trigger(d, o, event) {
           name: r.name,
           order: o.id,
           event,
-          created: date(),
+          created: day(d),
           text,
           done: false,
         });
@@ -262,7 +264,7 @@ function spendCredit(d, o, from) {
 // Takes `n` pieces out of an item's stock, from the base count first and then from stock
 // added later that is not temporary. A negative `n` puts pieces back. Returns how many
 // were moved, so the same number can be put back.
-function takeStock(p, n) {
+function takeStock(p, n, today) {
   if (n <= 0) {
     p.stock -= n;
     return n;
@@ -270,7 +272,7 @@ function takeStock(p, n) {
   let rest = n - Math.min(p.stock, n);
   p.stock -= n - rest;
   for (const lot of p.lots || []) {
-    if (lot.temporary || lot.start?.slice(0, 10) > date()) continue;
+    if (lot.temporary || lot.start?.slice(0, 10) > today) continue;
     const part = Math.min(lot.qty, rest);
     lot.qty -= part;
     rest -= part;
@@ -301,6 +303,7 @@ export function countBack(d, o, rows, priced) {
         takeStock(
           d.products.find((p) => p.id === l.id),
           qty - (old?.out || 0),
+          day(d),
         );
     return qty
       ? [
@@ -315,7 +318,7 @@ export function countBack(d, o, rows, priced) {
         ]
       : [];
   });
-  o.counted = date();
+  o.counted = day(d);
   cover(o);
   check(
     total(o) >= o.paid,
@@ -430,9 +433,69 @@ function sequence(d, { day, run, stops }) {
       o.turn = { ...o.turn, [leg]: { day, crew: run, n: n++ } };
   }
 }
+// Puts a price on a draft that the customer can accept from a link. The caller makes the
+// link and sends the email. Asking only for a link leaves a quote that still stands as it is.
+function sendQuote(d, o, { message, email }) {
+  const today = day(d),
+    q = o?.quote;
+  check(o?.status === "Draft", "This order is not a draft any more.");
+  check(
+    o.start >= today,
+    "This rental starts in the past. Change its dates first.",
+  );
+  check(
+    !["sent", "viewed"].includes(o.agreement?.status),
+    "A quote is out for signature. Cancel it first.",
+  );
+  check(!o.askDelivery, "Set the delivery price first.");
+  check(
+    email === false || d.people.find((p) => p.id === o.c)?.email,
+    "This customer has no email address. Make a link instead.",
+  );
+  const priced = structuredClone(o);
+  priceOrder(d, priced);
+  check(
+    total(priced) === total(o) && (priced.deposit || 0) === (o.deposit || 0),
+    "Prices, tax or discounts changed since this draft was saved. Edit and save the draft, then send the quote.",
+  );
+  if (
+    email === false &&
+    q?.status === "sent" &&
+    !q.outdated &&
+    q.until >= today &&
+    (message === undefined || clean(message, 1000) === q.message)
+  )
+    return;
+  o.quote = {
+    status: "sent",
+    round: (q?.round || 0) + 1,
+    sentAt: today,
+    until: quoteUntil(o, today),
+    total: total(o),
+    deposit: o.deposit || 0,
+    // What the customer is told to pay first, whatever the store's rule becomes later.
+    now: firstPayment(d.settings, o),
+    terms: d.settings.terms || "",
+    message: clean(message, 1000),
+    ...(email === false ? {} : { emailed: true }),
+  };
+}
 export function operate(d, b) {
   const op = b.op,
     o = d.orders.find((o) => o.id === b.id);
+  if (op === "sendQuote") {
+    sendQuote(d, o, b);
+    return true;
+  }
+  if (op === "declineQuote") {
+    check(
+      o?.status === "Draft" && o.asked,
+      "This quote request is not open any more.",
+    );
+    setStatus(d, o, "Canceled");
+    o.declined.message = clean(b.message, 1000);
+    return true;
+  }
   if (op === "issue") {
     check(o, "Order missing.");
     issue(d, o, b.kind);
@@ -643,9 +706,17 @@ export function setStatus(d, o, status, keep, count) {
   if (o.status === "Draft" && status === "Reserved") {
     if (d.settings.manual)
       check(
-        !restriction(d.settings, o.start, o.end, o),
-        restriction(d.settings, o.start, o.end, o),
+        !restriction(d.settings, o.start, o.end, o, day(d)),
+        restriction(d.settings, o.start, o.end, o, day(d)),
       );
+    check(!o.askDelivery, "Set the delivery price first.");
+    const full = limitFull(d, o, new Map(products.map((p) => [p.id, p])), {
+      omit: o.id,
+      today: day(d),
+    });
+    check(!full || o.over, full + " Edit the order and " + takeAnyway(full));
+    // Somebody else canceled since: it fits after all.
+    if (o.over && !full) o.over = false;
     priceOrder(d, o);
     check(total(o) >= o.paid, "Check paid amount.");
   }
@@ -662,6 +733,9 @@ export function setStatus(d, o, status, keep, count) {
       o.raincheck = date(0, until.toISOString().slice(0, 10));
     }
   }
+  // The customer is told that the store cannot take it, not that a booking was canceled.
+  if (status === "Canceled" && o.status === "Draft" && o.asked)
+    o.declined = { at: new Date().toISOString(), message: "" };
   const held = active(o);
   if (status === "Reserved")
     for (let l of o.lines)
@@ -680,7 +754,7 @@ export function setStatus(d, o, status, keep, count) {
   if (status === "Out") {
     // Crews often deliver the evening before.
     check(
-      (o.delivery ? date(-1, o.start) : o.start) <= date() && o.end >= date(),
+      (o.delivery ? date(-1, o.start) : o.start) <= day(d) && o.end >= day(d),
       o.delivery
         ? "Delivery can be marked from the day before the rental."
         : "Pickup must be within the rental dates.",
@@ -702,6 +776,7 @@ export function setStatus(d, o, status, keep, count) {
       takeStock(
         products.find((p) => p.id === l.id),
         l.qty,
+        day(d),
       );
       l.gone = true;
     }
@@ -715,7 +790,8 @@ export function setStatus(d, o, status, keep, count) {
   o.status = status;
   // Kept money carries no tax from this day on, and earlier periods stay as they were filed.
   if (status === "Canceled") o.canceledOn = day(d);
-  trigger(d, o, status);
+  // Automations for canceled bookings are not for a quote request the store turned down.
+  if (!o.declined) trigger(d, o, status);
   // With nothing to bring back, the order is finished once it is handed over.
   if (status === "Out" && !returnable(o)) {
     o.status = "Returned";

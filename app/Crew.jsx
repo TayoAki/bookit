@@ -6,6 +6,7 @@ import CountBack from "./Returns";
 import { OrderFiles } from "./Photos";
 import { Workspace } from "./Workspace";
 import { PrintedFields } from "./Fields";
+import { AnswerList } from "./Questions";
 import { lineText, spanText } from "./lib";
 import { place } from "./areas";
 import { crewsOf } from "./stops";
@@ -124,6 +125,7 @@ export default function Crew({ d, send, busy, money, warning, notice, form }) {
               <h3>{who(x)?.name}</h3>
               <p>{spanText(x)}</p>
               {x.delivery && <p>{place(x)}</p>}
+              <AnswerList list={x.answers} />
               <PrintedFields order={x} kind="Packing slip" />
               {x.lines.map((l) => (
                 <label className="check" key={l.id}>

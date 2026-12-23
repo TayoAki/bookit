@@ -13,6 +13,7 @@ import {
   hits,
   mail,
   local,
+  tries,
   visitorIp,
 } from "../../server/db.mjs";
 import {
@@ -22,8 +23,10 @@ import {
   ownerEmails,
 } from "../../server/jobs.mjs";
 import {
+  answerFacts,
   clock,
   facts,
+  longDay,
   money,
   owed,
   payButton,
@@ -31,6 +34,8 @@ import {
   send,
 } from "../../server/letters.mjs";
 import { onRequested, onReserved } from "../../server/booking.mjs";
+import { booked } from "../../server/carts.mjs";
+import { credit } from "../../server/results.mjs";
 import { attention } from "../../server/connections.mjs";
 import {
   contact,
@@ -52,7 +57,7 @@ import {
   samePlace,
   unitOf,
 } from "../../server/places.mjs";
-import { getsOffers, offersText, signupView } from "../emails";
+import { cartView, getsOffers, offersText, signupView } from "../emails";
 
 import { verify, site, delivery } from "./delivery";
 import {
@@ -79,6 +84,7 @@ import {
 } from "../ops";
 import { crewMark, crewOrders, crewSees, crewView } from "./crew";
 import {
+  claim,
   crewKinds,
   customerFiles,
   expiring,
@@ -112,8 +118,29 @@ import {
   twoCodes,
 } from "../areas";
 import { personKey } from "../figures";
+import {
+  answerCharge,
+  answerLines,
+  answersOf,
+  cleanQuestions,
+  questionsOf,
+  readAnswers,
+  sampleAnswers,
+} from "../questions";
+import { waiting } from "../quotes";
+import {
+  cleanLimit,
+  limitFull,
+  limitProblem,
+  limitView,
+  onlyClosed,
+  placesOf,
+  takeAnyway,
+} from "../limit";
 import { contractKinds } from "../contract";
 export const dynamic = "force-dynamic";
+// More quote requests than this in a day, and the owners get one email about all the rest.
+const MANY_QUOTES = 50;
 const check = (v, msg) => {
   need(v, msg, 400);
 };
@@ -132,6 +159,33 @@ const number = (v, min = 0, max = 10000000) => {
 const next = (a) => Math.max(0, ...a.map((x) => x.id)) + 1;
 // The settings a store page gets. What only the store itself should know is left out here.
 const storeSettings = ({ start, crews, limit, ...s }) => s;
+const byId = (d) => new Map(d.products.map((p) => [p.id, p]));
+// Why the store's limits on jobs do not let a customer book this, or "". What comes back is
+// read from the items, not from what was sent.
+const crowded = (d, b) => {
+  const view = limitView(d, { today: d.today });
+  return limitProblem(
+    b.quote ? onlyClosed(view) : view,
+    { ...b, lines: b.lines.map(({ id }) => ({ id })) },
+    byId(d),
+  );
+};
+// The checkout questions of a settings form. A page from before there could be several
+// sends `question` and `required`, and knows only a single plain one: it may change that,
+// but not take away what a newer page made.
+function askedBy(b, s, products) {
+  if (b.questions !== undefined)
+    return cleanQuestions(JSON.parse(b.questions), products);
+  const now = questionsOf(s),
+    ask = str(b.question),
+    plain = now.every((q) => q.kind === "Short text" && q.when === "Always");
+  if (b.question === undefined || now.length > 1 || !plain) return now;
+  if (!ask) return s.questions ? now : [];
+  return cleanQuestions(
+    [{ ...now[0], ask, kind: "Short text", required: !!b.required }],
+    products,
+  );
+}
 // A setup, travel or cleaning length: whole minutes, up to 30 days.
 const minutes = (v) => number(v || 0, 0, 43200);
 // How far a postal code is from where the store starts, in the unit its price is set in:
@@ -310,8 +364,17 @@ function mutate(d, b, publicOrder, user) {
       direct: !!b.direct,
       noCodes: !!b.noCodes,
       requirePhone: !!b.requirePhone,
-      question: str(b.question),
-      required: !!b.required,
+      questions: askedBy(b, d.settings, products),
+      quotes:
+        b.quotes === undefined
+          ? d.settings.quotes
+          : ["Beside", "Instead"].includes(b.quotes)
+            ? b.quotes
+            : "Off",
+      limit:
+        b.limit === undefined
+          ? d.settings.limit
+          : cleanLimit(JSON.parse(b.limit || "null"), d.today),
       pickup: str(b.pickup),
       delivery: !!b.delivery || !!b.deliveryOnly,
       deliveryOnly: !!b.deliveryOnly,
@@ -389,9 +452,21 @@ function mutate(d, b, publicOrder, user) {
             !d.holds?.some((h) => h.lines.some((l) => l.id === r.id)),
           "Remove linked bundles, collections, coupons or downtime first.",
         );
-      if (stock)
+      if (stock) {
+        const only = questionsOf(d.settings).find(
+          (q) => q.items.length && q.items.every((id) => id === r.id),
+        );
+        check(
+          !only,
+          "The question “" +
+            only?.ask +
+            "” is only about this item. Change it in Settings first.",
+        );
+        for (const q of d.settings.questions || [])
+          q.items = q.items.filter((id) => id !== r.id);
         for (const p of products)
           p.related = p.related?.filter((id) => id !== r.id);
+      }
       a.splice(a.indexOf(r), 1);
       return;
     }
@@ -589,8 +664,26 @@ function mutate(d, b, publicOrder, user) {
     return;
   }
   if (b.op === "order" || publicOrder) {
+    // A customer who asks for a quote: checked like a booking, saved as a draft.
+    const asking = publicOrder && !!b.quote;
     if (publicOrder) {
       check(d.settings.open, "Bookings are paused.");
+      // People do not see this field. A robot that fills in every field gives itself away.
+      check(
+        !str(b.website),
+        "We could not send this. Refresh the page and try again" +
+          (d.settings.email ? ", or email " + d.settings.email : "") +
+          ".",
+      );
+      const quotes = d.settings.quotes || "Off";
+      check(
+        !asking || quotes !== "Off",
+        "This store does not take quote requests.",
+      );
+      check(
+        asking || quotes !== "Instead",
+        "This store prices each rental first. Ask for a quote.",
+      );
       check(
         !d.settings.clock || b.timed,
         "Choose the start and end times of your rental.",
@@ -615,7 +708,7 @@ function mutate(d, b, publicOrder, user) {
       ) &&
         duration(b) > 0 &&
         billDays(b) <= 365 &&
-        (!publicOrder || start >= date()),
+        (!publicOrder || start >= d.today),
       "Choose a positive rental period up to 365 days.",
     );
     check(
@@ -624,9 +717,11 @@ function mutate(d, b, publicOrder, user) {
         new Set(b.lines.map((l) => l.id)).size === b.lines.length,
       "Choose at least one item and combine repeated quantities.",
     );
-    const problem = restriction(d.settings, start, end, b);
+    const problem = restriction(d.settings, start, end, b, d.today);
     check(!(publicOrder || d.settings.manual) || !problem, problem);
     if (publicOrder) {
+      const full = crowded(d, b);
+      check(!full, full);
       check(
         !d.settings.requirePhone || str(b.phone),
         "Enter your phone number.",
@@ -635,19 +730,36 @@ function mutate(d, b, publicOrder, user) {
         !b.delivery || (d.settings.delivery && str(b.address)),
         "Enter a delivery address.",
       );
-      check(
-        !d.settings.question || !d.settings.required || str(b.answer),
-        "Answer the checkout question.",
-      );
       check(!d.settings.noCodes || !str(b.code), "Store coupons are disabled.");
       check(
         billDays(b) >= (d.settings.minimum || 1) &&
-          start >= date(d.settings.lead || 0),
+          start >= date(d.settings.lead || 0, d.today),
         "Check the minimum rental period and advance booking window.",
       );
-      check(!d.settings.terms || b.accepted, "Accept the rental terms.");
+      // A quote brings its terms with it.
+      check(
+        asking || !d.settings.terms || b.accepted,
+        "Accept the rental terms.",
+      );
+      if (asking) {
+        const email = str(b.email).toLowerCase(),
+          theirs = new Set(
+            people.filter((p) => p.email === email).map((p) => p.id),
+          );
+        need(
+          orders.filter((x) => theirs.has(x.c) && waiting(x, d.today)).length <
+            3,
+          "We already have your requests and will answer them first.",
+          429,
+        );
+      }
     }
-    let status = publicOrder ? "Requested" : b.draft ? "Draft" : "Reserved";
+    let status =
+      asking || (!publicOrder && b.draft === true)
+        ? "Draft"
+        : publicOrder
+          ? "Requested"
+          : "Reserved";
     // A booking saved again without needing more time or stock keeps its place, even if
     // setup or cleaning times were lengthened after it was made.
     const settled =
@@ -662,7 +774,7 @@ function mutate(d, b, publicOrder, user) {
     let lines = b.lines.map((l) => {
       let p = products.find((p) => p.id === l.id);
       check(p && (!publicOrder || p.visible), "Item unavailable.");
-      if (publicOrder)
+      if (publicOrder && !asking)
         check(
           JSON.stringify(terms(p)) === JSON.stringify(terms(l)),
           "Rates changed. Refresh to review before booking.",
@@ -681,6 +793,25 @@ function mutate(d, b, publicOrder, user) {
         );
       return { id: p.id, qty, ...terms(p), name: p.name };
     });
+    // What was answered, and from it the charges: made again on every save, never taken
+    // from the request. `answer` is what a page from before several questions sends.
+    const answers = readAnswers(
+      d.settings,
+      { lines, delivery: !!b.delivery },
+      b.answers ??
+        (b.answer && publicOrder
+          ? [{ q: questionsOf(d.settings)[0]?.id, value: b.answer }]
+          : undefined),
+      publicOrder
+        ? { need: true }
+        : { staff: true, old: o ? answersOf(o, d.settings) : [] },
+    );
+    check(
+      !publicOrder ||
+        asking ||
+        answerCharge(answers, lines) === Number(b.charges || 0),
+      "Rates changed. Refresh to review before booking.",
+    );
     let c = publicOrder ? user?.id : b.c;
     if ((publicOrder && !user) || c === -1) {
       let contact = { ...person(), discount: 0, tags: "" };
@@ -706,7 +837,9 @@ function mutate(d, b, publicOrder, user) {
       check(!known || samePlace(land, said, zip), twoCodes(said, zip));
       checkPlace = !known || undefined;
     }
-    check(!quote?.problem, quote?.problem);
+    // Where the store has no price for a delivery, it can still make a quote for one.
+    const unpriced = asking && !!quote?.ask;
+    check(!quote?.problem || unpriced, quote?.problem);
     // The customer agreed to the price they saw. `feeSeen` is null when the page could not
     // work it out; pages from before the price by distance do not send it.
     if (
@@ -772,10 +905,15 @@ function mutate(d, b, publicOrder, user) {
           }),
       pct: publicOrder ? 0 : number(b.pct || 0, 0, 10000),
       tags: publicOrder ? "" : str(b.tags),
-      fee: publicOrder ? quote?.fee || 0 : number(b.fee || 0),
-      extras: publicOrder
-        ? []
-        : (b.extras || []).map((l) => {
+      fee: publicOrder ? (unpriced ? 0 : quote?.fee || 0) : number(b.fee || 0),
+      // Why the delivery has no price yet. Staff give it one by saving the order.
+      askDelivery: unpriced ? quote.problem : undefined,
+      ...(asking ? { asked: new Date().toISOString() } : {}),
+      extras: [
+        ...answerLines(answers, lines),
+        ...(publicOrder ? [] : b.extras || [])
+          .filter((l) => !l.answer)
+          .map((l) => {
             const name = str(l.name);
             check(name, "Name every section and charge.");
             return {
@@ -785,6 +923,7 @@ function mutate(d, b, publicOrder, user) {
               amount: l.section ? 0 : number(l.amount),
             };
           }),
+      ],
       feeName: publicOrder ? (b.delivery ? "Delivery" : "") : str(b.feeName),
       delivery: !!b.delivery,
       address: str(b.address, 400),
@@ -796,16 +935,31 @@ function mutate(d, b, publicOrder, user) {
           : undefined,
       checkPlace,
       rush: slot.rush,
-      answer: str(b.answer, 500),
-      question: d.settings.question,
+      answers,
+      // Where an order from before several questions had its one answer.
+      answer: "",
+      question: "",
       payments: o?.payments || [],
       kept: o?.kept || 0,
       held: !!o?.held,
       paid: o?.paid || 0,
       tax: d.settings.tax,
-      created: o?.created || date(),
+      created: o?.created || d.today,
     };
     check(!r.fee || r.feeName, "Give the custom line a name.");
+    // The most jobs a day. An order keeps the place it has, also on a day that is full.
+    if (!publicOrder && d.settings.limit) {
+      const items = byId(d),
+        about = { omit: o?.id, today: d.today },
+        full =
+          status !== "Draft" &&
+          limitFull(d, r, items, { ...about, had: placesOf(d, o, items) });
+      check(
+        !full || b.over,
+        full + " " + takeAnyway(full || "").replace(/^t/, "T"),
+      );
+      r.over = !!(b.over ?? o?.over) && !!limitFull(d, r, items, about);
+    }
     priceOrder(d, r, b.email, publicOrder);
     check(
       !o?.held || o.deposit === r.deposit,
@@ -845,6 +999,21 @@ function mutate(d, b, publicOrder, user) {
         x.lines.map((l) => [l.id, l.qty]),
       ]);
     if (o?.agreement && shown(o) !== shown(r)) o.agreement.outdated = true;
+    // Also one that was accepted and could not be reserved: the customer's page then stops
+    // showing the draft, which is the store's own again.
+    if (
+      (o?.quote?.status === "sent" ||
+        (o?.quote?.status === "accepted" && o.status === "Draft")) &&
+      shown(o) !== shown(r)
+    )
+      o.quote.outdated = true;
+    // Taken back to a draft after it was reserved: what was accepted is over.
+    if (
+      o?.quote?.status === "accepted" &&
+      status === "Draft" &&
+      o.status !== "Draft"
+    )
+      o.quote.status = "withdrawn";
     if (o) Object.assign(o, r);
     else orders.unshift(r);
     if (changed) trigger(d, r, r.status);
@@ -962,6 +1131,8 @@ async function handle(req) {
                 "assign",
                 "sequence",
                 "distance",
+                "sendQuote",
+                "declineQuote",
               ].includes(b.op)) ||
             // A crew hands over, takes back and collects what is due, nothing else.
             (staffUser.kind === "Crew" &&
@@ -981,6 +1152,22 @@ async function handle(req) {
           )?.id
         : staffUser.space;
       need(idForStore, "Store unavailable", 404);
+      // One visitor can fill a store's day only so far. What the store refuses is undone
+      // and does not count, so correcting a form uses nothing up.
+      const visitor = shop && b.op === "request" && visitorIp(req);
+      if (visitor) {
+        const mine = hash("request/" + idForStore + "/" + visitor);
+        need(
+          (await tries(c, mine, 5)) <= 5,
+          "You have sent several requests. Try again in five minutes.",
+          429,
+        );
+        need(
+          (await tries(c, mine + "/day", 1440)) <= 20,
+          "You have sent many requests today. Contact the store for more.",
+          429,
+        );
+      }
       const preview =
         shop &&
         req.nextUrl.searchParams.has("preview") &&
@@ -1015,7 +1202,7 @@ async function handle(req) {
         preview ? { ...w, config: { live: w.config.draft } } : w,
       );
       await sweep(c, w);
-      let card, sign, owes;
+      let card, sign, owes, mailed, quoteLink;
       // What people said about getting offers, kept in contacts rather than on the customer.
       async function offers(d, portal) {
         const store = { ...w, data: d };
@@ -1072,15 +1259,36 @@ async function handle(req) {
             : d.orders.find((o) => o.id === b.id);
         if (
           order &&
-          ["request", "order", "status", "payment", "credit", "count"].includes(
-            b.op,
-          )
+          [
+            "request",
+            "order",
+            "status",
+            "payment",
+            "credit",
+            "count",
+            "sendQuote",
+            "declineQuote",
+          ].includes(b.op)
         ) {
-          if (b.op === "request")
-            order.until = Date.now() + (w.prefs.hours || 24) * 3600000;
+          // A request for a quote holds nothing and has nothing to pay or sign yet.
+          const books = b.op === "request" && !b.quote;
+          if (books) order.until = Date.now() + (w.prefs.hours || 24) * 3600000;
           if (order.status !== "Requested") delete order.until;
           const store = { ...w, data: d },
             before = w.data.orders.find((o) => o.id === order.id);
+          // A new booking, or a draft that became one.
+          if (
+            !before ||
+            (before.status === "Draft" && order.status === "Reserved")
+          ) {
+            await credit(c, w, d, order);
+            await booked(
+              c,
+              w,
+              d.people.find((p) => p.id === order.c)?.email,
+              b.op === "request" && b.cartId,
+            );
+          }
           const lines = [];
           let button;
           const charge = missingCharge(order),
@@ -1102,7 +1310,7 @@ async function handle(req) {
             );
             button = payButton(store, order);
           }
-          if (b.op === "request") {
+          if (books) {
             const all = total(order),
               now = dueNow(d.settings, order);
             order.upfront = now;
@@ -1125,7 +1333,7 @@ async function handle(req) {
             }
           }
           // The guest signs the rental agreement in the store with this one-time key.
-          if (b.op === "request" && w.prefs.agreements && signing()) {
+          if (books && w.prefs.agreements && signing()) {
             const key = token();
             order.signKey = hash(key);
             sign = { key, slug: w.slug, id: order.id };
@@ -1141,8 +1349,43 @@ async function handle(req) {
           // Handing over an order with nothing to bring back finishes it right away, so go
           // by what was done rather than where the order ended up.
           const step = b.op === "status" ? b.status : order.status;
-          if (b.op === "request") {
-            await tell("requested");
+          if (b.op === "sendQuote") {
+            const link = payTo(w, order, "See and accept your quote"),
+              { quote } = order;
+            if (b.email !== false) {
+              const sent = await tell("quoted", "", {
+                note: quote.message,
+                lines: [
+                  "Total: " + money(w, quote.total),
+                  order.paid > 0 && "Already paid: " + money(w, order.paid),
+                  quote.now > 0 &&
+                    quote.now < quote.total &&
+                    "To pay after you accept: " + money(w, quote.now),
+                  quote.deposit > 0 &&
+                    "Security deposit: " + money(w, quote.deposit),
+                  "Good until " + longDay(quote.until),
+                ],
+                button: link,
+              });
+              need(sent, "This customer has no email address.", 400);
+            }
+            // Only its hash is kept, so this is the one time the store can copy it.
+            quoteLink = link.url;
+          } else if (order.declined && !before?.declined) {
+            if (b.email !== false)
+              await tell("refused", "", { note: order.declined.message });
+          } else if (b.op === "request") {
+            const sent = await (books
+              ? tell("requested")
+              : tell("asked", "", {
+                  lines: [
+                    "Estimated total: " + money(w, total(order)),
+                    order.askDelivery &&
+                      "Delivery is not in it yet. We will price it for you.",
+                  ],
+                }));
+            // The page may only say so when an email really goes out.
+            mailed = sent ? str(b.email) : "";
             await onRequested(c, w, d, order, { b, req });
           } else if (b.op === "credit")
             await tell("credit", "", {
@@ -1237,28 +1480,53 @@ async function handle(req) {
             );
           }
           if (b.op === "request") {
-            const buyer = d.people.find((p) => p.id === order.c) || {};
-            await notifyOwners(
-              c,
-              { ...w, data: d },
-              "New booking request #" + order.id,
-              [
-                facts({ ...w, data: d }, order),
-                "",
-                [buyer.name, buyer.phone, buyer.email]
-                  .filter(Boolean)
-                  .join(" · "),
-                "Total " + money(w, total(order)),
-                placeNote(order),
-                order.answer && order.question + " " + order.answer,
-                order.note && "Note: " + order.note,
-                "",
-                "Open it in Relay: " + process.env.RELAY_ORIGIN + "/#Orders",
-              ]
-                .filter((v) => typeof v === "string")
-                .join("\n"),
-              owners,
-            );
+            const { today } = clock(w),
+              // The quote requests of today, with this one.
+              many = books
+                ? 0
+                : d.orders.filter(
+                    (o) =>
+                      o.asked &&
+                      Date.now() - Date.parse(o.asked) < 90000000 &&
+                      clock(w, Date.parse(o.asked)).today === today,
+                  ).length,
+              buyer = d.people.find((p) => p.id === order.c) || {};
+            if (many === MANY_QUOTES + 1)
+              await notifyOwners(
+                c,
+                store,
+                "More than " + MANY_QUOTES + " quote requests today",
+                "Relay does not email you about each quote request any more today. They are all in Relay, on the Orders page under Quote requests: " +
+                  process.env.RELAY_ORIGIN +
+                  "/#Orders",
+                owners,
+              );
+            if (many <= MANY_QUOTES)
+              await notifyOwners(
+                c,
+                { ...w, data: d },
+                (books ? "New booking request #" : "New quote request #") +
+                  order.id,
+                [
+                  facts({ ...w, data: d }, order),
+                  "",
+                  [buyer.name, buyer.phone, buyer.email]
+                    .filter(Boolean)
+                    .join(" · "),
+                  (books ? "Total " : "Estimated total ") +
+                    money(w, total(order)),
+                  order.askDelivery &&
+                    "Delivery is not priced yet: " + order.askDelivery,
+                  placeNote(order),
+                  ...answerFacts(w, order),
+                  order.note && "Note: " + order.note,
+                  "",
+                  "Open it in Relay: " + process.env.RELAY_ORIGIN + "/#Orders",
+                ]
+                  .filter((v) => typeof v === "string")
+                  .join("\n"),
+                owners,
+              );
           }
         }
         const resetTest =
@@ -1420,13 +1688,18 @@ async function handle(req) {
         if (b.op === "cartHold") {
           const { start, end, timed, fromTime, toTime } = b;
           need(
+            d.settings.quotes !== "Instead",
+            "This store prices each rental first. Ask for a quote.",
+            400,
+          );
+          need(
             d.settings.open &&
               /^\d{4}-\d\d-\d\d$/.test(start) &&
               /^\d{4}-\d\d-\d\d$/.test(end) &&
-              start >= date() &&
+              start >= d.today &&
               duration(b) > 0 &&
               billDays(b) <= 365 &&
-              !restriction(d.settings, start, end, b),
+              !restriction(d.settings, start, end, b, d.today),
             "Check dates and operating days.",
             400,
           );
@@ -1437,6 +1710,8 @@ async function handle(req) {
             "Select equipment.",
             400,
           );
+          const full = crowded(d, { ...b, quote: false });
+          need(!full, full, 400);
           const lines = b.lines.map((l) => {
             const p = d.products.find((p) => p.id === l.id && p.visible),
               qty = number(l.qty, 1, 9999);
@@ -1489,6 +1764,10 @@ async function handle(req) {
           }),
         };
         check(duration(r) > 0, "Choose valid dates.");
+        r.extras = answerLines(
+          readAnswers(d.settings, r, b.answers, {}),
+          r.lines,
+        );
         if (b.delivery) r.fee = trip(d, b.zip, r).fee || 0;
         priceOrder(d, r, b.email, true);
 
@@ -1523,7 +1802,20 @@ async function handle(req) {
           // Delivery areas have order minimums the sample item may not reach.
           d.settings.areas = [];
           d.settings.miles = null;
-          const { deliveryOnly, clock, opens, closes } = d.settings;
+          // What a day has left, and whether the store prices each rental itself, say
+          // nothing about whether its checkout works.
+          d.settings.limit = null;
+          d.settings.quotes = "Off";
+          // There is no photo to send with a test booking.
+          d.settings.questions = questionsOf(d.settings).filter(
+            (q) => q.kind !== "Photo",
+          );
+          const { deliveryOnly, clock, opens, closes } = d.settings,
+            lines = [{ ...p, qty: 1 }],
+            answers = sampleAnswers(d.settings, {
+              lines,
+              delivery: deliveryOnly,
+            });
           const testId = mutate(
             d,
             {
@@ -1543,9 +1835,17 @@ async function handle(req) {
               ...(deliveryOnly
                 ? { delivery: true, address: "Test address" }
                 : {}),
-              lines: [{ ...p, qty: 1 }],
+              lines,
               accepted: true,
-              answer: "Test",
+              answers,
+              charges: answerCharge(
+                readAnswers(
+                  d.settings,
+                  { lines, delivery: deliveryOnly },
+                  answers,
+                ),
+                lines,
+              ),
             },
             true,
             null,
@@ -1630,6 +1930,10 @@ async function handle(req) {
           );
           await forgetContacts(c, w.id, gone.emails);
           await c.query(
+            "delete from carts where space=$1 and email=any($2::text[])",
+            [w.id, gone.emails],
+          );
+          await c.query(
             "delete from media where space=$1 and booking=any($2::int[])",
             [w.id, gone.orders.map((o) => o.id)],
           );
@@ -1653,6 +1957,13 @@ async function handle(req) {
               zip: o.zip || postalIn(o.address),
               address: "",
               answer: "",
+              question: "",
+              answers: [],
+              asked: "",
+              // The amounts stay, what was answered goes.
+              extras: (o.extras || []).map((l) =>
+                l.answer ? { ...l, name: "Checkout question" } : l,
+              ),
               fields: [],
               note: "",
               tags: "",
@@ -1675,6 +1986,11 @@ async function handle(req) {
           if (!shop && b.op === "product" && !b.remove)
             b.photos = await itemPhotos(c, w.id, b.photos);
           id = mutate(d, b, shop, portal.user);
+          // The photos of the answers go with the booking. One that is not theirs to use
+          // undoes the booking too.
+          if (shop)
+            for (const a of d.orders[0].answers)
+              await claim(c, w.id, a.files, id, a.ask);
         }
         if (d.products.length > w.data.products.length)
           checkUsage(w, d.products.length);
@@ -1744,6 +2060,7 @@ async function handle(req) {
                 siteKey: d.settings.captcha ? site() : "",
               },
               signup: signupView({ ...w, data: d }),
+              remember: cartView({ ...w, data: d }),
               profile,
               kits: d.settings.crossSell
                 ? d.kits
@@ -1792,6 +2109,14 @@ async function handle(req) {
                 end,
                 lines,
               })),
+              limit: limitView(
+                {
+                  ...d,
+                  // Their own hold does not take their own place.
+                  holds: (d.holds || []).filter((h) => h.c !== portal.user?.id),
+                },
+                { today: d.today },
+              ),
               hold: portal.user
                 ? (d.holds || []).find((h) => h.c === portal.user.id)
                 : null,
@@ -1817,6 +2142,9 @@ async function handle(req) {
                     .map(({ id, qty }) => ({ id, qty })),
                 })),
               receipt: id,
+              // A request for a quote, and the address its email went to.
+              asked: (post && !!b.quote) || undefined,
+              mailed,
               card,
               owes,
               sign,
@@ -1831,6 +2159,7 @@ async function handle(req) {
             : {
                 ...d,
                 ...staff,
+                quoteLink,
                 route: routeFacts(w, d, d.orders),
                 files: await fileCounts(c, w.id),
                 expiring: await expiring(c, w.id, d),

@@ -4,6 +4,7 @@ import { site, delivery } from "./delivery";
 import { book } from "./book";
 import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { returnable, total } from "../lib";
+import { requestText } from "../quotes";
 const key = () => randomBytes(32).toString("hex");
 const check = (ok, msg) => {
   if (!ok) throw Object.assign(Error(msg), { status: 400 });
@@ -463,7 +464,8 @@ export async function accounts(db, d, req, slug) {
           depositPolicy: user.depositPolicy,
           customerAmount: user.customerAmount,
           orders: d.orders
-            .filter((o) => o.c === user.id && o.status !== "Draft")
+            // A draft is the store's own, unless the customer asked for it.
+            .filter((o) => o.c === user.id && (o.status !== "Draft" || o.asked))
             .map((o) => ({
               id: o.id,
               start: o.start,
@@ -471,7 +473,14 @@ export async function accounts(db, d, req, slug) {
               fromTime: o.fromTime,
               toTime: o.toTime,
               status: o.status,
-              total: total(o),
+              asking: requestText(o, d.today),
+              // Without a price until the store sent one, and while it changes that.
+              total:
+                o.status !== "Draft"
+                  ? total(o)
+                  : (o.quote || o.agreement)?.outdated
+                    ? null
+                    : (o.quote?.total ?? (o.agreement ? total(o) : null)),
               paid: o.paid,
               // Nothing to bring back: finished, not "returned".
               done: o.status === "Returned" && !returnable(o),

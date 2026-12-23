@@ -4,6 +4,7 @@ an answer, storage of the plan, and the worker that moves old photos over and cl
 Runs with the core suite (verify.sh). Pictures come from files-fixtures.mjs, tying a photo
 to a booking is in shared-test.mjs, and files in S3 are in files-qa.sh."""
 import base64, json, shutil, sys, tempfile, uuid
+from zoneinfo import ZoneInfo
 
 exec(open("publishing.py").read().split("if __name__")[0])
 results = []
@@ -54,7 +55,8 @@ count = lambda more="": int(sql(f"select count(*) from media where space='{space
 rev = lambda: get(a, "/api")["rev"]
 order = lambda oid: next(o for o in get(a, "/api")["orders"] if o["id"] == oid)
 item = lambda name: next(p for p in get(a, "/api")["products"] if p["name"] == name)
-day = lambda n: str(datetime.date.today() + datetime.timedelta(days=n))
+# The store's own today: a store is in New York unless its owner says otherwise.
+day = lambda n: str(datetime.datetime.now(ZoneInfo("America/New_York")).date() + datetime.timedelta(days=n))
 public, private = "public, max-age=604800, immutable", "private, no-store"
 # What the item form sends: all of the item.
 save = lambda name, **kw: call(a, "product", **{**item(name), "rate": item(name)["rate"], **kw})

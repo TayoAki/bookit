@@ -2,6 +2,7 @@
 // to get offers, whether they unsubscribed and whether email to them bounces. It is the
 // only place this is kept, so the store page, the staff pages and the worker agree.
 import { one } from "./db.mjs";
+import { offerStop } from "../app/emails.js";
 const address = (v) =>
   String(v || "")
     .trim()
@@ -89,3 +90,60 @@ export function standings(d) {
   return all;
 }
 export const standing = (d, email) => standings(d).get(address(email)) || {};
+
+// Everyone with an address: customers and people on the list, with whether they get offers
+// and why (not), whether they said yes themselves (`joined`), and the latest days they
+// rented something and asked for a booking.
+export async function people(c, w) {
+  const known = new Map(
+      (await c.query("select * from contacts where space=$1", [w.id])).rows.map(
+        (v) => [v.email, v],
+      ),
+    ),
+    dealt = standings(w.data),
+    list = new Map();
+  for (const p of w.data.people)
+    if (address(p.email))
+      list.set(address(p.email), { name: p.name, customer: p.id });
+  for (const v of known.values())
+    if (!list.has(v.email)) list.set(v.email, { name: v.name, customer: null });
+  // Without an address or a paid plan nobody gets offers, which the page says once at the
+  // top; each person is judged as if that were settled.
+  const ready = {
+    ...w,
+    plan: "Pro",
+    emails: {},
+    config: { address: "-", country: w.config.country || "-" },
+  };
+  return [...list].map(([email, p]) => {
+    const v = known.get(email),
+      { rented = "", asked = "" } = dealt.get(email) || {},
+      stop =
+        offerStop(ready, v, { rented, asked }) ||
+        // Someone who asked for a link to their cart has not dealt with the store yet.
+        (p.customer == null && !v?.consent
+          ? "They have not signed up for offers."
+          : "");
+    return {
+      email,
+      ...p,
+      gets: !stop,
+      status: v?.bounced
+        ? "Bounces"
+        : v?.unsubscribed
+          ? "Unsubscribed"
+          : v?.consent
+            ? "Signed up"
+            : stop
+              ? "Not asked"
+              : "Customer",
+      joined: !!v?.consent,
+      rented,
+      asked,
+      since: v?.unsubscribed || v?.consent || null,
+      source: v?.unsubscribed ? v.via : v?.source || "",
+      wording: v?.wording || "",
+      note: v?.bounced ? v.note : "",
+    };
+  });
+}

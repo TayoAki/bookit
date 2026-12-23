@@ -290,6 +290,24 @@ dialog.contracts > .contractWriter {
 .contractHead > .grow h2 {
   font-size: 18px;
 }
+@media (max-width: 600px) {
+  /* The name goes under the two buttons instead of being squeezed between them. */
+  .mailEditor .contractHead {
+    justify-content: space-between;
+  }
+  .mailEditor .contractHead > .grow {
+    order: 1;
+    flex-basis: 100%;
+  }
+}
+.mailWrite > .two {
+  align-items: start;
+}
+@media (max-width: 480px) {
+  .mailWrite > .two {
+    grid-template-columns: 1fr;
+  }
+}
 .mailBody {
   flex: 1;
   min-height: 0;
@@ -319,7 +337,7 @@ dialog.contracts > .contractWriter {
   gap: 8px 12px;
 }
 .mailLine > b {
-  flex: 1;
+  flex: 1 0 auto;
 }
 .mailLine > select {
   flex: 0 1 260px;

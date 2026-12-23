@@ -12,6 +12,8 @@ import {
 } from "./figures";
 import SalesTax from "./SalesTax";
 import { TimeSettings, DeliverySettings, DepositSettings } from "./Operations";
+import { QuestionSettings } from "./Questions";
+import { LimitSettings } from "./Limit";
 export function download(name, headers, rows) {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(
@@ -392,8 +394,17 @@ export function Reports({ d, money, table, exportCSV }) {
     </article>
   );
 }
-export function Options({ s, d }) {
-  const [unfolded, unfold] = useState(false);
+export function Options({ s, d, products }) {
+  const [unfolded, unfold] = useState(false),
+    // Saving starts these sections again from what was saved. They stay open.
+    [seen, see] = useState({}),
+    fold = (name) => ({
+      open: !!seen[name],
+      onToggle: (e) => {
+        const { open } = e.currentTarget;
+        see((v) => ({ ...v, [name]: open }));
+      },
+    });
   const check = (k, l) => (
     <label className="check">
       <input name={k} type="checkbox" defaultChecked={!!s[k]} />
@@ -431,6 +442,10 @@ export function Options({ s, d }) {
         {check("manual", "Apply restrictions to staff orders")}
       </details>
       <TimeSettings s={s} />
+      <details {...fold("limit")}>
+        <summary>Jobs per day</summary>
+        <LimitSettings s={s} />
+      </details>
       {/* New crews get their id when they are saved, so the form starts again from there.
           Anything else that is saved meanwhile leaves what the owner typed here alone, and
           the crews stay in sight (unfolded). */}
@@ -506,14 +521,25 @@ export function Options({ s, d }) {
         {check("noCodes", "Disable storefront coupons")}
         {check("requirePhone", "Require a phone number")}
         <label>
-          Additional checkout question
-          <input name="question" defaultValue={s.question} />
+          Quote requests
+          <select name="quotes" defaultValue={s.quotes || "Off"}>
+            <option value="Off">Off</option>
+            <option value="Beside">Book or ask for a quote</option>
+            <option value="Instead">Only ask for a quote</option>
+          </select>
         </label>
-        {check("required", "Require an answer")}
+        <small>
+          A quote request holds nothing and takes no payment. You set the price
+          and send it back.
+        </small>
         <label>
           Pickup address
           <input name="pickup" defaultValue={s.pickup} />
         </label>
+      </details>
+      <details {...fold("questions")}>
+        <summary>Checkout questions</summary>
+        <QuestionSettings {...{ s, products }} />
       </details>
     </>
   );

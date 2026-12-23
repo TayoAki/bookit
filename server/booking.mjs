@@ -5,6 +5,8 @@ import { contractKinds } from "../app/contract.js";
 import { total } from "../app/lib.js";
 import { mailInvoices, sweep } from "./jobs.mjs";
 import { clock, money, owed, send } from "./letters.mjs";
+import { credit } from "./results.mjs";
+import { booked as stopAsking } from "./carts.mjs";
 
 // A broken rule (ops.js) is worded for people. Anything else is a fault in Relay: log it
 // and say something the owner can use.
@@ -45,6 +47,10 @@ export async function reserve(c, w, o, extra = {}) {
     orders: trial.orders.map((v) => (v === booked ? o : v)),
   });
   delete o.until;
+  if (before.status === "Draft") {
+    await credit(c, w, d, o);
+    await stopAsking(c, w, d.people.find((p) => p.id === o.c)?.email);
+  }
   // A payment or an accepted quote brought us here, and its own email has the pay button.
   await send(c, w, "reserved", {
     o,

@@ -2,6 +2,7 @@
 running app. Runs with the core suite (verify.sh). The arithmetic is in
 delivery-rules-test.mjs."""
 import json, sys
+from zoneinfo import ZoneInfo
 
 exec(open("publishing.py").read().split("if __name__")[0])
 results = []
@@ -31,7 +32,8 @@ def refused(what, words, got, codes=(400, 403, 409)):
     check(what, code in codes and words in body.get("error", ""), (code, body.get("error", body)))
 
 
-today = datetime.date.today()
+# The store's own today: a store is in New York unless its owner says otherwise.
+today = datetime.datetime.now(ZoneInfo("America/New_York")).date()
 day = lambda n: str(today + datetime.timedelta(days=n))
 shop = lambda: get(guest, path)
 staff = lambda s=a: get(s, "/api")

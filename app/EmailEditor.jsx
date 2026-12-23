@@ -55,7 +55,23 @@ const asLine = (content) => ({
   content: [{ type: "paragraph", content }],
 });
 
-export default function EmailEditor({ d, kind, setup, owner, close, saved }) {
+// An announcement is written here too. It brings its own `title`, `when`, name of the page
+// to go back to, extra fields (`extra`, given what to call after a change) with what they
+// hold (`more`), and the operation that saves it. `saved` may return what to say then.
+export default function EmailEditor({
+  d,
+  kind,
+  setup,
+  owner,
+  close,
+  saved,
+  title = emailKinds[kind].name,
+  when = emailKinds[kind].when,
+  back = "Emails",
+  extra,
+  more,
+  saveOp = "save",
+}) {
   const known = emailKinds[kind],
     box = useRef(),
     dirty = useRef(false),
@@ -63,6 +79,7 @@ export default function EmailEditor({ d, kind, setup, owner, close, saved }) {
     edits = useRef(0),
     now = useRef({});
   const [timing, time] = useState(setup.timing),
+    [skip, avoid] = useState(setup.skip),
     [edited, mark] = useState(setup.edited),
     [note, say] = useState(null), // { text, bad }
     [busy, wait] = useState(""),
@@ -120,6 +137,7 @@ export default function EmailEditor({ d, kind, setup, owner, close, saved }) {
     space: d.workspace.space,
     subject: subject.getJSON().content[0].content || [],
     body: body.getJSON(),
+    ...more,
   });
   // The preview follows the text, a moment after typing stops.
   useEffect(() => {
@@ -158,17 +176,20 @@ export default function EmailEditor({ d, kind, setup, owner, close, saved }) {
     try {
       const at = edits.current,
         all = await ask("/emails", {
-          op: "save",
+          op: saveOp,
           ...written(),
           timing: known.timing && timing,
-        });
-      saved(all);
+          skip,
+        }),
+        text = saved(all);
       mark(true);
       if (edits.current === at) dirty.current = false; // nothing typed meanwhile
       say({
-        text: all.kinds[kind].on
-          ? "Saved. The next one uses this wording."
-          : "Saved. This email is off, so nothing goes out until you switch it on.",
+        text:
+          text ||
+          (all.kinds[kind].on
+            ? "Saved. The next one uses this wording."
+            : "Saved. This email is off, so nothing goes out until you switch it on."),
       });
     } finally {
       saving.current = false;
@@ -203,7 +224,7 @@ export default function EmailEditor({ d, kind, setup, owner, close, saved }) {
     <dialog
       ref={box}
       className="contracts mailEditor"
-      aria-label={known.name}
+      aria-label={title}
       onKeyDown={(e) => {
         if (e.key === "Escape" && !e.nativeEvent.isComposing) {
           e.preventDefault();
@@ -225,11 +246,11 @@ export default function EmailEditor({ d, kind, setup, owner, close, saved }) {
       <div className="contractWriter">
         <div className="contractHead">
           <button disabled={busy === "save"} onClick={shut}>
-            <I.ArrowLeft /> Emails
+            <I.ArrowLeft /> {back}
           </button>
           <div className="grow">
-            <h2>{known.name}</h2>
-            <small>{known.when}</small>
+            <h2>{title}</h2>
+            <small>{when}</small>
           </div>
           {owner && (
             <button className="primary" disabled={!!busy} onClick={save}>
@@ -273,6 +294,27 @@ export default function EmailEditor({ d, kind, setup, owner, close, saved }) {
                 ))}
               </div>
             )}
+            {known.skip !== undefined && (
+              <label>
+                Skip bookings that mention
+                <input
+                  maxLength={300}
+                  disabled={!owner}
+                  value={skip}
+                  onChange={(e) => {
+                    avoid(e.target.value);
+                    change();
+                  }}
+                />
+                <small>
+                  Words for events that do not come back every year, with commas
+                  between them. Relay looks at the order’s tags, notes, answers
+                  and custom fields.
+                </small>
+              </label>
+            )}
+            {known.hint && <small>{known.hint}</small>}
+            {extra?.(change)}
             <div className="mailLine">
               <b>Subject</b>
               {owner && subject && (
@@ -296,7 +338,7 @@ export default function EmailEditor({ d, kind, setup, owner, close, saved }) {
                 ? "Relay adds the button, your postal address and the unsubscribe link below your message."
                 : "Relay adds the booking details, any amount due and the button below your message."}
             </small>
-            {owner && edited && (
+            {owner && edited && saveOp === "save" && (
               <button disabled={!!busy} onClick={reset}>
                 Go back to Relay’s wording
               </button>
@@ -305,7 +347,7 @@ export default function EmailEditor({ d, kind, setup, owner, close, saved }) {
           <section aria-label="Preview">
             <div className="mailLine">
               <b>Preview</b>
-              {kind !== "welcome" && (
+              {!["welcome", "cart", "news"].includes(kind) && (
                 <select
                   aria-label="Preview with"
                   value={order}

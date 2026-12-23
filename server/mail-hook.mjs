@@ -1,8 +1,9 @@
 // What became of an email, told by Resend's webhooks: it arrived, it bounced, or the
 // reader reported it as spam. Set RESEND_WEBHOOK_SECRET to the webhook's signing secret.
-import { need, one, tx, failure } from "./db.mjs";
+import { brief, need, one, tx, failure } from "./db.mjs";
 import { ensureContact, leave, SPAM } from "./contacts.mjs";
 import { notifyOwners } from "./jobs.mjs";
+import { nudge } from "./sending.mjs";
 import { signedEvent } from "./signed.mjs";
 import { deliver, delivery } from "../app/api/delivery.js";
 // States only move forward, as webhooks can arrive out of order.
@@ -32,10 +33,10 @@ const outcomes = {
   ],
   "email.complained": () => ["complained", "They marked it as spam."],
 };
-// Mail providers cut off senders above 0.3% spam reports, so Relay stops a store's offers
-// well before that. A few reports among a few emails can be chance, hence the least count.
+// Mail providers cut off senders above 0.3% spam reports, and Resend may close an account,
+// with every store on it, above 0.08%. So Relay stops one store's offers there. A few reports among a few emails can be chance, hence the least count.
 const REPORTS = 3,
-  SHARE = 0.001;
+  SHARE = 0.0008;
 
 export async function mailHook(req) {
   try {
@@ -51,6 +52,10 @@ export async function mailHook(req) {
       "svix",
     );
     need(e, "Invalid signature", 400);
+    if (/^domain\.(updated|deleted|claimed)$/.test(e.type) && e.data?.id) {
+      await nudge(e.data.id);
+      return Response.json({});
+    }
     const id = e.data?.email_id;
     if (!Object.hasOwn(outcomes, e.type) || !id) return Response.json({});
     const alarm = [];
@@ -86,15 +91,31 @@ export async function mailHook(req) {
       ]);
       const w =
         ["bounced", "complained"].includes(state) &&
-        (await one(c, "select * from spaces where id=$1 for update", m.space));
+        (await one(
+          c,
+          "select " + brief + " from spaces s where s.id=$1 for update of s",
+          m.space,
+        ));
       if (state === "bounced") {
         const known = await ensureContact(c, m.space, m.recipient);
         await c.query(
           "update contacts set bounced=coalesce(bounced,now()),note=$3 where space=$1 and email=$2",
           [m.space, known.email, String(detail).slice(0, 500)],
         );
-        // Someone on the list alone is no reason to interrupt anyone.
-        if (!known.bounced && (m.customer != null || m.booking != null))
+        // Someone on the list alone is no reason to interrupt anyone. Nor is each wrong
+        // address of an announcement, which its page lists, unless a booking is under way.
+        const matters =
+          m.booking != null ||
+          (m.customer != null &&
+            (m.kind !== "news" ||
+              (await one(
+                c,
+                `select o.id from customers p join orders o on o.space=p.space and o.customer=p.id
+                   where p.space=$1 and lower(p.f_email)=lower($2) and o.f_status in ('Requested','Reserved','Out') limit 1`,
+                m.space,
+                m.recipient,
+              ))));
+        if (!known.bounced && matters)
           await notifyOwners(
             c,
             w,

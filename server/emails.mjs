@@ -4,10 +4,12 @@
 import { hash, one } from "./db.mjs";
 import { valid } from "./commercial.mjs";
 import { signing } from "./sign.mjs";
-import { contact, standing } from "./contacts.mjs";
+import { standings } from "./contacts.mjs";
 import { balanceEmail } from "./jobs.mjs";
 import {
+  cartLink,
   clock,
+  eventDay,
   hoursOf,
   longDay,
   money,
@@ -16,14 +18,19 @@ import {
   payButton,
   payLink,
   send,
+  online,
   storeLink,
 } from "./letters.mjs";
 import {
+  active,
+  billDays,
   clockText,
   date,
   dueNow,
+  lineText,
   rainCheck,
   returnable,
+  spanText,
   total,
 } from "../app/lib.js";
 import {
@@ -31,27 +38,67 @@ import {
   emailKinds,
   emailSetup,
   offerStop,
+  storeStop,
 } from "../app/emails.js";
-const HOUR = 3600000;
+import { bookable } from "../app/cart.js";
+import { counted } from "../app/figures.js";
+import { limitView } from "../app/limit.js";
+import { answerWords } from "../app/questions.js";
+const HOUR = 3600000,
+  address = (v) =>
+    String(v || "")
+      .trim()
+      .toLowerCase();
 
-// Why this address may not get an offer from this store now, or "" when it may. Beyond
-// the rules of the store's country, nobody gets more than one offer a week.
-export async function offerProblem(c, w, email) {
-  if (!valid(w)) return "The store's subscription has ended.";
-  const stop = offerStop(
-    w,
-    await contact(c, w.id, email),
-    standing(w.data, email),
-  );
-  if (stop) return stop;
-  const recent = await one(
-    c,
-    "select 1 as hit from jobs where space=$1 and lower(recipient)=lower($2) and offer and kind<>'welcome' and created>now()-interval '7 days' and state not in ('blocked','failed') limit 1",
-    w.id,
-    email,
-  );
-  return recent ? "They got an offer in the last 7 days." : "";
+// Who of these addresses may get an offer from this store: `why(email, kind)` is the reason
+// not to write to someone now, or "", `recent(email)` whether they got one in the week
+// before `at`, when this one would go out, and `gave(email)` notes that one was just written.
+// Beyond the rules of the store's country, nobody gets more than one offer a week (the
+// Welcome email and the reminder of a cart were asked for and do not count), and some kinds
+// need the person's own yes everywhere.
+export async function offerGate(c, w, emails, at = Date.now()) {
+  const list = [...new Set(emails.map(address))],
+    rows = async (sql, ...more) => (await c.query(sql, [w.id, ...more])).rows,
+    known = new Map(
+      (
+        await rows(
+          "select email,consent,unsubscribed,bounced from contacts where space=$1 and email=any($2::text[])",
+          list,
+        )
+      ).map((v) => [v.email, v]),
+    ),
+    recent = new Set(
+      (
+        await rows(
+          `select distinct lower(recipient) as email from jobs where space=$1 and offer and kind not in ('welcome','cart')
+             and created>$2::timestamptz-interval '7 days' and state not in ('blocked','failed')`,
+          new Date(at),
+        )
+      ).map((v) => v.email),
+    ),
+    dealt = standings(w.data),
+    stop = valid(w) ? storeStop(w) : "The store's subscription has ended.";
+  return {
+    why(v, kind) {
+      const email = address(v),
+        person = known.get(email);
+      return (
+        stop ||
+        offerStop(w, person, dealt.get(email)) ||
+        (emailKinds[kind]?.joined && !person?.consent
+          ? "They have not signed up for offers."
+          : recent.has(email)
+            ? "They got an offer in the last 7 days."
+            : "")
+      );
+    },
+    recent: (email) => recent.has(address(email)),
+    gave: (email) => recent.add(address(email)),
+  };
 }
+// Why this address may not get an offer from this store now, or "" when it may.
+export const offerProblem = async (c, w, email) =>
+  (await offerGate(c, w, [email])).why(email);
 
 // The first email to someone who joined the list, with the coupon the form promised. One
 // per address, however often it is typed in.
@@ -104,12 +151,32 @@ function finished(w, o) {
 // The emails an order is due today, as [kind, key, make], where `make` writes it.
 function due(w, o, { today, tomorrow }, setup) {
   const list = [],
-    person = w.data.people.find((p) => p.id === o.c),
     key = (...v) => [w.id, o.id, ...v].join("/"),
     add = (kind, id, make) => setup(kind).on && list.push([kind, id, make]);
-  if (!person?.email) return list;
   const timing = (kind) => setup(kind).timing,
     pay = () => ({ lines: [owed(w, o)], button: payButton(w, o) });
+
+  // A quote Relay emailed itself. One that went out through SignuDoc is in followUp().
+  const q = o.quote;
+  if (
+    o.status === "Draft" &&
+    q?.status === "sent" &&
+    !q.outdated &&
+    q.sentAt < today &&
+    today < q.until
+  ) {
+    const { after, before } = timing("quote"),
+      which =
+        date(-before, q.until) <= today
+          ? "before"
+          : date(after, q.sentAt) <= today && "after";
+    if (which)
+      add("quote", key("quoted", q.round, which), () => ({
+        values: { quote_until: longDay(q.until) },
+        lines: ["Quote total: " + money(w, q.total)],
+        button: { label: "See and accept your quote", url: payLink(w, o) },
+      }));
+  }
 
   if (o.status === "Requested" && o.until && !o.paid) {
     const now = (o.upfront ?? dueNow(w.data.settings, o)) || total(o);
@@ -219,7 +286,7 @@ function due(w, o, { today, tomorrow }, setup) {
           "Left to use: " + money(w, rainCheck(o, today)),
           "Good until " + longDay(o.raincheck),
         ].join("\n"),
-        button: w.config.published !== false && {
+        button: online(w) && {
           label: "See open dates",
           url: storeLink(w),
         },
@@ -228,11 +295,225 @@ function due(w, o, { today, tomorrow }, setup) {
   return list;
 }
 
+// ---- Book again: last year's bookings whose day comes around in `weeks` weeks. The same
+// weekday 52 weeks later matters more to a Saturday party than the date does.
+const YEAR = 364,
+  plainWords = (v) =>
+    " " +
+    String(v || "")
+      .normalize("NFD")
+      .replace(/\p{M}/gu, "")
+      .toLowerCase()
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter(Boolean)
+      .join(" ") +
+    " ";
+// Whether an order speaks of an event that does not come back every year. Whole words only,
+// so that "memorial service" leaves a Memorial Day party alone.
+export function mentions(o, skip) {
+  const words = String(skip || "")
+    .split(",")
+    .map(plainWords)
+    .filter((v) => v.trim());
+  if (!words.length) return false;
+  const said = [
+    o.tags,
+    o.note,
+    ...answerWords(o),
+    ...(o.fields || []).map((f) => f.value),
+  ].map(plainWords);
+  return words.some((word) => said.some((v) => v.includes(word)));
+}
+function again(w, { today }, { on, timing, skip }, known) {
+  if (!on || !online(w)) return [];
+  // Two weeks to write in: someone who may not get an offer this week has another chance,
+  // and switching this on does not write to everyone of last year at once.
+  const ahead = YEAR - 7 * timing.weeks,
+    from = date(-ahead - 14, today),
+    to = date(-ahead, today),
+    list = w.data.orders.filter(
+      (o) =>
+        o.start >= from &&
+        o.start <= to &&
+        ["Returned", "Archived"].includes(o.status) &&
+        known.email(o) &&
+        total(o) > 0 &&
+        billDays(o) <= 14 &&
+        !mentions(o, skip),
+    );
+  if (!list.length) return [];
+  const lately = date(-60, today),
+    year = date(-365, today);
+  return list
+    .filter((o) => {
+      const theirs = known.orders(known.email(o));
+      return (
+        // They know where to find the store: a booking ahead, or one made not long ago,
+        // canceled ones too.
+        !theirs.some(
+          (v) =>
+            (v.start >= today && (v.status === "Draft" || active(v))) ||
+            (v.created || "") >= lately,
+        ) &&
+        // A regular needs no reminder.
+        theirs.filter((v) => counted(v) && v.start > year && v.start <= today)
+          .length <= 6
+      );
+    })
+    .sort((a, b) => a.start.localeCompare(b.start))
+    .map((o) => [
+      o,
+      "again",
+      [w.id, o.id, "again"].join("/"),
+      () => bookAgain(w, o, known),
+    ]);
+}
+// The email itself, or null while the store could not take the booking.
+function bookAgain(w, o, known) {
+  const cart = {
+      ...o,
+      start: date(YEAR, o.start),
+      end: date(YEAR, o.end),
+      lines: o.lines,
+    },
+    { lines, problem } = bookable(
+      known.data(),
+      cart,
+      known.view(),
+      clock(w).today,
+    );
+  if (problem || !lines.length) return null;
+  const whole =
+    lines.length === o.lines.length &&
+    lines.every((l, i) => l.qty === o.lines[i].qty);
+  return {
+    values: {
+      last_event: eventDay(o.start),
+      next_event: eventDay(cart.start),
+      items: lines.map(lineText).join(", "),
+    },
+    details: [
+      whole ? "What you had last year" : "From last year, still free",
+      ...lines.map(lineText),
+    ].join("\n"),
+    button: {
+      label: "Book it again",
+      url: cartLink(w, { ...cart, lines }, "again"),
+    },
+    after:
+      "Prices may have changed. You can change the date and the items before you book.",
+  };
+}
+
+// ---- Unfinished booking: carts whose owner ticked the box at checkout. Each is written
+// about once or not at all, and deleted here either way.
+async function unfinished(c, w, { on, timing }, known) {
+  if (!on || !valid(w) || storeStop(w)) return;
+  const carts = (
+    await c.query(
+      `delete from carts where space=$1 and id in(
+         select id from carts where space=$1 and changed<now()-$2*interval '1 hour' order by changed limit 10 for update skip locked)
+       returning *`,
+      [w.id, timing.hours],
+    )
+  ).rows;
+  if (!carts.length) return;
+  const emails = carts.map((v) => v.email),
+    had = await sentTo(c, w, "cart", "30 days", emails);
+  for (const { id, email, cart, created } of carts) {
+    // An order's day is the store's (route.js), so the cart's has to be too.
+    const day = clock(w, Date.parse(created)).today;
+    if (
+      had.has(email) ||
+      known.orders(email).some((o) => (o.created || "") >= day)
+    )
+      continue;
+    const { lines, problem } = bookable(
+      known.data(),
+      cart,
+      known.view(),
+      clock(w).today,
+    );
+    if (problem || !lines.length || !online(w)) continue;
+    // Whoever unsubscribed, or cannot be reached, gets nothing: the tick was for one email,
+    // and it does not take that back.
+    const row = (
+      await c.query(
+        "select unsubscribed,bounced from contacts where space=$1 and email=$2",
+        [w.id, email],
+      )
+    ).rows[0];
+    if (row?.unsubscribed || row?.bounced) continue;
+    const person = known.person(email);
+    await send(c, w, "cart", {
+      email,
+      person: person || {},
+      key: [w.id, "cart", id].join("/"),
+      values: {
+        event_day: eventDay(cart.start),
+        items: lines.map(lineText).join(", "),
+      },
+      details: ["Your cart", spanText(cart), ...lines.map(lineText)].join("\n"),
+      button: {
+        label:
+          w.data.settings.quotes === "Instead"
+            ? "Go back to your cart"
+            : "Finish your booking",
+        url: cartLink(w, { ...cart, lines }, "cart"),
+      },
+    });
+  }
+}
+
+// Which of these addresses got an email of one kind within `time`.
+const sentTo = async (c, w, kind, time, emails) =>
+  new Set(
+    (
+      await c.query(
+        `select distinct lower(recipient) as email from jobs where space=$1 and kind=$2 and lower(recipient)=any($3::text[])
+           and created>now()-$4::interval and state not in ('blocked','failed')`,
+        [w.id, kind, emails.map(address), time],
+      )
+    ).rows.map((v) => v.email),
+  );
+// What the emails below look up about a store. Each is made once, and only when something
+// asks for it: a store can have thousands of orders, and the worker looks twice a minute.
+function lookups(w) {
+  const once = (make) => {
+      let v;
+      return () => (v ??= { is: make() }).is;
+    },
+    people = new Map(w.data.people.map((p) => [p.id, p])),
+    email = (o) => address(people.get(o.c)?.email),
+    byEmail = once(() => {
+      const all = new Map();
+      for (const o of w.data.orders) {
+        const k = email(o);
+        if (k) all.has(k) ? all.get(k).push(o) : all.set(k, [o]);
+      }
+      return all;
+    }),
+    named = once(
+      () => new Map(w.data.people.map((p) => [address(p.email), p])),
+    );
+  return {
+    email,
+    orders: (v) => byEmail().get(address(v)) || [],
+    person: (v) => named().get(address(v)),
+    view: once(() => limitView(w.data, { today: clock(w).today })),
+    // Only bookings under way or ahead can be in the way of a new one.
+    data: once(() => ({ ...w.data, orders: w.data.orders.filter(active) })),
+  };
+}
+
+// Offers that go to one address at most once in a while, whichever booking they are about.
+const SELDOM = { review: "12 months", again: "300 days" };
 export async function remind(c, w) {
   if (opening(w)) return;
   const now = clock(w),
-    known = {},
-    setup = (kind) => (known[kind] ??= emailSetup(w, kind));
+    setups = {},
+    setup = (kind) => (setups[kind] ??= emailSetup(w, kind)),
+    known = lookups(w);
   let dirty = false;
   // The balance falls due a set number of days before the rental (Settings). The order
   // remembers it, because the store can also send it by hand.
@@ -242,18 +523,21 @@ export async function remind(c, w) {
       if (
         o.status === "Reserved" &&
         !o.balanceSent &&
-        total(o) > o.paid &&
         o.start >= now.today &&
+        total(o) > o.paid &&
         date(-early, o.start) <= now.today &&
-        w.data.people.find((p) => p.id === o.c)?.email
+        known.email(o)
       ) {
         await balanceEmail(c, w, o, { whole: true });
         o.balanceSent = now.today;
         dirty = true;
       }
-  const list = w.data.orders.flatMap((o) =>
-    due(w, o, now, setup).map((v) => [o, ...v]),
-  );
+  let list = [
+    ...w.data.orders.flatMap((o) =>
+      known.email(o) ? due(w, o, now, setup).map((v) => [o, ...v]) : [],
+    ),
+    ...again(w, now, setup("again"), known),
+  ];
   if (list.length) {
     const sent = new Set(
       (
@@ -262,29 +546,37 @@ export async function remind(c, w) {
         ])
       ).rows.map((v) => v.id),
     );
+    list = list.filter(([, , key]) => !sent.has(key));
+  }
+  if (list.length) {
+    const offers = list.filter(([, kind]) => emailKinds[kind].offer),
+      emails = offers.map(([o]) => known.email(o)),
+      gate = offers.length && (await offerGate(c, w, emails)),
+      had = {};
+    for (const kind of Object.keys(SELDOM))
+      if (offers.some(([, k]) => k === kind))
+        had[kind] = await sentTo(c, w, kind, SELDOM[kind], emails);
     for (const [o, kind, key, make] of list) {
-      if (sent.has(key)) continue;
-      const { email } = w.data.people.find((p) => p.id === o.c);
-      if (emailKinds[kind].offer) {
-        if (await offerProblem(c, w, email)) continue;
-        if (kind === "review" && (await reviewed(c, w, email))) continue;
+      const email = known.email(o),
+        offer = emailKinds[kind].offer;
+      if (offer && (gate.why(email, kind) || had[kind]?.has(email))) continue;
+      const links = o.payKeys?.at(-1),
+        written = make();
+      if (!written) continue;
+      if (await send(c, w, kind, { o, key, ...written })) {
+        if (offer) gate.gave(email);
+        had[kind]?.add(email);
       }
-      await send(c, w, kind, { o, key, ...make() });
-      dirty = true;
+      // Saving a store with thousands of orders takes a while: only when a payment link was
+      // added to one.
+      if (o.payKeys?.at(-1) !== links) dirty = true;
     }
   }
+  await unfinished(c, w, setup("cart"), known);
   // Only links and dates were added, so an order someone has open can still be saved.
   if (dirty)
     await c.query("update spaces set data=$1 where id=$2", [w.data, w.id]);
 }
-// Asked for a review in the last year.
-const reviewed = (c, w, email) =>
-  one(
-    c,
-    "select 1 as hit from jobs where space=$1 and lower(recipient)=lower($2) and kind='review' and created>now()-interval '12 months' and state not in ('blocked','failed') limit 1",
-    w.id,
-    email,
-  );
 
 // A quote or agreement that went out by email and is still waiting: which reminder is due
 // now ("after", "before" or "sign"), or "". agreements.mjs has SignuDoc send the document
@@ -338,6 +630,9 @@ export async function followUpEmail(c, w, o, which) {
       o,
       key,
       values: { quote_until: longDay(a.validUntil) },
-      lines: ["Quote total: " + money(w, total(o))],
+      lines: [
+        "We have just sent it to you again in a separate email, with a button to accept it.",
+        "Quote total: " + money(w, total(o)),
+      ],
     });
 }

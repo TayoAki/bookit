@@ -75,6 +75,8 @@ GRANT USAGE ON SCHEMA public TO relay_scoped;
 GRANT SELECT ON spaces,products,customers,orders,payments,inventory_movements,media,support,invoices TO relay_scoped;
 GRANT UPDATE(data,prefs,config) ON spaces TO relay_scoped;
 GRANT SELECT,INSERT,DELETE ON jobs TO relay_scoped;
+-- To lock the emails a booking takes back (booked in carts.mjs); nothing changes this column there.
+GRANT UPDATE(detail) ON jobs TO relay_scoped;
 GRANT SELECT,INSERT,UPDATE,DELETE ON contacts,carts,text_consents TO relay_scoped;
 GRANT SELECT,INSERT,DELETE ON texts TO relay_scoped;
 GRANT SELECT(space,kind,state,problem,data) ON connections TO relay_scoped;
@@ -94,6 +96,7 @@ CREATE INDEX IF NOT EXISTS media_booking ON media(space,booking);
 -- domains at Resend and websites at the visitor counter.
 CREATE TABLE IF NOT EXISTS media_trash(key text primary key,at timestamptz not null default now());
 CREATE TABLE IF NOT EXISTS senders_gone(id text primary key,name text,tries int not null default 0,due timestamptz not null default now());
+ALTER TABLE senders_gone ADD COLUMN IF NOT EXISTS since timestamptz not null default now();
 CREATE TABLE IF NOT EXISTS stats_gone(id uuid primary key,tries int not null default 0,due timestamptz not null default now());
 CREATE OR REPLACE FUNCTION trash_media() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
 BEGIN INSERT INTO media_trash(key) VALUES(old.object_key) ON CONFLICT DO NOTHING; RETURN NULL; END $$;

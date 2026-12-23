@@ -183,7 +183,7 @@ check("refund of kept deposit: kept amount reduced with the payment",
       code == 200 and o["paid"] == paid_before + 2000 and o.get("kept") == 2000, (code, body, o["paid"], o.get("kept")))
 
 # ------------------------------------------------------------------ Missing pieces paid from the deposit
-today = datetime.date.today()
+today = its_day(zone)  # the store's own
 person = order(oid)["c"]
 write(a, "order", c=person, lines=[{"id": tent["id"], "qty": 2}], start=str(today), end=str(today + datetime.timedelta(days=1)))
 short = get(a, "/api")["orders"][0]["id"]
@@ -200,7 +200,8 @@ check("missing piece: the customer's email has the charge and a way to pay", "1 
 where, key_ = note.split("/balance?store=")[1].split()[0].split("#")[1].split(".")
 code, body = call(guest, "balance", "/pay", slug=prefix, id=int(where), key=key_)
 check("missing piece: the pay page lists it, and only that about it",
-      code == 200 and body["missing"] == [{"qty": 1, "name": "Frame tent", "unit": "", "amount": 4000}], (code, body))
+      code == 200 and [r for r in body["rows"] if "Missing" in r["text"]] == [{"text": "Missing or broken: 1 × Frame tent", "amount": 4000}]
+      and sum(r["amount"] for r in body["rows"]) == body["total"], (code, body))
 code, body = owner("capture", short, amount=4000)
 o = order(short)
 check("missing piece: taking it from the deposit pays that charge, once", code == 200 and balance(o) == rental and o["kept"] == o["covered"] == 4000,
@@ -409,8 +410,9 @@ check("booking deposit: the customer hears it is reserved", jobs("deposit@exampl
 emailed = link(request_mail)
 code, body = public("balance", id=emailed["id"], key=emailed["key"])
 check("pay page: shows the balance left", code == 200 and body["options"] == [5000] and body["paid"] == 5000 and body["total"] == 10000, (code, body))
-check("pay page: shows nothing private", set(body) == {"store", "email", "currency", "id", "status", "start", "end", "fromTime", "toTime", "missing",
-                                                        "timed", "lines", "total", "paid", "options", "sign"}, body)
+check("pay page: shows nothing private", set(body) == {"store", "email", "currency", "id", "status", "start", "end", "fromTime", "toTime", "rows",
+                                                        "timed", "total", "paid", "options", "sign"}
+      and all(set(r) == {"text", "amount"} for r in body["rows"]), body)
 heard = sql(f"select string_agg(body, '|') from jobs where space='{space}' and recipient='{email}' and subject like '%Payment received%booking #{c['id']}'")
 check("the owner is emailed the payment and what is still due", "USD 50.00 paid by card, USD 50.00 still due." in heard, heard)
 check("pay page: a wrong key is refused", public("balance", id=emailed["id"], key="0" * 64)[0] == 404)

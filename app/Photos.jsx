@@ -973,6 +973,44 @@ export function PhotosButton({ order, d, open }) {
     </button>
   );
 }
+// Photos known by their ids alone, small, and in full when pressed: the ones sent with an
+// answer at checkout.
+export function Pictures({ title, ids }) {
+  const [look, show] = useState(null),
+    [gone, lose] = useState([]),
+    list = ids.filter((id) => !gone.includes(id));
+  if (!list.length) return <small>The photos are not here any more.</small>;
+  const name = (i) =>
+    title + (list.length > 1 ? `, photo ${i + 1} of ${list.length}` : "");
+  return (
+    <div className="thumbs">
+      {list.map((id, i) => (
+        <button
+          key={id}
+          type="button"
+          className="thumb"
+          aria-label={"Open photo: " + name(i)}
+          onClick={() => show(i)}
+        >
+          <img
+            src={photoUrl(id, true)}
+            alt=""
+            loading="lazy"
+            onError={() => lose((old) => [...old, id])}
+          />
+        </button>
+      ))}
+      {look != null && (
+        <Look
+          title={title}
+          list={list.map((id, i) => ({ src: photoUrl(id), alt: name(i) }))}
+          first={look}
+          close={() => show(null)}
+        />
+      )}
+    </div>
+  );
+}
 // What the store shows a customer of their booking.
 export function BookingFiles({ files, order }) {
   const [look, show] = useState(null),

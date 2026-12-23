@@ -678,7 +678,9 @@ export function Agreement({ d, o }) {
     : "Cancel the current agreement and email a new one?";
   return (
     <details>
-      <summary>{quote ? "Quote" : "Rental agreement"}</summary>
+      <summary>
+        {draft ? "Quote for signature" : quote ? "Quote" : "Rental agreement"}
+      </summary>
       {message && <p role="alert">{message}</p>}
       <p>
         {!a

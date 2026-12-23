@@ -36,7 +36,7 @@ export const addresses = () =>
 export const offered = () => !!target() || addresses().length > 0;
 
 // ---- Names
-const shape =
+export const shape =
   /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])$/;
 // The domain somebody typed, whatever they pasted around it.
 export function hostOf(text) {
@@ -68,9 +68,9 @@ const twin = (host, zone) =>
   host === zone ? "www." + zone : host === "www." + zone ? zone : null;
 
 // ---- DNS. Its own resolver, so that answers this computer keeps are not used.
-const resolver = () => new Resolver({ timeout: 2000, tries: 2 });
+export const resolver = () => new Resolver({ timeout: 2000, tries: 2 });
 // What DNS has for a name, [] when there is nothing. Any other fault is thrown.
-const ask = (dns, type, name) =>
+export const ask = (dns, type, name) =>
   dns["resolve" + type](name).then(
     (v) => [v].flat(),
     (e) => {

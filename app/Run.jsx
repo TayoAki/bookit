@@ -15,6 +15,8 @@ import {
 } from "./stops";
 import Split from "./Split";
 import { PhotosButton } from "./Photos";
+import { AnswerList } from "./Questions";
+import { answersOf } from "./questions";
 const minuteOf = (time) =>
   Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
 const plural = (n, word) => n + " " + word + (n === 1 ? "" : "s");
@@ -135,11 +137,7 @@ function Stop({ d, v, at, order, moving, act }) {
             {place(o)}
           </a>
         )}
-        {!moving && o.answer && (
-          <p>
-            {o.question} — <b>{o.answer}</b>
-          </p>
-        )}
+        {!moving && <AnswerList list={answersOf(o, d.settings)} />}
         {!moving && o.note && <p>Note: {o.note}</p>}
         {!done && <Waits {...{ d, v, order }} place={at} />}
         {v.late > 0 && !done && (

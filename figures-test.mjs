@@ -604,6 +604,8 @@ assert.equal(
         order(3, 3, "2026-08-01", { paid: 2500 }),
         order(4, 3, "2026-09-01", { status: "Requested" }),
         order(5, 3, "2026-09-01", { status: "Draft" }),
+        // A quote request the store declined.
+        order(8, 3, "2026-09-02", { status: "Canceled", declined: {} }),
         order(6, 4, "2026-02-01", { status: "Canceled", paid: 4000 }),
         order(7, 4, "2026-03-01", { status: "Out", paid: 10000 }),
       ],

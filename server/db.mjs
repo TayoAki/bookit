@@ -53,8 +53,14 @@ export function need(ok, message = "Access denied", status = 403) {
   if (!ok) throw Object.assign(Error(message), { status });
 }
 // heartbeat rows: when the worker last ran, Resend's latest verdicts on email, and when
-// the worker last looked for files nothing uses.
-export const beats = { worker: 1, mailAccepted: 2, mailRejected: 3, tidy: 4 };
+// the worker last looked for files, and for addresses and emails, nothing needs any more.
+export const beats = {
+  worker: 1,
+  mailAccepted: 2,
+  mailRejected: 3,
+  tidy: 4,
+  tidyMail: 8,
+};
 export const beat = (db, id) =>
   db.query(
     "insert into heartbeat values($1,now()) on conflict(id) do update set at=excluded.at",
@@ -119,6 +125,17 @@ export const hits = async (bucket) =>
       pool,
       "insert into limits values($1,1,now()+interval '5 minutes') on conflict(bucket) do update set hits=case when limits.expires<now() then 1 else limits.hits+1 end,expires=case when limits.expires<now() then excluded.expires else limits.expires end returning hits",
       bucket,
+    )
+  ).hits;
+// The same within any number of minutes, as part of a transaction: what is refused further
+// on is undone and does not count.
+export const tries = async (c, bucket, minutes) =>
+  (
+    await one(
+      c,
+      "insert into limits values($1,1,now()+$2*interval '1 minute') on conflict(bucket) do update set hits=case when limits.expires<now() then 1 else limits.hits+1 end,expires=case when limits.expires<now() then excluded.expires else limits.expires end returning hits",
+      bucket,
+      minutes,
     )
   ).hits;
 // The visitor's address, for limits: the last one in X-Forwarded-For, which the proxy in

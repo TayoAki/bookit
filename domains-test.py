@@ -6,6 +6,7 @@ import json, os, re, sys, time, uuid
 
 import urllib3
 import urllib3.util.connection as connections
+from zoneinfo import ZoneInfo
 
 hosted = sys.argv[1:] == ["hosted"]
 relay = os.environ["RELAY_ORIGIN"]
@@ -145,7 +146,8 @@ def hosted_part():
     path = "/api?shop&store=" + prefix
     d = guest.get("https://" + rent + path).json()
     item = next(p for p in d["products"] if p["name"] == "Frame tent")
-    day = lambda n: str(datetime.date.today() + datetime.timedelta(days=n))
+    # The store's own today: a store is in New York unless its owner says otherwise.
+    day = lambda n: str(datetime.datetime.now(ZoneInfo("America/New_York")).date() + datetime.timedelta(days=n))
     code, body = say(guest.post("https://" + rent + path, json=dict(op="request", lines=[dict(item, qty=1)], start=day(40), end=day(41), name="Pat", email="pat-" + prefix + "@example.com")))
     check("and takes a booking", code == 200 and body.get("receipt"), (code, body))
     # A customer's sign-in stays on the address it was made on.

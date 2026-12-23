@@ -141,6 +141,23 @@ export function cleanQuestions(raw, products) {
   });
 }
 
+// Whether an answer can still be given to its question, which may have changed since.
+export const fits = (q, a) =>
+  a.kind === q.kind &&
+  (q.kind !== "Choose one" || q.options.some((c) => c.id === a.value));
+// What is known of a question that is no longer asked, or not that way, is the copy on
+// the order.
+const copied = (a) => ({
+  ...plain(a.ask),
+  id: a.q,
+  kind: a.kind,
+  items: a.charge?.items || [],
+  charge: a.kind === "Choose one" ? null : a.charge || null,
+  options:
+    a.kind === "Choose one"
+      ? [{ id: a.value, label: a.text, charge: a.charge || null }]
+      : [],
+});
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 // One answer of the form, checked against its question: {value, text, charge, …}, or null
 // when nothing was answered.
@@ -194,6 +211,8 @@ function read(q, value) {
 //          left as it was keeps its charge, a changed one gets today's, an empty one is
 //          removed and one that was not sent stays. An answer goes when its question no
 //          longer applies to the order. Photos always stay: the staff form takes none.
+//          `old: true` in a row is about the answer as it was given, although its
+//          question has changed since.
 export function readAnswers(s, r, raw, { need, old = [], staff } = {}) {
   const questions = questionsOf(s),
     sent = new Map();
@@ -235,34 +254,25 @@ export function readAnswers(s, r, raw, { need, old = [], staff } = {}) {
           );
         return found ? [answer(q, found)] : [];
       });
-    if (list.reduce((n, a) => n + (a.files?.length || 0), 0) > 10)
+    if (need && list.reduce((n, a) => n + (a.files?.length || 0), 0) > 10)
       fail("A booking can have 10 photos. Remove some.");
     return list;
   }
   const kept = new Map(old.map((a) => [a.q, a])),
-    gone = old
-      .filter((a) => !questions.some((q) => q.id === a.q))
-      // What is known of a question that is no longer asked is the copy on the order.
-      .map((a) => ({
-        ...plain(a.ask),
-        id: a.q,
-        kind: a.kind,
-        items: a.charge?.items || [],
-        charge: a.kind === "Choose one" ? null : a.charge || null,
-        options:
-          a.kind === "Choose one"
-            ? [{ id: a.value, label: a.text, charge: a.charge || null }]
-            : [],
-      }));
-  return [...questions, ...gone].flatMap((q) => {
-    const before = kept.get(q.id),
-      row = sent.get(q.id);
+    gone = old.filter((a) => !questions.some((q) => q.id === a.q)).map(copied);
+  return [...questions, ...gone].flatMap((asked) => {
+    const before = kept.get(asked.id),
+      row = sent.get(asked.id),
+      q =
+        row?.old && before && applies(asked, r) && before.kind !== "Photo"
+          ? copied(before)
+          : asked;
     if (q.kind === "Photo") return before ? [before] : [];
     if (!applies(q, r)) return [];
     if (!row) return before ? [before] : [];
     const found = read(q, row.value);
     if (!found) return [];
-    const same = before?.value === found.value,
+    const same = before?.kind === q.kind && before.value === found.value,
       next = same ? before : answer(q, found),
       charge = next.charge || found.charge;
     if (row.amount == null || !charge) return [next];

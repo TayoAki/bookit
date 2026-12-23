@@ -7,7 +7,7 @@ import { clockText, comesBack, date, restriction, shiftStamp } from "./lib.js";
 const fail = (msg) => {
   throw Object.assign(Error(msg), { status: 400 });
 };
-const stretches = [30, 60, 90, 120, 180, 240];
+export const stretches = [30, 60, 90, 120, 180, 240];
 const real = (v) =>
   typeof v === "string" && /^\d{4}-\d\d-\d\d$/.test(v) && date(0, v) === v;
 const at = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
@@ -161,13 +161,23 @@ export function limitView(d, { omit, today = date() } = {}) {
     busy,
   };
 }
+// What a request for a quote has to keep to: it takes no place, but nobody works on a day
+// that takes no jobs at all.
+export const onlyClosed = (view) => view && { ...view, full: [], busy: {} };
+const isClosed = (view, day) =>
+  view.closed.some((v) => v.from <= day && day <= v.to);
+const isBusy = (view, day, time) =>
+  !!time &&
+  !!view.busy[day]?.some(([from, to]) => from < at(time) && at(time) < to);
+const held = (had, { day, time }) =>
+  had.some((v) => v.day === day && v.time === time);
 // Why a rental does not fit the store's limits, in the customer's words, or "". `had` are
 // places it already holds, which it may keep.
 export function limitProblem(view, r, items, had = []) {
   if (!view) return "";
   for (const { day, time, back } of places(view, r, items)) {
-    if (had.some((v) => v.day === day && v.time === time)) continue;
-    const closed = view.closed.some((v) => v.from <= day && day <= v.to),
+    if (held(had, { day, time })) continue;
+    const closed = isClosed(view, day),
       on = dayText(day),
       other = view.pickup
         ? " Choose another day, or pick up your order."
@@ -191,14 +201,64 @@ export function limitProblem(view, r, items, had = []) {
         ? "We take no bookings for " + on + ". Choose another day."
         : on + " is fully booked. Choose another day.";
     }
-    if (
-      time &&
-      view.busy[day]?.some(([from, to]) => from < at(time) && at(time) < to)
-    )
+    if (isBusy(view, day, time))
       return clockText(time) + " on " + on + " is taken.";
   }
   return "";
 }
+const jobs = (n) => n + (n === 1 ? " job" : " jobs");
+// The same for the store's own people, with the numbers: "Sat, Jun 6 is full: 8 of 8 jobs.",
+// or "". `omit` is the order itself and `had` the places it may keep.
+export function limitFull(
+  d,
+  r,
+  items,
+  { omit, had = [], today = date() } = {},
+) {
+  const limit = d.settings.limit,
+    view = limitView(d, { omit, today });
+  if (!view) return "";
+  const days = countsBy(d, { since: today, omit });
+  for (const { day, time } of places(limit, r, items)) {
+    if (day < today || held(had, { day, time })) continue;
+    if (isClosed(view, day)) return "You take no jobs on " + dayText(day) + ".";
+    if (view.full.includes(day))
+      return (
+        dayText(day) +
+        " is full: " +
+        days[day] +
+        " of " +
+        jobs(mostOn(limit, day)) +
+        "."
+      );
+    if (isBusy(view, day, time))
+      return (
+        clockText(time) +
+        " on " +
+        dayText(day) +
+        " is too close to other jobs: you take " +
+        limit.slot +
+        " within " +
+        stretchText(limit.minutes) +
+        "."
+      );
+  }
+  return "";
+}
+// "1.5 hours".
+export const stretchText = (minutes) =>
+  minutes < 60
+    ? minutes + " minutes"
+    : minutes / 60 + (minutes === 60 ? " hour" : " hours");
+// What staff can do about it.
+export const takeAnyway = (problem) =>
+  "tick “Take it anyway” to add " +
+  (problem.includes(" is full: ") ? "one more." : "this one.");
+// The places an order holds now, which it keeps when it is saved again.
+export const placesOf = (d, o, items) =>
+  o && !["Draft", "Canceled"].includes(o.status)
+    ? places(d.settings.limit, o, items)
+    : [];
 // The nearest later days this rental fits, as {start, end}, or null within 90 days.
 export function nextOpen(s, view, r, items) {
   for (let n = 1; n <= 90; n++) {

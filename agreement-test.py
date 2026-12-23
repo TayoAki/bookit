@@ -8,6 +8,7 @@ test writes itself are the forged, stale and expiry cases; they use SignuDoc's
 documented envelope as SignuDoc returned it.
 """
 import base64, glob, hashlib, hmac, json, os, re, subprocess, sys, time, uuid
+from zoneinfo import ZoneInfo
 
 SIGNUDOC = os.environ["SIGNUDOC_URL"]
 OUTBOX = os.environ["SIGNUDOC_OUTBOX"]
@@ -330,6 +331,11 @@ check("a new delivery address marks the agreement out of date; saving with no ch
       (same_terms, agreement(oid5)))
 
 # ------------------------------------------------------------------ Signed quotes
+def its_day(at=None):
+    """The day it is, or was at a time, for the store: in New York unless its owner says otherwise."""
+    return str((at or datetime.datetime.now(datetime.timezone.utc)).astimezone(ZoneInfo("America/New_York")).date())
+
+
 # Stripe connected (onboarding finished), so an accepted quote asks for payment.
 sql(f"""update spaces set prefs = prefs || '{{"ready": true, "account": "acct_quotes"}}' where id='{space}'""")
 tripod = get(guest, path)["products"][0]["id"]
@@ -416,8 +422,8 @@ check("a rental agreement cannot be sent for a draft", code in (404, 409), (code
 code, body = staff("quote", q1)
 aq = agreement(q1)
 check("owner sends the draft as a quote, valid for 14 days", code == 200 and aq.get("kind") == "quote"
-      and aq.get("validUntil") == envelope(aq["envelope"])["expiresAt"][:10]
-      and (datetime.date.fromisoformat(aq["validUntil"]) - datetime.datetime.now(datetime.timezone.utc).date()).days in (13, 14)
+      and aq.get("validUntil") == its_day(datetime.datetime.fromisoformat(envelope(aq["envelope"])["expiresAt"].replace("Z", "+00:00")))
+      and (datetime.date.fromisoformat(aq["validUntil"]) - datetime.date.fromisoformat(its_day())).days in (13, 14)
       and "quote" in envelope(aq["envelope"]).get("title", "").lower(), (code, body, aq))
 # These do not affect one another, so their customers sign at the same time. Each is
 # checked in its own section below.
@@ -612,7 +618,7 @@ def aged(oid, **kw):
 
 
 def ago(n):
-    return str(datetime.date.today() - datetime.timedelta(days=n))
+    return str(datetime.date.fromisoformat(its_day()) - datetime.timedelta(days=n))
 
 
 def followed(who):
@@ -672,6 +678,46 @@ check("a store that takes no card payments reserves the booking and sends no lin
 check("two quotes with a one-use coupon: the first is booked, the second is recorded with the reason",
       order(q10)["status"] == "Reserved" and order(q10)["discount"] > 0 and signed11.get("ok") and held(q11, who11, "Coupon limit reached."),
       (order(q10)["status"], agreement(q11)))
+
+# ------------------------------------------------------------------ A quote by email, then one for signature
+def emailed_quote(offset, tag):
+    """A draft whose quote went out from Relay, and what opens its link."""
+    oid, who = draft(offset, tag)
+    r = a.post(url + "/api", json=dict(op="sendQuote", workspace=space, rev=get(a, "/api")["rev"], id=oid))
+    assert r.ok, r.text
+    return oid, who, dict(slug=h1["slug"], id=oid, key=r.json()["quoteLink"].split(".")[-1])
+
+
+pay = lambda op, link, **kw: (lambda r: (r.status_code, r.json()))(new().post(url + "/pay", json=dict(op=op, **link, **kw)))
+yes = lambda link, total: pay("accept", link, name="Quinn Quote", accepted=True, round=1, total=total)
+q21, who21, link21 = emailed_quote(94, "both")
+price = order(q21)["quote"]["total"]
+tax = get(a, "/api")["settings"]["tax"]
+sql(f"update spaces set data=jsonb_set(data,'{{settings,tax}}','{tax + 1}') where id='{space}'")
+code, body = staff("quote", q21)
+sql(f"update spaces set data=jsonb_set(data,'{{settings,tax}}','{tax}') where id='{space}'")
+check("a signed quote that cannot be made leaves the emailed one open", code == 409 and not agreement(q21) and pay("balance", link21)[1]["quote"]["state"] == "open", (code, body, order(q21)["quote"]))
+code, body = staff("quote", q21)
+check("one that goes out closes the emailed one: only one can be accepted",
+      code == 200 and agreement(q21)["status"] == "sent" and pay("balance", link21)[1]["quote"]["state"] == "closed", (code, body, order(q21)["quote"]))
+code, body = yes(link21, price)
+check("so its link reserves nothing", code == 409 and order(q21)["status"] == "Draft", (code, body))
+r = a.post(url + "/api", json=dict(op="sendQuote", workspace=space, rev=get(a, "/api")["rev"], id=q21))
+check("nor can another be emailed while one is out for signature", r.status_code == 400 and "out for signature" in r.json()["error"], r.text[:200])
+staff("void", q21)
+r = a.post(url + "/api", json=dict(op="sendQuote", workspace=space, rev=get(a, "/api")["rev"], id=q21))
+check("until it is canceled", r.ok and order(q21)["quote"]["status"] == "sent" and order(q21)["quote"]["round"] == 2, r.text[:200])
+outcomes = []
+for n in range(3):
+    oid, _, link = emailed_quote(97 + 3 * n, f"race{n}")
+    with concurrent.futures.ThreadPoolExecutor(2) as pool:
+        first, second = pool.submit(yes, link, price), pool.submit(staff, "quote", oid)
+        got = first.result()[0], second.result()[0]
+    o = order(oid)
+    out = (o.get("agreement") or {}).get("status")
+    outcomes.append((got, o["status"], out))
+check("accepted while the store sends one for signature: booked, or out for signature, never both",
+      all((s, v) in (("Reserved", None), ("Draft", "sent")) for _, s, v in outcomes), outcomes)
 
 # ------------------------------------------------------------------ Retried sends get the same envelope
 check("agreement and quote PDFs are byte-for-byte the same on every build, even days apart (so retries reuse the envelope)",

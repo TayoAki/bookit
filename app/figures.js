@@ -235,7 +235,8 @@ export function customerValues(d, today = date()) {
     const v = values.get(o.c);
     if (!v) continue;
     if (o.status === "Canceled") {
-      v.canceled++;
+      // A quote request the store turned down was never a booking.
+      if (!o.declined) v.canceled++;
       v.spent += Math.max(0, o.paid || 0);
       v.credit += rainCheck(o, today);
     }

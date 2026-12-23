@@ -4,6 +4,7 @@ cancellations count on, importing an exported list, and erasing a person. Runs w
 suite (verify.sh). The arithmetic of the reports is in figures-test.mjs, and the days of card
 payments are in payments-test.py."""
 import json, sys
+from zoneinfo import ZoneInfo
 
 exec(open("publishing.py").read().split("if __name__")[0])
 results = []
@@ -46,7 +47,8 @@ order = lambda oid: next(o for o in get(a, "/api")["orders"] if o["id"] == oid)
 settings = lambda: get(a, "/api")["settings"]
 total = lambda o: js("return lib.total(v)", o)
 taxed = lambda o: js("return lib.tax(v)", o)
-today = datetime.date.today()
+# The store's own today: a store is in New York unless its owner says otherwise.
+today = datetime.datetime.now(ZoneInfo("America/New_York")).date()
 day = lambda n: str(today + datetime.timedelta(days=n))
 base = dict(name="Gather Co", open=True, minimum=1, lead=0, amount=0, deliveryFee=5000, email=email, accounts="Off", policy="No deposit",
             delivery=True, **{"day" + str(i): True for i in range(7)})
@@ -214,6 +216,20 @@ _, lapsing = ask()
 sql(f"update orders set record=record||'{{\"until\":1}}' where space='{space}' and id={lapsing['id']}")
 o = order(lapsing["id"])
 check("a request nobody answered in time is canceled on that day", o["status"] == "Canceled" and o.get("canceledOn") == here, o)
+# At eight in the evening in New York the server is a day ahead, and people book then.
+tomorrow, before = js("return [lib.date(1, v), lib.date(-1, v)]", here)
+store(lead=1)
+shop = get(guest, path)
+trip = lambda start: call(guest, "request", path, start=start, end=js("return lib.date(1, v)", start), lines=[dict(next(p for p in shop["products"] if p["name"] == "Chair"), qty=1)], name="Kim Vale", email="kim@example.com", phone="727 555 0133")
+check("with a day's notice the first day to book is the store's tomorrow", [trip(d)[0] for d in (here, tomorrow)] == [400, 200], (here, trip(here), trip(tomorrow)))
+o = max(get(a, "/api")["orders"], key=lambda o: o["id"])
+check("and the booking is dated on the store's own day", o["created"] == here, (o["created"], here))
+store(lead=0)
+check("without notice it is the store's today", [trip(d)[0] for d in (before, here)] == [400, 200], (here, trip(before), trip(here)))
+due = max(get(a, "/api")["orders"], key=lambda o: o["id"])["id"]
+owner("status", id=due, status="Reserved")
+owner("status", id=due, status="Out")
+check("which can go out the same evening", order(due)["status"] == "Out", order(due))
 check("a booking that is not canceled has no such day", not any(o.get("canceledOn") for o in get(a, "/api")["orders"] if o["status"] != "Canceled"))
 check("a payment at 11 at night in New York is that day's", js("const { clock } = await import('./server/letters.mjs'); return clock({ prefs: { zone: v } }, Date.parse('2026-02-01T04:00:00Z')).today", "America/New_York") == "2026-01-31")
 sql(f"update spaces set prefs=prefs||'{{\"zone\":\"America/New_York\"}}' where id='{space}'")

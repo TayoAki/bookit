@@ -1,26 +1,143 @@
 "use client";
-// Where a payment link from an email leads: what the booking is, what is due, a button for
-// each amount the customer can pay, and the rental agreement if it is not signed yet. The key stays in the address after "#",
-// which browsers do not send to servers or other sites.
-import { useEffect, useState } from "react";
-import { lineText, spanText } from "../lib";
+// Where the link of an email leads: a quote to accept, or a booking with what is due, a
+// button for each amount the customer can pay, and the rental agreement if it is not signed
+// yet. The key stays in the address after "#", which browsers do not send to servers or
+// other sites.
+import { useEffect, useRef, useState } from "react";
+import { currencyAmount, spanText } from "../lib";
 import SignAgreement, { Secure } from "../Sign";
+// Into view, wherever on a phone's screen the customer is.
+const reveal = (el) => el?.scrollIntoView({ block: "nearest" });
 const ask = async (b) => {
   const r = await fetch("/pay", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(b),
+  }).catch(() => {
+    // The browser's own words for this are not for customers.
+    throw Error("No connection. Check your internet and try again.");
   });
   const v = await r.json().catch(() => ({}));
   if (!r.ok) throw Error(v.error || "Could not reach the store. Try again.");
   return v;
 };
+const longDay = (v) =>
+  new Date(v + "T12:00:00").toLocaleDateString("en-US", {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  });
+const Rows = ({ list, money }) =>
+  list.map((l, i) => (
+    <div key={i}>
+      <dt>{l.text}</dt>
+      <dd>{money(l.amount)}</dd>
+    </div>
+  ));
+// A quote as the customer reads it, with its price, its terms and the form to accept it.
+function Quote({ d, money, busy, message, accept }) {
+  const { quote: q } = d;
+  if (q.state !== "open")
+    return (
+      <p>
+        {q.state === "accepted"
+          ? "Thank you. We will contact you to confirm your booking."
+          : q.state === "ended"
+            ? "This quote ended on " +
+              longDay(q.until) +
+              ". Ask the store for a new one."
+            : q.state === "changed"
+              ? "The store changed this quote. They will send you the new one."
+              : "This quote is not open any more. Look for a newer one in your email, or ask the store."}
+      </p>
+    );
+  return (
+    <>
+      {q.message && <p className="quoteNote">{q.message}</p>}
+      <div className="sum">
+        <dl>
+          <Rows list={d.rows} money={money} />
+        </dl>
+        <div className="sumTotal">
+          <b>Total</b>
+          <h2>{money(q.total)}</h2>
+        </div>
+        <dl>
+          {d.paid > 0 && (
+            <div>
+              <dt>Already paid</dt>
+              <dd>{money(d.paid)}</dd>
+            </div>
+          )}
+          <div>
+            <dt>To pay after you accept</dt>
+            <dd>{q.now > 0 ? money(q.now) : "Nothing yet"}</dd>
+          </div>
+          {q.deposit > 0 && (
+            <div>
+              <dt>Refundable security deposit</dt>
+              <dd>{money(q.deposit)}</dd>
+            </div>
+          )}
+        </dl>
+      </div>
+      <p>Good until {longDay(q.until)}.</p>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          const f = new FormData(e.currentTarget);
+          accept({ name: f.get("name"), accepted: !!f.get("accepted") });
+        }}
+      >
+        {q.terms && (
+          <>
+            <h2>Rental terms</h2>
+            <p className="quoteTerms">{q.terms}</p>
+          </>
+        )}
+        <label>
+          Type your full name
+          <input
+            name="name"
+            required
+            minLength={2}
+            maxLength={100}
+            autoComplete="name"
+          />
+        </label>
+        <label className="check">
+          <input type="checkbox" name="accepted" required />
+          {q.terms
+            ? "I accept this quote and the rental terms"
+            : "I accept this quote"}
+        </label>
+        {message}
+        <button className="primary" disabled={busy}>
+          {busy ? "Sending…" : "Accept quote"}
+        </button>
+      </form>
+      <p>
+        Want a change?{" "}
+        {d.email ? (
+          <>
+            Email <a href={"mailto:" + d.email}>{d.email}</a>
+          </>
+        ) : (
+          "Contact " + d.store + "."
+        )}
+      </p>
+    </>
+  );
+}
 export default function Balance() {
   const [d, set] = useState(null),
     [message, tell] = useState(""),
     [busy, wait] = useState(false),
     [link, keep] = useState(null),
-    [back, returned] = useState("");
+    [back, returned] = useState(""),
+    // They accepted the quote on this visit.
+    [accepted, took] = useState(false),
+    top = useRef();
   useEffect(() => {
     const q = new URLSearchParams(location.search),
       slug = q.get("store") || "",
@@ -39,11 +156,7 @@ export default function Balance() {
     keep(b);
     ask({ op: "balance", ...b }).then(set, (e) => tell(e.message));
   }, []);
-  const money = (v) =>
-    new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: d?.currency || "USD",
-    }).format(v / 100);
+  const money = (v) => currencyAmount(v, d?.currency || "USD");
   const due = d ? d.total - d.paid : 0,
     closed = d && ["Canceled", "Draft"].includes(d.status);
   async function pay(amount) {
@@ -59,6 +172,39 @@ export default function Balance() {
     }
     wait(false);
   }
+  async function accept(form) {
+    wait(true);
+    tell("");
+    const { round, total } = d.quote,
+      // The page begins with what happened, and that is where to read on.
+      done = (v) => {
+        set(v);
+        took(true);
+        setTimeout(() => top.current?.focus());
+      };
+    try {
+      done(await ask({ op: "accept", ...link, ...form, round, total }));
+    } catch (e) {
+      // It may have got through although the answer was lost.
+      const now = await ask({ op: "balance", ...link }).catch(() => null),
+        state = now?.quote?.state;
+      if (now && (now.status !== "Draft" || state === "accepted")) done(now);
+      // Over, or taken back: the page itself says so.
+      else if (now && state !== "open") set(now);
+      else tell(e.message);
+    }
+    wait(false);
+  }
+  const said = message && (
+    <p role="alert" ref={reveal}>
+      {message}{" "}
+      {d?.quote && (
+        <button type="button" onClick={() => location.reload()}>
+          Refresh
+        </button>
+      )}
+    </p>
+  );
   return (
     <main className="entry">
       <article className="balance">
@@ -74,43 +220,46 @@ export default function Balance() {
         {d && (
           <>
             <small>{d.store}</small>
-            <h1>Booking #{d.id}</h1>
-            <p>{spanText(d)}</p>
-            <div className="sum">
-              <dl>
-                {d.lines.map((l, i) => (
-                  <div key={i}>
-                    <dt>{lineText(l)}</dt>
-                  </div>
-                ))}
-                {d.missing.map((l, i) => (
-                  <div key={"m" + i}>
-                    <dt>Missing or broken: {lineText(l)}</dt>
-                    <dd>{money(l.qty * l.amount)}</dd>
-                  </div>
-                ))}
-                <div>
-                  <dt>Total</dt>
-                  <dd>{money(d.total)}</dd>
-                </div>
-                {d.paid > 0 && (
-                  <div>
-                    <dt>Paid</dt>
-                    <dd>{money(d.paid)}</dd>
+            <h1 ref={top} tabIndex={-1}>
+              {d.quote ? "Quote" : "Booking"} #{d.id}
+            </h1>
+            {accepted && !d.quote && d.status !== "Canceled" && (
+              <p role="status" className="payNote">
+                Your booking is reserved.
+              </p>
+            )}
+            {d.start && <p>{spanText(d)}</p>}
+            {d.quote ? (
+              <Quote {...{ d, money, busy, accept }} message={said} />
+            ) : (
+              <div className="sum">
+                <dl>
+                  <Rows list={d.rows} money={money} />
+                  {d.rows.length > 0 && (
+                    <div>
+                      <dt>Total</dt>
+                      <dd>{money(d.total)}</dd>
+                    </div>
+                  )}
+                  {d.paid > 0 && (
+                    <div>
+                      <dt>Paid</dt>
+                      <dd>{money(d.paid)}</dd>
+                    </div>
+                  )}
+                </dl>
+                {closed ? (
+                  <p>This booking is not open for payment.</p>
+                ) : due <= 0 ? (
+                  <h2>Paid in full. Thank you.</h2>
+                ) : (
+                  <div className="sumTotal">
+                    <b>Left to pay</b>
+                    <h2>{money(due)}</h2>
                   </div>
                 )}
-              </dl>
-              {closed ? (
-                <p>This booking is not open for payment.</p>
-              ) : due <= 0 ? (
-                <h2>Paid in full. Thank you.</h2>
-              ) : (
-                <div className="sumTotal">
-                  <b>Left to pay</b>
-                  <h2>{money(due)}</h2>
-                </div>
-              )}
-            </div>
+              </div>
+            )}
             {d.sign && (
               <SignAgreement
                 sign={{ slug: link.slug, id: link.id, key: link.key }}
@@ -131,17 +280,19 @@ export default function Balance() {
             {d.options.length > 0 && <Secure store={d.store} />}
             {!closed && due > 0 && !d.options.length && (
               <p>
-                Contact {d.email} to pay. This store is not taking card payments
-                online right now.
+                Contact {d.email || d.store} to pay. This store is not taking
+                card payments online right now.
               </p>
             )}
-            <small>
-              Questions? <a href={"mailto:" + d.email}>{d.email}</a>
-            </small>
+            {d.quote?.state !== "open" && d.email && (
+              <small>
+                Questions? <a href={"mailto:" + d.email}>{d.email}</a>
+              </small>
+            )}
           </>
         )}
-        {!d && !message && !back && <p role="status">Loading your booking…</p>}
-        {message && <p role="alert">{message}</p>}
+        {!d && !message && !back && <p role="status">Loading…</p>}
+        {d?.quote?.state !== "open" && said}
       </article>
     </main>
   );

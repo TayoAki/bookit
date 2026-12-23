@@ -352,11 +352,13 @@ export function deposit(s, o, products, customer) {
     ? Math.round((base * s.amount) / 10000)
     : base;
 }
-export function restriction(s, start, end, slot = {}) {
+// `today` is the store's own date where the server asks: in the evening in America it is
+// already tomorrow on the server's clock.
+export function restriction(s, start, end, slot = {}, today = date()) {
   const r = { ...slot, start, end };
   if (!start || !end || !(duration(r) > 0))
     return "Choose a valid rental period.";
-  if (billDays(r) < (s.minimum || 1) || start < date(s.lead || 0))
+  if (billDays(r) < (s.minimum || 1) || start < date(s.lead || 0, today))
     return "Check minimum days and advance notice.";
   if (
     slot.timed &&

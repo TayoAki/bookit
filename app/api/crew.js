@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { date, total } from "../lib.js";
 import { crewOf, hasLeg, legs } from "../stops.js";
+import { answersOf } from "../questions.js";
 // What a Crew member's screen is sent. Everything else about the business stays on the
 // server: hiding it in the page alone would still put it in their browser. The one amount
 // is what a customer still owes at the door.
@@ -85,13 +86,15 @@ export function crewView(d, { workspace, staff, route, files, texts }) {
         "area",
         "crew",
         "turn",
-        "question",
-        "answer",
         "note",
         "counted",
       ]),
       lines: o.lines.map((l) =>
         pick(l, ["id", "qty", "name", "unit", "service", "keep"]),
+      ),
+      // Without what an answer added to the price.
+      answers: answersOf(o, d.settings).map((a) =>
+        pick(a, ["q", "ask", "kind", "text", "files", "later"]),
       ),
       fields: (o.fields || []).filter((f) => f.show?.includes("Packing slip")),
       missing: (o.missing || []).map((m) =>

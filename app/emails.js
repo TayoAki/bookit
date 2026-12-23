@@ -39,7 +39,10 @@ const days = (value, min, max, text) => ({
 });
 
 // In the order a customer gets them. `offer` marks the ones that ask for business: they
-// start off, need permission in some countries and carry an unsubscribe link.
+// start off, need permission in some countries and carry an unsubscribe link. Those with
+// `joined` go only to people who said yes to offers themselves, in every country: the
+// company that sends Relay's email asks for that, and all stores share one account there.
+// `why` tells someone why they got it, where the usual sentence is not true.
 export const emailKinds = {
   welcome: {
     name: "Welcome",
@@ -57,6 +60,46 @@ export const emailKinds = {
       "Thank you for joining our list. We will write when there is something worth knowing: new items, open dates and offers.",
     ],
   },
+  asked: {
+    name: "Quote request received",
+    group: 0,
+    when: "When a customer asks for a quote",
+    fields: booking,
+    subject: "We got your quote request",
+    body: [
+      "Hi {first_name},",
+      "Thank you for asking {store_name} for a quote. We will check your dates and write back with a price. Nothing is booked yet.",
+    ],
+  },
+  cart: {
+    name: "Unfinished booking",
+    group: 0,
+    offer: true,
+    when: "To someone who asked at checkout for a link to their cart and did not book",
+    timing: {
+      hours: {
+        value: 3,
+        min: 1,
+        max: 48,
+        unit: "hours",
+        text: "after they leave",
+      },
+    },
+    fields: {
+      first_name: booking.first_name,
+      store_name: booking.store_name,
+      store_email: booking.store_email,
+      event_day: booking.event_day,
+      items: booking.items,
+    },
+    why: "You get this because you ticked the box at checkout to be sent your cart.",
+    hint: "While this email is on, checkout shows a box your customer can tick to get it. Relay keeps nothing about people who do not tick it.",
+    subject: "Your cart at {store_name}",
+    body: [
+      "Hi {first_name},",
+      "You asked us to send you the cart you were filling. Nothing is booked or held for you yet.",
+    ],
+  },
   quote: {
     name: "Quote follow-up",
     group: 0,
@@ -71,7 +114,7 @@ export const emailKinds = {
     body: [
       "Hi {first_name},",
       "We are checking in about your quote. It is open until {quote_until}.",
-      "We have just sent it to you again in a separate email, with a button to accept it. Is there a question, or something to change? Reply to this email.",
+      "Is there a question, or something to change? Reply to this email.",
     ],
   },
   requested: {
@@ -228,6 +271,38 @@ export const emailKinds = {
       "You still have {rain_amount} to use with {store_name}. Choose a new date before {rain_until}.",
     ],
   },
+  again: {
+    name: "Book again",
+    group: 3,
+    offer: true,
+    joined: true,
+    when: "Before the same time next year, to people on your email list who have not booked yet",
+    timing: {
+      weeks: {
+        value: 6,
+        min: 2,
+        max: 20,
+        unit: "weeks",
+        text: "before the same date a year later",
+      },
+    },
+    // Events that come once.
+    skip: "wedding, funeral, memorial service, celebration of life, baby shower, gender reveal",
+    fields: {
+      first_name: booking.first_name,
+      customer_name: booking.customer_name,
+      store_name: booking.store_name,
+      store_email: booking.store_email,
+      items: booking.items,
+      last_event: "Last year’s day",
+      next_event: "Same day this year",
+    },
+    subject: "Is {last_event} coming around again?",
+    body: [
+      "Hi {first_name},",
+      "Last year you rented from {store_name}. If you are planning it again, now is a good time to book: {next_event} is still open for the items below.",
+    ],
+  },
   canceled: {
     name: "Booking canceled",
     group: 4,
@@ -235,6 +310,17 @@ export const emailKinds = {
     fields: booking,
     subject: "Booking #{booking_number} is canceled",
     body: ["Hi {first_name},", "Your booking has been canceled."],
+  },
+  refused: {
+    name: "Quote request declined",
+    group: 4,
+    when: "When you decline a quote request",
+    fields: booking,
+    subject: "About your request for {event_day}",
+    body: [
+      "Hi {first_name},",
+      "Thank you for asking us. We cannot take this one.",
+    ],
   },
   lapsed: {
     name: "Hold ended",
@@ -266,8 +352,35 @@ export const emailKinds = {
     subject: "Rain check applied to booking #{booking_number}",
     body: ["Hi {first_name},", "We used your rain check for this booking."],
   },
+  // One email to many people, written on the Announcements tab.
+  news: {
+    name: "Announcement",
+    hidden: true,
+    offer: true,
+    joined: true,
+    when: "One email to people on your list",
+    fields: {
+      first_name: booking.first_name,
+      store_name: booking.store_name,
+      store_email: booking.store_email,
+    },
+    why: "You get this because you signed up for our emails.",
+    subject: "News from {store_name}",
+    body: ["Hi {first_name},", ""],
+  },
   // Not on the Emails page: these answer something a person just did, so they have no
   // switch, and the store follows up the last one in person.
+  quoted: {
+    name: "Quote",
+    hidden: true,
+    always: true,
+    fields: booking,
+    subject: "Your quote for {event_day}",
+    body: [
+      "Hi {first_name},",
+      "Here is your quote. Look it over and accept it with the button below.",
+    ],
+  },
   link: {
     name: "Payment link",
     hidden: true,
@@ -341,6 +454,7 @@ export function emailSetup(w, kind) {
     ...(own.subject ? { subject: own.subject, body: own.body } : {}),
     edited: !!own.subject,
     timing,
+    ...(known.skip ? { skip: own.skip ?? known.skip } : {}),
     on: known.offer
       ? !!own.on
       : !!known.always || (w.prefs?.notify !== false && (own.on ?? true)),
@@ -575,6 +689,47 @@ export function signupView(w) {
     consent: consentText(w.data.settings.name),
   };
 }
+// Hours a store can choose, as people say them.
+export const hourText = (h) =>
+  h % 24 === 0
+    ? "midnight"
+    : h === 12
+      ? "noon"
+      : (h % 12) + (h < 12 ? " AM" : " PM");
+// Who an announcement goes to, in words. Everyone in it signed up for offers.
+export function audienceText(d, a) {
+  if (a?.who !== "customers") return "Everyone who signed up";
+  const things = [
+    ...(a.items || [])
+      .map((id) => d.products.find((p) => p.id === id)?.name)
+      .filter(Boolean),
+    ...(a.categories || []),
+  ];
+  return (
+    "Past customers who signed up" +
+    (things.length ? ", who rented " + things.join(" or ") : "") +
+    (a.months
+      ? ", with no booking for " +
+        a.months +
+        (a.months === 1 ? " month" : " months")
+      : "")
+  );
+}
+// The box at checkout to be sent a link to this cart, or null when the store does not send
+// one. `from` is who writes, which Canada wants said with the address.
+export function cartView(w) {
+  const { on, timing } = emailSetup(w, "cart");
+  if (!on || storeStop(w)) return null;
+  return {
+    hours: timing.hours,
+    from:
+      w.data.settings.name +
+      (countryName(w.config.country) === "Canada"
+        ? ", " + w.config.address
+        : ""),
+  };
+}
+export const cartText = "If I do not finish, email me a link to this cart";
 export const validEmail = (v) =>
   typeof v === "string" &&
   v.length <= 150 &&

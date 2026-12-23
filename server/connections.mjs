@@ -13,6 +13,7 @@ import {
 } from "./db.mjs";
 import { notifyOwners } from "./jobs.mjs";
 import { domain } from "./domains.mjs";
+import { card as email } from "./sending.mjs";
 
 // The cards by kind, in the order of the page. There are two sorts.
 // One lives here, for owners only:
@@ -31,7 +32,10 @@ export const cards = {
   get domain() {
     return domain;
   },
-  // Places for the email domain, quickbooks and visitors.
+  get email() {
+    return email;
+  },
+  // Places for quickbooks and visitors.
 };
 const rowOf = (c, space, kind) =>
   cards[kind].row ? cards[kind].row(c, space) : row(c, space, kind);

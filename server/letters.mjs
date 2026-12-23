@@ -13,6 +13,8 @@ import {
   total,
 } from "../app/lib.js";
 import { place } from "../app/areas.js";
+import { answersOf } from "../app/questions.js";
+import { cartHash } from "../app/cart.js";
 import {
   emailHtml,
   emailKinds,
@@ -30,16 +32,51 @@ export const money = (w, amount) =>
   (w.data.settings.currency || "USD") +
   " " +
   (Math.abs(amount) / 100).toFixed(2);
+// What an order costs beside its items, delivery and tax, one line each, so that the lines
+// explain the total.
+export const charges = (w, o) =>
+  (o.extras || [])
+    .filter((l) => !l.section && l.amount)
+    .map(
+      (l) =>
+        (l.answer || l.qty === 1 ? "" : l.qty + " × ") +
+        l.name +
+        " · " +
+        money(w, l.qty * l.amount),
+    );
+// What the customer answered at checkout, for the store's owners, one line each.
+export const answerFacts = (w, o) =>
+  answersOf(o).map((a) => {
+    const line = (o.extras || []).find((l) => l.answer === a.q);
+    return a.kind === "Photo"
+      ? a.ask +
+          " " +
+          a.text +
+          (a.files?.length ? ", see them in Relay" : "") +
+          (a.later && a.files?.length ? ", more will be sent later" : "")
+      : a.ask +
+          " " +
+          a.text +
+          (line ? " (" + money(w, line.qty * line.amount) + ")" : "");
+  });
+// Nothing is booked yet while the customer has only asked or been sent a price.
+const called = (o) =>
+  o.declined || (o.status === "Draft" && o.asked && !o.quote && !o.agreement)
+    ? "Quote request"
+    : o.status === "Draft" && (o.quote || o.agreement)
+      ? "Quote"
+      : "Booking";
 // What a booking is, for emails: when, what and where. `back` is for emails about bringing
-// things back, which leave out what the customer keeps.
+// things back, which leave out what the customer keeps and what was charged.
 export function facts(w, o, back) {
   const s = w.data.settings;
   return [
-    "Booking #" + o.id,
+    called(o) + " #" + o.id,
     spanText(o),
     ...o.lines
       .filter((l) => !back || !returnable(o) || comesBack(l))
       .map(lineText),
+    ...(back ? [] : charges(w, o)),
     where(s, o),
   ]
     .filter(Boolean)
@@ -90,7 +127,11 @@ export const payButton = (w, o) =>
 export const own = (w) => !!w.domain && w.plan !== "Starter";
 export const home = (w) =>
   own(w) ? "https://" + w.domain : process.env.RELAY_ORIGIN;
+// Whether customers can open the store: a button that leads there is no use while it is offline.
+export const online = (w) => w.config.published !== false;
 export const storeLink = (w) => home(w) + (own(w) ? "/" : "/?store=" + w.slug);
+// Opens the store with these items in the cart. `via` is the email it stands in.
+export const cartLink = (w, cart, via) => storeLink(w) + cartHash(cart, via);
 
 // The store's clock: its date today and minutes since midnight.
 export function clock(w, at = Date.now()) {
@@ -116,6 +157,17 @@ export function opening(w, at = Date.now()) {
   if (minute >= from * 60 && minute < to * 60) return null;
   return new Date(at + ((from * 60 - minute + 1440) % 1440) * 60000);
 }
+// The moment it is `hour` o'clock on a day where the store is.
+export function momentIn(w, day, hour) {
+  const wanted = Date.parse(day + "T00:00:00Z") + hour * 3600000;
+  let at = wanted;
+  // Twice: the first guess can fall on the other side of a change of the clocks.
+  for (let n = 0; n < 2; n++) {
+    const { today, minute } = clock(w, at);
+    at += wanted - Date.parse(today + "T00:00:00Z") - minute * 60000;
+  }
+  return new Date(at);
+}
 
 const dayText = (v, options) =>
   new Date(v + "T12:00:00Z").toLocaleDateString("en-US", {
@@ -124,6 +176,8 @@ const dayText = (v, options) =>
   });
 export const longDay = (v) =>
   dayText(v, { month: "long", day: "numeric", year: "numeric" });
+export const eventDay = (v) =>
+  dayText(v, { weekday: "long", month: "long", day: "numeric" });
 export function emailValues(w, o, person = {}) {
   const s = w.data.settings,
     name = String(person.name || "").trim();
@@ -143,11 +197,7 @@ export function emailValues(w, o, person = {}) {
   return {
     ...known,
     booking_number: String(o.id),
-    event_day: dayText(o.start, {
-      weekday: "long",
-      month: "long",
-      day: "numeric",
-    }),
+    event_day: eventDay(o.start),
     start: moment(o.start, o.fromTime),
     end: moment(o.end, o.toTime),
     items: o.lines.map(lineText).join(", "),
@@ -168,6 +218,7 @@ export function letter(
     o,
     person,
     values,
+    note,
     lines = [],
     list,
     button,
@@ -192,9 +243,11 @@ export function letter(
       .filter(Boolean)
       .join(", "),
     why =
+      known.why ||
       "You get this because you rented from us, asked us about a rental or signed up for our emails.";
   const text = [
     emailText(body, fill),
+    note,
     said.join("\n"),
     list?.rows.length && [list.title, ...list.rows].join("\n- "),
     button && button.label + ": " + button.url,
@@ -220,6 +273,7 @@ export function letter(
 <tr><td style="padding:20px 28px;border-bottom:1px solid #e8ecf1;${font}font-size:18px;line-height:1.3;font-weight:700;color:#17202e">${logo ? `<img src="${esc(logo)}" alt="${esc(s.name)}" height="40" style="display:block;height:40px;max-width:220px;border:0">` : esc(s.name)}</td></tr>
 <tr><td style="padding:26px 28px 12px;${font}font-size:16px;line-height:1.55;color:#17202e">
 ${emailHtml(body, fill)}
+${note ? `<p style="margin:0 0 16px">${links(note)}</p>` : ""}
 ${said.length ? `<p style="margin:0 0 16px;font-weight:700">${rows(said)}</p>` : ""}
 ${list?.rows.length ? `<p style="margin:0 0 6px;font-weight:700">${esc(list.title)}</p><ul style="margin:0 0 18px;padding-left:22px">${list.rows.map((v) => `<li style="margin:0 0 6px">${esc(v)}</li>`).join("")}</ul>` : ""}
 ${button ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:4px 0 20px"><tr><td style="background:${accent};border-radius:8px"><a href="${esc(button.url)}" style="display:inline-block;padding:13px 22px;${font}font-size:16px;font-weight:700;color:#ffffff;text-decoration:none">${esc(button.label)}</a></td></tr></table>` : ""}
@@ -238,13 +292,14 @@ const links = (v) =>
     .replaceAll("\n", "<br>");
 
 // Queues one email to a customer, if the store has that kind switched on. `key` makes it
-// go out once however often the worker looks, `due` holds it until then, and `force` is
-// for someone at the store pressing a button. Returns whether it was queued.
+// go out once however often the worker looks, `due` holds it until then, `force` is for
+// someone at the store pressing a button and `announcement` for one that goes to many.
+// Returns whether it was queued.
 export async function send(
   c,
   w,
   kind,
-  { o, person, email, key = token(), due, force, ...rest } = {},
+  { o, person, email, key = token(), due, force, announcement, ...rest } = {},
 ) {
   const known = emailKinds[kind];
   person ??= w.data.people.find((p) => p.id === o?.c);
@@ -265,7 +320,7 @@ export async function send(
   });
   return !!(
     await c.query(
-      "insert into jobs(id,space,recipient,subject,body,html,kind,customer,booking,offer,due,state) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,coalesce($11::timestamptz,now()),'queued') on conflict do nothing",
+      "insert into jobs(id,space,recipient,subject,body,html,kind,customer,booking,offer,due,announcement,state) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,coalesce($11::timestamptz,now()),$12,'queued') on conflict do nothing",
       [
         key,
         w.id,
@@ -278,6 +333,7 @@ export async function send(
         o?.id ?? null,
         !!known.offer,
         due || null,
+        announcement || null,
       ],
     )
   ).rowCount;

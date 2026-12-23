@@ -24,7 +24,7 @@ import {
   hash,
 } from "./db.mjs";
 import { notifyOwners } from "./jobs.mjs";
-import { money, payLink, send } from "./letters.mjs";
+import { clock, money, payLink, send } from "./letters.mjs";
 import { followUp, followUpEmail, offerProblem } from "./emails.mjs";
 import { bookQuoted, reprice } from "./booking.mjs";
 import { agreementPdf } from "./agreement-pdf.mjs";
@@ -40,7 +40,8 @@ import {
   webhookEvent,
 } from "./sign.mjs";
 
-const today = () => new Date().toISOString().slice(0, 10);
+// The day of a SignuDoc time, or today, on the store's own calendar.
+const dayOf = (w, at) => clock(w, at ? Date.parse(at) : Date.now()).today;
 const staffKinds = ["Owner", "Manager"];
 // Out for signature: SignuDoc may still record a signature (an expired one too, if
 // its deadline is extended there).
@@ -124,20 +125,28 @@ async function create(w, o, delivery, kind = "agreement") {
     metadata: { business: w.id, order: String(o.id), round },
     delivery,
     expiresInDays: days,
-    key: [key, w.id, o.id, round].join("-"),
+    // The emailed quote it takes the place of is part of what it is: if the customer
+    // accepts that one first, this envelope is voided and the next one must be another.
+    key: [
+      key,
+      w.id,
+      o.id,
+      round,
+      ...(quote && o.quote ? [o.quote.round, o.quote.status] : []),
+    ].join("-"),
   });
   return {
     envelope: env.id,
     signer: env.signers[0].id,
     delivery,
     status: "sent",
-    sentAt: today(),
+    sentAt: dayOf(w),
     checkedAt: Date.now(),
     round,
     kind,
     ...(quote
       ? {
-          validUntil: (env.expiresAt || "").slice(0, 10),
+          validUntil: env.expiresAt ? dayOf(w, env.expiresAt) : "",
           quoted: { total: total(o), deposit: o.deposit || 0 },
         }
       : {}),
@@ -212,8 +221,7 @@ async function apply(c, w, o, env) {
   const next = agreementStatus(env);
   if (rank(next) <= rank(a.status)) return false;
   a.status = next;
-  if (next === "signed")
-    a.signedAt = (env.completedAt || "").slice(0, 10) || today();
+  if (next === "signed") a.signedAt = dayOf(w, env.completedAt);
   if (next === "signed" && a.kind === "quote") await accept(c, w, o);
   if (next === "declined")
     a.reason = env.signers?.find((s) => s.declineReason)?.declineReason || "";
@@ -445,18 +453,67 @@ export async function agreement(req) {
         "A quote is already out or accepted.",
         409,
       );
+      need(!o.askDelivery, "Set the delivery price first.", 409);
       if (open(a)) await retire(a, "Replaced by a new quote");
-      const next = await create(w, o, "email", "quote");
-      await commit(
-        w.id,
-        o.id,
-        before,
-        (c, x, y) => {
-          replace(y, next);
-        },
-        "Quote sent",
-        actor,
-      );
+      // Only one quote can be accepted. The emailed one closes before this one goes out,
+      // and opens again if this one cannot be made.
+      const asWas = (y) => {
+        need(
+          y.quote?.status !== "accepted" || o.quote?.status === "accepted",
+          "The customer just accepted the emailed quote. Refresh this order.",
+          409,
+        );
+        need(
+          y.status === "Draft" && y.quote?.round === o.quote?.round,
+          "This order just changed. Refresh and try again.",
+          409,
+        );
+      };
+      const mark = (status, action) =>
+        commit(
+          w.id,
+          o.id,
+          before,
+          (c, x, y) => {
+            asWas(y);
+            y.quote.status = status;
+          },
+          action,
+          actor,
+        );
+      const emailed = o.quote?.status === "sent";
+      if (emailed) await mark("withdrawn", "Emailed quote closed");
+      let next;
+      try {
+        next = await create(w, o, "email", "quote");
+      } catch (e) {
+        if (emailed)
+          await mark("sent", "Emailed quote open again").catch(() =>
+            console.error("An emailed quote stayed closed", w.id, o.id),
+          );
+        throw e;
+      }
+      try {
+        await commit(
+          w.id,
+          o.id,
+          before,
+          (c, x, y) => {
+            asWas(y);
+            if (y.quote) y.quote.status = "withdrawn";
+            replace(y, next);
+          },
+          "Quote sent",
+          actor,
+        );
+      } catch (e) {
+        // Refused: nobody may sign it. After a fault the next try finds it again.
+        if (e.status)
+          await finish(next, "Not sent").catch(() =>
+            console.error("A quote could not be taken back", w.id, o.id),
+          );
+        throw e;
+      }
       return Response.json({ message: "Quote sent to the customer by email." });
     }
     if (b.op === "send") {

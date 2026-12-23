@@ -2,7 +2,7 @@
 // balance, final invoices, notices to the owners, and letting unpaid holds go.
 import { mail, audit } from "./db.mjs";
 import { dueNow, lineText, total } from "../app/lib.js";
-import { clock, money, opening, payLink, send } from "./letters.mjs";
+import { charges, clock, money, opening, payLink, send } from "./letters.mjs";
 // Emails the customer what they owe, with a way to pay it by card when the store takes
 // cards: the balance or, before anything is paid, the booking deposit that holds the date
 // (unless `whole`, once the balance itself is due). `force` is for someone at the store
@@ -86,6 +86,7 @@ export async function mailInvoices(c, w, d, finalBefore) {
         details: [
           doc.name,
           ...doc.order.lines.map(lineText),
+          ...charges(w, doc.order),
           ...(doc.order.missing || [])
             .filter((m) => m.amount)
             .map(

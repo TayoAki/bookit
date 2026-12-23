@@ -1,10 +1,12 @@
 // The Connections page: one card for each service outside Relay that a store can use. The
 // server (/connections) says which cards a store has and where each stands:
 // {cards: {texts: {state, line, …}}}. A card's own part is a component in `views`; it gets
-// its card as `v`, and act(op, more), which posts to the card and resolves to the reply.
+// its card as `v`, act(op, more), which posts to the card and resolves to the reply, and
+// change(card) for one that has a route of its own.
 import { useEffect, useRef, useState } from "react";
 import * as I from "lucide-react";
 import Domain from "./connections/domain";
+import EmailDomain from "./EmailDomain";
 const names = {
   texts: ["Texts", I.MessageSquare],
   domain: ["Your store's address", I.Globe],
@@ -12,8 +14,8 @@ const names = {
   quickbooks: ["QuickBooks", I.BookOpen],
   visitors: ["Visitor stats", I.ChartNoAxesColumn],
 };
-// Places for texts, email, quickbooks and visitors.
-const views = { domain: Domain };
+// Places for texts, quickbooks and visitors.
+const views = { domain: Domain, email: EmailDomain };
 const states = {
   off: ["Not set up", ""],
   waiting: ["In progress", ""],
@@ -113,7 +115,7 @@ function Card({ id, v, wanted, change, d, money, tell, go }) {
       {View && v.state !== "locked" && (
         <details open={open}>
           <summary>{v.state === "off" ? "Set up" : "Details"}</summary>
-          <View {...{ v, act, busy, error, d, money, tell, go }} />
+          <View {...{ v, act, busy, error, d, money, tell, go, change }} />
         </details>
       )}
     </article>

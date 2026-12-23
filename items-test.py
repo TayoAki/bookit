@@ -3,6 +3,7 @@ Crew role, through the running app. Runs with the core suite (verify.sh). The ar
 in operations-rules-test.mjs, and a captured deposit that pays for missing pieces is in
 payments-test.py."""
 import json, sys
+from zoneinfo import ZoneInfo
 
 exec(open("publishing.py").read().split("if __name__")[0])
 results = []
@@ -35,7 +36,8 @@ def refused(what, words, s, op, **kw):
 order = lambda oid: next(o for o in get(a, "/api")["orders"] if o["id"] == oid)
 item = lambda name: next(p for p in get(a, "/api")["products"] if p["name"] == name)
 public = lambda name: next(p for p in get(guest, path)["products"] if p["name"] == name)
-today = datetime.date.today()
+# The store's own today: a store is in New York unless its owner says otherwise.
+today = datetime.datetime.now(ZoneInfo("America/New_York")).date()
 day = lambda n: str(today + datetime.timedelta(days=n))
 emails = lambda who, like: sql(f"select body from jobs where space='{space}' and recipient='{who}' and (subject like '%{like}%' or body like '%{like}%') order by due desc limit 1")
 

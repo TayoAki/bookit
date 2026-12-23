@@ -5,7 +5,14 @@ import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import * as I from "lucide-react";
 import countries from "./countries.json";
-import { consentText, emailGroups, emailKinds, timingText } from "./emails";
+import {
+  consentText,
+  emailGroups,
+  emailKinds,
+  hourText,
+  timingText,
+} from "./emails";
+import Announcements, { Counting, resultText } from "./Announcements";
 import { SignupForm } from "./Signup";
 import Fold from "./Fold";
 const EmailEditor = dynamic(() => import("./EmailEditor"), { ssr: false });
@@ -40,13 +47,6 @@ const day = (v) =>
       hour: "numeric",
       minute: "2-digit",
     });
-// Hours a store can choose, as people say them.
-const hour = (h) =>
-  h % 24 === 0
-    ? "midnight"
-    : h === 12
-      ? "noon"
-      : (h % 12) + (h < 12 ? " AM" : " PM");
 
 // Where an email stands: words, a colour and, when there is one, the reason.
 function standing(m) {
@@ -244,8 +244,14 @@ export function OrderMessages({ order }) {
   );
 }
 
-const tabs = ["Automatic emails", "Sent", "Email list", "Sign-up form"];
-export default function Emails({ d, tell, open, go }) {
+const tabs = [
+  "Automatic emails",
+  "Announcements",
+  "Sent",
+  "Email list",
+  "Sign-up form",
+];
+export default function Emails({ d, tell, open, go, money }) {
   const [tab, turn] = useState(tabs[0]),
     [v, set] = useState(null),
     [error, fail] = useState(""),
@@ -286,7 +292,11 @@ export default function Emails({ d, tell, open, go }) {
     ) : (
       <p role="status">Loading…</p>
     );
-  const shared = { d, v, act, busy, tell, open, go, space };
+  const show = (k) => {
+      turn(k);
+      fail("");
+    },
+    shared = { d, v, act, busy, tell, open, go, space, money, show, ask };
   return (
     <>
       <div className="segments invTabs">
@@ -294,10 +304,7 @@ export default function Emails({ d, tell, open, go }) {
           <button
             key={k}
             className={tab === k ? "on" : ""}
-            onClick={() => {
-              turn(k);
-              fail("");
-            }}
+            onClick={() => show(k)}
           >
             {k}
           </button>
@@ -323,9 +330,10 @@ export default function Emails({ d, tell, open, go }) {
       )}
       {error && <div role="alert">{error}</div>}
       {tab === tabs[0] && <Automatic {...shared} write={write} />}
-      {tab === tabs[1] && <Sent {...shared} />}
-      {tab === tabs[2] && <People {...shared} />}
-      {tab === tabs[3] && <Signups {...shared} />}
+      {tab === tabs[1] && <Announcements {...shared} />}
+      {tab === tabs[2] && <Sent {...shared} />}
+      {tab === tabs[3] && <People {...shared} />}
+      {tab === tabs[4] && <Signups {...shared} />}
       {edit && (
         <EmailEditor
           key={edit}
@@ -341,7 +349,7 @@ export default function Emails({ d, tell, open, go }) {
   );
 }
 
-function Automatic({ v, act, busy, write, go, d }) {
+function Automatic({ v, act, busy, write, go, d, money }) {
   return (
     <>
       <article className="pad">
@@ -365,8 +373,9 @@ function Automatic({ v, act, busy, write, go, d }) {
           <fieldset className="sheet" disabled={!v.owner}>
             <legend>How your emails go out</legend>
             <p>
-              Customers see <b>{d.settings.name}</b> as the sender, and their
-              replies go to {d.settings.email || "your store email"}.
+              Customers see <b>{d.settings.name}</b>{" "}
+              {v.from ? "at " + v.from : "as the sender"}, and their replies go
+              to {d.settings.email || "your store email"}.
               {!d.settings.email && (
                 <button
                   type="button"
@@ -387,7 +396,7 @@ function Automatic({ v, act, busy, write, go, d }) {
                 <select name="from" defaultValue={v.hours.from}>
                   {Array.from({ length: 24 }, (_, h) => (
                     <option key={h} value={h}>
-                      {hour(h)}
+                      {hourText(h)}
                     </option>
                   ))}
                 </select>
@@ -397,7 +406,7 @@ function Automatic({ v, act, busy, write, go, d }) {
                 <select name="to" defaultValue={v.hours.to}>
                   {Array.from({ length: 24 }, (_, h) => (
                     <option key={h} value={h + 1}>
-                      {hour(h + 1)}
+                      {hourText(h + 1)}
                     </option>
                   ))}
                 </select>
@@ -433,7 +442,8 @@ function Automatic({ v, act, busy, write, go, d }) {
             <small>
               The law asks for your address at the foot of every offer. Your
               country decides who may get them
-              {v.country && ": in your case, " + v.rule}.
+              {v.country && ": in your case, " + v.rule}. Announcements and Book
+              again only go to people who signed up.
             </small>
             <label>
               Link to your review page
@@ -490,6 +500,11 @@ function Automatic({ v, act, busy, write, go, d }) {
                           : " (" + v.balanceDays + ")")}
                       .
                     </small>
+                    {v.results[k]?.sent > 0 && (
+                      <small>
+                        Last 12 months: {resultText(v.results[k], money)}
+                      </small>
+                    )}
                   </span>
                   <button onClick={() => write(k)}>
                     {v.owner ? "Edit" : "View"}
@@ -504,11 +519,13 @@ function Automatic({ v, act, busy, write, go, d }) {
         <small>
           An offer is an email that asks for business. Offers start switched
           off, carry an unsubscribe link, and nobody gets more than one a week
-          from you.
+          from you. The unfinished booking email is the exception, because they
+          asked for it.
           {v.stop && " " + v.stop} Payment links and invoices always go out. The
           emails for customers’ sign-in and passwords are under Settings.
         </small>
       </p>
+      <Counting />
     </>
   );
 }
@@ -560,7 +577,8 @@ function Sent({ v, open }) {
         </div>
       </div>
       <p>
-        {v.month.sent} sent in the last 30 days.
+        {v.month.sent} sent in the last 30 days. Announcements have their own
+        tab.
         {v.delivery &&
           !v.tracked &&
           " This server does not hear back about deliveries yet, so “Sent” is the last step you see."}

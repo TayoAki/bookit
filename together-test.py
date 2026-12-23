@@ -1,9 +1,10 @@
 """One business that uses it all at once, through the running app: an item with photos, a
 delivery priced by distance and left out of sales tax, two crews that each see their own
-stops and those files, a file the customer may open, and what is left of a person who is on
-the list twice. Each part has its own suite; this one is about where they meet. Runs with
+stops and those files, a file the customer may open, what is left of a person who is on the
+list twice, and a request for a quote that goes through all of it. Each part has its own suite; this one is about where they meet. Runs with
 the core suite (verify.sh)."""
 import json, shutil, sys, tempfile
+from zoneinfo import ZoneInfo
 
 exec(open("publishing.py").read().split("if __name__")[0])
 results = []
@@ -53,7 +54,8 @@ def js(code, value=None):
     return json.loads(out.stdout)
 
 
-day = lambda n: str(datetime.date.today() + datetime.timedelta(days=n))
+# The store's own today: a store is in New York unless its owner says otherwise.
+day = lambda n: str(datetime.datetime.now(ZoneInfo("America/New_York")).date() + datetime.timedelta(days=n))
 staff = lambda s=None: get(s or a, "/api")
 order = lambda oid, s=None: next((o for o in staff(s)["orders"] if o["id"] == oid), None)
 item = lambda name: next(p for p in staff()["products"] if p["name"] == name)
@@ -173,6 +175,94 @@ owner("erase", id=first)
 check("erasing the person takes the files of both records, and nobody else's", sql(kept) == "1" and sees(a, other) == 200 and [sees(a, v) for v in (setup, damage, scratch, private)] == [404] * 4, sql(kept))
 check("the photos of the item stay", sees(guest, cover) == 200)
 check("and the report is the same", js("return figures.taxReport(v, { group: 'Postal code' })", staff())["lines"] == report["lines"])
+
+# ------------------------------------------------------------------ A quote for a place too far to price
+QUESTIONS = [{"id": "yard", "ask": "Show us the yard", "kind": "Photo", "when": "Delivery", "required": True},
+             {"id": "stairs", "ask": "Are there stairs?", "kind": "Yes or no", "when": "Delivery", "charge": {"amount": 2500}}]
+# One delivery went out today already.
+owner("settings", name="All Together", email=email, open=True, minimum=1, lead=0, amount=0, deliveryFee=1500, taxRate="7.125", taxDelivery="no", accounts="Optional", registration=True,
+      delivery=True, quotes="Beside", questions=json.dumps(QUESTIONS), limit=json.dumps({"counts": "Deliveries", "day": 2}), **{"day" + str(i): True for i in range(7)})
+s = staff()["settings"]
+check("saving the checkout keeps the crews and the price by distance", s["miles"]["base"] == 2500 and [c["name"] for c in s["crews"]] == ["Van 1", "Van 2"] and s["taxDelivery"] is False, s)
+sam, mail = new(), "sam" + email
+code, body = call(sam, "register", path, email=mail, name="Sam Hill", password=pw, consent="on")
+assert code == 200, body
+r = sam.post(url + "/files?store=" + prefix, data=fixture("phone.jpg"), headers={"Content-Type": "application/octet-stream", "purpose": "answer"})
+yard = r.json()["id"]
+form = dict(lines=[dict(next(p for p in get(sam, path)["products"] if p["name"] == "Castle"), qty=1)], start=day(0), end=day(1), name="Sam Hill", email=mail,
+                  delivery=True, address="1 Ocean Dr, Miami Beach, FL 33139", zip="33139", charges=2500, answers=[{"q": "yard", "value": {"ids": [yard]}}, {"q": "stairs", "value": "Yes"}])
+code, body = call(sam, "request", path, **form)
+check("a booking from there is refused, and the photo is still free", code == 400 and "33139" in body["error"], (code, body))
+before = js("return [figures.taxReport(v, { group: 'Postal code' }).lines, Object.fromEntries(figures.customerValues(v))]", staff())
+code, body = call(sam, "request", path, quote=True, **form)
+qid = body["receipt"]
+o = order(qid)
+check("a request for a quote goes through, with the photo and the charge", code == 200 and o["status"] == "Draft" and o["askDelivery"] and total(o) == 18000 + 2500 + js("return Math.round(v)", (18000 + 2500) * 0.07125), (code, o))
+after = js("return [figures.taxReport(v, { group: 'Postal code' }).lines, Object.fromEntries(figures.customerValues(v))]", staff())
+who = str(o["c"])
+check("no report and no customer's value counts it yet", after[0] == before[0] and (after[1].get(who) or {"spent": 0})["spent"] == 0 and (after[1].get(who) or {"bookings": 0})["bookings"] == 0, (after[0], after[1].get(who)))
+check("no crew has it, the office opens its photo and so does the customer", [order(qid, v) for v in (one, two, any_)] == [None] * 3 and [sees(v, yard) for v in (one, two, guest, a, sam)] == [404, 404, 404, 200, 200], [sees(v, yard) for v in (one, two, guest, a, sam)])
+owner("order", **{**o, "extras": [], "answers": [], "fee": 25000, "feeName": "Delivery", "draft": True})
+link = owner("sendQuote", id=qid)["quoteLink"].split("#")[1].split(".")
+price = 18000 + 2500 + 1461 + 25000
+check("priced by hand it is sent, the delivery without sales tax", order(qid)["quote"]["total"] == price, (order(qid)["quote"], price))
+answer = guest.post(url + "/pay", json=dict(op="accept", slug=prefix, id=qid, key=link[1], name="Sam Hill", accepted=True, round=1, total=price))
+o = order(qid)
+check("the customer accepts it from the email", answer.ok and o["status"] == "Reserved" and total(o) == price, answer.text[:300])
+check("then the crew that gets new jobs has it, with the photo and what was said", order(qid, one) and not order(qid, two) and [sees(one, yard), sees(two, yard)] == [200, 404] and
+      {v["ask"]: v["text"] for v in order(qid, one)["answers"]} == {"Show us the yard": "1 photo", "Are there stairs?": "Yes"} and "2500" not in json.dumps(order(qid, one)), order(qid, one))
+owner("assign", jobs=[{"id": qid, "leg": "out", "crew": van2}, {"id": qid, "leg": "back", "crew": van2}])
+check("and the photo goes with the job to the other", [sees(one, yard), sees(two, yard)] == [404, 200])
+check("the store page says the day is full and no more", get(guest, path)["limit"]["full"] == [day(0)] and "Van" not in guest.get(url + path).text and "Hill" not in guest.get(url + path).text, get(guest, path)["limit"])
+lines = js("return figures.taxReport(v, { group: 'Postal code' }).lines", staff())
+check("the reports have it now, stairs taxed and delivery not", lines["delivery"]["untaxed"] == before[0]["delivery"]["untaxed"] + 25000 and lines["taxable"] == before[0]["taxable"] + 20500 and lines["tax"] == before[0]["tax"] + 1461, (before[0], lines))
+owner("status", id=qid, status="Canceled")
+owner("erase", id=o["c"])
+check("erasing the person takes the photo and the answers", sees(a, yard) == 404 and "Are there stairs?" not in json.dumps(order(qid).get("answers") or []), order(qid).get("answers"))
+
+# ------------------------------------------------------------------ A year later: who is written to again, and who is not
+# Four people of a year ago said yes to offers. One had a wedding, says an answer; one's day
+# has all the jobs the store takes; one's crew still has the order on its list.
+sql(f"""update spaces set plan='Pro',config=config||'{{"address":"1 Depot Rd, St. Petersburg, FL"}}',emails='{{"kinds":{{"again":{{"on":true}}}},"hours":{{"from":0,"to":24}}}}',
+      data=jsonb_set(core_load(id,data),'{{settings,limit}}','{{"counts":"Bookings","back":false,"day":1,"slot":null,"minutes":60,"dates":[]}}') where id='{space}'""")
+AGO = 364 - 42
+for n, (name, days, more) in enumerate((("Wed", AGO, {"answers": [{"ask": "What is the occasion?", "kind": "Short text", "value": "Our wedding", "text": "Our wedding"}]}), ("Full", AGO + 1, {}), ("Yes", AGO + 2, {}), ("Paid", AGO + 3, {}))):
+    owner("customer", name=name, email=f"{name.lower()}@again.example")
+    c = next(p["id"] for p in staff()["people"] if p["name"] == name)
+    record = json.dumps({"__payments": True, "__lines": True, "delivery": False, "note": "", "handoffs": [], "created": day(-days - 9), **more}).replace("'", "''")
+    line = json.dumps({"id": item("Castle")["id"], "basis": "Daily"})
+    sql(f"""insert into orders(space,id,position,record,customer,f_status,f_start,f_end,f_paid,f_tax,f_deposit,f_held,f_discount) values('{space}',{900 + n},{-900 - n},'{record}',{c},'Returned','{day(-days)}','{day(-days + 1)}',0,0,0,0,0);
+      insert into booking_lines(space,booking,seq,product,record,f_qty,f_rate,f_name) values('{space}',{900 + n},1,{item("Castle")["id"]},'{line}',1,18000,'Castle');
+      insert into contacts(space,email,consent,source) values('{space}','{name.lower()}@again.example',now(),'Sign-up form')""")
+owner("order", c=lee, start=day(42 - 1), end=day(42), lines=castles)
+offered = lambda: sql(f"select string_agg(recipient,' ' order by recipient) from jobs where space='{space}' and kind='again'")
+subprocess.run(["node", "server/worker.mjs", "--once"], capture_output=True, timeout=300, env={**os.environ, "RELAY_RUNTIME": "1"})
+check("nobody is written to about a wedding, or about a day that is full", offered() == "paid@again.example yes@again.example", offered())
+sql(f"update jobs set state='sent',sent=now()-interval '2 days' where space='{space}' and kind='again'")
+owner("order", c=next(p["id"] for p in staff()["people"] if p["name"] == "Yes"), start=day(0), end=day(1), lines=castles, delivery=True, address="1 Any St 33702", over=True)
+led = next(o for o in staff()["orders"] if o.get("led"))
+owner("assign", jobs=[{"id": led["id"], "leg": "out", "crew": van1}])
+check("the booking that follows is the email's, which the office sees and the crew does not", led["led"]["kind"] == "again" and order(led["id"], one) and "led" not in order(led["id"], one), order(led["id"], one))
+got = get(a, "/emails")["results"]["again"]
+check("with its total, tax and delivery included, as everywhere else", got["booked"] == 1 and got["money"] == total(order(led["id"])), (got, total(order(led["id"]))))
+sql(f"insert into carts(space,email,cart) values('{space}','paid@again.example','{{}}')")
+owner("erase", id=next(p["id"] for p in staff()["people"] if p["name"] == "Paid"))
+check("erasing someone erases the cart they left", sql(f"select count(*) from carts where space='{space}'") == "0")
+
+# ------------------------------------------------------------------ The unfinished booking at the store's own address
+own = f"rent.{prefix}.com"
+slug = sql(f"select slug from spaces where id='{space}'")
+sql(f"""update spaces set domain='{own}',emails=jsonb_set(emails,'{{kinds,cart}}','{{"on":true}}') where id='{space}';
+  insert into store_domains(space,host,state,proof,live) values('{space}','{own}','live',now(),now())""")
+keep = lambda origin: requests.post(url + "/list", json=dict(op="cart", slug=slug, email="left@again.example", lines=[{"id": item("Castle")["id"], "qty": 1}], start=day(90), end=day(91)), headers={"Host": own, "Origin": origin})
+r = keep("https://evil.example")
+check("another website cannot leave a cart there", r.status_code == 403 and sql(f"select count(*) from carts where space='{space}'") == "0", r.text)
+r = keep("https://" + own)
+sql(f"update carts set changed=now()-interval '4 hours' where space='{space}'")
+subprocess.run(["node", "server/worker.mjs", "--once"], capture_output=True, timeout=300, env={**os.environ, "RELAY_RUNTIME": "1"})
+body = sql(f"select body from jobs where space='{space}' and kind='cart' and recipient='left@again.example'")
+check("the box at checkout works there, and the link in the email leads back there", r.status_code == 200 and f"https://{own}/#cart={item('Castle')['id']}x1&start={day(90)}" in body and os.environ.get("RELAY_ORIGIN", url) + "/unsubscribe" in body, (r.text, body))
+sql(f"update spaces set domain=null where id='{space}'; delete from store_domains where space='{space}'")
 
 # ------------------------------------------------------------------ One way of writing it on every screen
 shown = js("return [[4900, 'USD'], [4950, 'USD'], [0, 'USD'], [123400, 'EUR']].map(([v, currency]) => areas.cash({ currency }, v))")

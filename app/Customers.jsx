@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { customerValues } from "./figures";
 import { rainCheck } from "./lib";
+import { quoteText } from "./quotes";
 // Made once: a list of thousands of customers is drawn again on every click.
 const dayText = new Intl.DateTimeFormat("en-US", {
     month: "short",
@@ -75,7 +76,7 @@ export function OrderHistory({ orders, id, ids, labels, money, open }) {
           onClick={() => open(o)}
         >
           <span>
-            #{o.id} · {day(o.start)} · {labels[o.status]}
+            #{o.id} · {day(o.start)} · {quoteText(o) || labels[o.status]}
             {rainCheck(o) > 0 && " · Rain check " + money(rainCheck(o))}
             {o.c !== id && " · on another record"}
           </span>
