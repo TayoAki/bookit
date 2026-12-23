@@ -1,4 +1,9 @@
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHmac,
+  randomBytes,
+} from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { local } from "./db.mjs";
 function key() {
@@ -35,3 +40,6 @@ export function reveal(id, value) {
   c.setAuthTag(b.subarray(12, 28));
   return Buffer.concat([c.update(b.subarray(28)), c.final()]).toString();
 }
+// The same mark for the same value, to find it again without keeping it.
+export const imprint = (value) =>
+  createHmac("sha256", key()).update(value).digest("hex");

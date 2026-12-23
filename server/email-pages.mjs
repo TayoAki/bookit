@@ -17,6 +17,7 @@ import {
 import { valid, scope } from "./commercial.mjs";
 import { contact, ensureContact, join, leave, people } from "./contacts.mjs";
 import {
+  clock,
   emailValues,
   eventDay,
   hoursOf,
@@ -101,7 +102,10 @@ async function overview(c, w, s) {
     paused: !!paused,
     signup: { popup: false, footer: false, coupon: "", ...SIGNUP, ...signup },
     coupons: coupons(w)
-      .map((v) => ({ name: v.name, text: couponText(w.data, v.name) }))
+      .map((v) => ({
+        name: v.name,
+        text: couponText(w.data, v.name, clock(w).today),
+      }))
       .filter((v) => v.text),
     noCodes: !!w.data.settings.noCodes,
     zone: w.prefs.zone || "America/New_York",
@@ -304,7 +308,7 @@ function example(w, kind, o, b) {
     link = (label) => ({ label, url: process.env.RELAY_ORIGIN + "/#preview" }),
     { balance } = emailValues(w, o),
     code = w.emails.signup?.coupon,
-    offer = couponText(w.data, code),
+    offer = couponText(w.data, code, clock(w).today),
     left = "Left to pay: " + balance;
   return {
     values: {
@@ -581,7 +585,7 @@ export async function emailsPost(req) {
           need(!stop, stop, 409);
         }
         need(
-          !coupon || couponText(w.data, coupon),
+          !coupon || couponText(w.data, coupon, clock(w).today),
           "That coupon cannot be used now. Choose another.",
           409,
         );
@@ -720,7 +724,7 @@ async function signup(b) {
         !w.suspended &&
         valid(w) &&
         w.config.published !== false &&
-        signupView(w);
+        signupView(w, clock(w).today);
     need(form, "This store is not taking sign-ups right now.", 409);
     // People do not see this field, so whoever filled it in is a robot.
     if (!b.website)

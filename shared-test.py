@@ -122,9 +122,12 @@ check("another customer keeps everything", found()[other]["address"] == "5 Elm S
 
 # ------------------------------------------------------------------ Connections
 r = a.get(url + "/connections")
-check("an owner opens Connections, which is empty for now", r.json() == {"space": space, "cards": {}} and r.headers["Cache-Control"] == "no-store", r.text)
-check("and has no menu item for it yet", "connections" not in get(a, "/api")["workspace"])
-check("a card that is not there is refused", call(a, "connect", "/connections", card="texts")[0] == 400)
+check("an owner opens Connections, with the only card this server has", r.json()["space"] == space and list(r.json()["cards"]) == ["texts"] and r.headers["Cache-Control"] == "no-store", r.text)
+check("and finds it in the menu, with nothing wrong", get(a, "/api")["workspace"].get("connections") == {"trouble": []})
+check("a card that is not there is refused", call(a, "connect", "/connections", card="fax")[0] == 400)
+check("without keys from Intuit there is no QuickBooks, for nobody and at no address", [f().status_code for f in (
+    lambda: a.get(url + "/quickbooks"), lambda: a.post(url + "/quickbooks", json={"op": "connect", "space": space}),
+    lambda: a.get(url + "/quickbooks/return?code=x&state=y", allow_redirects=False), lambda: guest.get(url + "/quickbooks"))] == [404] * 4)
 check("so is another site", a.post(url + "/connections", json={"op": "x"}, headers={"Origin": "https://example.invalid"}).status_code == 403)
 check("and a visitor", guest.get(url + "/connections").status_code == 401)
 sql(f"update spaces set plan='Pro' where id='{space}'")

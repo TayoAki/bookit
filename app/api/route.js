@@ -36,7 +36,8 @@ import {
 import { onRequested, onReserved } from "../../server/booking.mjs";
 import { booked } from "../../server/carts.mjs";
 import { credit } from "../../server/results.mjs";
-import { attention } from "../../server/connections.mjs";
+import { attention, row } from "../../server/connections.mjs";
+import { forgetCustomers, known } from "../../server/quickbooks.mjs";
 import {
   contact,
   forgetContacts,
@@ -46,6 +47,21 @@ import {
   standing,
 } from "../../server/contacts.mjs";
 import { welcome } from "../../server/emails.mjs";
+import { counting, counts } from "../../server/stats.mjs";
+import {
+  agreeByStaff,
+  agreeOnline,
+  consentOf,
+  consentWords,
+  forgetTexts,
+  mayText,
+  numberOf,
+  refuse,
+  STOPPED,
+  tickedNumber,
+  typedNumber,
+} from "../../server/texts.mjs";
+import { onwayView } from "../../server/text-pages.mjs";
 import {
   base,
   distance,
@@ -123,6 +139,7 @@ import {
   answerLines,
   answersOf,
   cleanQuestions,
+  hiddenAnswer,
   questionsOf,
   readAnswers,
   sampleAnswers,
@@ -137,6 +154,7 @@ import {
   placesOf,
   takeAnyway,
 } from "../limit";
+import { phoneText } from "../phone";
 import { contractKinds } from "../contract";
 export const dynamic = "force-dynamic";
 // More quote requests than this in a day, and the owners get one email about all the rest.
@@ -935,6 +953,8 @@ function mutate(d, b, publicOrder, user) {
           : undefined,
       checkPlace,
       rush: slot.rush,
+      // The customer sent it in themselves, for Visitors.
+      ...(publicOrder && { online: true }),
       answers,
       // Where an order from before several questions had its one answer.
       answer: "",
@@ -1105,6 +1125,8 @@ async function handle(req) {
         { distance: await visitorDistance(req, b.zip) },
         { headers: { "Cache-Control": "no-store" } },
       );
+    // A number nobody agreed to texts for before: what typedNumber() asks for.
+    let typed;
     const response = await tx(async (c) => {
       const staffUser = shop ? null : await session(c, req);
       need(shop || staffUser, "Staff access required", 401);
@@ -1178,7 +1200,8 @@ async function handle(req) {
           : [];
       // Owners and managers also see things the role below may not read.
       const connections =
-        staffUser && (await attention(c, idForStore, staffUser.kind));
+          staffUser && (await attention(c, idForStore, staffUser.kind)),
+        inBooks = staffUser?.kind === "Owner" && (await known(c, idForStore));
       await scope(c, idForStore);
       const w = await one(
         c,
@@ -1202,11 +1225,14 @@ async function handle(req) {
         preview ? { ...w, config: { live: w.config.draft } } : w,
       );
       await sweep(c, w);
+      // The store's own number for texts, if it has connected one.
+      const texts = await row(c, w.id, "texts"),
+        visits = shop && counting(w, await row(c, w.id, "visitors"));
       let card, sign, owes, mailed, quoteLink;
       // What people said about getting offers, kept in contacts rather than on the customer.
       async function offers(d, portal) {
         const store = { ...w, data: d };
-        if (b.op === "request" && b.offers && signupView(store))
+        if (b.op === "request" && b.offers && signupView(store, d.today))
           await welcome(
             c,
             store,
@@ -1221,7 +1247,10 @@ async function handle(req) {
         if (b.op === "profile" && portal.user) {
           const { email, name } = portal.user,
             known = await contact(c, w.id, email);
-          if (!!b.marketing !== getsOffers(store, known, standing(d, email)))
+          if (
+            !!b.marketing !==
+            getsOffers(store, known, standing(d, email, d.today), d.today)
+          )
             await (b.marketing
               ? join(c, w.id, {
                   email,
@@ -1238,6 +1267,48 @@ async function handle(req) {
             await moveContact(c, w.id, was.get(p.id), p.email);
         }
       }
+      // The number somebody agreed to texts for in what was sent, or "". Checked before
+      // anything else happens: whoever ticks the box gets texts or hears why not.
+      const agreedTo = !b.texts
+        ? ""
+        : shop
+          ? ["request", "profile"].includes(b.op)
+            ? tickedNumber(w, texts, b.phone)
+            : ""
+          : ["order", "customer"].includes(b.op) &&
+              (b.op === "order" ? b.c === -1 : !b.id) &&
+              texts &&
+              texts.state !== "off"
+            ? numberOf(w, b.phone)
+            : "";
+      check(agreedTo !== null, "Check the phone number, or untick texts.");
+      // What they said about texts, kept by number. Before the booking is confirmed, so that
+      // the text about it finds the answer.
+      async function texting(d, portal) {
+        const store = { ...w, data: d },
+          online = async (source, customer) => {
+            if (await agreeOnline(c, store, { phone: agreedTo, source }))
+              typed = [w.id, agreedTo, customer];
+          };
+        if (b.op === "request" && agreedTo)
+          await online("Checkout", d.orders[0].c);
+        else if (b.op === "profile" && portal.user) {
+          if (agreedTo) await online("My bookings", portal.user.id);
+          // The box was there and they left it empty.
+          else if (b.texts === false) {
+            const phone = numberOf(w, portal.user.phone);
+            if (phone && mayText(await consentOf(c, w.id, phone)))
+              await refuse(c, w.id, phone, "My bookings");
+          }
+        } else if (agreedTo)
+          await agreeByStaff(c, store, {
+            phone: agreedTo,
+            // Just added, also when an older booking is given to them.
+            person: d.people.at(-1),
+            wording: "Said yes when " + staffUser.email + " added them",
+            by: staffUser.email,
+          });
+      }
       async function save(d, portal) {
         if (!post) return;
         await mailInvoices(
@@ -1252,6 +1323,7 @@ async function handle(req) {
         if (m && delivery())
           await mail(c, w.id, m.email, m.subject, m.body, undefined, "account");
         await offers(d, portal);
+        await texting(d, portal);
         // A new booking goes on top: a customer's own, or one the store took by phone.
         const order =
           b.op === "request" || (b.op === "order" && !b.id)
@@ -1632,8 +1704,12 @@ async function handle(req) {
       if (w.plan === "Starter")
         Object.defineProperty(d, "automationsDisabled", { value: true });
       Object.defineProperty(d, "ownContracts", { value: contractKinds(w) });
-      // The store's own date, which is not always the server's.
-      Object.defineProperty(d, "today", { value: clock(w).today });
+      // The store's own date and time, which are not always the server's.
+      const { today, now } = clock(w);
+      Object.defineProperties(d, {
+        today: { value: today },
+        now: { value: now },
+      });
       // The country of its postal codes, and how far one is from where the crews start.
       const land = landOf(w);
       Object.defineProperty(d, "geo", {
@@ -1929,10 +2005,14 @@ async function handle(req) {
             [w.id, gone.emails, gone.ids],
           );
           await forgetContacts(c, w.id, gone.emails);
+          await forgetTexts(c, w, gone);
           await c.query(
             "delete from carts where space=$1 and email=any($2::text[])",
             [w.id, gone.emails],
           );
+          await c.query("RESET ROLE");
+          await forgetCustomers(c, w.id, gone.ids);
+          await scope(c, w.id);
           await c.query(
             "delete from media where space=$1 and booking=any($2::int[])",
             [w.id, gone.orders.map((o) => o.id)],
@@ -1962,7 +2042,7 @@ async function handle(req) {
               asked: "",
               // The amounts stay, what was answered goes.
               extras: (o.extras || []).map((l) =>
-                l.answer ? { ...l, name: "Checkout question" } : l,
+                l.answer ? { ...l, name: hiddenAnswer } : l,
               ),
               fields: [],
               note: "",
@@ -1991,6 +2071,9 @@ async function handle(req) {
           if (shop)
             for (const a of d.orders[0].answers)
               await claim(c, w.id, a.files, id, a.ask);
+          // Texts go to the number on the customer's record.
+          if (shop && portal.user && agreedTo)
+            portal.user.phone = str(b.phone, 40);
         }
         if (d.products.length > w.data.products.length)
           checkUsage(w, d.products.length);
@@ -2001,7 +2084,8 @@ async function handle(req) {
         profile.marketing = getsOffers(
           w,
           await contact(c, w.id, portal.user.email),
-          standing(d, portal.user.email),
+          standing(d, portal.user.email, d.today),
+          d.today,
         );
       if (profile) {
         const files = await customerFiles(c, w.id, portal.user.id);
@@ -2017,6 +2101,10 @@ async function handle(req) {
               ...staffUser,
               // The Connections page, for those who have it: what needs attention there.
               connections,
+              // How texts are doing: null for a store that never connected a number.
+              texts: texts && texts.state !== "off" ? texts.state : null,
+              // Customers' names went to QuickBooks: said before one is anonymized.
+              ...(inBooks ? { quickbooks: true } : {}),
               slug: w.slug,
               connected: !!w.prefs.ready,
               signing: signing(),
@@ -2028,6 +2116,9 @@ async function handle(req) {
               privateStore: w.config.published === false,
               // The Emails page; its own route checks this too (server/email-pages.mjs).
               emails: ["Owner", "Manager"].includes(staffUser.kind),
+              // The Visitors page (server/stats.mjs).
+              visitors:
+                ["Owner", "Manager"].includes(staffUser.kind) && counts(w),
               plan: w.plan,
               postal: postalOf(w),
               // Customers get no delivery price: for those who can do something about it.
@@ -2038,6 +2129,19 @@ async function handle(req) {
           };
 
       await save(d, portal);
+      // After saving: what they just ticked counts.
+      if (profile) {
+        const phone = texts && numberOf(w, profile.phone),
+          v = phone && (await consentOf(c, w.id, phone));
+        profile.texts = {
+          on: mayText(v),
+          // Only they can undo that, from their phone.
+          stopped:
+            !!v?.stopped && v.via === STOPPED
+              ? phoneText(texts.data.number)
+              : "",
+        };
+      }
       if (blocked)
         return reply({
           settings: {
@@ -2059,8 +2163,10 @@ async function handle(req) {
                 siteDesign,
                 siteKey: d.settings.captcha ? site() : "",
               },
-              signup: signupView({ ...w, data: d }),
+              signup: signupView({ ...w, data: d }, d.today),
               remember: cartView({ ...w, data: d }),
+              texts: consentWords(w, texts),
+              visits,
               profile,
               kits: d.settings.crossSell
                 ? d.kits
@@ -2155,6 +2261,11 @@ async function handle(req) {
                 staff: staffUser,
                 route: routeFacts(w, d, crewOrders(d, staffUser)),
                 files: await fileCounts(c, w.id, crewKinds),
+                texts: await onwayView(
+                  c,
+                  { ...w, data: d },
+                  crewOrders(d, staffUser),
+                ),
               })
             : {
                 ...d,
@@ -2162,10 +2273,17 @@ async function handle(req) {
                 quoteLink,
                 route: routeFacts(w, d, d.orders),
                 files: await fileCounts(c, w.id),
+                // Who can be told that somebody is on the way, and who was.
+                onway: await onwayView(c, { ...w, data: d }, d.orders),
                 expiring: await expiring(c, w.id, d),
               },
       );
     });
+    // The booking stands, whatever becomes of this.
+    if (typed && response.status < 400)
+      await typedNumber(req, ...typed).catch((e) =>
+        console.error("Texts: a number was not counted", e.code || e.name),
+      );
     return response;
   } catch (e) {
     return failure(e);

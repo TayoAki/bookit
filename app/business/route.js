@@ -28,6 +28,9 @@ import {
 } from "../../server/commercial.mjs";
 import { offered, rowOf } from "../../server/domains.mjs";
 import { forget, letGo } from "../../server/sending.mjs";
+import { forgetVisits } from "../../server/stats.mjs";
+import { leave } from "../../server/quickbooks.mjs";
+import { leaveTexts } from "../../server/text-card.mjs";
 import QRCode from "qrcode";
 const clean = (v, n = 300) =>
   String(v || "")
@@ -418,6 +421,11 @@ async function handle(req) {
               await letGo(c, sending);
               after.push((signal) => forget(sending.id, signal));
             }
+            for (const goodbye of [
+              await leave(c, w.id),
+              await leaveTexts(c, w.id),
+            ])
+              if (goodbye) after.push(goodbye);
             for (const table of [
               "jobs",
               "sessions",
@@ -426,6 +434,7 @@ async function handle(req) {
               "audit",
             ])
               await c.query("delete from " + table + " where space=$1", [w.id]);
+            await forgetVisits(c, w.id);
             await c.query("delete from spaces where id=$1", [w.id]);
             await c.query(
               "delete from staff where id=$1 and not exists(select from roles where who=$1)",

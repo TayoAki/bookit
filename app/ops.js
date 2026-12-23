@@ -766,7 +766,10 @@ export function setStatus(d, o, status, keep, count) {
           .flatMap((x) => x.lines)
           .filter((x) => x.id === l.id && !x.gone)
           .reduce((s, x) => s + x.qty, l.qty) <=
-          inStock(products.find((p) => p.id === l.id)),
+          inStock(
+            products.find((p) => p.id === l.id),
+            d.now,
+          ),
         l.keep
           ? "Not enough " + l.name + " in stock."
           : "Return outstanding equipment first.",

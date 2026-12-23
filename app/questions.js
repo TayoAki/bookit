@@ -321,6 +321,9 @@ export const answerLines = (answers, lines) =>
         ]
       : [];
   });
+// What a charge is called where the answer is nobody's business: in a store's books, and on
+// the orders of a customer who was erased.
+export const hiddenAnswer = "Checkout question";
 export const answerCharge = (answers, lines) =>
   answerLines(answers, lines).reduce((n, l) => n + l.qty * l.amount, 0);
 // What a cart holds, {question id: value}, as the rows readAnswers takes.

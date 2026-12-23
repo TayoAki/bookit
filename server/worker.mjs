@@ -7,7 +7,10 @@ import { announce } from "./announcements.mjs";
 import { remind } from "./emails.mjs";
 import { contact } from "./contacts.mjs";
 import { checkStoreDomains } from "./domains.mjs";
+import { sendTexts } from "./text-send.mjs";
+import { keepSites } from "./stats.mjs";
 import { movePhotos, tidy } from "./media.mjs";
+import { sweepQuickbooks } from "./quickbooks.mjs";
 import {
   checkSenders,
   lastTry,
@@ -86,14 +89,14 @@ export async function run() {
   const went = [
     await step("stores", 0, stores),
     await step("booking emails", 0, sendEmails),
-    // Place for texts, 15000.
+    await step("texts", 15000, sendTexts),
     await step("agreements", 0, () => sweepAgreements()),
-    // Place for quickbooks, 15000.
+    await step("quickbooks", 15000, (signal) => sweepQuickbooks({ signal })),
     await step("store domains", 10000, (signal) =>
       checkStoreDomains({ signal }),
     ),
     await step("email domains", 10000, (signal) => checkSenders({ signal })),
-    // Place for visitor sites, 10000.
+    await step("visitor sites", 10000, keepSites),
     await step("old photos", 10000, movePhotos),
     await step("tidy", 10000, tidy),
     await step("cleanups", 0, cleanUp),
@@ -154,13 +157,14 @@ async function cleanUp() {
   await pool.query(
     "delete from limits where expires<now();delete from sessions where expires<now();delete from tickets where expires<now()",
   );
-  // Relay's own emails are gone after a week. Those to customers stay for two years as the
-  // store's record; one that could not leave for a week is given up on.
+  // Relay's own emails are gone after a week. Those to customers, and texts, stay for two years as
+  // the store's record; one that could not leave for a week is given up on.
   await pool.query(
     `delete from jobs where created<now()-interval '2 years'
        or (${passing} and (sent<now()-interval '7 days' or (sent is null and due<now()-interval '7 days')));
      update jobs set state='failed',detail='Relay could not send it for a week.',body=${unlinked},html=null
-       where not ${passing} and sent is null and state='queued' and due<now()-interval '7 days'`,
+       where not ${passing} and sent is null and state='queued' and due<now()-interval '7 days';
+     delete from texts where created<now()-interval '2 years'`,
   );
 }
 async function sendEmails() {

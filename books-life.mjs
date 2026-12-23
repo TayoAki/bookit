@@ -1,0 +1,223 @@
+// Random bookings for the QuickBooks tests, lived through one event at a time: priced,
+// changed, paid in parts, paid back, canceled, moved to another booking as a rain check.
+// Each event does what the app does at that point and is refused when the app refuses it.
+import assert from "node:assert/strict";
+import { moneyParts, taxParts } from "./app/figures.js";
+import {
+  cover,
+  date,
+  lineTotal,
+  missingCharge,
+  tax,
+  total,
+} from "./app/lib.js";
+const sum = (list, of = (v) => v) => list.reduce((n, v) => n + of(v), 0);
+
+// The same numbers for the same seed.
+export function dice(seed) {
+  const chance = () =>
+      (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff,
+    int = (a, b) => a + Math.floor(chance() * (b - a + 1)),
+    pick = (list) => list[int(0, list.length - 1)];
+  return { chance, int, pick };
+}
+const goods = ["White chair", "Tent 20×20", "Żyrandol", "Table: round", "桌子"];
+function priced({ chance, int, pick }, o) {
+  o.lines = Array.from({ length: int(1, 4) }, (_, i) => ({
+    id: i + 1,
+    name: pick(goods),
+    qty: int(1, 9),
+    rate: pick([0, int(1, 40000), int(1, 40000)]),
+    exempt: chance() < 0.25,
+    basis: "Fixed",
+  }));
+  o.extras = Array.from({ length: int(0, 2) }, () =>
+    chance() < 0.3
+      ? { name: "Section", section: true, qty: 0, amount: 0 }
+      : { name: "Stairs", qty: int(1, 3), amount: int(0, 5000) },
+  );
+  o.fee = pick([0, 0, 3500, 7999]);
+  o.feeName = pick(["Delivery", "Cleaning"]);
+  o.feeExempt = o.fee && o.feeName === "Delivery" ? chance() < 0.5 : false;
+  o.discount =
+    chance() < 0.4
+      ? int(0, o.lines.reduce((n, l) => n + lineTotal(l, o), 0) >> 1)
+      : 0;
+  o.tax = pick([0, 6, 7.25, 8.875, 8.875, 9.975]);
+}
+export function born(d, id, start) {
+  const o = {
+    id,
+    c: d.int(1, 6),
+    start,
+    end: date(1, start),
+    status: "Reserved",
+    payments: [],
+    paid: 0,
+    created: start,
+  };
+  priced(d, o);
+  // From before payments were written down one by one.
+  if (d.chance() < 0.05) o.paid = d.int(0, total(o));
+  // Priced at nothing, with nothing to follow.
+  else if (d.chance() < 0.03) {
+    Object.assign(o, { extras: [], fee: 0, discount: 0 });
+    for (const l of o.lines) l.rate = 0;
+  }
+  return o;
+}
+const pay = (o, day, amount, method, more) => {
+  o.payments.push({ date: day, method, amount, ...more });
+  o.paid += amount;
+};
+let refunds = 0;
+// One random event on `day`. Returns its name, or "" when the app would have refused it.
+// `others` are the bookings of the same store, for rain checks.
+export function happen(d, o, day, others = []) {
+  const { chance, int, pick } = d,
+    due = total(o) - o.paid,
+    free = o.paid - (o.kept || 0),
+    canceled = o.status === "Canceled",
+    back = o.payments.find((p) => p.refund && !p.reversed),
+    what = pick([
+      ...["pay", "pay", "pay", "card", "card", "all", "refund", "back"],
+      ...["edit", "edit", "move", "taxed", "typo", "keep"],
+      ...["count", "cancel", "return", "less"],
+      ...(canceled ? ["credit", "credit", "credit"] : []),
+      ...(back ? ["fails", "fails", "fails"] : []),
+    ]);
+  if (what === "pay" || what === "card" || what === "all") {
+    if (canceled || due <= 0) return "";
+    const amount = what === "all" ? due : int(1, due);
+    if (what === "card")
+      pay(o, day, amount, "Stripe", { pi: "pi_" + o.id + "_" + int(1, 1e9) });
+    else pay(o, day, amount, pick(["Cash", "Cash", "Check", ""]));
+  } else if (what === "refund") {
+    if (free <= 0) return "";
+    pay(o, day, -int(1, free), pick(["Cash", "Check"]));
+  } else if (what === "back") {
+    if (free <= 0) return "";
+    pay(o, day, -(chance() < 0.4 ? free : int(1, free)), "Stripe", {
+      refund: "re_" + ++refunds,
+    });
+  } else if (what === "fails") {
+    back.reversed = true;
+    pay(o, day, -back.amount, "Stripe", { note: "Refund failed" });
+  } else if (what === "edit" || what === "taxed" || what === "less") {
+    if (o.status !== "Reserved") return "";
+    const was = structuredClone(o);
+    if (what === "edit") priced(d, o);
+    else if (what === "taxed") o.tax = o.tax ? 0 : 8.875;
+    // Something dropped, and the difference given back at once.
+    else o.lines = o.lines.slice(0, -1);
+    if (what === "less" && o.lines.length) {
+      o.discount = 0;
+      const over = o.paid - total(o);
+      if (over > 0) pay(o, day, -over, "Stripe", { refund: "re_" + ++refunds });
+    }
+    if (!o.lines.length || total(o) < o.paid)
+      return (Object.assign(o, was), "");
+  } else if (what === "move") {
+    if (o.status !== "Reserved") return "";
+    o.start = date(int(-20, 40), o.start);
+    o.end = date(1, o.start);
+  } else if (what === "typo") {
+    if (canceled || due <= 0) return "";
+    const amount = int(1, due);
+    pay(o, day, amount, "Cash");
+    pay(o, day, -amount, "Cash");
+  } else if (what === "keep") {
+    if (canceled || o.kept) return "";
+    o.kept = int(500, 9000);
+    pay(o, day, o.kept, "Stripe", { deposit: true, pi: "dep_" + o.id });
+    cover(o);
+  } else if (what === "count") {
+    if (o.status !== "Returned") return "";
+    const was = structuredClone(o);
+    o.missing =
+      chance() < 0.3
+        ? []
+        : [
+            {
+              id: 1,
+              name: o.lines[0].name,
+              qty: int(1, 3),
+              amount: pick([null, int(100, 5000)]),
+            },
+          ];
+    cover(o);
+    if (total(o) < o.paid) return (Object.assign(o, was), "");
+  } else if (what === "return") {
+    if (o.status !== "Reserved" || missingCharge(o)) return "";
+    o.status = "Returned";
+  } else if (what === "cancel") {
+    if (o.status !== "Reserved") return "";
+    o.status = "Canceled";
+    // Bookings canceled before the day was written down have none.
+    if (chance() < 0.85) o.canceledOn = day;
+  } else {
+    const to = others.find(
+        (v) =>
+          v !== o &&
+          v.status === "Reserved" &&
+          v.start >= o.start &&
+          total(v) > v.paid,
+      ),
+      amount = to && Math.min(free, total(to) - to.paid);
+    if (!canceled || !(amount > 0)) return "";
+    // Two cards had paid it: two rows of one day and one method.
+    const half = amount > 1 && chance() < 0.5 ? amount >> 1 : 0;
+    for (const n of half ? [half, amount - half] : [amount])
+      pay(to, day, n, "Rain check from #" + o.id, { pi: "pi_" + o.id });
+    pay(o, day, -amount, "Moved to #" + to.id);
+  }
+  return what;
+}
+
+// The books of a booking against Relay's own figures, to the cent. `books` is
+// {invoice: {total, tax, lines: [{item, cents, taxed}]} or null, payments: {…: cents},
+// refunds: {…: {cents, tax, lines}}}.
+export function compare(o, books, say) {
+  const invoice = books.invoice || { total: 0, tax: 0, lines: [] },
+    came = sum(Object.values(books.payments)),
+    back = Object.values(books.refunds),
+    gave = sum(back, (r) => r.cents),
+    due = total(o) - o.paid,
+    parts = taxParts(o),
+    rows = moneyParts(o),
+    taxed = (v) => sum(v.lines, (l) => (l.taxed ? l.cents : 0)),
+    held = (v) => sum(v.lines, (l) => (l.item === "canceledtax" ? l.cents : 0)),
+    netTax = invoice.tax - sum(back, (r) => r.tax),
+    netTaxed = taxed(invoice) - sum(back, taxed),
+    last = rows.filter((r) => r.amount).at(-1);
+  assert.equal(came - gave, o.paid, say());
+  if (o.status === "Canceled") {
+    assert.equal(invoice.total, came, say());
+    assert.deepEqual([netTax, netTaxed], [0, 0], say());
+    assert.equal(
+      held(invoice) - sum(back, held),
+      sum(rows, (r) => r.canceledTax),
+      say(),
+    );
+    return "canceled";
+  }
+  const open = invoice.total - came;
+  assert.ok(open >= 0, say());
+  if (due <= 0 || open === due) {
+    // Nothing was given away: the sale and its tax are Relay's.
+    assert.equal(open, Math.max(0, due), say());
+    assert.equal(invoice.total - gave, Math.max(total(o), o.paid), say());
+    if (due >= 0) {
+      assert.equal(netTax, tax(o), say());
+      assert.equal(netTaxed, parts.taxed, say());
+    }
+    return due ? "open" : "paid";
+  }
+  // The last money went back and was not paid again. It lowered the sale.
+  assert.ok(last.amount < 0 || o.payments.some((p) => p.reversed), say());
+  assert.ok(open < due && due - open <= gave, say());
+  // Between what Relay collected so far and what it charged.
+  assert.ok(netTax <= tax(o), say());
+  assert.ok(netTax >= sum(rows, (r) => r.tax) - 1, say());
+  return "given";
+}

@@ -1,26 +1,59 @@
 import { brand } from "../../server/commercial.mjs";
 import { lookup } from "../store/lookup";
+import { pool } from "../../server/db.mjs";
+import { row } from "../../server/connections.mjs";
+import { asksTexts } from "../../server/texts.mjs";
+import { counting } from "../../server/stats.mjs";
 import Choice from "./Choice";
 export default async function Policies({ searchParams }) {
   const query = await searchParams,
     w = await lookup(query.store, "/policies", query),
-    b = brand(w);
+    b = brand(w),
+    s = w.data.settings,
+    texts = await row(pool, w.id, "texts"),
+    how = counting(w, await row(pool, w.id, "visitors"));
   return (
     <main className="policies">
-      <a href={w.own ? "/" : "/?store=" + w.slug}>← {w.data.settings.name}</a>
+      <a href={w.own ? "/" : "/?store=" + w.slug}>← {s.name}</a>
       <h1>Store policies</h1>
       {[
-        ["Rental terms", b.conditions || w.data.settings.terms],
-        ["Privacy", b.privacy],
+        ["Rental terms", b.conditions || s.terms, "terms"],
+        ["Privacy", b.privacy, "privacy"],
         ["Cancellation and refunds", b.refund],
-        ["Cookies", b.cookies],
-      ].map(([label, content]) => (
-        <section key={label}>
+      ].map(([label, content, id]) => (
+        <section key={label} id={id}>
           <h2>{label}</h2>
           <p>{content || "Contact the store for details."}</p>
         </section>
       ))}
-      <Choice slug={w.slug} />
+      {asksTexts(w, texts) && (
+        <section id="texts">
+          <h2>Texts</h2>
+          <p>
+            {s.name} sends texts about your bookings to people who agreed to
+            them: when a booking is confirmed, the day before it starts, when we
+            are on our way, when a return is late, and when a balance is due.
+            Msg frequency varies. Msg & data rates may apply.
+          </p>
+          <p>
+            Reply <b>HELP</b> for help or <b>STOP</b> to stop.
+            {(texts.data.call || s.email) &&
+              " You can also reach us at " +
+                [texts.data.call, s.email].filter(Boolean).join(" or ") +
+                "."}
+          </p>
+          <p>
+            Carriers are not liable for delayed or undelivered messages. We do
+            not sell or share your mobile number or your permission to text you
+            with third parties for marketing.
+          </p>
+        </section>
+      )}
+      <section>
+        <h2>Cookies</h2>
+        {b.cookies && <p>{b.cookies}</p>}
+        <Choice slug={w.slug} how={how} />
+      </section>
     </main>
   );
 }

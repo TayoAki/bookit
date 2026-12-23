@@ -324,6 +324,8 @@ const get = async (kind) => {
     return [r.status, await r.json()];
   },
   problems = (kind) => tx((c) => attention(c, space, kind));
+// The shell alone: texts, domains and visitor stats have suites of their own.
+for (const kind of Object.keys(cards)) delete cards[kind];
 assert.deepEqual(await get("Owner"), [200, { space, cards: {} }]);
 assert.equal(await problems("Owner"), undefined, "no menu item without cards");
 Object.assign(cards, {

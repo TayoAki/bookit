@@ -458,10 +458,6 @@ input[type="color"] {
   padding: 16px;
   border-radius: var(--r);
 }
-/* Brought into view, it is not left under the heading that stays at the top. */
-dialog [role="alert"] {
-  scroll-margin-top: 80px;
-}
 .empty {
   display: grid;
   justify-items: center;
@@ -1017,6 +1013,87 @@ kbd {
   transform: translateX(-50%);
 }
 
+/* The Visitors page */
+.visitors {
+  display: grid;
+  gap: 16px;
+}
+.visitors > .row {
+  flex-wrap: wrap;
+}
+.visitors article {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  padding: 20px;
+}
+.stats.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.stats .few {
+  font-size: 22px;
+}
+@media (min-width: 800px) {
+  .visitors .cbcharts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.visits .bars {
+  margin: 0 0 24px;
+}
+.visits :is(th, td) {
+  padding: 8px 10px;
+  white-space: normal;
+}
+.visits tbody th {
+  white-space: nowrap;
+  font-size: 15px;
+  color: inherit;
+  background: none;
+}
+@media (max-width: 380px) {
+  .visits tbody th {
+    white-space: normal;
+  }
+}
+.visits .bars > div {
+  flex: 1;
+  width: auto;
+  padding-inline: min(3px, 12%);
+}
+.shares {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.shares li {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  background: var(--sunken);
+  border-radius: 8px;
+}
+.shares i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  height: auto;
+  background: #d6e2fc;
+  border-radius: 8px;
+}
+.shares :is(span, b) {
+  position: relative;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.shares b {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---------------------------------------------------------------- Lists */
 .head {
   flex-wrap: wrap;
@@ -1565,6 +1642,13 @@ dialog {
   border: 0;
   border-radius: 18px;
   box-shadow: var(--lift);
+  /* A message, the field the browser says is missing and what the Tab key reaches are not
+     left under the title that stays at the top, nor under the total at the bottom. */
+  scroll-padding: 80px 0 110px;
+}
+/* A question is seen above its choices. */
+.answer input {
+  scroll-margin-top: 50px;
 }
 dialog > div {
   display: grid;
@@ -1739,6 +1823,9 @@ dialog article {
 .policies section {
   padding: 20px 0;
   border-top: 1px solid var(--line);
+}
+.policies p + p {
+  margin-top: 10px;
 }
 .policies h2 {
   margin-bottom: 6px;
@@ -2035,6 +2122,13 @@ form > .gear {
   flex: none;
   color: var(--muted);
 }
+/* On a narrow phone how it stands goes below the name, which is not broken in two. */
+.connection > .between {
+  flex-wrap: wrap;
+}
+.connection h2 {
+  overflow-wrap: break-word;
+}
 .todo {
   display: grid;
   gap: 8px;
@@ -2080,6 +2174,82 @@ form > .gear {
 .record small {
   grid-column: 1/-1;
   overflow-wrap: anywhere;
+}
+/* Sentences to copy, not names. */
+.words {
+  padding: 0;
+  border: 0;
+}
+.words code {
+  font: inherit;
+}
+.words dd {
+  align-items: start;
+}
+@media (max-width: 720px) {
+  .words dd {
+    grid-template-columns: 1fr;
+    justify-items: start;
+  }
+}
+/* What an owner does elsewhere before a card can work, step by step. */
+.steps {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding-left: 24px;
+}
+.steps li > :is(details, small) {
+  display: block;
+  margin-top: 10px;
+}
+.moments {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.moment {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+@media (pointer: fine) and (min-width: 721px) {
+  .moment > .link {
+    min-height: 32px;
+  }
+}
+.moment > form {
+  width: 100%;
+}
+/* A text as it reads on their phone. */
+.reads {
+  max-width: 440px;
+  padding: 10px 14px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  background: var(--sunken);
+  border-radius: var(--card-r);
+}
+.choices {
+  display: grid;
+  gap: 4px;
+}
+/* The box to agree to texts takes the whole width below the phone number. */
+.two > .agree {
+  grid-column: 1/-1;
+}
+.agree > small {
+  display: block;
+  margin-top: 4px;
+}
+.texted {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 /* ---------------------------------------------------------------- Checkout */
@@ -2204,6 +2374,67 @@ div.fullDays {
   padding: 1px 6px;
   font-size: 13px;
   border-radius: 6px;
+}
+
+/* QuickBooks: the bookings that go over. What a booking needs is said below its name, and its
+   buttons are a line of their own. */
+.books,
+.books .fields {
+  grid-template-columns: minmax(0, 1fr);
+}
+.books .fields {
+  max-width: 560px;
+}
+.books button {
+  white-space: normal;
+}
+.booksSum {
+  flex-wrap: wrap;
+}
+.booksFind {
+  flex-wrap: wrap;
+}
+.booksFind .lookup {
+  flex: 3 1 200px;
+}
+.booksFind select {
+  flex: 1 1 180px;
+  width: auto;
+  max-width: 100%;
+}
+.booksList {
+  scroll-margin-top: 80px;
+}
+.booksList > .row {
+  margin-bottom: 12px;
+}
+.booksList > .between {
+  margin: 12px 0 0;
+}
+.booksRow {
+  flex-wrap: wrap;
+}
+.booksRow .grow {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.booksWhy {
+  flex: 1 0 100%;
+  overflow-wrap: anywhere;
+}
+.booksDo {
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+}
+.imageButton {
+  padding: 0;
+  background: none;
+  border: 0;
+}
+.imageButton img {
+  display: block;
+  height: 44px;
 }
 
 /* ---------------------------------------------------------------- Emails */
@@ -2522,7 +2753,7 @@ progress {
 .pick > input {
   bottom: 0;
   left: 50%;
-  scroll-margin: min(420px, 60vh) 0 120px;
+  scroll-margin: calc(min(420px, 60vh) - 80px) 0 10px;
 }
 .gallery {
   position: relative;
@@ -3089,6 +3320,15 @@ article > .files {
   .bars > div:nth-child(even) small {
     display: none;
   }
+  .visits .bars > div small {
+    display: inline;
+  }
+  .stats.three {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .stats.three > :last-child {
+    grid-column: 1/-1;
+  }
 
   /* Lists: each record becomes a card, with the column's name beside each value. */
   .cards .scroll,
@@ -3254,7 +3494,9 @@ article > .files {
   }
   .stops .actions > * {
     flex: 1 1 auto;
+    max-width: 100%;
     padding-inline: 12px;
+    white-space: normal;
   }
   .criterion {
     grid-template-columns: repeat(2, minmax(0, 1fr));

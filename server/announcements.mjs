@@ -401,7 +401,9 @@ const ops = {
     const { subject, body } = cleanEmail("news", b),
       coupon = text(b.coupon, 60);
     need(
-      !coupon || coupon === a.coupon || couponText(w.data, coupon),
+      !coupon ||
+        coupon === a.coupon ||
+        couponText(w.data, coupon, clock(w).today),
       "That coupon cannot be used now. Choose another.",
       409,
     );

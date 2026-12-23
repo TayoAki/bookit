@@ -665,16 +665,16 @@ export function couponText(d, code, today = date()) {
 export const offersText = (store) =>
   "Email me offers and news from " + store + ". I can unsubscribe any time.";
 // Whether this address gets offers as things stand, for the box on a customer's account.
-export const getsOffers = (w, contact, standing) =>
+export const getsOffers = (w, contact, standing, today) =>
   contact?.consent && !contact.unsubscribed
     ? true
-    : offerStop(w, contact, standing) === "";
+    : offerStop(w, contact, standing, today) === "";
 export const consentText = (store) =>
   "By signing up you agree to get offers and news from " +
   store +
   " by email. You can unsubscribe at any time.";
 // What the public store page shows, or null when the store does not collect sign-ups.
-export function signupView(w) {
+export function signupView(w, today) {
   const s = w.emails?.signup;
   if (!s || (!s.popup && !s.footer) || storeStop(w)) return null;
   const { title, text, button, delay } = { ...SIGNUP, ...s };
@@ -685,7 +685,7 @@ export function signupView(w) {
     text,
     button,
     delay,
-    offer: couponText(w.data, s.coupon),
+    offer: couponText(w.data, s.coupon, today),
     consent: consentText(w.data.settings.name),
   };
 }

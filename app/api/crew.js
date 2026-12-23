@@ -42,7 +42,9 @@ export const crewMark = (o) =>
     .digest("hex")
     .slice(0, 16);
 // Later features each fill a key of their own: `route` is the order of the day's stops,
-// `files` the photos of each order and `texts` who can be sent a text.
+// `files` the photos of each order and `texts` which customers can be told that somebody is
+// on the way, and who was (onwayView in server/text-pages.mjs). Why somebody cannot is not
+// for a crew: they text from their own phone then.
 export function crewView(d, { workspace, staff, route, files, texts }) {
   const orders = crewOrders(d, staff),
     items = new Set(orders.flatMap((o) => o.lines.map((l) => l.id))),
@@ -105,6 +107,7 @@ export function crewView(d, { workspace, staff, route, files, texts }) {
       due: Math.max(0, total(o) - o.paid),
       ...(o.agreement ? { agreement: { status: o.agreement.status } } : {}),
     })),
+    onway: texts,
     people: d.people
       .filter((p) => customers.has(p.id))
       .map((p) => pick(p, ["id", "name", "phone"])),

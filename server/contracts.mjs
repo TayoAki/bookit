@@ -16,7 +16,7 @@ import {
 } from "../app/contract.js";
 import { agreementPdf } from "./agreement-pdf.mjs";
 import { quoteDays } from "./agreements.mjs";
-import { date } from "../app/lib.js";
+import { clock } from "./letters.mjs";
 
 const load = (c, id, lock = "") =>
   one(c, "select * from spaces where id=$1" + lock, id);
@@ -232,7 +232,7 @@ export async function contractFile(req) {
     need(o, "Order unavailable.", 404);
     const kind =
       req.nextUrl.searchParams.get("kind") === "quote" ? "quote" : "agreement";
-    const { pdf } = await print(w, o, kind, undefined, date());
+    const { pdf } = await print(w, o, kind, undefined, clock(w).today);
     return new Response(pdf, {
       headers: {
         "Content-Type": "application/pdf",

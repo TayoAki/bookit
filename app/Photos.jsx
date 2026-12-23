@@ -229,7 +229,8 @@ function Look({ title, list: all, first, close }) {
   );
 }
 // The photos of an item on the store page.
-export function Gallery({ p, eager }) {
+// `opened` hears that somebody wants to see them larger.
+export function Gallery({ p, eager, opened }) {
   const [turned, turn] = useState(0),
     [open, look] = useState(false),
     [gone, lose] = useState([]),
@@ -257,7 +258,10 @@ export function Gallery({ p, eager }) {
             type="button"
             className="which"
             aria-label={`Photo ${at + 1} of ${list.length} of ${p.name}. Show it larger`}
-            onClick={() => look(true)}
+            onClick={() => {
+              opened?.();
+              look(true);
+            }}
           >
             {at + 1} of {list.length}
           </button>

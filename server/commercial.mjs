@@ -21,6 +21,9 @@ export const valid = (w) =>
     w.state === "active" ||
     (w.state === "trialing" && w.trial > new Date()) ||
     (w.state === "past_due" && w.grace > new Date()));
+// The same in SQL for a store `s`, but for the number of its items.
+export const validStore =
+  "(not s.suspended and (s.state in ('internal','active') or s.state='trialing' and s.trial>now() or s.state='past_due' and s.grace>now()))";
 export const brand = (w) =>
   Object.fromEntries(
     [

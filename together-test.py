@@ -163,6 +163,14 @@ check("both records say what the person spent", all((values[str(c)]["bookings"],
 report = js("return figures.taxReport(v, { group: 'Postal code' })", staff())
 tampa = next(g for g in report["groups"] if g["name"] == "33602")
 check("the sales tax report has the delivery without tax", report["lines"]["delivery"] == {"taxed": 0, "untaxed": 4900} and (tampa["taxable"], tampa["untaxed"], tampa["tax"]) == (18000, 4900, 1283), report)
+books = js("""const { bookOf } = await import('./server/books.mjs'), sum = (list, of) => list.reduce((n, x) => n + of(x), 0),
+    books = v.orders.map((o) => bookOf(o, { today: '9999-01-01' })).filter((b) => b?.invoice.total),
+    part = (of) => sum(books, (b) => of(b.invoice) - sum(b.refunds, of));
+  return { tax: part((x) => x.tax), taxable: part((x) => sum(x.lines, (l) => (l.taxed ? l.cents : 0))),
+    paid: sum(books, (b) => sum(b.payments, (p) => p.cents) - sum(b.refunds, (r) => r.cents)), adds: books.every((b) => sum(b.invoice.lines, (l) => l.cents) + b.invoice.tax === b.invoice.total),
+    fees: sum(books, (b) => sum(b.invoice.lines, (l) => (l.item === 'delivery' ? l.cents : 0))) }""", staff())
+check("QuickBooks is sent the same tax, sales, delivery and money as the reports show", books == {"tax": report["lines"]["tax"], "taxable": report["lines"]["taxable"],
+      "paid": sum(o["paid"] for o in staff()["orders"]), "adds": True, "fees": 4900}, (books, report["lines"]))
 of = lambda s, *ids: s.get(url + "/files?" + "&".join(f"customer={v}" for v in ids))
 r = of(a, first, second)
 check("the export of a person has the files of every record of theirs", r.ok and [f["order"] for f in r.json()["files"]] == [oid] * 4 + [again], r.text[:400])
@@ -171,10 +179,26 @@ check("a number that is none is not found", [of(a, *v).status_code for v in ((fi
 check("only the owner gets that list", [of(v, first, second).status_code for v in (one, guest)] == [403, 401])
 kept = "select count(*) from media where space='%s' and purpose='order'" % space
 check("there are six files", sql(kept) == "6", sql(kept))
+# Texts of both records, a text to somebody else, and a number of theirs that said STOP.
+numbers = ["+17275550188", "+17275550199"]
+for n, (who, phone) in enumerate([(first, numbers[0]), (second, numbers[0]), (lee, numbers[1])]):
+    sql(f"insert into texts(id,space,phone,customer,kind,body,state) values('{space}/{n}','{space}','{phone}',{who},'reserved','Pat Rivera, see you soon','sent')")
+sql(f"insert into text_consents(space,phone,consent,wording) values('{space}','{numbers[1]}',now(),'Yes')")
 owner("erase", id=first)
 check("erasing the person takes the files of both records, and nobody else's", sql(kept) == "1" and sees(a, other) == 200 and [sees(a, v) for v in (setup, damage, scratch, private)] == [404] * 4, sql(kept))
+check("and the texts of both, not of anybody else", sql(f"select string_agg(customer::text,',') from texts where space='{space}'") == str(lee) and sql(f"select count(*) from text_consents where space='{space}'") == "1")
 check("the photos of the item stay", sees(guest, cover) == 200)
 check("and the report is the same", js("return figures.taxReport(v, { group: 'Postal code' })", staff())["lines"] == report["lines"])
+
+# ------------------------------------------------------------------ The store's own day
+late = datetime.datetime.now(datetime.timezone.utc).hour < 12
+zone = sql(f"select prefs->>'zone' from spaces where id='{space}'")
+sql(f"update spaces set prefs=prefs||'{{\"zone\":\"Etc/GMT{'+12' if late else '-14'}\"}}' where id='{space}'")
+its_day = str((datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=-12 if late else 14)).date())
+r = new().post(url + path, json=dict(op="request", lines=[dict(item("Castle"), qty=1)], start=day(20), end=day(21), name="Kim Late", email="kim" + email, phone="727 555 0123", delivery=True, address="5 Elm St", zip="33701", feeSeen=2500))
+made = order(r.json().get("receipt")) if r.ok else {}
+check("a booking carries the store's day, not the server's, and says that it came from the store", made and made["created"] == its_day and made["online"] is True, r.text[:300] if not made else (made["created"], its_day, made.get("online")))
+sql(f"update spaces set prefs=prefs||'{{\"zone\":\"{zone}\"}}' where id='{space}'")
 
 # ------------------------------------------------------------------ A quote for a place too far to price
 QUESTIONS = [{"id": "yard", "ask": "Show us the yard", "kind": "Photo", "when": "Delivery", "required": True},
@@ -269,6 +293,44 @@ shown = js("return [[4900, 'USD'], [4950, 'USD'], [0, 'USD'], [123400, 'EUR']].m
 check("a price in a message looks like the prices around it", shown == ["$49", "$49.50", "$0", "€1,234"], shown)
 kinds = js("return [['setup', 'Permit.PDF'], ['damage', 'x.pdf'], ['permit', 'x.pdf'], ['setup', 'image.jpg'], ['other', 'image.jpg']].map((v) => photos.kindOf(...v))")
 check("a PDF is not called a photo", kinds == ["other", "other", "permit", "setup", "other"], kinds)
+
+# ------------------------------------------------------------------ Nothing is left of a person, or of a business, in any table
+# Every table there is, also the ones this test has not heard of.
+of_a_store = sql("select string_agg(c.table_name,' ' order by 1) from information_schema.columns c join information_schema.tables t using(table_schema,table_name) where table_schema='public' and column_name='space' and table_type='BASE TABLE'").split()
+every = sql("select string_agg(table_name,' ' order by 1) from information_schema.tables where table_schema='public' and table_type='BASE TABLE'").split()
+site, sender = str(uuid.uuid4()), "dom_" + uuid.uuid4().hex
+sql(f"""insert into connections(space,kind,state,data) values('{space}','texts','on','{{"sid":"AC{'0' * 32}","number":"+17275550100","proven":true}}'),('{space}','visitors','on','{{"site":"{site}"}}')
+        on conflict(space,kind) do update set state=excluded.state,data=excluded.data;
+      insert into quickbooks(space,state,realm_hash) values('{space}','paused','made-up');
+      update spaces set emails=emails||'{{"domain":{{"id":"{sender}","name":"mail.{prefix}.example","state":"live"}},"signup":{{"popup":true}}}}' where id='{space}'""")
+owner("settings", name="All Together", email=email, open=True, minimum=1, lead=0, amount=0, deliveryFee=1500, taxRate="7.125", taxDelivery="no", accounts="Optional", registration=True,
+      delivery=True, quotes="Off", questions=json.dumps([{"id": "yard", "ask": "Show us the yard", "kind": "Photo"}, {"id": "why", "ask": "What is the party for?", "kind": "Short text"}]),
+      limit=json.dumps({"counts": "Off"}), miles="", **{"day" + str(i): True for i in range(7)})
+vera, mail = new(), "quillfeather" + email
+known = ["quillfeather", "555 0166", "5550166", "Hidden Otter Ln", "narwhal"]
+traces = lambda: {t: int(n) for t in every if (n := sql(f"select count(*) from {t} x where (" + " or ".join(f"x::text ilike '%{v}%'" for v in known) + ")" + (f" and recipient<>'{email}'" if t == "jobs" else ""))) != "0"}
+check("nobody has heard of her", traces() == {}, traces())
+code, body = call(vera, "register", path, email=mail, name="Vera Quillfeather", password=pw, consent="on")
+assert code == 200, body
+picture = vera.post(url + "/files?store=" + prefix, data=fixture("phone.jpg"), headers={"Content-Type": "application/octet-stream", "purpose": "answer"}).json()["id"]
+code, body = call(vera, "request", path, lines=[dict(item("Castle"), qty=1)], start=day(60), end=day(61), name="Vera Quillfeather", email=mail, phone="727 555 0166", texts=True, offers=True, note="Quillfeather again",
+                  delivery=True, address="7 Hidden Otter Ln", zip="33701", answers=[{"q": "yard", "value": {"ids": [picture]}}, {"q": "why", "value": "A narwhal party"}])
+assert code == 200, body
+vid = body["receipt"]
+r = requests.post(url + "/list", json=dict(op="cart", slug=slug, email=mail, lines=[{"id": item("Castle")["id"], "qty": 1}], start=day(90), end=day(91)), headers={"Origin": url})
+sql(f"""insert into texts(id,space,phone,customer,booking,kind,body,state) values('{space}/vera','{space}','+17275550166',{order(vid)["c"]},{vid},'tomorrow','Hi Vera Quillfeather, see you tomorrow','sent');
+      insert into quickbooks_bookings(space,realm_hash,booking,person,flight) values('{space}','made-up',{vid},{order(vid)["c"]},'{{"kind":"customer","who":{order(vid)["c"]},"body":{{"DisplayName":"Vera Quillfeather","PrimaryPhone":"727 555 0166"}}}}')""")
+told = traces()
+check("she is in all of these now", r.ok and {"carts", "clients", "contacts", "customers", "jobs", "orders", "quickbooks_bookings", "text_consents", "texts"} <= set(told), (r.text, told))
+owner("status", id=vid, status="Canceled")
+owner("erase", id=order(vid)["c"])
+check("erasing her leaves nothing in any table", traces() == {} and sees(a, picture) == 404, traces())
+sql(f"delete from payments where space='{space}'; update orders set f_status='Canceled',f_paid=0,record=record-'paid'-'status' where space='{space}'")
+run("delete", confirm=slug, password=pw)
+left = {t: n for t in of_a_store if (n := sql(f"select count(*) from {t} where space='{space}'")) != "0"}
+check("a deleted business leaves nothing in any table", left == {} and sql(f"select count(*) from spaces where id='{space}'") == "0", left)
+check("but a note of what still has to go elsewhere: its visitors and its email domain", sql(f"select count(*) from stats_gone where id='{site}'") + sql(f"select count(*) from senders_gone where id='{sender}'") == "11")
+sql(f"delete from stats_gone where id='{site}'; delete from senders_gone where id='{sender}'")
 
 shutil.rmtree(folder)
 print(f"\n{sum(results)}/{len(results)} checks of everything together passed")

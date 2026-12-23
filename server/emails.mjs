@@ -6,6 +6,7 @@ import { valid } from "./commercial.mjs";
 import { signing } from "./sign.mjs";
 import { standings } from "./contacts.mjs";
 import { balanceEmail } from "./jobs.mjs";
+import { textsDue } from "./texts.mjs";
 import {
   cartLink,
   clock,
@@ -76,7 +77,8 @@ export async function offerGate(c, w, emails, at = Date.now()) {
         )
       ).map((v) => v.email),
     ),
-    dealt = standings(w.data),
+    { today } = clock(w, at),
+    dealt = standings(w.data, today),
     stop = valid(w) ? storeStop(w) : "The store's subscription has ended.";
   return {
     why(v, kind) {
@@ -84,7 +86,7 @@ export async function offerGate(c, w, emails, at = Date.now()) {
         person = known.get(email);
       return (
         stop ||
-        offerStop(w, person, dealt.get(email)) ||
+        offerStop(w, person, dealt.get(email), today) ||
         (emailKinds[kind]?.joined && !person?.consent
           ? "They have not signed up for offers."
           : recent.has(email)
@@ -103,9 +105,10 @@ export const offerProblem = async (c, w, email) =>
 // The first email to someone who joined the list, with the coupon the form promised. One
 // per address, however often it is typed in.
 export async function welcome(c, w, person) {
-  if (!person || !valid(w) || offerStop(w, person)) return;
+  const { today } = clock(w);
+  if (!person || !valid(w) || offerStop(w, person, {}, today)) return;
   const code = w.emails?.signup?.coupon,
-    offer = couponText(w.data, code);
+    offer = couponText(w.data, code, today);
   await send(c, w, "welcome", {
     email: person.email,
     person: { name: person.name },
@@ -509,9 +512,17 @@ function lookups(w) {
 // Offers that go to one address at most once in a while, whichever booking they are about.
 const SELDOM = { review: "12 months", again: "300 days" };
 export async function remind(c, w) {
-  if (opening(w)) return;
-  const now = clock(w),
-    setups = {},
+  const now = clock(w);
+  // Texts have hours of their own.
+  let dirty = await textsDue(c, w, now);
+  if (!opening(w)) dirty = (await emailsDue(c, w, now)) || dirty;
+  // Only links and dates were added, so an order someone has open can still be saved.
+  if (dirty)
+    await c.query("update spaces set data=$1 where id=$2", [w.data, w.id]);
+}
+// Returns whether an order was changed.
+async function emailsDue(c, w, now) {
+  const setups = {},
     setup = (kind) => (setups[kind] ??= emailSetup(w, kind)),
     known = lookups(w);
   let dirty = false;
@@ -573,9 +584,7 @@ export async function remind(c, w) {
     }
   }
   await unfinished(c, w, setup("cart"), known);
-  // Only links and dates were added, so an order someone has open can still be saved.
-  if (dirty)
-    await c.query("update spaces set data=$1 where id=$2", [w.data, w.id]);
+  return dirty;
 }
 
 // A quote or agreement that went out by email and is still waiting: which reminder is due

@@ -14,6 +14,9 @@ import {
 import { notifyOwners } from "./jobs.mjs";
 import { domain } from "./domains.mjs";
 import { card as email } from "./sending.mjs";
+import { visitors } from "./stats.mjs";
+import { texts } from "./text-card.mjs";
+import { quickbooks } from "./quickbooks-page.mjs";
 
 // The cards by kind, in the order of the page. There are two sorts.
 // One lives here, for owners only:
@@ -28,14 +31,21 @@ import { card as email } from "./sending.mjs";
 // States: off, waiting, on, problem, paused, locked. List a card with a getter, as in
 // `get texts() { return texts; }`: its file imports this one, whichever is loaded first.
 export const cards = {
-  // Place for texts.
+  get texts() {
+    return texts;
+  },
   get domain() {
     return domain;
   },
   get email() {
     return email;
   },
-  // Places for quickbooks and visitors.
+  get quickbooks() {
+    return quickbooks;
+  },
+  get visitors() {
+    return visitors;
+  },
 };
 const rowOf = (c, space, kind) =>
   cards[kind].row ? cards[kind].row(c, space) : row(c, space, kind);

@@ -1,12 +1,16 @@
 // The Connections page: one card for each service outside Relay that a store can use. The
 // server (/connections) says which cards a store has and where each stands:
 // {cards: {texts: {state, line, …}}}. A card's own part is a component in `views`; it gets
-// its card as `v`, act(op, more), which posts to the card and resolves to the reply, and
-// change(card) for one that has a route of its own.
+// its card as `v`, act(op, more), which posts to the card and resolves to the reply,
+// change(card) for one that has a route of its own, refresh(), which looks again without a
+// word, and `came`, how it went at a website that sent the owner back.
 import { useEffect, useRef, useState } from "react";
 import * as I from "lucide-react";
 import Domain from "./connections/domain";
 import EmailDomain from "./EmailDomain";
+import Texts from "./connections/texts";
+import VisitorStats from "./connections/visitors";
+import QuickBooks from "./connections/quickbooks";
 const names = {
   texts: ["Texts", I.MessageSquare],
   domain: ["Your store's address", I.Globe],
@@ -14,8 +18,13 @@ const names = {
   quickbooks: ["QuickBooks", I.BookOpen],
   visitors: ["Visitor stats", I.ChartNoAxesColumn],
 };
-// Places for texts, quickbooks and visitors.
-const views = { domain: Domain, email: EmailDomain };
+const views = {
+  texts: Texts,
+  domain: Domain,
+  email: EmailDomain,
+  quickbooks: QuickBooks,
+  visitors: VisitorStats,
+};
 const states = {
   off: ["Not set up", ""],
   waiting: ["In progress", ""],
@@ -49,7 +58,7 @@ async function ask(space, body) {
     throw Error("You switched to another business. Refresh the page.");
   return result;
 }
-function Card({ id, v, wanted, change, d, money, tell, go }) {
+function Card({ id, v, wanted, came, change, refresh, d, money, tell, go }) {
   const [title, Icon] = names[id],
     [text, tone] = states[v.state] || states.off,
     View = views[id],
@@ -115,7 +124,10 @@ function Card({ id, v, wanted, change, d, money, tell, go }) {
       {View && v.state !== "locked" && (
         <details open={open}>
           <summary>{v.state === "off" ? "Set up" : "Details"}</summary>
-          <View {...{ v, act, busy, error, d, money, tell, go, change }} />
+          <View
+            {...{ v, act, busy, error, d, money, tell, go }}
+            {...{ change, refresh, came }}
+          />
         </details>
       )}
     </article>
@@ -127,9 +139,12 @@ export default function Connections({ d, money, tell, go }) {
     // Counts what changed here, so that an answer from before a change is not shown after it.
     turn = useRef(0),
     // Another website sends the owner back to the card they came from.
-    [wanted] = useState(() =>
-      new URLSearchParams(location.search).get("connected"),
-    );
+    // QuickBooks sends them with a word for how it went.
+    [{ wanted, came }] = useState(() => {
+      const from = new URLSearchParams(location.search),
+        came = from.get("quickbooks");
+      return { wanted: came ? "quickbooks" : from.get("connected"), came };
+    });
   const load = () => {
     fail("");
     ask(d.workspace.space).then(
@@ -140,23 +155,24 @@ export default function Connections({ d, money, tell, go }) {
   useEffect(() => {
     load();
     const url = new URL(location.href);
-    if (!url.searchParams.has("connected")) return;
-    url.searchParams.delete("connected");
+    if (!wanted) return;
+    for (const k of ["connected", "quickbooks"]) url.searchParams.delete(k);
     history.replaceState(null, "", url);
   }, []);
+  const refresh = () => {
+    const now = turn.current;
+    if (!document.hidden)
+      ask(d.workspace.space).then(
+        (r) => now === turn.current && set(r.cards),
+        () => {},
+      );
+  };
   // What a card waits for happens elsewhere, so the page looks again by itself.
   const waiting =
     cards && Object.values(cards).some((v) => v.state === "waiting");
   useEffect(() => {
     if (!waiting) return;
-    const timer = setInterval(() => {
-      const now = turn.current;
-      if (!document.hidden)
-        ask(d.workspace.space).then(
-          (r) => now === turn.current && set(r.cards),
-          () => {},
-        );
-    }, 30000);
+    const timer = setInterval(refresh, 30000);
     return () => clearInterval(timer);
   }, [waiting]);
   if (error)
@@ -175,9 +191,10 @@ export default function Connections({ d, money, tell, go }) {
       {shown.map((id) => (
         <Card
           key={id}
-          {...{ id, d, money, tell, go }}
+          {...{ id, d, money, tell, go, refresh }}
           v={cards[id]}
           wanted={wanted === id}
+          came={id === "quickbooks" ? came : null}
           change={(card) => {
             turn.current++;
             set((all) => ({ ...all, [id]: card }));

@@ -251,10 +251,10 @@ def local_part():
     check("on Relay's address the shared page names the new one", f'<link rel="canonical" href="https://{rent}/"' in guest.get(url + "/store?shop=" + prefix).text)
     r = at("/policies")
     check("the policies page leads back to it", r.ok and re.search(r'<a href="/">', r.text), r.text[:300])
-    for p in ("/console", "/console?x=1", "/recover", "/business", "/connections", "/emails", "/contract", "/recovery", "//evil.example/x"):
+    for p in ("/console", "/console?x=1", "/recover", "/business", "/connections", "/quickbooks", "/quickbooks/return?code=x&state=y", "/emails", "/contract", "/recovery", "//evil.example/x"):
         r = at(p)
         check(f"{p} is Relay's business", r.status_code == 307 and r.headers["Location"] == url + p or r.status_code == 308 and r.headers["Location"].startswith("/evil"), (r.status_code, dict(r.headers)))
-    for p in ("/team", "/business", "/connections", "/emails", "/console"):
+    for p in ("/team", "/business", "/connections", "/quickbooks", "/emails", "/console"):
         r = site.post("https://" + rent + p, json=dict(op="login", email=email, password=pw))
         check(f"nothing can be sent to {p}", r.status_code in (404, 405), (r.status_code, r.text[:100]))
     page = at("/").text

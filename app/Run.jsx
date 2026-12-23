@@ -15,6 +15,7 @@ import {
 } from "./stops";
 import Split from "./Split";
 import { PhotosButton } from "./Photos";
+import OnWay from "./OnWay";
 import { AnswerList } from "./Questions";
 import { answersOf } from "./questions";
 const minuteOf = (time) =>
@@ -207,24 +208,7 @@ function Stop({ d, v, at, order, moving, act }) {
                   <a className="button" href={"tel:" + phone}>
                     <I.Phone size={16} /> Call
                   </a>
-                  <a
-                    className="button"
-                    href={
-                      "sms:" +
-                      phone +
-                      "?&body=" +
-                      encodeURIComponent(
-                        "Hi " +
-                          (c.name || "").split(" ")[0] +
-                          ", this is " +
-                          d.settings.name +
-                          ". We are on our way to " +
-                          (out ? "set up your rental." : "collect the rental."),
-                      )
-                    }
-                  >
-                    <I.MessageSquare size={16} /> Text “on our way”
-                  </a>
+                  <OnWay {...{ d, o, phone }} leg={v.leg} person={c} />
                 </>
               )}
               <PhotosButton

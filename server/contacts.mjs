@@ -2,6 +2,7 @@
 // to get offers, whether they unsubscribed and whether email to them bounces. It is the
 // only place this is kept, so the store page, the staff pages and the worker agree.
 import { one } from "./db.mjs";
+import { clock } from "./letters.mjs";
 import { offerStop } from "../app/emails.js";
 const address = (v) =>
   String(v || "")
@@ -73,9 +74,8 @@ export async function forgetContacts(c, space, emails) {
 }
 // The latest days each address rented something and asked for a quote or booking, which
 // some countries let a store go by (offerStop in app/emails.js).
-export function standings(d) {
-  const today = new Date().toISOString().slice(0, 10),
-    owner = new Map(d.people.map((p) => [p.id, address(p.email)])),
+export function standings(d, today) {
+  const owner = new Map(d.people.map((p) => [p.id, address(p.email)])),
     all = new Map();
   for (const o of d.orders || []) {
     const email = owner.get(o.c);
@@ -89,7 +89,8 @@ export function standings(d) {
   }
   return all;
 }
-export const standing = (d, email) => standings(d).get(address(email)) || {};
+export const standing = (d, email, today) =>
+  standings(d, today).get(address(email)) || {};
 
 // Everyone with an address: customers and people on the list, with whether they get offers
 // and why (not), whether they said yes themselves (`joined`), and the latest days they
@@ -100,7 +101,8 @@ export async function people(c, w) {
         (v) => [v.email, v],
       ),
     ),
-    dealt = standings(w.data),
+    { today } = clock(w),
+    dealt = standings(w.data, today),
     list = new Map();
   for (const p of w.data.people)
     if (address(p.email))
@@ -119,7 +121,7 @@ export async function people(c, w) {
     const v = known.get(email),
       { rented = "", asked = "" } = dealt.get(email) || {},
       stop =
-        offerStop(ready, v, { rented, asked }) ||
+        offerStop(ready, v, { rented, asked }, today) ||
         // Someone who asked for a link to their cart has not dealt with the store yet.
         (p.customer == null && !v?.consent
           ? "They have not signed up for offers."

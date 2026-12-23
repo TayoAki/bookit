@@ -7,6 +7,7 @@ import { mailInvoices, sweep } from "./jobs.mjs";
 import { clock, money, owed, send } from "./letters.mjs";
 import { credit } from "./results.mjs";
 import { booked as stopAsking } from "./carts.mjs";
+import { confirmText } from "./texts.mjs";
 
 // A broken rule (ops.js) is worded for people. Anything else is a fault in Relay: log it
 // and say something the owner can use.
@@ -21,7 +22,9 @@ export function reason(e) {
 // before the store is saved. `b` is what the customer sent. `before` is the booking as it
 // was: missing for a new one, and reserved already when staff only changed it.
 export async function onRequested(c, w, d, o, { b, req }) {}
-export async function onReserved(c, w, d, o, { before }) {}
+export async function onReserved(c, w, d, o, { before }) {
+  await confirmText(c, { ...w, data: d }, o, before);
+}
 
 // Returns why not, if it cannot. Works on a copy, so a failure part-way leaves nothing
 // behind, automations included; `o` stays the same object either way, and so do its

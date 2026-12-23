@@ -45,10 +45,14 @@ import CountBack from "./Returns";
 import ItemType, { KeptStock } from "./ItemType";
 import SignAgreement, { Secure } from "./Sign";
 import Emails, { EmailHistory, OrderMessages } from "./Emails";
+import TextHistory from "./TextHistory";
+import PhoneAndTexts from "./AgreeTexts";
 import Connections from "./Connections";
+import Visitors from "./Visitors";
 import Todo from "./Todo";
 import Fold from "./Fold";
 import { here, storeSlug } from "./here";
+import { track } from "./track";
 import {
   answerCharge,
   answerLines,
@@ -104,6 +108,7 @@ const names = [
   "Customers",
   "Reports",
   "Storefront",
+  "Visitors",
   "Settings",
   "Emails",
   "Coupons",
@@ -119,6 +124,7 @@ const icons = [
   I.Users,
   I.ChartNoAxesColumn,
   I.Store,
+  I.Eye,
   I.Settings2,
   I.Mail,
   I.TicketPercent,
@@ -126,6 +132,7 @@ const icons = [
   I.Workflow,
   I.Cable,
 ];
+const agreedToTexts = "They agreed to texts about their bookings";
 const labels = {
   Out: "Checked out",
   Requested: "Requested",
@@ -269,8 +276,12 @@ export default function App({ shop: own }) {
       ({
         Emails: !d.workspace.emails,
         Connections: !d.workspace.connections,
+        Visitors: !d.workspace.visitors,
       })[n],
-    tab = d && wanted === "Connections" && hidden(wanted) ? "Overview" : wanted,
+    tab =
+      d && ["Connections", "Visitors"].includes(wanted) && hidden(wanted)
+        ? "Overview"
+        : wanted,
     trouble = d?.workspace?.connections?.trouble || [];
   // What the store asks of every rental (clock times, delivery) applies to the cart too.
   const cart = {
@@ -395,6 +406,7 @@ export default function App({ shop: own }) {
       }
       set(data);
       lock(false);
+      if (pub) track(data.visits, "visit");
       return data;
     } catch (e) {
       error(
@@ -410,6 +422,7 @@ export default function App({ shop: own }) {
     error("");
     // What the save before this one said.
     tell("");
+    if (shop && b.op === "request") track(d.visits, "checkout_started");
     try {
       let res = await fetch(b.op === "logout" ? "/team" : endpoint(shop), {
           method: "POST",
@@ -443,6 +456,7 @@ export default function App({ shop: own }) {
       } else {
         set(data);
         if (data.receipt) {
+          track(d.visits, data.asked ? "quote_requested" : "booking_requested");
           confirm(data.receipt);
           // The shorter page would open below its heading.
           window.scrollTo(0, 0);
@@ -577,6 +591,15 @@ export default function App({ shop: own }) {
     let t = setTimeout(() => tell(""), 3800);
     return () => clearTimeout(t);
   }, [notice]);
+  // For the owner's Visitors page (track.js).
+  useEffect(() => {
+    if (!shop || !d) return;
+    for (const l of chosen.lines) track(d.visits, "item_viewed", l.id);
+    if (chosen.lines.length) track(d.visits, "cart_added");
+  }, [chosen.lines, !d]);
+  useEffect(() => {
+    if (shop && d && m === "Store account") track(d.visits, "account");
+  }, [m, !d]);
   // Somebody else saved something. What was typed on an order or in a message stays, unless
   // it is that same order they changed.
   async function renew() {
@@ -764,7 +787,11 @@ export default function App({ shop: own }) {
         !cartFull(d, r, true);
     return (
       <>
-        <Gallery key={p.id} {...{ p, eager }} />
+        <Gallery
+          key={p.id}
+          {...{ p, eager }}
+          opened={() => track(d.visits, "item_viewed", p.id)}
+        />
         <div className="offer">
           <h3>{p.name}</h3>
           {p.description && <p>{p.description}</p>}
@@ -999,16 +1026,19 @@ export default function App({ shop: own }) {
       </label>
     ),
     phone = (
-      <label>
-        Phone
-        <input
-          type="tel"
-          name="phone"
-          autoComplete={shop ? "tel" : "off"}
-          required={shop && s.requirePhone}
-          defaultValue={shop ? d.profile?.phone : x.phone}
-        />
-      </label>
+      <PhoneAndTexts
+        autoComplete={shop ? "tel" : "off"}
+        required={!!shop && s.requirePhone}
+        value={shop ? d.profile?.phone : x.phone}
+        booking={!!shop}
+        texts={
+          shop
+            ? d.texts
+            : !x.id && d.workspace.texts && { label: agreedToTexts }
+        }
+        mine={shop ? d.profile?.texts : null}
+        slug={shop && storeSlug()}
+      />
     );
   const customerFields = (
     <>
@@ -1141,6 +1171,12 @@ export default function App({ shop: own }) {
           fontFamily:
             s.siteDesign?.font === "Editorial" ? "Georgia,serif" : undefined,
         }}
+        // That they fill in the form counts, not what they write.
+        onInput={(e) =>
+          m === "Your rental" &&
+          ["name", "email", "phone"].includes(e.target.name) &&
+          track(d.visits, "checkout_started")
+        }
       >
         <header>
           {s.siteDesign?.logo && (
@@ -2611,6 +2647,7 @@ export default function App({ shop: own }) {
         // Someone with several businesses may switch in another tab.
         <Connections key={d.workspace.space} {...{ d, money, tell, go }} />
       );
+    if (tab === "Visitors") return <Visitors key={d.workspace.space} d={d} />;
     if (tab === "Reports")
       return (
         <>
@@ -2930,7 +2967,10 @@ export default function App({ shop: own }) {
                           "Permanently remove profile details, logins, and the photos and files of orders for " +
                             x.name +
                             (ids.length > 1 ? " and " + others(worth) : "") +
-                            "?",
+                            "?" +
+                            (d.workspace.quickbooks
+                              ? " Their name stays in QuickBooks. Remove it there too."
+                              : ""),
                         )
                       )
                         send({ op: "erase", id: x.id }, "Profile anonymized");
@@ -2955,6 +2995,7 @@ export default function App({ shop: own }) {
                 open={detail}
               />
               <EmailHistory customer={x.id} />
+              <TextHistory customer={x.id} />
             </>
           )}
         </>,
@@ -3381,9 +3422,24 @@ export default function App({ shop: own }) {
                 <input
                   type="tel"
                   value={x.phone || ""}
-                  onChange={(e) => patch({ phone: e.target.value })}
+                  onChange={(e) =>
+                    patch({
+                      phone: e.target.value,
+                      ...(!e.target.value.trim() && { texts: false }),
+                    })
+                  }
                 />
               </label>
+              {d.workspace.texts && x.phone?.trim() && (
+                <label className="check agree">
+                  <input
+                    type="checkbox"
+                    checked={!!x.texts}
+                    onChange={(e) => patch({ texts: e.target.checked })}
+                  />
+                  {agreedToTexts}
+                </label>
+              )}
             </div>
           )}
           <Fields
@@ -4097,6 +4153,7 @@ export default function App({ shop: own }) {
                 "Coupons",
                 "Automations",
                 "Connections",
+                "Visitors",
               ].includes(tab) ||
               (tab === "Inventory" && inventory !== "Products")
             ) && (

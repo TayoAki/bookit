@@ -15,6 +15,7 @@ import {
 import Announcements, { Counting, resultText } from "./Announcements";
 import { SignupForm } from "./Signup";
 import Fold from "./Fold";
+import TextHistory from "./TextHistory";
 const EmailEditor = dynamic(() => import("./EmailEditor"), { ssr: false });
 
 async function ask(path, body) {
@@ -229,7 +230,9 @@ export function EmailHistory({ order, customer, loaded }) {
 
 // What was sent about an order, closed until someone wants it.
 export function OrderMessages({ order }) {
-  const [list, set] = useState([]),
+  const [emails, set] = useState([]),
+    [texts, setTexts] = useState([]),
+    list = [...emails, ...texts],
     lost = list.filter((m) =>
       ["bounced", "failed", "blocked"].includes(m.state),
     ).length;
@@ -240,6 +243,7 @@ export function OrderMessages({ order }) {
       alert={lost > 0 && lost + " did not arrive"}
     >
       <EmailHistory order={order} loaded={set} />
+      <TextHistory order={order} loaded={setTexts} />
     </Fold>
   );
 }

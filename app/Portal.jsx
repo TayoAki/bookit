@@ -18,6 +18,8 @@ async function challenge(key) {
 import { AddressBook } from "./Customer";
 import { offersText } from "./emails";
 import { BookingFiles } from "./Photos";
+import PhoneAndTexts from "./AgreeTexts";
+import { storeSlug } from "./here";
 import { useState } from "react";
 export function AccountSettings({ d }) {
   const s = d.settings;
@@ -304,7 +306,12 @@ export function Portal({ link, d, reload, money, close, again }) {
         key={mode}
         onSubmit={(e) => {
           e.preventDefault();
-          act(mode, Object.fromEntries(new FormData(e.currentTarget)));
+          const box = e.currentTarget.elements.texts;
+          act(mode, {
+            ...Object.fromEntries(new FormData(e.currentTarget)),
+            // Left empty says something too, but only where the box was there.
+            ...(box && { texts: box.checked }),
+          });
         }}
       >
         {["profile", "register", "redeem"].includes(mode) && (
@@ -336,10 +343,12 @@ export function Portal({ link, d, reload, money, close, again }) {
         )}
         {mode === "profile" && (
           <>
-            <label>
-              Phone
-              <input name="phone" defaultValue={u.phone} />
-            </label>
+            <PhoneAndTexts
+              value={u.phone}
+              texts={d.texts}
+              mine={u.texts}
+              slug={storeSlug()}
+            />
             <AddressBook person={u} />
             <label className="check">
               <input

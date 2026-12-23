@@ -137,16 +137,19 @@ export const cartLink = (w, cart, via) => storeLink(w) + cartHash(cart, via);
 export function clock(w, at = Date.now()) {
   const timeZone = w.prefs.zone || "America/New_York",
     day = (v) => new Intl.DateTimeFormat("sv-SE", { timeZone }).format(v),
-    [h, m] = new Intl.DateTimeFormat("en-GB", {
+    time = new Intl.DateTimeFormat("en-GB", {
       timeZone,
       hour: "2-digit",
       minute: "2-digit",
       hourCycle: "h23",
-    })
-      .format(at)
-      .split(":")
-      .map(Number);
-  return { today: day(at), tomorrow: day(at + 86400000), minute: h * 60 + m };
+    }).format(at),
+    [h, m] = time.split(":").map(Number);
+  return {
+    today: day(at),
+    tomorrow: day(at + 86400000),
+    minute: h * 60 + m,
+    now: day(at) + "T" + time,
+  };
 }
 export const hoursOf = (w) => ({ ...HOURS, ...w.emails?.hours });
 // When the store's sending hours next begin, or null when it is in them now. Relay's own

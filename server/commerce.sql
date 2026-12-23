@@ -33,7 +33,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS mail_domain ON spaces((emails->'domain'->>'nam
 CREATE TABLE IF NOT EXISTS connections(space uuid references spaces on delete cascade,kind text,state text not null default 'off',problem text,data jsonb not null default '{}',secret text,checked timestamptz,due timestamptz,tries int not null default 0,created timestamptz not null default now(),primary key(space,kind));
 -- Text messages, both the queue and the history, and who agreed to get them.
 CREATE TABLE IF NOT EXISTS texts(id text primary key,ref uuid not null unique default gen_random_uuid(),space uuid references spaces on delete cascade,phone text not null,customer int,booking int,kind text not null,body text not null,state text not null default 'queued',code int,detail text,provider text,parts int,tries int not null default 0,tried timestamptz,due timestamptz not null default now(),sent timestamptz,created timestamptz not null default now());
+-- The dates and times a confirmation was about, to tell when it has to be sent again.
+ALTER TABLE texts ADD COLUMN IF NOT EXISTS about text;
 CREATE INDEX IF NOT EXISTS text_history ON texts(space,created DESC);
+CREATE INDEX IF NOT EXISTS text_booking ON texts(space,booking) WHERE booking IS NOT NULL;
 CREATE INDEX IF NOT EXISTS text_queue ON texts(due) WHERE state IN ('queued','sending');
 CREATE TABLE IF NOT EXISTS text_consents(space uuid references spaces on delete cascade,phone text,consent timestamptz,source text,wording text,by text,stopped timestamptz,via text,created timestamptz not null default now(),primary key(space,phone));
 -- A store's own web address. Only an address that was proven is reserved for its store.
@@ -60,6 +63,10 @@ CREATE TABLE IF NOT EXISTS quickbooks_bookings(
  want text, docs jsonb NOT NULL DEFAULT '{}', flight jsonb, tries int NOT NULL DEFAULT 0,
  first timestamptz DEFAULT now(), due timestamptz, sent timestamptz, code text, problem text, tid text,
  PRIMARY KEY(space,realm_hash,booking));
+-- What the store looked like when its bookings were last gone through, and what a booking
+-- comes to, for the list.
+ALTER TABLE quickbooks ADD COLUMN IF NOT EXISTS planned text;
+ALTER TABLE quickbooks_bookings ADD COLUMN IF NOT EXISTS total int;
 CREATE INDEX IF NOT EXISTS quickbooks_due ON quickbooks_bookings(space,due) WHERE status='waiting';
 ALTER TABLE quickbooks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE quickbooks_bookings ENABLE ROW LEVEL SECURITY;
