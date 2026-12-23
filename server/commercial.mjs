@@ -49,9 +49,15 @@ export const brand = (w) =>
   );
 export function checkUsage(w, products, people = 0) {
   const p = plans[w.plan];
+  need(p, "Choose a plan first.", 409);
   need(
-    p && products <= p[1] && people <= p[2],
-    "Your current inventory or team exceeds this plan.",
+    products <= p[1],
+    `The ${w.plan} plan holds ${p[1]} items. Choose a larger plan under Business, or delete items you no longer offer.`,
+    409,
+  );
+  need(
+    people <= p[2],
+    `The ${w.plan} plan has room for ${p[2]} people, counting invitations that are still open. Choose a larger plan under Business, remove somebody or cancel an invitation.`,
     409,
   );
 }

@@ -158,6 +158,10 @@ lasts = sql(f"select round(extract(epoch from expires-now())/3600) from tickets 
 check("an invitation says who invites to what, and waits a week", get(a, "/api")["settings"]["name"] in asks and email in asks and "Clerk" in asks and "7 days" in asks and lasts == "168", (asks, lasts))
 check("the owner sees until when", [v["expires"][:4].isdigit() for v in get(a)["pending"] if v["email"] == "later" + email] == [True], get(a).get("pending"))
 post(a, "cancel", space=space, email="later" + email)
+sql(f"update spaces set plan='Starter' where id='{space}'")
+full = call(a, "invite", "/team", space=space, email="extra" + email, role="Clerk")
+sql(f"update spaces set plan='Pro' where id='{space}'")
+check("a full plan says for how many people it is, and what helps", full[0] == 409 and "room for 2 people" in full[1]["error"] and "cancel an invitation" in full[1]["error"], full)
 signs_in = lambda who: sql(f"select count(*) from staff where email='{who}'") == "1"
 who = {v["kind"]: v for v in get(a)["team"]}["Viewer"]
 post(a, "remove", space=space, who=who["who"], role="Viewer")

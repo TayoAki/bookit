@@ -533,9 +533,8 @@ export function Cards({ d, o, total }) {
       ) : o.awaiting ? (
         <>
           <p role="status">
-            Relay asked Stripe to{" "}
-            {awaited(o, (v) => "$" + (v / 100).toFixed(2))} and has no answer
-            yet. It keeps asking. Do not do it in Stripe as well.
+            Relay asked Stripe to {awaited(o, (v) => cash(d.settings, v))} and
+            has no answer yet. It keeps asking. Do not do it in Stripe as well.
           </p>
           {button("sync", "Ask Stripe now")}
         </>
