@@ -5,7 +5,14 @@ import {
   busy,
   blocked,
   dueNow,
+  afterCancel,
+  asks,
+  billRows,
+  firstDue,
+  givenBack,
+  openBalance,
   rainCheck,
+  savable,
   cover,
   lineText,
   period,
@@ -269,6 +276,123 @@ assert.equal(period({ basis: "Fixed", keep: true }), " each");
   o.missing = [];
   assert.equal(total(o), 16000);
 }
+{
+  // What a bill lists adds up to its total, whatever is on it.
+  const o = {
+    start: "2026-01-11",
+    end: "2026-01-12",
+    lines: [
+      { id: 1, name: "Tent", qty: 2, rate: 10000, basis: "Daily" },
+      { id: 2, name: "Loan", qty: 1, rate: 0, basis: "Daily" },
+    ],
+    extras: [
+      { name: "Setup", qty: 3, amount: 1234 },
+      { name: "Notes", section: true, qty: 0, amount: 0 },
+      { name: "Free help", qty: 1, amount: 0 },
+    ],
+    fee: 2500,
+    feeName: "Delivery",
+    discount: 1700,
+    tax: 8.875,
+    paid: 0,
+    kept: 3000,
+    covered: 1000,
+    missing: [
+      { id: 1, name: "Tent", qty: 1, amount: 1000 },
+      { id: 2, name: "Loan", qty: 1, amount: null },
+    ],
+  };
+  assert.equal(
+    billRows(o).reduce((n, r) => n + r.amount, 0),
+    total(o),
+  );
+  assert.deepEqual(
+    billRows(o).map((r) => r.text),
+    [
+      "2 × Tent",
+      "1 × Loan",
+      "3 × Setup",
+      "Delivery",
+      "Discount",
+      "Tax",
+      "Missing or broken: 1 × Tent",
+      "Security deposit kept",
+    ],
+  );
+}
+{
+  // Money the store gave back is open again, and only the store asks for it.
+  const o = {
+    status: "Reserved",
+    start: "2026-01-11",
+    end: "2026-01-12",
+    lines: [{ id: 1, qty: 1, rate: 10000, basis: "Daily" }],
+    tax: 0,
+    paid: 0,
+    payments: [],
+  };
+  const pay = (amount, more) => {
+    o.paid += amount;
+    o.payments.push({ amount, ...more });
+    return [openBalance(o), givenBack(o), asks(o)];
+  };
+  assert.deepEqual([openBalance(o), asks(o)], [10000, true]);
+  assert.deepEqual(pay(4000), [6000, 0, true]);
+  assert.deepEqual(pay(-1000), [7000, 1000, true]);
+  assert.deepEqual(pay(7000), [0, 0, false]);
+  assert.deepEqual(pay(-2500), [2500, 2500, false]);
+  assert.deepEqual(pay(-500, { reversed: true })[2], true);
+  assert.deepEqual(pay(500, { note: "Refund failed" }), [2500, 2500, false]);
+  // A part of it is paid again: now the rest is the customer's.
+  assert.deepEqual(pay(1000), [1500, 0, true]);
+  for (const status of ["Draft", "Canceled"])
+    assert.equal(openBalance({ ...o, status }), null);
+}
+{
+  // What is asked for first: what the customer was told, or the store's rule; the rest once
+  // something is paid or the rental has begun.
+  const s = { upfront: "Percentage", upfrontAmount: 2500 },
+    o = {
+      status: "Reserved",
+      start: "2026-01-11",
+      end: "2026-01-12",
+      lines: [{ id: 1, qty: 1, rate: 10000, basis: "Daily" }],
+      tax: 0,
+      paid: 0,
+    };
+  assert.equal(firstDue(s, o), 2500);
+  assert.equal(firstDue(s, { ...o, upfront: 6000 }), 6000);
+  assert.equal(firstDue(s, { ...o, upfront: 0 }), 0);
+  assert.equal(firstDue(s, { ...o, upfront: 6000, paid: 1000 }), 9000);
+  assert.equal(firstDue(s, { ...o, upfront: 6000, status: "Out" }), 10000);
+}
+{
+  // A rain check is never worth a security deposit the store kept, and one that was used is
+  // not called expired.
+  const o = {
+      status: "Canceled",
+      raincheck: "2027-01-01",
+      paid: 13000,
+      kept: 3000,
+      payments: [{ amount: 13000 }],
+    },
+    say = (more, day = "2026-06-01") =>
+      afterCancel({ ...o, ...more }, (v) => "$" + v / 100, day),
+    moved = [{ amount: -10000, method: "Moved to #7" }];
+  assert.equal(savable(o), 10000);
+  assert.equal(say(), "Kept $30 · Rain check $100 until 2027-01-01");
+  assert.equal(
+    say({ paid: 3000, payments: moved }),
+    "Kept $30 · Rain check used",
+  );
+  assert.equal(say({ paid: 0, kept: 0, payments: moved }), "Rain check used");
+  assert.equal(
+    say({}, "2027-01-02"),
+    "Kept $130 · Rain check expired 2027-01-01",
+  );
+  assert.equal(say({ raincheck: undefined }), "Kept $130");
+  assert.equal(say({ raincheck: undefined, paid: 0 }), "Nothing paid");
+}
 console.log(
-  "Setup, travel and cleaning gaps, booking deposits, delivery areas, rain-check expiry, units, kept items and missing pieces: assertions passed",
+  "Setup, travel and cleaning gaps, booking deposits, delivery areas, rain-check expiry, units, kept items, missing pieces, bills, refunds and what is due first: assertions passed",
 );

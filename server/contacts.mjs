@@ -3,7 +3,7 @@
 // only place this is kept, so the store page, the staff pages and the worker agree.
 import { one } from "./db.mjs";
 import { clock } from "./letters.mjs";
-import { offerStop } from "../app/emails.js";
+import { getsOffers, offersText, offerStop } from "../app/emails.js";
 const address = (v) =>
   String(v || "")
     .trim()
@@ -91,6 +91,62 @@ export function standings(d, today) {
 }
 export const standing = (d, email, today) =>
   standings(d, today).get(address(email)) || {};
+
+// The box for offers on a customer's account. Whoever never opened a link we sent to the
+// address may have typed somebody else's: they see and take back what they said themselves,
+// and what the store or that person did is not told. `login` is their row in clients.
+const others = (d, user) =>
+  d.people.some(
+    (p) => p.id !== user.id && address(p.email) === address(user.email),
+  );
+export async function accountOffers(c, w, { user, login }) {
+  const { today } = clock(w),
+    { data } = w;
+  return login.proven
+    ? getsOffers(
+        w,
+        await contact(c, w.id, user.email),
+        standing(data, user.email, today),
+        today,
+      )
+    : getsOffers(
+        w,
+        login.offers,
+        standing({ ...data, people: [user] }, user.email, today),
+        today,
+      );
+}
+export async function answerOffers(c, w, { user, login }, yes) {
+  // Saved unchanged, it says nothing new.
+  if (yes === (await accountOffers(c, w, { user, login }))) return;
+  const { email, name } = user,
+    source = "Customer account",
+    before = await contact(c, w.id, email),
+    ask = {
+      email,
+      name,
+      source,
+      wording: offersText(w.data.settings.name),
+      own: login.proven,
+    };
+  if (login.proven)
+    return yes ? join(c, w.id, ask) : leave(c, w.id, email, source);
+  if (yes) {
+    const { consent } = await join(c, w.id, ask),
+      stood = before?.consent && !before.unsubscribed;
+    login.offers = { consent: stood ? new Date() : consent };
+  } else {
+    const own =
+      !before?.consent || +before.consent === +new Date(login.offers?.consent);
+    if (own && !others(w.data, user)) await leave(c, w.id, email, source);
+    login.offers = { unsubscribed: new Date() };
+  }
+  await c.query("update clients set offers=$3 where space=$1 and cid=$2", [
+    w.id,
+    login.cid,
+    login.offers,
+  ]);
+}
 
 // Everyone with an address: customers and people on the list, with whether they get offers
 // and why (not), whether they said yes themselves (`joined`), and the latest days they

@@ -277,6 +277,18 @@ assert.match(
 );
 assert.equal(why(text("balance"), order()), "");
 assert.match(why(text("balance"), order({ paid: 10000 })), /paid first/);
+{
+  // Paid, and then something was given back: only the store asks for that.
+  const o = order({
+    paid: 7500,
+    payments: [{ amount: 10000 }, { amount: -2500 }],
+  });
+  assert.match(
+    why(text("balance", { id: "s/1/balance/day" }), o),
+    /paid first/,
+  );
+  assert.equal(why(text("balance", { id: "s/1/balance/hand/day" }), o), "");
+}
 const out = { status: "Out", start: "2026-01-08", end: "2026-01-09" };
 assert.equal(why(text("overdue"), order(out)), "");
 assert.match(

@@ -100,6 +100,17 @@ export async function session(c, r) {
   if (s && !s.crew) delete s.crew;
   return s;
 }
+// Whoever belongs to no business any more has nothing left to sign in to, so Relay forgets
+// their email and password. `ids` are the people who may be such.
+export async function forgetStaff(c, ids) {
+  const { rows } = await c.query(
+      "select id from staff where id=any($1::uuid[]) and not exists(select from roles where who=staff.id)",
+      [ids],
+    ),
+    gone = [rows.map((v) => v.id)];
+  await c.query("delete from sessions where who=any($1::uuid[])", gone);
+  await c.query("delete from staff where id=any($1::uuid[])", gone);
+}
 export const audit = (c, id, email, op) =>
   c.query("insert into audit(space,actor,action) values($1,$2,$3)", [
     id,
@@ -175,13 +186,28 @@ export async function originOk(req) {
     ? origin
     : null;
 }
+let told;
 // `shop`: a request from a store's own pages, which may also be on the store's domain.
 export async function guard(req, b, { shop = false } = {}) {
   if (req.method !== "POST") return;
+  const origin = req.headers.get("origin"),
+    known =
+      origin === process.env.RELAY_ORIGIN || (shop && !!(await originOk(req)));
+  // A page that Relay served itself at another address than it thinks it has.
+  if (
+    !known &&
+    !told &&
+    /^https?:\/\/(.+)$/.exec(origin)?.[1] === req.headers.get("host")
+  ) {
+    told = true;
+    console.error(
+      "Refused a change from",
+      origin + ", because RELAY_ORIGIN is",
+      process.env.RELAY_ORIGIN,
+    );
+  }
   need(
-    (req.headers.get("origin") === process.env.RELAY_ORIGIN ||
-      (shop && (await originOk(req)))) &&
-      req.headers.get("content-type")?.startsWith("application/json"),
+    known && req.headers.get("content-type")?.startsWith("application/json"),
     "Invalid origin",
   );
   const sensitive = [
@@ -253,8 +279,21 @@ export async function guard(req, b, { shop = false } = {}) {
   );
   return bucket;
 }
+// What a forgotten step of the installation looks like to PostgreSQL.
+const files =
+    "Were the SQL files of this version applied? See Upgrading in the README",
+  hints = {
+    42703: files,
+    42883: files,
+    "42P01": files,
+    42501: "This login may not do that. Is RELAY_RUNTIME 1? " + files,
+  };
 export function failure(e) {
-  if (!e.status) console.error("Relay operation failed", e.code || e.name);
+  if (!e.status)
+    console.error(
+      "Relay operation failed",
+      [e.code || e.name, hints[e.code]].filter(Boolean).join(". "),
+    );
   return Response.json(
     {
       error: e.status

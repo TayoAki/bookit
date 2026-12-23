@@ -1,5 +1,6 @@
 import { hash, local } from "../../server/db.mjs";
 import { defaults } from "../templates";
+import { noLinks } from "../emails";
 import { site, delivery } from "./delivery";
 import { book } from "./book";
 import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
@@ -64,11 +65,13 @@ export async function accounts(db, d, req, slug) {
     "SELECT clients.*,customer,label FROM clients JOIN membership ON login=clients.cid JOIN visitors USING(cid) WHERE token=? AND enabled=1",
     token,
   );
+  // Older logins count as proven where the store checks new ones now.
+  if (member) member.proven ??= !!d.settings.verify;
   const s = d.settings,
     active = s.accounts && s.accounts !== "Off",
     person = (id) => d.people.find((p) => p.id === id);
   const user = active && member ? person(member.customer) : null;
-  let queued;
+  let queued, guessed;
   async function queue(
     cid,
     email,
@@ -94,7 +97,7 @@ export async function accounts(db, d, req, slug) {
         new URLSearchParams({ code, email, kind, name: label });
     const vars = {
       store: s.name,
-      name: label,
+      name: label === email ? label : noLinks(label),
       link: link + "\nExpires in one hour.",
     };
     const [subject, body] = (d.mail?.[kind] || defaults[kind]).map((v) =>
@@ -204,6 +207,9 @@ export async function accounts(db, d, req, slug) {
     const email = trim(b.email).toLowerCase(),
       account = await get("SELECT * FROM clients WHERE email=?", email);
     const ok = (message, cookie) => ({ message, cookie });
+    const loginName = async ({ cid }) =>
+      (await get("SELECT label FROM membership WHERE login=?", cid)).label ||
+      email;
     const login = async (cid) => {
       const t = key();
       await run("DELETE FROM visitors WHERE token=?", token);
@@ -222,7 +228,7 @@ export async function accounts(db, d, req, slug) {
           "; Path=/; HttpOnly; SameSite=Strict; Max-Age=604800",
       );
     };
-    const create = async (customer, mail, pw, label) => {
+    const create = async (customer, mail, pw, label, proven) => {
       const id = (await get("SELECT cid FROM clients WHERE cid=?", customer))
         ? (await get("SELECT LEAST(0,MIN(cid))-1 id FROM clients")).id
         : customer;
@@ -237,11 +243,12 @@ export async function accounts(db, d, req, slug) {
 
       const salt = key();
       await run(
-        "INSERT INTO clients VALUES(?,?,?,?,1)",
+        "INSERT INTO clients(cid,email,salt,digest,enabled,proven) VALUES(?,?,?,?,1,?)",
         id,
         mail,
         salt,
         await password(pw, salt),
+        proven,
       );
       await run("DELETE FROM messages WHERE email=?", mail);
       return id;
@@ -271,16 +278,21 @@ export async function accounts(db, d, req, slug) {
         "Incorrect current password.",
       );
       check(
-        !account &&
-          /^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$/.test(email) &&
-          !(await get("SELECT code FROM messages WHERE email=?", email)),
+        email !== member.email &&
+          /^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$/.test(email),
         "Enter an unused email.",
       );
-      await run(
-        "DELETE FROM messages WHERE cid=? AND kind='Email address updated'",
-        member.cid,
-      );
-      await queue(member.cid, email, "Email address updated");
+      // One that somebody else uses reads the same here, and gets no link.
+      if (
+        !account &&
+        !(await get("SELECT code FROM messages WHERE email=?", email))
+      ) {
+        await run(
+          "DELETE FROM messages WHERE cid=? AND kind='Email address updated'",
+          member.cid,
+        );
+        await queue(member.cid, email, "Email address updated");
+      }
       return ok("Confirm the new address using the link or code.");
     }
     if (b.op === "forgot") {
@@ -289,8 +301,7 @@ export async function accounts(db, d, req, slug) {
           account.cid,
           email,
           "Password reset",
-          (await get("SELECT label FROM membership WHERE login=?", account.cid))
-            .label || email,
+          await loginName(account),
         );
       return ok(
         delivery()
@@ -310,16 +321,25 @@ export async function accounts(db, d, req, slug) {
         name && /^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$/.test(email),
         "Enter your name and email.",
       );
+      const invited = await get(
+        "SELECT cid FROM messages WHERE email=? AND kind IN ('Invitation','Email address updated')",
+        email,
+      );
       check(
-        !account &&
-          !(await get(
-            "SELECT cid FROM messages WHERE email=? AND kind IN ('Invitation','Email address updated')",
-            email,
-          )),
+        s.verify || (!account && !invited),
         "Use your invitation or sign in.",
       );
       if (s.verify) {
-        await queue(null, email, "Registration", name);
+        // Whether the address has an account is told in its mailbox, not here.
+        if (account?.enabled)
+          await queue(
+            account.cid,
+            email,
+            "Password reset",
+            await loginName(account),
+          );
+        else if (!account && !invited)
+          await queue(null, email, "Registration", name);
         return ok(
           delivery()
             ? "Check your email to confirm your account."
@@ -327,7 +347,7 @@ export async function accounts(db, d, req, slug) {
         );
       }
       const id = 1 + Math.max(0, ...d.people.map((p) => p.id));
-      await create(id, email, b.password, name);
+      await create(id, email, b.password, name, false);
       d.people.push({
         id,
         email,
@@ -352,6 +372,7 @@ export async function accounts(db, d, req, slug) {
           m.cid,
         );
         check(old && !account, "Invalid email change.");
+        guessed = !(old.proven ?? s.verify);
         await run("UPDATE clients SET email=? WHERE cid=?", email, m.cid);
         const company = person(
           (await get("SELECT customer FROM membership WHERE login=?", m.cid))
@@ -367,7 +388,7 @@ export async function accounts(db, d, req, slug) {
         );
         const salt = key();
         await run(
-          "UPDATE clients SET salt=?,digest=? WHERE cid=?",
+          "UPDATE clients SET salt=?,digest=?,proven=true,offers=null WHERE cid=?",
           salt,
           await password(b.password, salt),
           m.cid,
@@ -409,6 +430,7 @@ export async function accounts(db, d, req, slug) {
           email,
           b.password,
           m.kind === "Invitation" ? m.label || person(id).name : trim(b.name),
+          true,
         ),
       );
     }
@@ -495,6 +517,9 @@ export async function accounts(db, d, req, slug) {
       : null;
   return {
     user,
+    login: member,
+    // An address that nobody had proven was replaced: what is known about it is not theirs.
+    guessed: () => guessed,
     admin,
     publicAction,
     profile,

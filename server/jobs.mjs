@@ -1,16 +1,42 @@
 // What Relay emails around a booking apart from the reminders (server/emails.mjs): the
 // balance, final invoices, notices to the owners, and letting unpaid holds go.
 import { mail, audit } from "./db.mjs";
-import { dueNow, lineText, total } from "../app/lib.js";
-import { charges, clock, money, opening, payLink, send } from "./letters.mjs";
+import { billRows, cover, firstDue, total } from "../app/lib.js";
+import { noLinks } from "../app/emails.js";
+import { clock, money, opening, payLink, send } from "./letters.mjs";
+// Every Stripe money movement on an order goes through this ledger, on the store's own date.
+export function ledger(w, o, entry) {
+  o.paid += entry.amount;
+  o.cardPaid = (o.cardPaid || 0) + entry.amount;
+  (o.payments ??= []).push({
+    date: clock(w).today,
+    method: "Stripe",
+    ...entry,
+  });
+}
+// A refund counts on the order as soon as Stripe has taken it on. Until Stripe is done with
+// it the row is `pending`: that money is on its way out, so it can be neither promised nor
+// spent again. `deposit` is for one taken from a kept security deposit.
+export function refundRow(w, o, { id, pi, amount, deposit, pending }) {
+  ledger(w, o, {
+    amount: -amount,
+    pi,
+    remaining: 0,
+    refund: id,
+    ...(pending ? { pending: true } : {}),
+  });
+  if (deposit) {
+    o.kept -= amount;
+    cover(o);
+  }
+}
 // Emails the customer what they owe, with a way to pay it by card when the store takes
 // cards: the balance or, before anything is paid, the booking deposit that holds the date
 // (unless `whole`, once the balance itself is due). `force` is for someone at the store
 // asking for it. Returns the link, or "" without one.
 export async function balanceEmail(c, w, o, { whole = false, force } = {}) {
   const due = total(o) - o.paid,
-    first =
-      whole || o.paid ? due : (o.upfront ?? dueNow(w.data.settings, o)) || due,
+    first = whole ? due : firstDue(w.data.settings, o) || due,
     link = w.prefs.ready && due >= 50 ? payLink(w, o) : "";
   await send(c, w, "balance", {
     o,
@@ -54,7 +80,13 @@ export async function sweep(c, w) {
     w.data.holds = w.data.holds.filter((h) => h.until > Date.now());
     dirty = true;
   }
-  for (const o of w.data.orders)
+  for (const o of w.data.orders) {
+    // Where refunds waited for Stripe before they counted at once.
+    for (const [id, v] of Object.entries(o.pendingRefunds || {})) {
+      refundRow(w, o, { ...v, id, pending: true });
+      dirty = true;
+    }
+    delete o.pendingRefunds;
     if (
       o.status === "Requested" &&
       o.until &&
@@ -69,6 +101,7 @@ export async function sweep(c, w) {
       await send(c, w, "lapsed", { o, due: opening(w) });
       await audit(c, w.id, "Relay", "Expired hold #" + o.id);
     }
+  }
   if (dirty) {
     w.data.rev++;
     await c.query("update spaces set data=$1 where id=$2", [w.data, w.id]);
@@ -84,18 +117,11 @@ export async function mailInvoices(c, w, d, finalBefore) {
         o: doc.order,
         values: { update: "Invoice #" + doc.id },
         details: [
-          doc.name,
-          ...doc.order.lines.map(lineText),
-          ...charges(w, doc.order),
-          ...(doc.order.missing || [])
-            .filter((m) => m.amount)
-            .map(
-              (m) =>
-                "Missing or broken: " +
-                lineText(m) +
-                " · " +
-                money(w, m.qty * m.amount),
-            ),
+          noLinks(doc.name),
+          ...billRows(doc.order).map(
+            (r) =>
+              r.text + " · " + (r.amount < 0 ? "-" : "") + money(w, r.amount),
+          ),
           "Total " + money(w, total(doc.order)),
           "Paid " + money(w, doc.order.paid),
         ].join("\n"),

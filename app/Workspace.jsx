@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { HOLD_DAYS, holdMayLapse, dueNow, missingCharge } from "./lib";
+import { HOLD_DAYS, holdMayLapse, firstDue, missingCharge } from "./lib";
 import { storeSlug } from "./here";
 export const endpoint = (pub) =>
   pub
@@ -510,7 +510,7 @@ export function Cards({ d, o, total }) {
                 "Take a card payment now (30 minutes)",
                 total(o) - o.paid,
                 undefined,
-                o.paid ? undefined : dueNow(d.settings, o) || undefined,
+                firstDue(d.settings, o) || undefined,
               )}
             </>
           )}

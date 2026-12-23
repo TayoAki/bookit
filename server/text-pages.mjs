@@ -28,6 +28,7 @@ import {
   STOPPED,
   textId,
   textNow,
+  whoMay,
   whyNot,
 } from "./texts.mjs";
 import { account, hookUrl, proven } from "./text-account.mjs";
@@ -130,7 +131,8 @@ export async function textsGet(req) {
           phone || "-",
         );
       if (!used) return reply({ ...view, list });
-      const v = phone && (await consentOf(c, w.id, phone));
+      const v = phone && (await consentOf(c, w.id, phone)),
+        no = v?.stopped || v?.said?.[p.id]?.no;
       return reply({
         ...view,
         list,
@@ -141,17 +143,17 @@ export async function textsGet(req) {
           ? "none"
           : !phone
             ? "unread"
-            : mayText(v)
+            : mayText(v, p.id)
               ? "yes"
-              : v?.stopped
-                ? v.via === STOPPED
+              : no
+                ? v.stopped && v.via === STOPPED
                   ? "stop"
                   : "no"
                 : "ask",
-        since: v?.stopped || v?.consent,
-        source: v?.stopped ? v.via : v?.source,
-        by: v?.stopped ? "" : v?.by,
-        wording: v?.stopped ? "" : v?.wording,
+        since: no || v?.consent,
+        source: no ? (v.stopped ? v.via : "My bookings") : v?.source,
+        by: no ? "" : v?.by,
+        wording: no ? "" : v?.wording,
         number: phoneText(r.data.number),
       });
     });
@@ -210,7 +212,7 @@ export async function textsPost(req) {
             by: s.email,
           });
           need(
-            mayText(v),
+            mayText(v, person.id),
             "They replied STOP. They have to text START to " +
               phoneText(r.data.number) +
               " to get texts again.",
@@ -315,14 +317,7 @@ export async function onwayView(c, w, orders) {
         .filter((p) => ready.has(p.id))
         .map((p) => [p.id, numberOf(w, p.phone)]),
     ),
-    yes = new Set(
-      (
-        await c.query(
-          "select phone from text_consents where space=$1 and consent is not null and stopped is null and phone=any($2::text[])",
-          [w.id, [...numbers.values()].filter(Boolean)],
-        )
-      ).rows.map((v) => v.phone),
-    ),
+    can = await whoMay(c, w.id, numbers),
     sent = {};
   for (const t of (
     await c.query("select * from texts where id=any($1::text[])", [
@@ -335,9 +330,7 @@ export async function onwayView(c, w, orders) {
   return {
     // As "12/out": the order and which leg of it.
     can: jobs
-      .filter(
-        ([o, leg]) => canOnWay(o, leg, today) && yes.has(numbers.get(o.c)),
-      )
+      .filter(([o, leg]) => canOnWay(o, leg, today) && can(o.c))
       .map(([o, leg]) => o.id + "/" + leg),
     sent,
   };
@@ -478,15 +471,6 @@ async function heard(space, r, f) {
       person = await whose(c, w, from),
       before = await consentOf(c, space, from);
     if (means === "yes") means = before?.stopped ? "start" : "";
-    if (["stop", "asked"].includes(means))
-      await noMore(c, space, from, STOPPED);
-    if (means === "start")
-      await c.query(
-        `insert into text_consents(space,phone,consent,source,wording) values($1,$2,now(),'Texted START',$3)
-         on conflict(space,phone) do update set stopped=null,via=null,consent=coalesce(text_consents.consent,excluded.consent),
-           source=coalesce(text_consents.source,excluded.source),wording=coalesce(text_consents.wording,excluded.wording)`,
-        [space, from, said],
-      );
     const { rowCount } = await c.query(
       "insert into texts(id,space,phone,customer,kind,body,state,provider,sent) values($1,$2,$3,$4,'reply',$5,'received',$6,now()) on conflict do nothing",
       [
@@ -498,6 +482,17 @@ async function heard(space, r, f) {
         sid,
       ],
     );
+    // Only the first time: an old START that comes again must not undo a later STOP.
+    if (rowCount && ["stop", "asked"].includes(means))
+      await noMore(c, space, from, STOPPED);
+    if (rowCount && means === "start")
+      await c.query(
+        `insert into text_consents(space,phone,consent,source,wording) values($1,$2,now(),'Texted START',$3)
+         on conflict(space,phone) do update set stopped=null,via=null,consent=coalesce(text_consents.consent,excluded.consent),
+           source=coalesce(text_consents.source,excluded.source),wording=coalesce(text_consents.wording,excluded.wording),
+           said=coalesce((select jsonb_object_agg(s.key,s.value-'no') from jsonb_each(text_consents.said) s),'{}')`,
+        [space, from, said],
+      );
     return { w, person, fresh: !!rowCount };
   });
   const store = w.data.settings.name;

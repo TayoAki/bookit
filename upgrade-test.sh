@@ -48,6 +48,24 @@ from information_schema.columns join information_schema.tables using(table_schem
 select 'select ''the app''''s document'',count(*),md5(string_agg(core_load(id,data)::text,chr(10) order by id)) from spaces;';
 SQL
 run -At -f "$dir/values.sql" >"$dir/before"
+# The new files on tables that were not upgraded: /health says so, and the worker says it and
+# leaves everything alone.
+health(){ node --input-type=module -e "const {GET}=await import('./app/health/route.js');const r=await GET();console.log(r.status,await r.text());process.exit()" 2>"$dir/said"; }
+round(){ env NODE_NO_WARNINGS=1 "$@" node server/worker.mjs --once 2>&1; }
+if [ -z "${UPGRADE_DUMP:-}" ];then
+ test "$(health)" = '503 {"database":true,"tables":"outdated"}'
+ grep -q 'SQL files of this version were not applied.*Missing: announcements' "$dir/said"
+ refuses(){
+  if round RELAY_BACKUPS="$dir/early" >"$dir/said";then echo "The worker went on with old tables";exit 1;fi
+  grep -q 'needs attention The SQL files of this version were not applied.*Missing: announcements' "$dir/said"
+  if grep 'failed\|rror' "$dir/said";then exit 1;fi
+ }
+ refuses
+ # A database from before customer emails lacks this too, and the worker's first question needs it.
+ run -c 'alter table jobs rename state to gone';refuses;run -c 'alter table jobs rename gone to state'
+ test ! -e "$dir/early"
+ run -At -f "$dir/values.sql" | diff "$dir/before" -
+fi
 new;new
 run -At -f "$dir/values.sql" >"$dir/after"
 diff "$dir/before" "$dir/after"
@@ -79,6 +97,20 @@ select expect((select count(*)=2 from roles where crew is null),'everyone still 
 delete from sessions;delete from roles;
 delete from media where space='00000000-0000-0000-0000-000000000001';
 select expect((select count(*)=2 from media_trash),'only files in S3 are put in the trash');
+truncate spaces cascade;
 SQL
+ # A round on the upgraded tables, with a pg_dump that fails.
+ mkdir "$dir/bin"
+ printf '#!/bin/sh\necho half >"$4"\necho "pg_dump: error: server does not support SSL" >&2\nexit 1\n' >"$dir/bin/pg_dump"
+ chmod +x "$dir/bin/pg_dump"
+ round PATH="$dir/bin:$PATH" RELAY_BACKUPS="$dir/dumps" >"$dir/said"
+ grep -q 'needs attention PostgreSQL backup failed: pg_dump: error: server does not support SSL' "$dir/said"
+ test -z "$(ls "$dir/dumps")"
+ round RELAY_BACKUPS="$dir/after/dumps" >"$dir/said"
+ grep -q 'needs attention PostgreSQL backup failed: ENOTDIR' "$dir/said"
+ round RELAY_BACKUPS="$dir/dumps" >"$dir/said"
+ if grep 'needs attention' "$dir/said";then exit 1;fi
+ test "$(ls "$dir/dumps" | wc -l | tr -d ' ')" = 1
+ health | grep -q '"tables":"ok","worker":true'
 fi
 echo "Upgrade from $from: $(wc -l <"$dir/before" | tr -d ' ') tables and documents unchanged after applying the SQL twice"

@@ -20,6 +20,9 @@ def begin():
  recovery('verifyRecovery',key=v,status=400)
  return next(i['id'] for i in get(review,'/business')['recovery'] if i['email']==email)
 if __name__=='__main__':
+ sql("insert into jobs(id,space,recipient,subject,body,kind,state,tries) values('inspect"+prefix+"','"+space+"','dana@example.com','How was it, Dana?','x','review','queued',1)")
+ report=admin('inspect',target=space,reason='Support question')['report']
+ assert report['errors']==[{'kind':'review','tries':1}] and 'Dana' not in str(report),report
  case=begin()
  recovery('cancelRecovery',key=link('cancel'))
  assert not any(i['id']==case for i in get(review,'/business')['recovery'])
@@ -43,4 +46,4 @@ if __name__=='__main__':
  post(g,'login',email=email,password=pw+'new',code=codes[0],status=401)
  post(g,'login',email=email,password=pw+'new',code=totp(0))
  assert get(g)['space']==space
- print('Verified proof link, cancel, denial, reviewer MFA, independent handoff, replacement, session and old-code revocation')
+ print('Verified inspection without customers, proof link, cancel, denial, reviewer MFA, independent handoff, replacement, session and old-code revocation')

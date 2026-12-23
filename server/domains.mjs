@@ -22,8 +22,10 @@ import { notifyOwners } from "./jobs.mjs";
 import { few } from "./connections.mjs";
 
 // ---- Settings: the name stores' CNAME records point at, and Relay's own addresses for
-// domains without "www." in front, which cannot have a CNAME.
-export const target = () => hostName(process.env.RELAY_DOMAIN_TARGET);
+// domains without "www." in front, which cannot have a CNAME. Owners are told to enter
+// these at their DNS service, so what cannot stand there counts as not set (settings.mjs
+// says so in the log).
+export const target = (env = process.env) => nameIn(env.RELAY_DOMAIN_TARGET);
 export const addresses = () =>
   (process.env.RELAY_DOMAIN_IP || "")
     .split(",")
@@ -38,8 +40,8 @@ export const offered = () => !!target() || addresses().length > 0;
 // ---- Names
 export const shape =
   /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])$/;
-// The domain somebody typed, whatever they pasted around it.
-export function hostOf(text) {
+// The domain in what somebody typed, whatever they pasted around it, or "".
+function nameIn(text) {
   const typed = String(text || "").trim();
   let name = "";
   try {
@@ -48,10 +50,13 @@ export function hostOf(text) {
     );
     if (!url.username) name = hostName(url.hostname);
   } catch {}
+  return name.length <= 253 && shape.test(name) ? name : "";
+}
+// The domain an owner typed for the store.
+export function hostOf(text) {
+  const name = nameIn(text);
   need(
-    name.length <= 253 &&
-      shape.test(name) &&
-      !/\.(localhost|local|internal|test|invalid|example)$/.test(name),
+    name && !/\.(localhost|local|internal|test|invalid|example)$/.test(name),
     "Enter an address like rent.yourcompany.com.",
     400,
   );

@@ -11,7 +11,13 @@ import {
   local,
   hash,
 } from "./db.mjs";
-import { notifyOwners, sweep, balanceEmail } from "./jobs.mjs";
+import {
+  balanceEmail,
+  ledger,
+  notifyOwners,
+  refundRow,
+  sweep,
+} from "./jobs.mjs";
 import {
   clock,
   facts,
@@ -22,16 +28,15 @@ import {
   send,
 } from "./letters.mjs";
 import { signing } from "./sign.mjs";
-import { bookQuoted, reserve } from "./booking.mjs";
+import { wrongSignature } from "./hooks.mjs";
+import { bookQuoted, onPaid, reserve } from "./booking.mjs";
 import {
   HOLD_DAYS,
   holdMayLapse,
   active,
+  billRows,
   cover,
-  dueNow,
-  lineText,
-  lineTotal,
-  tax,
+  firstDue,
   total,
 } from "../app/lib.js";
 import { quoteState } from "../app/quotes.js";
@@ -60,39 +65,24 @@ async function save(c, w, o, action, actor) {
   await audit(c, w.id, actor, action + (o ? " #" + o.id : ""));
 }
 const connected = (w) => ({ stripeAccount: w.prefs.account });
-// Every Stripe money movement on an order goes through this ledger, on the store's own date.
-function ledger(w, o, entry) {
-  o.paid += entry.amount;
-  o.cardPaid = (o.cardPaid || 0) + entry.amount;
-  (o.payments ??= []).push({
-    date: clock(w).today,
-    method: "Stripe",
-    ...entry,
-  });
-}
-async function record(c, w, o, pi, amount, extra = {}) {
-  ledger(w, o, { amount, pi, remaining: Math.max(0, amount), ...extra });
-  const [kind, what] = extra.deposit
-    ? ["kept", "Security deposit kept"]
-    : amount > 0
-      ? ["paid", "Payment received"]
-      : ["refund", "Refund issued"];
+async function tell(c, w, o, kind, amount) {
+  const what =
+    {
+      kept: "Security deposit kept",
+      paid: "Payment received",
+      refund: "Refund issued",
+    }[kind] +
+    ": " +
+    money(w, amount);
   await send(c, w, kind, {
     o,
-    values: { update: what + ": " + money(w, amount) },
-    lines: [what + ": " + money(w, amount), kind === "paid" && owed(w, o)],
+    values: { update: what },
+    lines: [what, kind === "paid" && owed(w, o)],
   });
 }
 // The card payment that a refund was taken from.
 const sourcePayment = (o, pi) =>
   o.payments?.find((p) => p.pi === pi && p.amount > 0 && !p.note);
-async function refunded(c, w, o, pi, amount, refund, deposit) {
-  await record(c, w, o, pi, -amount, { refund });
-  if (deposit) {
-    o.kept -= amount;
-    cover(o);
-  }
-}
 async function refundFailed(c, w, o, pi, amount) {
   const p = sourcePayment(o, pi);
   if (p) p.remaining += amount;
@@ -152,7 +142,10 @@ async function settle(c, w, o, session, state, stripe) {
       "Stripe has not confirmed this payment yet. Check again shortly.",
       409,
     );
-    await record(c, w, o, session.payment_intent, pending.amount);
+    const { amount } = pending;
+    ledger(w, o, { amount, pi: session.payment_intent, remaining: amount });
+    await tell(c, w, o, "paid", amount);
+    await onPaid(c, w, o);
     let problem;
     // The payment holds the date, if the store reserves on payment (Settings).
     if (o.status === "Requested" && w.data.settings.autoReserve) {
@@ -305,7 +298,7 @@ export async function offerLink(
 // booking deposit. A booking that is closed or paid has nothing to charge.
 function payOptions(w, o) {
   const balance = total(o) - o.paid,
-    first = o.paid ? balance : (o.upfront ?? dueNow(w.data.settings, o));
+    first = firstDue(w.data.settings, o);
   if (["Draft", "Canceled"].includes(o.status) || balance < 50) return [];
   return [...new Set([first, balance])].filter((v) => v >= 50 && v <= balance);
 }
@@ -318,27 +311,6 @@ const linkedOrder = (w, b) => {
   );
   return o;
 };
-// What an order is made of, line by line; the lines add up to its total.
-const rowsOf = (o) =>
-  [
-    ...o.lines.map((l) => [lineText(l), lineTotal(l, o)]),
-    ...(o.extras || [])
-      .filter((l) => !l.section)
-      .map((l) => [
-        (l.answer || l.qty === 1 ? "" : l.qty + " × ") + l.name,
-        l.qty * l.amount,
-      ]),
-    [o.feeName || "Delivery", Number(o.fee || 0)],
-    ["Discount", -(o.discount || 0)],
-    ["Tax", tax(o)],
-    ...(o.missing || []).map((m) => [
-      "Missing or broken: " + lineText(m),
-      m.qty * (m.amount || 0),
-    ]),
-    ["Security deposit kept", (o.kept || 0) - (o.covered || 0)],
-  ]
-    .filter(([, amount], i) => amount || i < o.lines.length)
-    .map(([text, amount]) => ({ text, amount }));
 // What the page of a payment link shows: a booking with what is left to pay, or a quote to
 // accept.
 function linked(w, o) {
@@ -364,7 +336,7 @@ function linked(w, o) {
           timed: o.timed,
         }
       : {}),
-    rows: shows ? rowsOf(o) : [],
+    rows: shows ? billRows(o) : [],
     total: draft ? q?.total || 0 : total(o),
     paid: o.paid,
     options: valid(w) && w.prefs.ready ? payOptions(w, o) : [],
@@ -455,8 +427,6 @@ async function acceptQuote(b) {
       problem,
     });
     if (problem) await send(c, w, "accepted", { o });
-    // What they were told to pay first, whatever the store's rule has become since.
-    else o.upfront = now;
     await notifyOwners(
       c,
       w,
@@ -693,14 +663,18 @@ export async function pay(req) {
           409,
         );
         p.remaining -= amount;
-        if (refund.status === "succeeded")
-          await refunded(c, w, o, p.pi, amount, refund.id, p.deposit);
-        else
-          (o.pendingRefunds ??= {})[refund.id] = {
-            amount,
-            pi: p.pi,
-            deposit: !!p.deposit,
-          };
+        const pending = refund.status !== "succeeded";
+        refundRow(w, o, {
+          id: refund.id,
+          pi: p.pi,
+          amount,
+          deposit: p.deposit,
+          pending,
+        });
+        if (pending)
+          result.message =
+            "Stripe has not finished this refund yet. It counts on the order already. Relay emails the customer when it goes through, and you if it fails.";
+        else await tell(c, w, o, "refund", amount);
       } else if (["capture", "release"].includes(b.op)) {
         need(o.authorization, "No deposit is on hold.", 409);
         const pi = o.authorization;
@@ -724,6 +698,13 @@ export async function pay(req) {
             need(
               Number.isSafeInteger(amount) && amount > 0 && amount <= o.deposit,
             );
+            // A kept deposit can pay for missing pieces, and an open link still asks for
+            // the amount from before that.
+            need(
+              !o.checkout,
+              "A payment link is open. Cancel it first, then keep the deposit.",
+              409,
+            );
             const captured = await stripe.paymentIntents.capture(
               pi,
               { amount_to_capture: amount },
@@ -735,7 +716,8 @@ export async function pay(req) {
               409,
             );
             o.kept = (o.kept || 0) + amount;
-            await record(c, w, o, pi, amount, { deposit: true });
+            ledger(w, o, { amount, pi, remaining: amount, deposit: true });
+            await tell(c, w, o, "kept", amount);
             // It pays for missing or broken pieces first, if any were charged.
             cover(o);
           } else await stripe.paymentIntents.cancel(pi, {}, opts);
@@ -759,7 +741,7 @@ export async function webhook(req) {
       process.env.STRIPE_WEBHOOK_SECRET,
     );
   } catch {
-    return new Response("Invalid signature", { status: 400 });
+    return wrongSignature();
   }
   const v = e.data.object;
   if (
@@ -793,28 +775,14 @@ export async function webhook(req) {
       const o = w.data.orders.find((x) => String(x.id) === v.metadata.order);
       need(o);
       if (["refund.updated", "refund.failed"].includes(e.type)) {
-        const pending = o.pendingRefunds?.[v.id];
-        if (pending) {
-          if (["pending", "requires_action"].includes(v.status))
-            return Response.json({});
-          if (v.status === "succeeded")
-            await refunded(
-              c,
-              w,
-              o,
-              pending.pi,
-              pending.amount,
-              v.id,
-              pending.deposit,
-            );
-          else await refundFailed(c, w, o, pending.pi, pending.amount);
-          delete o.pendingRefunds[v.id];
-        } else if (["failed", "canceled"].includes(v.status)) {
-          // A refund recorded as succeeded can still fail later: put the money back.
-          const done = o.payments?.find(
-            (p) => p.refund === v.id && !p.reversed,
-          );
-          if (!done) return Response.json({});
+        await sweep(c, w); // refunds that waited for Stripe before they counted at once
+        const done = o.payments?.find((p) => p.refund === v.id && !p.reversed);
+        if (done?.pending && v.status === "succeeded") {
+          delete done.pending;
+          await tell(c, w, o, "refund", -done.amount);
+        } else if (done && ["failed", "canceled"].includes(v.status)) {
+          // One that succeeded can still fail later. Either way, put the money back.
+          delete done.pending;
           done.reversed = true;
           ledger(w, o, {
             amount: -done.amount,

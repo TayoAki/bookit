@@ -188,6 +188,12 @@ check("a store that did not ask for it keeps no cart", rows() == 0 and row("off@
 ok("set", kind="cart", on=True)
 view = get(guest, path)["remember"]
 check("the store page then has the box, with who writes and when", view == {"hours": 3, "from": "Party Co"}, view)
+access = lambda how: sql(f"update spaces set data=jsonb_set(data,'{{settings,accounts}}','\"{how}\"') where id='{space}'")
+was = sql(f"select data->'settings'->>'accounts' from spaces where id='{space}'")
+access("Browse")
+keep("curious@example.com", 409)
+check("a store that shows its items only to people it knows emails nobody else what it has", rows() == 0 and row("curious@example.com") is None)
+access(was)
 country = lambda name: sql(f"update spaces set config=jsonb_set(config,'{{country}}','\"{name}\"') where id='{space}'")
 country("Canada")
 check("in Canada also from where", get(guest, path)["remember"]["from"] == "Party Co, 12 Harbour St, Tampa, FL")

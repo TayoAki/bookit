@@ -24,10 +24,11 @@ import {
 } from "./letters.mjs";
 import {
   active,
+  asks,
   billDays,
   clockText,
   date,
-  dueNow,
+  firstDue,
   lineText,
   rainCheck,
   returnable,
@@ -182,7 +183,7 @@ function due(w, o, { today, tomorrow }, setup) {
   }
 
   if (o.status === "Requested" && o.until && !o.paid) {
-    const now = (o.upfront ?? dueNow(w.data.settings, o)) || total(o);
+    const now = firstDue(w.data.settings, o) || total(o);
     if (
       w.prefs.ready &&
       now >= 50 &&
@@ -535,7 +536,7 @@ async function emailsDue(c, w, now) {
         o.status === "Reserved" &&
         !o.balanceSent &&
         o.start >= now.today &&
-        total(o) > o.paid &&
+        asks(o) &&
         date(-early, o.start) <= now.today &&
         known.email(o)
       ) {

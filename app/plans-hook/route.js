@@ -1,13 +1,7 @@
-import { pool, one, tx, need, failure } from "../../server/db.mjs";
+import { one, tx, need, failure } from "../../server/db.mjs";
+import { watched, wrongSignature } from "../../server/hooks.mjs";
 import { plans, billing } from "../../server/commercial.mjs";
-export async function POST(req) {
-  const r = await receive(req);
-  if (!r.ok)
-    await pool.query(
-      "insert into failed_hooks values(gen_random_uuid()::text,'Subscription',now())",
-    );
-  return r;
-}
+export const POST = watched("Subscription", receive);
 async function receive(req) {
   let e;
   try {
@@ -17,7 +11,7 @@ async function receive(req) {
       process.env.RELAY_BILLING_WEBHOOK,
     );
   } catch {
-    return new Response("Invalid signature", { status: 400 });
+    return wrongSignature();
   }
   try {
     return await tx(async (c) => {

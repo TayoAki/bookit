@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { clockText, upfrontModes, rainCheck } from "./lib";
+import { clockText, upfrontModes } from "./lib";
 import { cash, deliveryQuote, farText, postalIn, typedCode } from "./areas";
 import {
   askAs,
@@ -592,6 +592,3 @@ export function OrderDelivery({ x, edit, d, person }) {
     </>
   );
 }
-// Rain checks this customer can still use, from their canceled bookings.
-export const rainChecks = (orders, c) =>
-  orders.filter((o) => o.c === c && rainCheck(o) > 0);

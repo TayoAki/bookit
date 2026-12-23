@@ -795,6 +795,51 @@ assert.equal(
   );
 }
 
+// Money for a booking that is not confirmed yet came in all the same: from that person, in
+// the row the booking will be in, but it is no booking.
+{
+  const d = {
+    people: [
+      { id: 1, name: "Ann", email: "ann@example.com" },
+      { id: 2, name: "Bo", email: "bo@example.com" },
+    ],
+    orders: [
+      order(1, 1, "2026-05-01", { paid: 4000 }),
+      order(2, 1, "2026-06-01", { status: "Requested", paid: 3000 }),
+      order(3, 2, "2026-05-02", { status: "Requested", paid: 2000 }),
+      order(4, 2, "2026-05-03", { status: "Draft", paid: 1000 }),
+      order(5, 2, "2026-05-04", { status: "Requested" }),
+    ],
+  };
+  const all = customerValues(d, "2026-05-10");
+  assert.deepEqual([all.get(1).spent, all.get(1).bookings], [7000, 1]);
+  assert.deepEqual(
+    [all.get(2).spent, all.get(2).bookings, all.get(2).due],
+    [3000, 0, 0],
+  );
+  assert.deepEqual(
+    byCustomer(d).map((r) => [r.name, r.orders, r.revenue]),
+    [
+      ["Ann", 1, 7000],
+      ["Bo", 0, 3000],
+    ],
+  );
+  const rows = newAndRepeat(d, "", "");
+  assert.deepEqual(
+    [rows.first, rows.again, rows.kept, rows.all].map((r) => [
+      r.customers,
+      r.bookings,
+      r.revenue,
+    ]),
+    [
+      [2, 1, 7000],
+      [1, 0, 3000],
+      [0, 0, 0],
+      [2, 1, 10000],
+    ],
+  );
+}
+
 // Periods end on the last day of their month, whichever year that is in.
 assert.deepEqual(
   periods.map((name) => period(name, "2026-08-31")),

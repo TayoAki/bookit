@@ -201,10 +201,10 @@ const byStart = (a, b) =>
   a.start < b.start ? -1 : a.start > b.start ? 1 : a.id - b.id;
 // What each customer is worth, as a Map from record id. All records of one person share the
 // same figures: `ids` (their records), `bookings` (never requests, drafts or canceled ones),
-// `spent` (what they paid after refunds, with tax, and what was kept from canceled bookings;
-// money moved by a rain check counts once), `average` (what a booking came to), `due`,
-// `first`, `last` and `next` (start days, "" when there is none), `canceled` (how many) and
-// `credit` (rain checks they can still use).
+// `spent` (what they paid after refunds, with tax, also for a booking the store has not
+// confirmed yet or has canceled; money moved by a rain check counts once), `average` (what a
+// booking came to), `due`, `first`, `last` and `next` (start days, "" when there is none),
+// `canceled` (how many) and `credit` (rain checks they can still use).
 export function customerValues(d, today = date()) {
   const people = new Map(),
     values = new Map();
@@ -234,16 +234,15 @@ export function customerValues(d, today = date()) {
   for (const o of d.orders) {
     const v = values.get(o.c);
     if (!v) continue;
+    v.spent += o.paid || 0;
     if (o.status === "Canceled") {
       // A quote request the store turned down was never a booking.
       if (!o.declined) v.canceled++;
-      v.spent += Math.max(0, o.paid || 0);
       v.credit += rainCheck(o, today);
     }
     if (!counted(o)) continue;
     const all = total(o);
     v.bookings++;
-    v.spent += o.paid || 0;
     v.due += all - (o.paid || 0);
     billed.set(v, (billed.get(v) || 0) + all);
     if (!v.first || o.start < v.first) v.first = o.start;
@@ -259,18 +258,19 @@ export function customerValues(d, today = date()) {
 const inside = (day, from, to) => (!from || day >= from) && (!to || day <= to);
 // What each person booked in a period, by the day a rental starts: most money first. Only
 // people with something in it. `revenue` and `due` add up to the same over all records.
+// Revenue is all the money that came in, also for what is no booking (yet).
 export function byCustomer(d, from, to) {
   const values = customerValues(d),
     rows = new Map();
   for (const o of d.orders) {
     const v = values.get(o.c),
-      canceled = o.status === "Canceled" && o.paid > 0;
-    if (!v || !(counted(o) || canceled) || !inside(o.start, from, to)) continue;
+      booking = counted(o);
+    if (!v || !(booking || o.paid > 0) || !inside(o.start, from, to)) continue;
     if (!rows.has(v))
       rows.set(v, { name: v.name, orders: 0, revenue: 0, billed: 0, due: 0 });
     const row = rows.get(v);
     row.revenue += o.paid || 0;
-    if (canceled) continue;
+    if (!booking) continue;
     row.orders++;
     row.billed += total(o);
     row.due += total(o) - (o.paid || 0);
@@ -285,7 +285,8 @@ export function byCustomer(d, from, to) {
 // New against repeat customers, by the day a rental starts. A booking is `first` when it is
 // the earliest that person ever made, wherever the period begins, and `again` after that, so
 // someone who booked twice in the period is in both rows. `all` counts everyone once.
-// `kept` is money kept from canceled bookings, which are not bookings. `share` is of revenue.
+// `kept` is money kept from canceled bookings, which are not bookings. Money for one that is
+// not confirmed yet is in the row the booking will be in. `share` is of revenue.
 export function newAndRepeat(d, from, to) {
   const keys = new Map(d.people.map((p) => [p.id, personKey(p)])),
     earliest = new Map(),
@@ -300,15 +301,20 @@ export function newAndRepeat(d, from, to) {
   }
   for (const o of d.orders) {
     const key = keys.get(o.c),
-      canceled = o.status === "Canceled" && o.paid > 0;
-    if (!key || !(counted(o) || canceled) || !inside(o.start, from, to))
+      booking = counted(o),
+      first = earliest.get(key) || o;
+    if (!key || !(booking || o.paid > 0) || !inside(o.start, from, to))
       continue;
     for (const row of [
-      canceled ? rows.kept : earliest.get(key) === o ? rows.first : rows.again,
+      o.status === "Canceled"
+        ? rows.kept
+        : byStart(o, first) <= 0
+          ? rows.first
+          : rows.again,
       rows.all,
     ]) {
       row.who.add(key);
-      row.bookings += canceled ? 0 : 1;
+      row.bookings += booking ? 1 : 0;
       row.revenue += o.paid || 0;
     }
   }

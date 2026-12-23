@@ -2,10 +2,12 @@ import { pathToFileURL } from "node:url";
 import { backup } from "./backup.mjs";
 import { brief, pool, tx, one, local, beat, beats } from "./db.mjs";
 import { sweep } from "./jobs.mjs";
+import { STRANGE } from "./hooks.mjs";
 import { sweepAgreements } from "./agreements.mjs";
 import { announce } from "./announcements.mjs";
 import { remind } from "./emails.mjs";
 import { contact } from "./contacts.mjs";
+import { lacks, missing, OUTDATED, saySettings } from "./checks.mjs";
 import { checkStoreDomains } from "./domains.mjs";
 import { sendTexts } from "./text-send.mjs";
 import { keepSites } from "./stats.mjs";
@@ -32,10 +34,15 @@ import { emailKinds, validEmail } from "../app/emails.js";
 const passing = "(kind is null or kind in ('account','test'))",
   unlinked = "regexp_replace(body,'https?://[^[:space:]]+','[link]','g')";
 const OFFERS_A_ROUND = 10;
-async function alert(kind) {
-  console.error("Relay needs attention", kind);
+// Tells the operator, once an hour at most, or once a day with `daily`. `why` is what went
+// wrong this time. It does not make it another alert.
+async function alert(kind, { why = "", daily } = {}) {
+  console.error(
+    "Relay needs attention",
+    kind + (why && ": " + why.replace(/\s+/g, " ")),
+  );
   if (!process.env.RELAY_ALERT_EMAIL || !delivery()) return;
-  const id = kind + new Date().toISOString().slice(0, 13);
+  const id = kind + new Date().toISOString().slice(0, daily ? 10 : 13);
   if (
     await one(
       pool,
@@ -48,7 +55,7 @@ async function alert(kind) {
       code: id,
       email: process.env.RELAY_ALERT_EMAIL,
       subject: "Relay operational alert",
-      body: kind,
+      body: [kind, why].filter(Boolean).join("\n\n"),
     }).catch(async (e) => {
       console.error("Relay alert email could not be sent", kind);
       if (senderRejected(e)) await beat(pool, beats.mailRejected);
@@ -68,21 +75,38 @@ async function step(name, ms, fn) {
   await beat(pool, beats.worker);
   return ok;
 }
+// On tables of an earlier version only half of what is due would work: a reminder leaves,
+// and that it left cannot be saved. So nothing starts before the SQL files are applied.
+async function ready() {
+  const names = await missing();
+  if (names.length) await alert(OUTDATED, { why: lacks(names) });
+  return !names.length;
+}
 // Returns whether every part went well.
 export async function run() {
-  if (
-    (
-      await one(
-        pool,
-        "select exists(select 1 from failed_hooks where at>now()-interval '5 minutes') or exists(select 1 from jobs where tries>=6 and sent is null and coalesce(state,'queued')='queued') as bad",
-      )
-    ).bad
-  )
-    await alert("Check webhook or email failures");
+  const { bad, strange } = await one(
+    pool,
+    `select exists(select 1 from failed_hooks where at>now()-interval '5 minutes' and kind not like '%'||$1)
+       or exists(select 1 from jobs where tries>=6 and sent is null and coalesce(state,'queued')='queued') as bad,
+       exists(select 1 from failed_hooks where at>now()-interval '5 minutes' and kind like '%'||$1) as strange`,
+    STRANGE,
+  );
+  if (bad) await alert("Check webhook or email failures");
+  if (strange)
+    await alert(
+      "Webhooks with a wrong signature. If you just set one up, check its signing secret. If not, it was a stranger",
+      { daily: true },
+    );
 
   await beat(pool, beats.worker);
   if (!["relaytest", "relaycoretest"].includes(process.env.PGDATABASE))
-    await backup().catch((e) => alert("PostgreSQL backup failed"));
+    await backup().catch((e) =>
+      alert(
+        "PostgreSQL backup failed",
+        // What pg_dump said, when it was that.
+        { why: (e.stderr || e.message || e.name).trim().slice(0, 500) },
+      ),
+    );
 
   // What customers wait for goes first, then what calls slower services, each with its own
   // time, so that none of them holds up the others for long.
@@ -164,7 +188,8 @@ async function cleanUp() {
        or (${passing} and (sent<now()-interval '7 days' or (sent is null and due<now()-interval '7 days')));
      update jobs set state='failed',detail='Relay could not send it for a week.',body=${unlinked},html=null
        where not ${passing} and sent is null and state='queued' and due<now()-interval '7 days';
-     delete from texts where created<now()-interval '2 years'`,
+     delete from texts where created<now()-interval '2 years';
+     delete from failed_hooks where at<now()-interval '90 days'`,
   );
 }
 async function sendEmails() {
@@ -305,15 +330,16 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
       ).rows,
     );
   } else {
+    saySettings();
     // A rejection seen before this start may have been fixed by the restart's settings;
     // the next send records a fresh verdict either way.
     await pool.query("delete from heartbeat where id=$1", [beats.mailRejected]);
     do {
       try {
-        if (!(await run()) && process.argv.includes("--once"))
-          process.exitCode = 1;
+        const well = (await ready()) && (await run());
+        if (!well && process.argv.includes("--once")) process.exitCode = 1;
       } catch (e) {
-        console.error("Worker error", e.code);
+        console.error("Worker error", e.code || e.message);
         if (process.argv.includes("--once")) throw e;
       }
       if (process.argv.includes("--once")) break;

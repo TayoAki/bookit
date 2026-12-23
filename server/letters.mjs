@@ -9,6 +9,7 @@ import {
   lineText,
   readable,
   returnable,
+  asks,
   spanText,
   total,
 } from "../app/lib.js";
@@ -21,7 +22,9 @@ import {
   emailSetup,
   emailText,
   escapeHtml as esc,
+  firstName,
   HOURS,
+  noLinks,
   plain,
 } from "../app/emails.js";
 import { ensureContact } from "./contacts.mjs";
@@ -84,7 +87,7 @@ export function facts(w, o, back) {
 }
 const where = (s, o) =>
   o.delivery
-    ? place(o) && "Delivery to " + place(o)
+    ? place(o) && "Delivery to " + noLinks(place(o))
     : s.pickup && "Pickup at " + s.pickup;
 // A link the customer can pay from at any time until the booking is paid: the page shows
 // what is due now and starts a Stripe checkout when they press Pay. It can be used to sign
@@ -109,7 +112,7 @@ export function payLink(w, o, { short } = {}) {
 }
 // What is left to pay on a booking, for emails about something else, and a button for it.
 export const owed = (w, o) =>
-  total(o) > o.paid ? "Left to pay: " + money(w, total(o) - o.paid) : "";
+  asks(o) ? "Left to pay: " + money(w, total(o) - o.paid) : "";
 // The link is made when the email is written, so one that is switched off makes none.
 export const payTo = (w, o, label) => {
   let url;
@@ -121,7 +124,10 @@ export const payTo = (w, o, label) => {
   };
 };
 export const payButton = (w, o) =>
-  w.prefs.ready && total(o) - o.paid >= 50 && payTo(w, o, "Pay by card");
+  w.prefs.ready &&
+  asks(o) &&
+  total(o) - o.paid >= 50 &&
+  payTo(w, o, "Pay by card");
 // Where a store's own pages are, for links that carry no key: its own address while that
 // works (domains.mjs sets and clears spaces.domain), or Relay's.
 export const own = (w) => !!w.domain && w.plan !== "Starter";
@@ -182,14 +188,10 @@ export const longDay = (v) =>
 export const eventDay = (v) =>
   dayText(v, { weekday: "long", month: "long", day: "numeric" });
 export function emailValues(w, o, person = {}) {
-  const s = w.data.settings,
-    name = String(person.name || "").trim();
+  const s = w.data.settings;
   const known = {
-    customer_name: name,
-    // "Hi Smith," is wrong for Smith Events LLC.
-    first_name:
-      person.first ||
-      (person.customerType === "Company" ? "" : name.split(/\s+/)[0]),
+    customer_name: noLinks(person.name),
+    first_name: firstName(person),
     store_name: s.name,
     store_email: s.email,
   };

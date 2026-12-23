@@ -7,6 +7,7 @@ import {
   need,
   password,
   session,
+  forgetStaff,
   hash,
   token,
   mail,
@@ -345,6 +346,7 @@ async function handle(req) {
               "update roles set kind=$3,crew=$4 where space=$1 and who=$2",
               [space, b.who, b.role, tie()],
             );
+          if (op === "remove") await forgetStaff(c, [b.who]);
           // Another crew counts from the next page they open: no need to sign in again.
           if (op === "remove" || before.kind !== b.role)
             await c.query("delete from sessions where space=$1 and who=$2", [

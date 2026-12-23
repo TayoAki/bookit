@@ -9,7 +9,8 @@
 // reads the order, makes the call, then locks the row and applies the result only if the
 // agreement is still the one it started from.
 import { valid } from "./commercial.mjs";
-import { active, dueNow, total } from "../app/lib.js";
+import { active, firstDue, total } from "../app/lib.js";
+import { noLinks } from "../app/emails.js";
 import { QUOTE_DAYS } from "../app/quotes.js";
 import { checkoutSession, offerLink } from "./cards.mjs";
 import {
@@ -24,6 +25,7 @@ import {
   hash,
 } from "./db.mjs";
 import { notifyOwners } from "./jobs.mjs";
+import { wrongSignature } from "./hooks.mjs";
 import { clock, money, payLink, send } from "./letters.mjs";
 import { followUp, followUpEmail, offerProblem } from "./emails.mjs";
 import { bookQuoted, reprice } from "./booking.mjs";
@@ -103,7 +105,7 @@ async function create(w, o, delivery, kind = "agreement") {
     quote ? { days } : undefined,
   );
   const shop = (w.data.settings.email || "").toLowerCase();
-  const name = (customer.name || customer.email).trim().slice(0, 120);
+  const name = (noLinks(customer.name) || customer.email).trim().slice(0, 120);
   const env = await createEnvelope({
     pdf,
     filename: slug + "-" + o.id + ".pdf",
@@ -171,7 +173,7 @@ function replace(o, next) {
 // What an accepted quote's payment link should ask for: the booking deposit the store
 // takes to hold a date, or the balance once something is paid. 0 when none is due.
 function payable(w, o) {
-  const due = o.paid ? total(o) - o.paid : dueNow(w.data.settings, o);
+  const due = firstDue(w.data.settings, o);
   return valid(w) &&
     w.prefs.ready &&
     !o.checkout &&
@@ -222,6 +224,8 @@ async function apply(c, w, o, env) {
   if (rank(next) <= rank(a.status)) return false;
   a.status = next;
   if (next === "signed") a.signedAt = dayOf(w, env.completedAt);
+  // The customer was anonymized since: nothing they did about it is kept or told.
+  if (a.withdrawn) return true;
   if (next === "signed" && a.kind === "quote") await accept(c, w, o);
   if (next === "declined")
     a.reason = env.signers?.find((s) => s.declineReason)?.declineReason || "";
@@ -488,8 +492,13 @@ export async function agreement(req) {
         next = await create(w, o, "email", "quote");
       } catch (e) {
         if (emailed)
-          await mark("sent", "Emailed quote open again").catch(() =>
-            console.error("An emailed quote stayed closed", w.id, o.id),
+          await mark("sent", "Emailed quote open again").catch((e) =>
+            console.error(
+              "An emailed quote stayed closed",
+              w.id,
+              o.id,
+              e.code || e.message,
+            ),
           );
         throw e;
       }
@@ -509,8 +518,13 @@ export async function agreement(req) {
       } catch (e) {
         // Refused: nobody may sign it. After a fault the next try finds it again.
         if (e.status)
-          await finish(next, "Not sent").catch(() =>
-            console.error("A quote could not be taken back", w.id, o.id),
+          await finish(next, "Not sent").catch((e) =>
+            console.error(
+              "A quote could not be taken back",
+              w.id,
+              o.id,
+              e.code || e.message,
+            ),
           );
         throw e;
       }
@@ -688,7 +702,7 @@ const events = [
 ];
 export async function hook(req) {
   const e = webhookEvent(req.headers, await req.text());
-  if (!e) return new Response("Invalid signature", { status: 400 });
+  if (!e) return wrongSignature();
   const env = e.data?.envelope,
     meta = env?.metadata;
   if (!events.includes(e.type) || !meta?.business || !meta?.order)
@@ -741,7 +755,8 @@ async function nudge(id, oid) {
     oid,
     a,
     async (c, w, o) => {
-      if (sent && followUp(w, o) === which) await followUpEmail(c, w, o, which);
+      if (followUp(w, o) !== which) return false; // another worker was first
+      if (sent) await followUpEmail(c, w, o, which);
       else o.agreement.nudgeAt = Date.now() + 3600000;
     },
     sent ? "Reminder sent" : "Reminder not sent",
@@ -749,6 +764,8 @@ async function nudge(id, oid) {
   );
 }
 
+// Nobody is to sign for this booking any more.
+const ended = (o) => o.status === "Canceled" || o.agreement?.withdrawn;
 // Worker pass: voids agreements on canceled bookings, reminds customers about unsigned
 // ones, and asks SignuDoc about open ones not heard of for an hour, so a missed webhook
 // resolves on its own. At most `limit` of each per pass.
@@ -766,24 +783,23 @@ export async function sweepAgreements(limit = 20) {
       if (followUp(w, o)) nudges.push([id, o.id]);
       if (
         open(o.agreement) &&
-        (o.status === "Canceled" ||
-          Date.now() - (o.agreement.checkedAt || 0) > 3600000)
+        (ended(o) || Date.now() - (o.agreement.checkedAt || 0) > 3600000)
       )
         due.push({ id, o });
       if (o.agreement?.payment === "pending") payments.push([id, o.id]);
     }
   for (const [id, oid] of payments.slice(0, limit))
-    await quotePayment(id, oid).catch(() =>
-      console.error("Quote payment link failed", id, oid),
+    await quotePayment(id, oid).catch((e) =>
+      console.error("Quote payment link failed", id, oid, e.code || e.message),
     );
   for (const [id, oid] of nudges.slice(0, limit))
-    await nudge(id, oid).catch(() =>
-      console.error("Agreement reminder failed", id, oid),
+    await nudge(id, oid).catch((e) =>
+      console.error("Agreement reminder failed", id, oid, e.code || e.message),
     );
   for (const { id, o } of due.slice(0, limit)) {
     const a = o.agreement;
     try {
-      if (o.status === "Canceled") await finish(a, "The booking was canceled");
+      if (ended(o)) await finish(a, "The booking was canceled");
       const env = await envelope(a.envelope);
       await commit(
         id,
@@ -791,15 +807,14 @@ export async function sweepAgreements(limit = 20) {
         a,
         async (c, w, y) => {
           await apply(c, w, y, env);
-          if (y.status === "Canceled" && open(y.agreement))
-            y.agreement.status = "voided";
+          if (ended(y) && open(y.agreement)) y.agreement.status = "voided";
           y.agreement.checkedAt = Date.now(); // saved, so the next check waits an hour
         },
         "Agreement checked",
         "Relay",
       );
-    } catch {
-      console.error("Agreement check failed", id, o.id);
+    } catch (e) {
+      console.error("Agreement check failed", id, o.id, e.code || e.message);
     }
   }
 }

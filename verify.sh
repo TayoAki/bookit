@@ -29,6 +29,7 @@ python3 security.py
 python3 limits.py
 python3 private.py
 python3 publishing.py
+RELAY_RUNTIME=1 node checks-test.mjs
 node operations-rules-test.mjs
 node delivery-rules-test.mjs
 node figures-test.mjs

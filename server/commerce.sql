@@ -39,6 +39,9 @@ CREATE INDEX IF NOT EXISTS text_history ON texts(space,created DESC);
 CREATE INDEX IF NOT EXISTS text_booking ON texts(space,booking) WHERE booking IS NOT NULL;
 CREATE INDEX IF NOT EXISTS text_queue ON texts(due) WHERE state IN ('queued','sending');
 CREATE TABLE IF NOT EXISTS text_consents(space uuid references spaces on delete cascade,phone text,consent timestamptz,source text,wording text,by text,stopped timestamptz,via text,created timestamptz not null default now(),primary key(space,phone));
+-- What each customer said about their number, by their id: when they said yes, and "no" once
+-- they took it back. A yes with nobody here came before this column, or by text.
+ALTER TABLE text_consents ADD COLUMN IF NOT EXISTS said jsonb NOT NULL DEFAULT '{}';
 -- A store's own web address. Only an address that was proven is reserved for its store.
 CREATE TABLE IF NOT EXISTS store_domains(space uuid primary key references spaces on delete cascade,host text not null,other text,zone text,state text not null default 'waiting',proof timestamptz,live timestamptz,seen jsonb not null default '{}',problem text,fails int not null default 0,checked timestamptz,due timestamptz not null default now(),created timestamptz not null default now());
 CREATE UNIQUE INDEX IF NOT EXISTS domain_host ON store_domains(host) WHERE proof IS NOT NULL;

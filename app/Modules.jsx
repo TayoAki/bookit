@@ -3,6 +3,7 @@ import { Rules, download } from "./Advanced";
 import { useState } from "react";
 import { spanEnd, spanText, period } from "./lib";
 import { lineTotal, lineText, date, total, left, active } from "./lib";
+import { openBalance } from "./lib";
 import { Plus, Download, ArrowRight } from "lucide-react";
 const sections = {
   Coupons: "coupons",
@@ -666,11 +667,11 @@ export function OrderTools({ list, table, detail, orderTable, d, money }) {
           ))) &&
       (pay === "All payments" ||
         (pay === "Paid" && total(o) === o.paid) ||
-        (pay === "Payment due" && o.paid < total(o)) ||
-        (pay === "Partially paid" && o.paid && o.paid < total(o)) ||
+        (pay === "Payment due" && openBalance(o) > 0) ||
+        (pay === "Partially paid" && o.paid > 0 && openBalance(o) > 0) ||
         (pay === "Process deposit" && o.held)),
   );
-  const live = rows.filter((r) => !["Canceled", "Draft"].includes(r.status));
+  const live = rows.filter((o) => openBalance(o) != null);
   return (
     <>
       <div className={"head row actions filters" + (filters ? " open" : "")}>
@@ -724,12 +725,8 @@ export function OrderTools({ list, table, detail, orderTable, d, money }) {
           {Object.entries({
             Orders: rows.length,
             Items: live.flatMap((o) => o.lines).reduce((n, l) => n + l.qty, 0),
-            Revenue: money(
-              rows
-                .filter((o) => o.status !== "Draft")
-                .reduce((n, o) => n + o.paid, 0),
-            ),
-            Due: money(live.reduce((n, o) => n + total(o) - o.paid, 0)),
+            Revenue: money(rows.reduce((n, o) => n + o.paid, 0)),
+            Due: money(live.reduce((n, o) => n + openBalance(o), 0)),
           }).map(([k, v]) => (
             <div key={k}>
               <small>{k}</small>

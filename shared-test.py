@@ -2,7 +2,7 @@
 page is told, erasing a customer who is on the list several times, who may open Connections,
 and deleting a business while S3 works or hangs. Runs with the core suite (verify.sh);
 shared-test.mjs has the parts without a page."""
-import hashlib, http.server, json, sys, threading, time
+import hashlib, http.server, json, re, sys, threading, time
 
 exec(open("publishing.py").read().split("if __name__")[0])
 results = []
@@ -66,7 +66,7 @@ who = "pat" + email
 
 def ask(n, mail, name="Pat Doe", phone="727 555 0101", address="12 Oak St, St. Petersburg, FL 33701"):
     code, body = call(guest, "request", path, lines=[dict(item, qty=1)], start=day(n), end=day(n + 1), name=name, email=mail, phone=phone,
-                      delivery=True, address=address, answer="Grass", accepted=True)
+                      delivery=True, address=address, answer="Grass", note="Ring 727 555 0101", accepted=True)
     assert code == 200, body
     return body["receipt"]
 
@@ -89,10 +89,18 @@ for oid in ids[:2]:
 code, body = call(a, "erase", id=found()[ids[0]]["c"])
 check("an open booking under any of them stops the erase", code == 409 and "open bookings" in body["error"], (code, body))
 call(a, "status", id=ids[2], status="Canceled")
+# An invoice that is final, one that is not, and what the owners were told about two of the orders.
+for final in (True, False):
+    call(a, "issue", id=ids[1], kind="Invoice")
+    if final:
+        call(a, "document", id=get(a, "/api")["documents"][0]["id"])
+sql(f"update jobs set sent=now() where space='{space}' and subject like '%#{ids[0]}'")
+told = lambda: sql(f"select string_agg(substring(subject from '#[0-9]+$'),' ' order by subject) from jobs where space='{space}' and kind is null and subject like '%New booking request%'")
+check("the owners were told about every order", told() == " ".join(f"#{n}" for n in sorted([*ids, other], key=str)), told())
 key_of = lambda n: f"{n:064x}"
 hashed = lambda n: hashlib.sha256(key_of(n).encode()).hexdigest()
 sql(f"""update spaces set data=jsonb_set(core_load(id,data),'{{orders}}',(select jsonb_agg(case when (o->>'id')::int={ids[0]}
- then o||'{{"payKeys":["{hashed(1)}"],"signKey":"{hashed(2)}","quote":{{"status":"sent","name":"Pat Doe","message":"For Pat Doe","total":2000}},"declined":{{"message":"Sorry Pat Doe","at":1}}}}' else o end)
+ then o||'{{"payKeys":["{hashed(1)}"],"signKey":"{hashed(2)}","quote":{{"status":"sent","name":"Pat Doe","message":"For Pat Doe","total":2000}},"declined":{{"message":"Sorry Pat Doe","at":1}},"agreement":{{"status":"declined","round":1,"reason":"Pat Doe moved to 12 Oak St"}}}}' else o end)
  from jsonb_array_elements(core_load(id,data)->'orders') o)) where id='{space}'""")
 sql(f"insert into jobs(id,space,recipient,subject,body,kind,state,customer) values('{prefix}-old','{space}','before-{who}','Your booking','Hi Pat Doe','reserved','sent',{found()[ids[0]]['c']})")
 link = lambda: call(guest, "balance", "/pay", slug=prefix, id=ids[0], key=key_of(1))[0]
@@ -110,6 +118,11 @@ check("nothing personal is left in any table, also not what went to an earlier a
 o = found()[ids[0]]
 check("the postal code stays for the sales tax report", o["zip"] == "33701" and o["address"] == "", (o.get("zip"), o["address"]))
 check("a quote that was out is withdrawn, its figures stay", o["quote"] == {"status": "withdrawn", "total": 2000} and o["declined"] == {"at": 1}, (o["quote"], o["declined"]))
+check("why they did not sign goes, that they did not stays", o["agreement"]["status"] == "declined" and "reason" not in o["agreement"], o["agreement"])
+docs = [d for d in get(a, "/api")["documents"] if d["order"]["c"] in people]
+check("a final invoice keeps what it prints and no more", len(docs) == 1 and docs[0]["final"] and docs[0]["name"] == "Pat Doe" and sum(l["qty"] * l["rate"] for l in docs[0]["order"]["lines"]) == 2000 and
+      not re.search("Pat Doe|727 555 0101|12 Oak St|Grass", json.dumps(docs[0]["order"])), docs)
+check("and what the owners have read about it goes", told() == " ".join(f"#{n}" for n in sorted([*ids[1:], other], key=str)), told())
 check("links they were sent stop working", link() == 404 and o["payKeys"] == [] and o["signKey"] is None, link())
 check("their account is gone and they are signed out", visitor.get(url + path).json()["profile"] is None and
       call(new(), "signin", path, email=who, password=pw)[0] != 200)
@@ -137,6 +150,14 @@ for role, code in [("Manager", 200), ("Clerk", 403), ("Crew", 403), ("Viewer", 4
     post(s, "accept", key=key(role.lower() + email), password=pw)
     check(f"{role}: {code} on Connections, and their page is told of no crew", s.get(url + "/connections").status_code == code and
           s.get(url + "/api").ok and "crew" not in s.get(url + "/api").json()["workspace"])
+signs_in = lambda who: sql(f"select count(*) from staff where email='{who}'") == "1"
+who = {v["kind"]: v for v in get(a)["team"]}["Viewer"]
+post(a, "remove", space=space, who=who["who"], role="Viewer")
+check("somebody taken off the team has no sign-in left", not signs_in(who["email"]) and s.get(url + "/team").status_code == 401)
+post(a, "invite", email=who["email"], space=space, role="Viewer")
+s = new()
+post(s, "accept", key=key(who["email"]), password=pw + "2")
+check("and can be asked again", get(s)["kind"] == "Viewer")
 
 # ------------------------------------------------------------------ Deleting a business with files in S3
 asked, hang = [], threading.Event()
@@ -187,6 +208,12 @@ try:
         }
         for table, row in own.items():
             sql(f"insert into {table}{row}")
+        # A clerk who works here only, and one who also works at the first store.
+        only, two = "only-" + mail, "clerk" + email
+        sql(f"update spaces set plan='Pro' where id='{shop}'")
+        for clerk in (only, two):
+            post(b, "invite", email=clerk, space=shop, role="Clerk")
+            post(new(), "accept", key=key(clerk), password=pw)
         began = time.time()
         r = b.post("http://127.0.0.1:3221/business", json=dict(op="delete", space=shop, confirm=speed + prefix, password=pw))
         took = time.time() - began
@@ -194,6 +221,7 @@ try:
         trash = sorted(sql(f"select key from media_trash where key like '{speed}{prefix}/%'").splitlines())
         left = {t: n for t in own if (n := sql(f"select count(*) from {t} where space='{shop}'")) != "0"}
         check(f"nothing of it is left in the tables of the new features ({speed})", gone and not left, left)
+        check("nor a sign-in of its team, but for whoever works somewhere else too", not signs_in(mail) and not signs_in(only) and signs_in(two))
         if speed == "quick":
             check("a deleted business takes its files in S3 with it", gone and took < 5 and [p.split("?")[0] for p in asked] == ["/files/" + f for f in files] and trash == [], (r.text, took, asked, trash))
         else:

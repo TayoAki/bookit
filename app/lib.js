@@ -262,6 +262,53 @@ export function cover(o) {
   o.covered = Math.min(o.covered || 0, most);
   o.covered += Math.max(0, Math.min(total(o) - o.paid, most - o.covered));
 }
+// What the store gave back since the last payment came in. A refund that failed later
+// changed nothing.
+export const givenBack = (o) =>
+  (o.payments || []).reduce(
+    (n, p) =>
+      p.reversed || p.note === "Refund failed"
+        ? n
+        : p.amount > 0
+          ? 0
+          : n - p.amount,
+    0,
+  );
+// Whether Relay may ask the customer for the balance by itself. A refund leaves the price as
+// it was, so what was given back is open again on every screen. But it may be a gift, or the
+// store is about to lower the price or to cancel: then only the store asks for it.
+export const asks = (o) => total(o) - o.paid > givenBack(o);
+// What is left to pay on a booking, or null where nothing is owed: on a draft and on a
+// canceled one.
+export const openBalance = (o) =>
+  ["Draft", "Canceled"].includes(o.status) ? null : total(o) - o.paid;
+// What an order comes to, line by line; the lines add up to total(o).
+export const addedRows = (o) =>
+  [
+    ...(o.missing || []).map((m) => ({
+      text: "Missing or broken: " + lineText(m),
+      amount: m.qty * (m.amount || 0),
+    })),
+    {
+      text: "Security deposit kept",
+      amount: (o.kept || 0) - (o.covered || 0),
+    },
+  ].filter((r) => r.amount);
+export const billRows = (o) => [
+  ...o.lines.map((l) => ({ text: lineText(l), amount: lineTotal(l, o) })),
+  ...[
+    ...(o.extras || [])
+      .filter((l) => !l.section)
+      .map((l) => ({
+        text: (l.answer || l.qty === 1 ? "" : l.qty + " × ") + l.name,
+        amount: l.qty * l.amount,
+      })),
+    { text: o.feeName || "Delivery", amount: Number(o.fee || 0) },
+    { text: "Discount", amount: -(o.discount || 0) },
+    { text: "Tax", amount: tax(o) },
+  ].filter((r) => r.amount),
+  ...addedRows(o),
+];
 // A tax rate as typed, kept to three decimals: New York City charges 8.875%. Nothing typed is
 // no answer: it must not become 0%.
 export function percent(v) {
@@ -294,12 +341,31 @@ export const total = (o) => {
 };
 // The tax on an order, as included in total().
 export const tax = (o) => total(o) - added(o) - subtotal(o) + (o.discount || 0);
+// What a rain check would be worth: what is paid, without a security deposit the store kept.
+export const savable = (o) => Math.max(0, o.paid - (o.kept || 0));
 // A canceled booking whose payment became a rain check: what is left of it to use on
 // another booking for the same customer, or 0 once it has expired.
 export const rainCheck = (o, today = date()) =>
-  o.status === "Canceled" && o.raincheck >= today
-    ? Math.max(0, o.paid - (o.kept || 0))
-    : 0;
+  o.status === "Canceled" && o.raincheck >= today ? savable(o) : 0;
+// What became of the money of a canceled booking, for the store.
+export function afterCancel(o, money, today) {
+  const left = rainCheck(o, today),
+    kept = o.paid - left;
+  return (
+    [
+      kept > 0 && "Kept " + money(kept),
+      o.raincheck &&
+        (left
+          ? "Rain check " + money(left) + " until " + o.raincheck
+          : savable(o)
+            ? "Rain check expired " + o.raincheck
+            : o.payments?.some((p) => /^Moved to #/.test(p.method)) &&
+              "Rain check used"),
+    ]
+      .filter(Boolean)
+      .join(" · ") || "Nothing paid"
+  );
+}
 // What a new booking pays to hold its date (the "booking deposit", which counts toward
 // the total, unlike the refundable security deposit). Card payments need at least 50
 // cents, so a part that would leave less than that on either side becomes the full amount.
@@ -324,6 +390,13 @@ export function dueNow(s, o) {
             : all;
   return part && (part < 50 || all - part < 50) ? all : part;
 }
+// What a customer is asked for first: the booking deposit as they were told it (o.upfront)
+// or, on a booking the store made, by the store's rule. All that is left once something is
+// paid or the rental has begun, because then the rest is due.
+export const firstDue = (s, o) =>
+  o.paid || ["Out", "Returned", "Archived"].includes(o.status)
+    ? total(o) - o.paid
+    : (o.upfront ?? dueNow(s, o));
 // Card holds on online card payments last about 7 days (Stripe: "Place a hold on a
 // payment method"). A hold placed now may lapse before a rental ending later returns.
 export const HOLD_DAYS = 7;

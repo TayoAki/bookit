@@ -91,6 +91,25 @@ sql(f"update jobs set due=now() where id like 'rejected{RUN}-%' and sent is null
 worker()
 check("held-back emails delivered once due", len(ours("rejected")) == 2, rec("/__sent"))
 
+# ------------------------------------------------------------------ Webhooks anybody can send
+def alerts():
+    return [m["text"] for m in rec("/__sent") if m["to"] == ["ops@example.com"]]
+
+
+rec("/__mode", {"mode": "ok", "reset": True})
+sql("delete from alert_log; insert into failed_hooks values('strange','Agreements, wrong signature',now())")
+worker()
+worker()
+sql("update alert_log set id=regexp_replace(id,'T[0-9]+$','T99')")  # an hour later
+worker()
+told = alerts()
+check("a wrong signature is one alert a day, with its own words", len(told) == 1 and "wrong signature" in told[0] and "Check webhook" not in told[0], told)
+sql("insert into failed_hooks values('genuine','Agreements',now())")
+worker()
+told = alerts()
+check("and hides no real failure", len(told) == 2 and "Check webhook or email failures" in told[1], told)
+sql("delete from failed_hooks; delete from alert_log")
+
 # ------------------------------------------------------------------ Message refused on every try (e.g. malformed RELAY_FROM)
 rec("/__mode", {"mode": "invalid", "reset": True})
 sql("update heartbeat set at=now()-interval '2 days' where id=2")  # nothing accepted for two days

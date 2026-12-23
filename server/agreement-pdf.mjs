@@ -2,7 +2,7 @@
 // stands, the store's contracts for that kind of document (or its plain terms when it has
 // none), and a signature box whose position is returned so the envelope's signature field
 // lands on it. The same order and contracts give the same bytes every time (pdf-writer.mjs).
-import { lineText, lineTotal, tax, total } from "../app/lib.js";
+import { addedRows, lineText, lineTotal, tax, total } from "../app/lib.js";
 import { place } from "../app/areas.js";
 import { contractsFor } from "../app/contract.js";
 import { pdfWriter, W, H, M, ink, quiet } from "./pdf-writer.mjs";
@@ -52,6 +52,7 @@ export async function agreementPdf(
   if (o.fee) row(o.feeName || "Fee", money(o.fee));
   if (o.discount) row("Discount", "−" + money(o.discount));
   row("Tax", money(tax(o)));
+  for (const r of addedRows(o)) row(r.text, money(r.amount));
   row("Total", money(total(o)), 12);
   if (o.deposit) row("Refundable security deposit", money(o.deposit));
   pen.y -= 10;

@@ -439,6 +439,39 @@ export const timingText = (kind, timing) =>
       return n + " " + (n === 1 ? unit.replace(/s$/, "") : unit) + " " + text;
     })
     .join(", and ");
+// The quote reminder used to say this in its own words, so wording that was saved then
+// still does. A quote that Relay emails itself is not sent again, and for the others
+// followUpEmail() adds the sentence.
+const RESENT =
+  "We have just sent it to you again in a separate email, with a button to accept it.";
+// The same wording without a sentence, which bold or italics may have cut into pieces.
+function without(doc, sentence) {
+  const cut = (n) => {
+    if (!["paragraph", "heading"].includes(n.type)) {
+      const content = n.content?.map(cut).filter(Boolean);
+      return content?.length === 0 ? null : { ...n, content };
+    }
+    const said = (n.content || [])
+        .map((v) => (v.type === "text" ? v.text : "\u0000"))
+        .join(""),
+      from = said.indexOf(sentence);
+    if (from < 0) return n;
+    let to = from + sentence.length,
+      at = 0;
+    if (said[to] === " ") to++;
+    const content = n.content.flatMap((v) => {
+      const start = at;
+      at += v.type === "text" ? v.text.length : 1;
+      if (v.type !== "text") return [v];
+      const text =
+        v.text.slice(0, Math.max(0, from - start)) +
+        v.text.slice(Math.max(0, to - start));
+      return text ? [{ ...v, text }] : [];
+    });
+    return content.length ? { ...n, content } : null;
+  };
+  return cut(doc) || { type: "doc", content: [{ type: "paragraph" }] };
+}
 // One email as this store has it: Relay's own version with the owner's changes over it.
 export function emailSetup(w, kind) {
   const known = emailKinds[kind],
@@ -454,6 +487,9 @@ export function emailSetup(w, kind) {
     ...(own.subject ? { subject: own.subject, body: own.body } : {}),
     edited: !!own.subject,
     timing,
+    ...(kind === "quote" && own.body
+      ? { body: without(own.body, RESENT) }
+      : {}),
     ...(known.skip ? { skip: own.skip ?? known.skip } : {}),
     on: known.offer
       ? !!own.on
@@ -513,6 +549,28 @@ export function cleanEmail(kind, { subject, body }, coupons = []) {
       );
   }
   return clean;
+}
+
+// ---- What people type about themselves. Anybody can book under the email address of
+// somebody else, so a name or an address must not bring a link into an email or a text.
+// Mail programs also make a link of "example.com": a space after the dot stops that.
+export const noLinks = (v) =>
+  String(v ?? "")
+    .replace(/\p{L}[\w+.-]*:[\\/]{2}\S*|\bwww\.\S*/giu, "")
+    .replace(/(?<=\S)[.。．｡](?=\p{L}{2})/gu, "$& ")
+    .replace(/ {2,}/g, " ")
+    .trim();
+// What to call somebody, or "" when that is a link or goes on and on. "Hi Smith," is wrong
+// for Smith Events LLC.
+export function firstName({ first, customerType, name } = {}) {
+  const said =
+    first ||
+    (customerType === "Company"
+      ? ""
+      : String(name || "")
+          .trim()
+          .split(/\s+/)[0]);
+  return said.length > 30 || /[/@:\\]|\.[^.]{2}/.test(said) ? "" : said;
 }
 
 // Text with its fields filled in. A field with nothing in it takes the space before it

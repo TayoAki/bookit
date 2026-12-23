@@ -280,8 +280,10 @@ export default function Balance() {
             {d.options.length > 0 && <Secure store={d.store} />}
             {!closed && due > 0 && !d.options.length && (
               <p>
-                Contact {d.email || d.store} to pay. This store is not taking
-                card payments online right now.
+                Contact {d.email || d.store} to pay.{" "}
+                {due < 50
+                  ? "An amount this small cannot be paid by card."
+                  : "This store is not taking card payments online right now."}
               </p>
             )}
             {d.quote?.state !== "open" && d.email && (

@@ -6,6 +6,7 @@ import {
   one,
   tx,
   session,
+  forgetStaff,
   need,
   failure,
   guard,
@@ -196,8 +197,9 @@ async function handle(req) {
               report: {
                 slug: target.slug,
                 settings: target.data.settings.name,
+                // By kind: the subject can have a customer's name in it.
                 errors: await rows(
-                  "select subject,tries from jobs where space=$1 and tries>0 and sent is null and coalesce(state,'queued')='queued'",
+                  "select coalesce(kind,'to staff') as kind,tries from jobs where space=$1 and tries>0 and sent is null and coalesce(state,'queued')='queued'",
                   target.id,
                 ),
                 activity: await rows(
@@ -426,6 +428,10 @@ async function handle(req) {
               await leaveTexts(c, w.id),
             ])
               if (goodbye) after.push(goodbye);
+            const team = await rows(
+              "select who from roles where space=$1",
+              w.id,
+            );
             for (const table of [
               "jobs",
               "sessions",
@@ -436,9 +442,9 @@ async function handle(req) {
               await c.query("delete from " + table + " where space=$1", [w.id]);
             await forgetVisits(c, w.id);
             await c.query("delete from spaces where id=$1", [w.id]);
-            await c.query(
-              "delete from staff where id=$1 and not exists(select from roles where who=$1)",
-              [u.id],
+            await forgetStaff(
+              c,
+              team.map((v) => v.who),
             );
             return Response.json({ deleted: true });
           } else need(false);

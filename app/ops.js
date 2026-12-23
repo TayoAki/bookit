@@ -9,6 +9,7 @@ import {
   restriction,
   inStock,
   rainCheck,
+  savable,
   comesBack,
   returnable,
   lineText,
@@ -18,6 +19,8 @@ import {
 import { canGive, crewOf, crewsOf, hasLeg } from "./stops.js";
 import { firstPayment, quoteUntil } from "./quotes.js";
 import { limitFull, takeAnyway } from "./limit.js";
+import { cash } from "./areas.js";
+import { personKey } from "./figures.js";
 // A broken rule, worded for whoever pressed the button: status 400 lets it reach them.
 function check(v, msg) {
   if (!v) throw Object.assign(Error(msg), { status: 400 });
@@ -214,6 +217,41 @@ export function trigger(d, o, event) {
     }
   }
 }
+// What a draft costs is worked out again when it becomes a booking. If the customer was sent
+// a price, or accepted it, another one is never booked without a word.
+function priceDraft(d, o) {
+  const was = structuredClone(o),
+    { quote: q, agreement: a } = o,
+    quoted =
+      (["sent", "accepted"].includes(q?.status) && !q.outdated) ||
+      (a?.kind === "quote" &&
+        ["sent", "viewed", "signed"].includes(a.status) &&
+        !a.outdated),
+    say = (v) =>
+      cash(d.settings, total(v)) +
+      ((was.deposit || 0) === (o.deposit || 0)
+        ? ""
+        : " with a security deposit of " + cash(d.settings, v.deposit || 0));
+  priceOrder(d, o);
+  check(
+    !quoted ||
+      (total(o) === total(was) && (o.deposit || 0) === (was.deposit || 0)),
+    "Prices, tax or discounts changed since the customer was sent this quote. It says " +
+      say(was) +
+      " and would now be " +
+      say(o) +
+      ". Edit and save the draft, then confirm it.",
+  );
+  check(total(o) >= o.paid, "Check paid amount.");
+  // What they were told to pay first, whatever the store's rule has become since.
+  if (quoted && q) o.upfront = q.now;
+}
+// Rain checks this customer can still use, from their canceled bookings. Every guest
+// checkout makes a record, so they may be under another record of the same person.
+export function rainChecks(d, c, today) {
+  const key = (id) => personKey(d.people.find((p) => p.id === id) || { id });
+  return d.orders.filter((o) => rainCheck(o, today) > 0 && key(o.c) === key(c));
+}
 // Puts a rain check toward another booking. The money moves with its card payments, so it
 // is counted once and can still be refunded to the card from the booking that has it.
 function spendCredit(d, o, from) {
@@ -224,7 +262,7 @@ function spendCredit(d, o, from) {
     "Choose an open booking.",
   );
   check(
-    old && old.c === o.c && rainCheck(old, today) > 0,
+    rainChecks(d, o.c, today).includes(old),
     "This rain check is no longer available.",
   );
   const amount = Math.min(rainCheck(old, today), total(o) - o.paid);
@@ -717,8 +755,7 @@ export function setStatus(d, o, status, keep, count) {
     check(!full || o.over, full + " Edit the order and " + takeAnyway(full));
     // Somebody else canceled since: it fits after all.
     if (o.over && !full) o.over = false;
-    priceOrder(d, o);
-    check(total(o) >= o.paid, "Check paid amount.");
+    priceDraft(d, o);
   }
   if (status === "Canceled" && o.paid) {
     // Money already taken is refunded first, or the store decides here to keep it (a
@@ -728,6 +765,10 @@ export function setStatus(d, o, status, keep, count) {
       "Refund the payment first, or choose to keep it or give a rain check.",
     );
     if (keep === "Rain check") {
+      check(
+        savable(o) > 0,
+        "All that is left of this payment is the security deposit you kept. Choose to keep it.",
+      );
       const until = new Date(day(d) + "T12:00:00");
       until.setMonth(until.getMonth() + (d.settings.rainMonths || 12));
       o.raincheck = date(0, until.toISOString().slice(0, 10));

@@ -44,6 +44,8 @@ export async function keepCart(req, b) {
         valid(w) &&
         w.config.published !== false &&
         w.data.settings.open &&
+        // Only people who signed in may see what this store has, and they have no such box.
+        w.data.settings.accounts !== "Browse" &&
         cartView(w),
       "This store does not keep carts.",
       409,

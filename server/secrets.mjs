@@ -6,6 +6,8 @@ import {
 } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { local } from "./db.mjs";
+// Logs print the code of an error, so it says which setting is meant.
+const fault = (code, message) => Object.assign(Error(message), { code });
 function key() {
   let value = process.env.RELAY_MFA_KEY;
   if (!value && local()) {
@@ -22,7 +24,7 @@ function key() {
     value = readFileSync(path, "utf8").trim();
   }
   if (!/^[0-9a-f]{64}$/i.test(value || ""))
-    throw Error("Missing RELAY_MFA_KEY");
+    throw fault("NO_RELAY_MFA_KEY", "Missing RELAY_MFA_KEY");
   return Buffer.from(value, "hex");
 }
 export function seal(id, value) {
@@ -33,12 +35,17 @@ export function seal(id, value) {
   return "v1." + Buffer.concat([iv, c.getAuthTag(), body]).toString("base64");
 }
 export function reveal(id, value) {
-  if (!value.startsWith("v1.")) throw Error("Run MFA migration");
+  if (!value.startsWith("v1."))
+    throw fault("RUN_MIGRATE_SECRETS", "Run MFA migration");
   const b = Buffer.from(value.slice(3), "base64"),
     c = createDecipheriv("aes-256-gcm", key(), b.subarray(0, 12));
   c.setAAD(Buffer.from(id));
   c.setAuthTag(b.subarray(12, 28));
-  return Buffer.concat([c.update(b.subarray(28)), c.final()]).toString();
+  try {
+    return Buffer.concat([c.update(b.subarray(28)), c.final()]).toString();
+  } catch {
+    throw fault("OTHER_RELAY_MFA_KEY", "Locked with another RELAY_MFA_KEY");
+  }
 }
 // The same mark for the same value, to find it again without keeping it.
 export const imprint = (value) =>

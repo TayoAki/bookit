@@ -1,6 +1,6 @@
 // Reserves a booking the way the Reserved button does (stock, store rules, automations,
 // customer notice), for payments and signed quotes that arrive without a person pressing it.
-import { init, priceOrder, setStatus } from "../app/ops.js";
+import { init, priceOrder, setStatus, trigger } from "../app/ops.js";
 import { contractKinds } from "../app/contract.js";
 import { total } from "../app/lib.js";
 import { mailInvoices, sweep } from "./jobs.mjs";
@@ -26,12 +26,12 @@ export async function onReserved(c, w, d, o, { before }) {
   await confirmText(c, { ...w, data: d }, o, before);
 }
 
-// Returns why not, if it cannot. Works on a copy, so a failure part-way leaves nothing
-// behind, automations included; `o` stays the same object either way, and so do its
-// agreement and quote, which the caller goes on to write to. `extra` goes to the email.
-export async function reserve(c, w, o, extra = {}) {
-  const d = w.data,
-    before = { ...o };
+// Does `act(data, order)` the way a person's button would, automations included. Returns why
+// not, if it cannot. Works on a copy, so a failure part-way leaves nothing behind; `o` stays
+// the same object either way, and so do its agreement and quote, which the caller goes on to
+// write to.
+function attempt(w, o, act) {
+  const d = w.data;
   init(d);
   const trial = structuredClone(d),
     booked = trial.orders.find((v) => v.id === o.id);
@@ -40,15 +40,32 @@ export async function reserve(c, w, o, extra = {}) {
   Object.defineProperty(trial, "ownContracts", { value: contractKinds(w) });
   Object.defineProperty(trial, "today", { value: clock(w).today });
   try {
-    setStatus(trial, booked, "Reserved");
+    act(trial, booked);
   } catch (e) {
     return reason(e);
   }
-  const final = new Set(d.documents.filter((v) => v.final).map((v) => v.id));
   Object.assign(o, booked, { agreement: o.agreement, quote: o.quote });
   Object.assign(d, trial, {
     orders: trial.orders.map((v) => (v === booked ? o : v)),
   });
+}
+const finals = (d) =>
+  new Set((d.documents || []).filter((v) => v.final).map((v) => v.id));
+// The store's "Payment" automations, for money that came by card. It is there whatever
+// becomes of them.
+export async function onPaid(c, w, o) {
+  const final = finals(w.data);
+  attempt(w, o, (d, paid) => trigger(d, paid, "Payment"));
+  await mailInvoices(c, w, w.data, final);
+}
+
+// Returns why not, if it cannot. `extra` goes to the customer's email.
+export async function reserve(c, w, o, extra = {}) {
+  const d = w.data,
+    before = { ...o },
+    final = finals(d),
+    problem = attempt(w, o, (d, v) => setStatus(d, v, "Reserved"));
+  if (problem) return problem;
   delete o.until;
   if (before.status === "Draft") {
     await credit(c, w, d, o);

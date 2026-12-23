@@ -67,6 +67,82 @@ const origin = process.env.RELAY_ORIGIN;
   assert.equal(storeLink(w), origin + "/?store=shop");
 }
 
+// ---- A quote reminder worded before Relay emailed quotes itself. It said that the quote
+// comes in another email, which is no longer so for all of them.
+{
+  const old =
+      "We have just sent it to you again in a separate email, with a button to accept it.",
+    p = (...content) => ({
+      type: "paragraph",
+      content: content.map((v) =>
+        typeof v === "string" ? { type: "text", text: v } : v,
+      ),
+    }),
+    bold = (text) => ({ type: "text", text, marks: [{ type: "bold" }] }),
+    name = { type: "field", attrs: { name: "first_name" } },
+    write = (kind, ...content) => {
+      const w = {
+          slug: "shop",
+          prefs: {},
+          config: {},
+          data: { settings: { name: "Shop" }, people: [], orders: [] },
+          emails: {
+            kinds: {
+              [kind]: {
+                subject: [{ type: "text", text: "Your quote" }],
+                body: { type: "doc", content },
+              },
+            },
+          },
+        },
+        before = JSON.stringify(w),
+        { text, html } = letter(w, kind, {
+          person: { name: "Pat Doe" },
+          leave: "https://relay.example/leave",
+        });
+      assert.equal(JSON.stringify(w), before, "what is saved stays");
+      return { text: text.split("\n\nQuestions?")[0], html };
+    };
+  const list = (...items) => ({
+    type: "bulletList",
+    content: items.map((v) => ({ type: "listItem", content: [v] })),
+  });
+  for (const [content, text] of [
+    [
+      [p("Hi ", name, ","), p(old + " Is there a question?"), p("Shop")],
+      "Hi Pat,\n\nIs there a question?\n\nShop",
+    ],
+    [[p("Hi ", name, ". " + old), p("Bye")], "Hi Pat.\n\nBye"],
+    // In pieces, as a part of it is bold, with a field on both sides.
+    [
+      [
+        p(
+          name,
+          ": " + old.slice(0, 20),
+          bold(old.slice(20, 60)),
+          old.slice(60) + " Yes, ",
+          name,
+        ),
+      ],
+      "Pat: Yes, Pat",
+    ],
+    // On its own, also in a list, it leaves no gap.
+    [[p("Hi"), p(old), p("Bye")], "Hi\n\nBye"],
+    [[p("Hi"), list(p(old), p("One")), list(p(old))], "Hi\n\n- One"],
+    [[p(old)], ""],
+    // Other words are the owner's.
+    [
+      [p("We sent it again in a separate email.")],
+      "We sent it again in a separate email.",
+    ],
+  ]) {
+    const v = write("quote", ...content);
+    assert.equal(v.text.replace(/^Questions\?[^]*/, ""), text);
+    assert.ok(!v.html.replace(/<[^>]+>/g, "").includes(old));
+  }
+  assert.ok(write("finish", p(old)).text.startsWith(old), "only that email");
+}
+
 // ---- Who is asking
 {
   const ask = (headers) => ({ headers: new Headers(headers) }),

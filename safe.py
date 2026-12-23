@@ -3,7 +3,7 @@ a=new();post(a,'signup',email=email,name='Commercial',slug=prefix);post(a,'accep
 space=get(a)['space']
 def run(op,**kw):return post(a,op,'/business',space=space,**kw)
 assert get(a,'/business')['demo']
-run('business',name='Commercial',industry='Camera',zone='America/Chicago',tax='8')
+run('business',name='Commercial',industry='Camera',zone='America/New_York',tax='8')
 write(a,'product',name='Tripod',rate=2000,stock=1,visible=True)
 d=get(a,'/business');start=datetime.date.today()+datetime.timedelta(days=7)
 r=write(a,'trialOrder',start=str(start),end=str(start+datetime.timedelta(days=1)))

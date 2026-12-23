@@ -202,6 +202,9 @@ CREATE TABLE IF NOT EXISTS visitors(token text,cid int,expires bigint,space uuid
 CREATE TABLE IF NOT EXISTS messages(code text,cid int,email text,kind text,expires bigint,space uuid default nullif(current_setting('relay.space',true),'')::uuid references spaces on delete cascade,primary key(space,code));
 CREATE TABLE IF NOT EXISTS maildetail(code text,label text,subject text,body text,space uuid default nullif(current_setting('relay.space',true),'')::uuid references spaces on delete cascade,primary key(space,code));
 CREATE UNIQUE INDEX IF NOT EXISTS unique_login ON clients(space,email);
+-- Whether whoever has this login ever opened a link we sent to its address (null: made before
+-- Relay kept that), and what a login that did not said about offers.
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS proven boolean, ADD COLUMN IF NOT EXISTS offers jsonb;
 DO $$ BEGIN
 IF EXISTS(SELECT FROM pg_attribute WHERE attrelid='spaces'::regclass AND attname='customers' AND NOT attisdropped) THEN
  INSERT INTO clients SELECT (jsonb_populate_record(NULL::clients,v||jsonb_build_object('space',s.id))).* FROM spaces s CROSS JOIN LATERAL jsonb_array_elements(s.customers->'clients') v;

@@ -3,7 +3,7 @@ store's answer on taxing delivery, old bookings that keep their totals, the day 
 cancellations count on, importing an exported list, and erasing a person. Runs with the core
 suite (verify.sh). The arithmetic of the reports is in figures-test.mjs, and the days of card
 payments are in payments-test.py."""
-import json, sys
+import json, re, sys
 from zoneinfo import ZoneInfo
 
 exec(open("publishing.py").read().split("if __name__")[0])
@@ -305,6 +305,18 @@ owner("customer", id=max(lees), remove=True)
 owner("customer", name="Walk-in", email="")
 new_one = next(p for p in get(a, "/api")["people"] if p["name"] == "Walk-in")
 check("a new customer is never taken for a removed one", new_one["id"] == max(lees) and value()[str(max(lees))]["ids"] == [max(lees)], (lees, value()[str(max(lees))]))
+
+# ------------------------------------------------------------------ An invoice made by a payment
+store(delivery=True)
+owner("rules", name="Bill it", event="Payment", action="Finalize invoice", enabled=True)
+bill = book("Pat Rivera", 30, extras=[dict(name="Setup", qty=2, amount=750)], pct=1000)
+owner("payment", id=bill, amount=4000, method="Cash")
+copy, o = get(a, "/api")["documents"][0]["order"], order(bill)
+check("an invoice made by a payment has that payment on it", copy["id"] == bill and copy["paid"] == 4000 == sum(p["amount"] for p in copy["payments"]), copy)
+text = sql(f"select body from jobs where space='{space}' and kind='invoice' and booking='{bill}'")
+listed = [(name, (-1 if minus else 1) * round(float(v) * 100)) for name, minus, v in re.findall(r"^(.+) · (-?)USD ([\d.]+)$", text, re.M)]
+check("the invoice email lists all that makes up its total", [n for n, _ in listed] == ["50 × Chair", "2 × Setup", "Delivery", "Discount", "Tax"] and sum(v for _, v in listed) == total(o)
+      and f"Total USD {total(o) / 100:.2f}" in text, (text, total(o)))
 
 print(f"\n{sum(results)}/{len(results)} customer value and sales tax checks passed")
 sys.exit(0 if all(results) else 1)

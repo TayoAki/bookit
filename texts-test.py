@@ -875,6 +875,46 @@ move(r.json()["receipt"], "Reserved")
 send()
 check("the number they tick at checkout is the one that is used", get(visitor, path)["profile"]["phone"] == nw[0] and "confirmed" in of(nw) and r.json()["profile"]["texts"]["on"], (of(nw), r.json()["profile"]))
 
+# A number typed by somebody who does not have that phone. Vic agreed at checkout as a guest.
+box = lambda s: get(s, path)["profile"]["texts"]
+v_id, vic = booked()
+mallory = new()
+post(mallory, "register", path, name="Mal Lory", email="mal-" + prefix + "@example.com", password="long-enough-pw", consent="on")
+save = lambda s, who, **kw: post(s, "profile", path, name="Somebody", phone=who[0], **kw)
+save(mallory, vic)
+check("whoever types the number of somebody else does not learn that it gets texts", box(mallory) == {"on": False, "stopped": ""}, box(mallory))
+save(mallory, vic, texts=False)
+check("and leaving the box empty does not switch those texts off", consent(vic) == "t", consent(vic, "via"))
+save(mallory, vic, texts=True)
+check("a tick of their own shows", box(mallory) == {"on": True, "stopped": "", "start": "(833) 555-0142"}, box(mallory))
+save(mallory, vic, texts=False)
+check("taking it back leaves the other person's yes alone", not box(mallory)["on"] and consent(vic, "source") == "Checkout" and consent(vic) == "t", consent(vic, "said"))
+m_id = request(tick=False, who=vic, s=mallory)[0]["receipt"]
+move(m_id, "Reserved")
+send()
+before = of(vic, "kind").count("confirmed")
+edit(order(v_id), start=day(6), end=day(7))
+send()
+check("texts about the other person's booking go on, and none about theirs", of(vic, "kind").count("confirmed") == before + 1 and rows(f"booking={m_id}") == "", (before, of(vic)))
+seen = look(a, f"customer={order(m_id)['c']}")[1]
+check("the store sees who does not want them", (seen["answer"], seen["source"]) == ("no", "My bookings") and look(a, f"customer={order(v_id)['c']}")[1]["answer"] == "yes", seen)
+person_text(vic, "STOP", to=FREE)
+save(mallory, vic, texts=True)
+hidden = box(mallory)
+clean = phone()
+save(mallory, clean, texts=True)
+check("a number that had replied STOP reads like any other, and stays stopped", hidden == box(mallory) and hidden["on"] and consent(vic, "via") == "Replied STOP", (hidden, box(mallory)))
+save(mallory, clean, texts=False)
+check("a yes that was theirs alone goes with them", consent(clean, "via") == "My bookings", consent(clean, "said"))
+
+# Twilio sends an old one again.
+twice = phone()
+at_free = {"From": twice[1], "To": FREE, "MessageSid": "SM" + uuid.uuid4().hex, "Body": "START"}
+again = lambda **kw: call({**at_free, **kw}, token=TOKEN)  # the store has a new one by now
+check("START counts", again() == 200 and consent(twice) == "t")
+check("then STOP", again(MessageSid="SM" + uuid.uuid4().hex, Body="STOP") == 200 and consent(twice) == "f")
+check("the same START again changes nothing", again() == 200 and consent(twice) == "f", consent(twice, "said"))
+
 # ------------------------------------------------------------------ Five thousand bookings
 # Their numbers are far from those above, whose texts Relay remembers.
 kept = sql(f"select core_load(id,data) from spaces where id='{space}'")
@@ -923,6 +963,12 @@ for oid in (e_id, stop_id):
     move(oid, "Canceled")
     write(a, "erase", id=order(oid)["c"])
 check("erasing a customer takes their texts and their yes along", of(ew) == "" and consent(ew, "count(*)") == "0", (of(ew), consent(ew, "count(*)")))
+# Two customers with one phone: the yes of the other one stays.
+one_id, both = booked()
+two_id, _ = booked(who=both)
+move(one_id, "Canceled")
+write(a, "erase", id=order(one_id)["c"])
+check("nor the yes of somebody else with the same phone", consent(both) == "t" and list(json.loads(consent(both, "said"))) == [str(order(two_id)["c"])] and consent(both, "source is null") == "t", consent(both, "said"))
 check("but not that a number said STOP", of(sw) == "" and sql(f"select concat_ws('|',via,consent,source,wording,by) from text_consents where space='{space}' and phone='{sw[1]}'") == "Replied STOP", consent(sw, "via"))
 code, v = press("disconnect")
 account()

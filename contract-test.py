@@ -4,7 +4,7 @@ Runs with the core suite (verify.sh) and needs pdftotext (poppler-utils) to read
 The editor itself is tested in a real browser by contract-editor.mjs, which
 agreement-test.py runs.
 """
-import base64, json, sys
+import base64, json, re, sys
 from zoneinfo import ZoneInfo
 
 exec(open("publishing.py").read().split("if __name__")[0])
@@ -203,6 +203,15 @@ check("spaces pasted from a word processor print as spaces",
 stamp = str(datetime.datetime.now(ZoneInfo("America/New_York")).date())
 check("a quote printed for signing on paper names its date; a preview of the one sent does not",
       f"14 days from {stamp}" in printed(draft, "quote") and "from the date it was sent" in sheet(para("x"), kind="quote"))
+
+# What a customer owes beside the rental is on the page, so that its lines add up to the total.
+bill = lambda: re.findall(r"(Missing or broken: 1 × \S+|Security deposit kept|Total) USD ([\d.]+)", printed(firm))
+plain = next(o for o in get(a, "/api")["orders"] if o["id"] == firm)
+name, before = plain["lines"][0]["name"].split()[0], float(bill()[0][1])
+sql(f"""update orders set record=record||'{{"missing":[{{"id":{plain["lines"][0]["id"]},"name":"{name}","unit":"","qty":1,"amount":2500}}],"kept":4000,"covered":1000}}' where space='{space}' and id={firm}""")
+check("a contract lists missing pieces and a deposit that was kept",
+      bill() == [(f"Missing or broken: 1 × {name}", "25.00"), ("Security deposit kept", "30.00"), ("Total", f"{before + 55:.2f}")], (bill(), before))
+sql(f"update orders set record=record-'missing'-'kept'-'covered' where space='{space}' and id={firm}")
 
 # ---------------------------------------------------------------- Contracts that share a document
 for c in saved():

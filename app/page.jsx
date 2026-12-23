@@ -11,14 +11,14 @@ import {
   OrderHistory,
   others,
 } from "./Customers";
-import { customerValues } from "./figures";
+import { counted, customerValues } from "./figures";
 import { Fields, PrintedFields } from "./Fields";
 import { useState as state, useEffect } from "react";
 import * as I from "lucide-react";
 import { Modules, ModuleForm, OrderTools } from "./Modules";
 import { Portal, Access, AccountSettings } from "./Portal";
 import { RuleLibrary, Templates, Plans, Variants, Family } from "./Plans";
-import { priceOrder } from "./ops";
+import { priceOrder, rainChecks } from "./ops";
 import { Reports, CsvImport, download } from "./Advanced";
 import { Options } from "./Advanced";
 import { deposit, restriction, tax, untaxedFee } from "./lib";
@@ -29,13 +29,15 @@ import { duration, billDays, spanEnd } from "./lib";
 import { terms, period, lineTotal } from "./lib";
 import { date, days, left, total, subtotal, active } from "./lib";
 import { blocked, busy as tiedUp, dueNow, freeAt, rainCheck } from "./lib";
+import { afterCancel, asks, firstDue, givenBack, openBalance } from "./lib";
+import { savable } from "./lib";
 import { clockText, currencyAmount, readable, spanText } from "./lib";
 import { comesBack, lineText, returnable, unitText } from "./lib";
 import { Children, cloneElement } from "react";
 import { byPlace, deliveryQuote, farText, place, placeNote } from "./areas";
 import { canGive, crewOf, crewsOf } from "./stops";
 import { useDistance } from "./useDistance";
-import { ItemTimes, OrderDelivery, rainChecks } from "./Operations";
+import { ItemTimes, OrderDelivery } from "./Operations";
 import { OrderCrews } from "./Crews";
 import Run from "./Run";
 import Modal from "./Modal";
@@ -443,6 +445,11 @@ export default function App({ shop: own }) {
       if (!res.ok) {
         // The answer had the distance this page could not get, or a newer one.
         if (data.distance !== undefined) away.learn(data.distance);
+        // The store's prices, tax or rules as they are now, and what the coupon takes off.
+        if (data.price) {
+          await load();
+          inCart(data.price);
+        }
         return error(data.error);
       }
       if (b.op === "estimate") {
@@ -1004,7 +1011,7 @@ export default function App({ shop: own }) {
           <h2>{money(total(r))}</h2>
         </div>
         {after}
-        {!!r.deposit && (
+        {!!r.deposit && r.status !== "Canceled" && (
           <small>Plus a refundable deposit of {money(r.deposit)}</small>
         )}
       </div>
@@ -1127,6 +1134,7 @@ export default function App({ shop: own }) {
       priceOrder({ ...d, people: [d.profile] }, temp);
       r.discount = temp.discount;
     }
+    r.deposit = deposit(s, r, products, d.profile);
     const now = dueNow(s, r),
       all = total(r),
       // The total has no delivery in it yet.
@@ -1426,6 +1434,9 @@ export default function App({ shop: own }) {
                               : trip.waiting
                                 ? null
                                 : trip.fee,
+                            seen: open
+                              ? undefined
+                              : { total: all, now, deposit: r.deposit },
                           }),
                         <>
                           {x.hint && <p role="status">{x.hint}</p>}
@@ -1690,10 +1701,7 @@ export default function App({ shop: own }) {
                                 </div>
                               )}
                               {price(
-                                {
-                                  ...r,
-                                  deposit: deposit(s, r, products, d.profile),
-                                },
+                                r,
                                 open && (
                                   <small>
                                     The delivery charge is not in this total
@@ -1911,13 +1919,9 @@ export default function App({ shop: own }) {
       o.status !== "Requested" &&
       (o.status === "Out" ? o.end <= today : o.start === today),
   );
+  // Money kept, or owed as a rain check, on a canceled booking was still received.
   const recent = orders.filter(
-    (o) =>
-      // Money kept, or owed as a rain check, on a canceled booking was still received.
-      (o.status !== "Canceled" || o.paid > 0) &&
-      o.status !== "Draft" &&
-      o.start >= date(-29) &&
-      o.start <= today,
+    (o) => o.paid > 0 && o.start >= date(-29) && o.start <= today,
   );
   const collected = recent.reduce((v, o) => v + o.paid, 0);
   const inUse = activeOrders.filter((o) => o.status === "Out");
@@ -1958,11 +1962,7 @@ export default function App({ shop: own }) {
               values={Array.from({ length: 14 }, (_, j) => {
                 let a = date(j - 13);
                 return orders
-                  .filter(
-                    (o) =>
-                      !["Draft", "Canceled", "Requested"].includes(o.status) ||
-                      (!i && o.status === "Canceled"),
-                  )
+                  .filter((o) => !i || counted(o))
                   .reduce(
                     (n, o) =>
                       n +
@@ -2246,7 +2246,9 @@ export default function App({ shop: own }) {
             <Status o={o} />
           </td>
           <td className="num">{money(total(o))}</td>
-          <td className="num">{money(total(o) - o.paid)}</td>
+          <td className="num">
+            {openBalance(o) == null ? "—" : money(openBalance(o))}
+          </td>
         </tr>
       )),
       none,
@@ -3717,6 +3719,7 @@ export default function App({ shop: own }) {
     if (m.startsWith("Cancel order")) {
       const until = new Date(today + "T12:00:00");
       until.setMonth(until.getMonth() + (s.rainMonths || 12));
+      const rain = savable(x);
       return form(
         (f) =>
           send(
@@ -3727,19 +3730,28 @@ export default function App({ shop: own }) {
           <p>
             {who(x).name} has paid {money(x.paid)}. What happens to it?
           </p>
+          {rain > 0 && (
+            <label className="check">
+              <input
+                type="radio"
+                name="keep"
+                value="Rain check"
+                defaultChecked
+                data-focus
+              />
+              Give a rain check for {money(rain)}, good until{" "}
+              {until.toLocaleDateString("en-US")}
+              {x.kept > 0 &&
+                ". The deposit of " + money(x.kept) + " stays with you."}
+            </label>
+          )}
           <label className="check">
             <input
               type="radio"
               name="keep"
-              value="Rain check"
-              defaultChecked
-              data-focus
+              value="Keep"
+              defaultChecked={!rain}
             />
-            Give a rain check for {money(x.paid)}, good until{" "}
-            {until.toLocaleDateString("en-US")}
-          </label>
-          <label className="check">
-            <input type="radio" name="keep" value="Keep" />
             Keep {money(x.paid)} (non-refundable)
           </label>
           <small>
@@ -3849,22 +3861,14 @@ export default function App({ shop: own }) {
         {price(
           x,
           x.status === "Canceled" ? (
-            <p>
-              {rainCheck(x)
-                ? "Rain check " + money(rainCheck(x)) + " until " + x.raincheck
-                : x.paid
-                  ? "Kept " +
-                    money(x.paid) +
-                    (x.raincheck ? " · rain check expired " + x.raincheck : "")
-                  : "Nothing paid"}
-            </p>
+            <p>{afterCancel(x, money)}</p>
           ) : (
             <dl>
               <div>
                 <dt>Paid</dt>
                 <dd>{money(x.paid)}</dd>
               </div>
-              {!x.paid && x.upfront > 0 && x.upfront < total(x) && (
+              {x.upfront > 0 && firstDue(s, x) < total(x) - x.paid && (
                 <div>
                   <dt>Booking deposit due now</dt>
                   <dd>{money(x.upfront)}</dd>
@@ -3880,9 +3884,25 @@ export default function App({ shop: own }) {
         )}
         {x.payments?.map((p, i) => (
           <small key={i}>
-            {p.date} · {p.method} · {money(p.amount)}
+            {[
+              p.date,
+              p.method,
+              money(p.amount),
+              p.note,
+              p.pending && "Stripe has not finished it yet",
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           </small>
         ))}
+        {openBalance(x) > 0 && !asks(x) && (
+          <small className="screenOnly">
+            You refunded {money(givenBack(x))}, so that much is open again.
+            Relay does not remind the customer of it.
+            {["Requested", "Reserved"].includes(x.status) &&
+              " If they do not owe it, lower the price with Edit order."}
+          </small>
+        )}
         {(x.status === "Canceled"
           ? x.payments?.some((p) => p.remaining > 0)
           : x.status !== "Draft") && <Cards d={d} o={x} total={total} />}
@@ -3912,7 +3932,7 @@ export default function App({ shop: own }) {
               <>
                 <button onClick={() => show("Payment", x)}>Add payment</button>
                 {["Draft", "Requested", "Reserved", "Out"].includes(x.status) &&
-                  rainChecks(orders, x.c).map((o) => (
+                  rainChecks(d, x.c).map((o) => (
                     <button
                       key={o.id}
                       disabled={busy}

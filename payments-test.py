@@ -132,14 +132,20 @@ session_id = (order(oid).get("checkout") or {}).get("id", "")
 check("online pay: pending session stored on the order", session_id.startswith("cs_"), order(oid).get("checkout"))
 check("online pay: payment-link email queued", jobs("rent@example.com", "Payment link%") == 1)
 paid_event = event("checkout.session.completed", completed(oid, session_id, card["amount"], "pi_paid_1"), acct)
-failed_before = int(sql("select count(*) from failed_hooks"))
 check("webhook: signed checkout.session.completed accepted", deliver("/hooks", RENTAL_SECRET, paid_event) == 200)
 check("webhook: order marked paid", order(oid).get("paid") == card["amount"], order(oid).get("paid"))
 check("webhook: duplicate delivery ignored", deliver("/hooks", RENTAL_SECRET, paid_event) == 200 and order(oid)["paid"] == card["amount"])
 check("webhook: bad signature rejected", deliver("/hooks", RENTAL_SECRET, paid_event, signature="t=1,v1=bad") == 400)
-check("webhook: rejected delivery logged", int(sql("select count(*) from failed_hooks")) == failed_before + 1)
+# Anybody can send those: one row a day for each service, which does not stand in for a real failure.
+strange = "select count(*)||' '||count(*) filter(where at>now()-interval '20 seconds') from failed_hooks where kind='Rental payments, wrong signature' and at>date_trunc('day',now() at time zone 'utc') at time zone 'utc'"
+check("webhook: rejected delivery logged", sql(strange) == "1 1", sql(strange))
+real_before = int(sql("select count(*) from failed_hooks where kind='Rental payments'"))
+for _ in range(20):
+    deliver("/hooks", RENTAL_SECRET, paid_event, signature="t=1,v1=bad")
+check("webhook: twenty more of them are no more rows", sql(strange) == "1 1" and int(sql("select count(*) from failed_hooks where kind='Rental payments'")) == real_before, sql(strange))
 check("webhook: other connected account refused",
       deliver("/hooks", RENTAL_SECRET, event("checkout.session.completed", completed(oid, session_id, 1, "x"), "acct_other")) >= 400)
+check("webhook: one that is genuine and fails is a row of its own", int(sql("select count(*) from failed_hooks where kind='Rental payments'")) == real_before + 1)
 
 # ------------------------------------------------------------------ Refund, and a refund that later fails (fix 5)
 code, body = owner("refund", oid, amount=500, pi="pi_paid_1")
@@ -321,30 +327,61 @@ check("card payments, kept deposits, refunds and failed refunds count on the sto
       and any(p.get("refund") for p in rows) and any(p.get("note") == "Refund failed" for p in rows), rows)
 
 # ------------------------------------------------------------------ Pending refunds
+# Stripe can take days over a refund. The money is on its way out from the start, so it counts
+# from the start: it cannot be refunded, promised or spent a second time meanwhile.
+told_refund = lambda: jobs("rent@example.com", "Refund issued%")
+left_of = lambda pi: sum(p.get("remaining", 0) for p in order(oid)["payments"] if p.get("pi") == pi)
+row = lambda rid: next((p for p in order(oid)["payments"] if p.get("refund") == rid), {})
 overlay({"method": "POST", "path": r"^/v1/refunds$", "fields": {"status": "pending", "id": "re_pending_1"}})
-paid_now = order(oid)["paid"]
-refundable_now = sum(p.get("remaining", 0) for p in order(oid)["payments"] if p.get("pi") == "pi_paid_1")
+paid_now, refundable_now, told_before = order(oid)["paid"], left_of("pi_paid_1"), told_refund()
 code, body = owner("refund", oid, amount=300, pi="pi_paid_1")
-check("pending refund: nothing recorded until Stripe confirms", code == 200 and order(oid)["paid"] == paid_now, (code, body))
+check("pending refund: counts on the order at once, marked as not finished", code == 200 and order(oid)["paid"] == paid_now - 300
+      and left_of("pi_paid_1") == refundable_now - 300 and row("re_pending_1").get("pending") is True, (code, body, row("re_pending_1")))
+check("pending refund: the owner reads that it is not finished, the customer is told nothing yet",
+      "has not finished this refund" in (body.get("message") or "") and told_refund() == told_before, body)
 pend = copy.deepcopy(REFUND)
 pend.update(id="re_pending_1", status="requires_action", amount=300, payment_intent="pi_paid_1", metadata=meta(oid))
 deliver("/hooks", RENTAL_SECRET, event("refund.updated", pend, acct))
-check("pending refund: requires_action is still in progress (amount stays reserved)",
-      order(oid)["paid"] == paid_now
-      and sum(p.get("remaining", 0) for p in order(oid)["payments"] if p.get("pi") == "pi_paid_1") == refundable_now - 300,
-      order(oid)["payments"])
+check("pending refund: requires_action is still in progress",
+      order(oid)["paid"] == paid_now - 300 and row("re_pending_1").get("pending") is True and told_refund() == told_before, order(oid)["payments"])
 pend["status"] = "succeeded"
 deliver("/hooks", RENTAL_SECRET, event("refund.updated", pend, acct))
-check("pending refund: recorded when Stripe confirms", order(oid)["paid"] == paid_now - 300, order(oid)["paid"])
+deliver("/hooks", RENTAL_SECRET, event("refund.updated", pend, acct))
+check("pending refund: when Stripe confirms, it is finished, once, and the customer hears of it",
+      order(oid)["paid"] == paid_now - 300 and "pending" not in row("re_pending_1") and told_refund() == told_before + 1, (order(oid)["paid"], told_refund(), told_before))
 overlay({"method": "POST", "path": r"^/v1/refunds$", "fields": {"status": "pending", "id": "re_pending_2"}})
-refundable = sum(p.get("remaining", 0) for p in order(oid)["payments"] if p.get("pi") == "pi_paid_1")
+refundable = left_of("pi_paid_1")
 owner("refund", oid, amount=200, pi="pi_paid_1")
+check("pending refund: a second one counts too", order(oid)["paid"] == paid_now - 500, order(oid)["paid"])
 pend.update(id="re_pending_2", status="failed", amount=200)
 deliver("/hooks", RENTAL_SECRET, event("refund.failed", pend, acct))
 o = order(oid)
-check("pending refund that fails: money stays and is refundable again, owner emailed",
-      o["paid"] == paid_now - 300 and sum(p.get("remaining", 0) for p in o["payments"] if p.get("pi") == "pi_paid_1") == refundable
-      and jobs(email, "%refund failed%") == 2, (o["paid"], o["payments"]))
+check("pending refund that fails: money is back and refundable again, owner emailed, customer not",
+      o["paid"] == paid_now - 300 and left_of("pi_paid_1") == refundable and not row("re_pending_2").get("pending")
+      and jobs(email, "%refund failed%") == 2 and told_refund() == told_before + 1, (o["paid"], o["payments"]))
+
+# The deposit that was kept, given back the same way.
+overlay({"method": "POST", "path": r"^/v1/refunds$", "fields": {"status": "pending", "id": "re_pending_3"}})
+kept_now, due_now = order(oid)["kept"], balance(order(oid))
+owner("refund", oid, amount=500, pi="pi_hold_1")
+o = order(oid)
+check("pending refund of a kept deposit: less is kept, and nothing more is owed", o["kept"] == kept_now - 500 and balance(o) == due_now, (o["kept"], balance(o)))
+pend.update(id="re_pending_3", status="failed", amount=500, payment_intent="pi_hold_1")
+deliver("/hooks", RENTAL_SECRET, event("refund.failed", pend, acct))
+o = order(oid)
+check("and when it fails, all of it is kept again", o["kept"] == kept_now and balance(o) == due_now, (o["kept"], balance(o)))
+
+# Refunds that were waiting when Relay did not count them yet.
+paid_now = order(oid)["paid"]
+at = next(i for i, x in enumerate(get(a, "/api")["orders"]) if x["id"] == oid)
+source = next(i for i, p in enumerate(order(oid)["payments"]) if p.get("pi") == "pi_paid_1" and p["amount"] > 0 and not p.get("note"))
+sql(f"""update spaces set data=jsonb_set(jsonb_set(core_load(id,data),'{{orders,{at},pendingRefunds}}','{{"re_old_1":{{"amount":400,"pi":"pi_paid_1","deposit":false}}}}'),
+        '{{orders,{at},payments,{source},remaining}}','{order(oid)["payments"][source]["remaining"] - 400}') where id='{space}'""")
+pend.update(id="re_old_1", status="succeeded", amount=400, payment_intent="pi_paid_1")
+get(a, "/api")
+check("a refund that was waiting before counts now", order(oid)["paid"] == paid_now - 400 and row("re_old_1").get("pending") is True and not order(oid).get("pendingRefunds"), order(oid)["payments"])
+deliver("/hooks", RENTAL_SECRET, event("refund.updated", pend, acct))
+check("and is finished like any other", order(oid)["paid"] == paid_now - 400 and "pending" not in row("re_old_1"), row("re_old_1"))
 overlay()
 
 # ------------------------------------------------------------------ Balance with a discount and tax
@@ -470,6 +507,86 @@ code, body = owner("charge", c["id"], amount=5000)
 check("a canceled booking cannot be charged", code == 409, (code, body))
 code, body = public("balance", **link(mail("auto@example.com", "Balance due%")))
 check("its pay page has nothing to charge", code == 200 and body["status"] == "Canceled" and body["options"] == [], (code, body))
+
+# ------------------------------------------------------------------ What is promised is what is there
+status = lambda oid, to, **kw: call(a, "status", "/api", workspace=space, rev=get(a, "/api")["rev"], id=oid, status=to, **kw)
+c = book(48, "promise@example.com")
+pays(c, 10000, "pi_promise_1")
+overlay({"method": "POST", "path": r"^/v1/refunds$", "fields": {"status": "pending", "id": "re_promise_1"}})
+owner("refund", c["id"], amount=6000, pi="pi_promise_1")
+overlay()
+status(c["id"], "Canceled", keep="Rain check")
+write(a, "order", c=order(c["id"])["c"], lines=[{"id": tent["id"], "qty": 1}], start=str(start + datetime.timedelta(days=50)), end=str(start + datetime.timedelta(days=51)))
+later = get(a, "/api")["orders"][0]["id"]
+write(a, "credit", id=later, **{"from": c["id"]})
+check("a rain check given while a refund is on its way holds only what is left",
+      (order(c["id"])["paid"], order(later)["paid"]) == (0, 4000) and "USD 40.00 is saved" in mail("promise@example.com", "%canceled%"),
+      (order(c["id"])["paid"], order(later)["paid"], mail("promise@example.com", "%canceled%")))
+
+c = book(52, "kept@example.com")
+pays(c, 10000, "pi_kept_1")
+owner("hold", c["id"], amount=order(c["id"])["deposit"])
+deliver("/hooks", RENTAL_SECRET, event("checkout.session.completed", completed(c["id"], order(c["id"])["checkout"]["id"], order(c["id"])["deposit"], "pi_kept_hold", paid=False), acct))
+owner("capture", c["id"], amount=3000)
+status(c["id"], "Canceled", keep="Rain check")
+check("a rain check leaves out a security deposit the store kept", order(c["id"])["paid"] == 13000 and "USD 100.00 is saved" in mail("kept@example.com", "%canceled%"), mail("kept@example.com", "%canceled%"))
+
+c = book(54, "deposit-only@example.com")
+owner("hold", c["id"], amount=order(c["id"])["deposit"])
+deliver("/hooks", RENTAL_SECRET, event("checkout.session.completed", completed(c["id"], order(c["id"])["checkout"]["id"], order(c["id"])["deposit"], "pi_only_hold", paid=False), acct))
+owner("charge", c["id"], amount=10000)
+opened = order(c["id"]).get("checkout")
+code, body = owner("capture", c["id"], amount=3000)
+check("a deposit is not kept while a payment link asks for the amount from before that", bool(opened) and code == 409 and "payment link is open" in body["error"]
+      and not order(c["id"]).get("kept") and order(c["id"])["held"], (code, body))
+owner("expire", c["id"])
+code, body = owner("capture", c["id"], amount=3000)
+check("and it is once the link is closed", code == 200 and order(c["id"])["kept"] == 3000, (code, body))
+code, body = status(c["id"], "Canceled", keep="Rain check")
+check("there is no rain check for the kept deposit alone", code == 400 and "Choose to keep it" in body["error"], (code, body.get("error")))
+check("it can be kept", status(c["id"], "Canceled", keep="Keep")[0] == 200)
+
+# ------------------------------------------------------------------ A booking made larger before it is paid
+c = book(56, "larger@example.com")
+o = order(c["id"])
+write(a, "order", id=o["id"], c=o["c"], lines=[{"id": tent["id"], "qty": 4}], start=o["start"], end=o["end"])
+where = link(mail("larger@example.com", "%request%"))
+code, body = public("balance", **where)
+check("a booking made larger asks for a quarter of its new price", body["options"] == [10000, 40000] and body["total"] == 40000, body)
+configure(upfront="Full amount", autoReserve=True, balanceDays=60)
+write(a, "order", id=o["id"], c=o["c"], lines=[{"id": tent["id"], "qty": 5}], start=o["start"], end=o["end"])
+check("and for all of it where the store takes the full amount", public("balance", **where)[1]["options"] == [50000], public("balance", **where)[1])
+configure(upfront="Percentage", upfrontAmount=2500, upfrontMinimum=5000, autoReserve=True, balanceDays=60)
+
+# ------------------------------------------------------------------ Money given back is not asked for again
+c = book(40, "gift@example.com")
+pays(c, 10000, "pi_gift_1")
+owner("refund", c["id"], amount=2500, pi="pi_gift_1")
+part = book(41, "part@example.com")
+pays(part, 5000, "pi_part_9")
+owner("refund", part["id"], amount=1000, pi="pi_part_9")
+for _ in range(2):
+    subprocess.run(["node", "server/worker.mjs", "--once"], env={**os.environ, "RELAY_RUNTIME": "1"}, capture_output=True, timeout=120)
+check("a refund on a booking that was paid in full is not asked back by itself", jobs("gift@example.com", "Balance due%") == 0, mail("gift@example.com", "Balance due%"))
+check("one that is still owed for gets its reminder", "Balance due: USD 60.00 (USD 40.00 of USD 100.00 paid)" in mail("part@example.com", "Balance due%"), mail("part@example.com", "Balance due%"))
+code, body = owner("remind", c["id"])
+check("the store can still ask for it by hand", code == 200 and "Balance due: USD 25.00" in mail("gift@example.com", "Balance due%"), (code, body))
+
+# ------------------------------------------------------------------ Automations for a card payment
+for n, (name, action, text) in enumerate([("Thank them", "Create task", "Send a card"), ("Bill", "Finalize invoice", ""), ("Mark", "Tag order", "paid by card")]):
+    write(a, "rules", name=name, event="Payment", action=action, text=text, enabled=True)
+c = book(58, "rules@example.com")
+pays(c, 5000, "pi_rules_1")
+d, o = get(a, "/api"), order(c["id"])
+bills = [v for v in d["documents"] if v["order"]["id"] == c["id"]]
+check("a card payment runs the automations for payments, as cash does", [t["text"] for t in d["tasks"] if t["order"] == c["id"]] == ["Send a card"]
+      and o["tags"] == "paid by card" and o["status"] == "Reserved" and len(bills) == 1 and bills[0]["final"], (d["tasks"], o["tags"], bills))
+check("the invoice has the payment on it and is emailed once", [p["amount"] for p in bills[0]["order"]["payments"]] == [5000] == [bills[0]["order"]["paid"]]
+      and "Paid USD 50.00" in mail("rules@example.com", "Invoice%") and jobs("rules@example.com", "Invoice%") == 1, bills)
+owner("refund", c["id"], amount=1000, pi="pi_rules_1")
+check("a refund runs none of them", len([v for v in get(a, "/api")["documents"] if v["order"]["id"] == c["id"]]) == 1)
+for r in get(a, "/api")["rules"]:
+    write(a, "rules", id=r["id"], remove=True)
 configure()
 
 # ------------------------------------------------------------------ Expire an open link
@@ -497,6 +614,13 @@ sql(f"delete from invoices where id='{inv['id']}'")  # stripe-mock reuses one sa
 check("billing webhook: invoice.paid accepted", deliver("/plans-hook", BILLING_SECRET, event("invoice.paid", inv)) == 200)
 check("billing webhook: invoice stored", int(sql(f"select count(*) from invoices where space='{space}' and id='{inv['id']}'")) == 1)
 check("billing webhook: bad signature rejected", deliver("/plans-hook", BILLING_SECRET, event("invoice.paid", inv), signature="t=1,v1=bad") == 400)
+late, then = event("invoice.paid", inv), int(time.time()) - 600
+signed_then = hmac.new(BILLING_SECRET.encode(), f"{then}.{json.dumps(late)}".encode(), hashlib.sha256).hexdigest()
+check("billing webhook: a right signature from ten minutes ago rejected", deliver("/plans-hook", BILLING_SECRET, late, signature=f"t={then},v1={signed_then}") == 400)
+once = event("customer.subscription.updated", sub)
+deliver("/plans-hook", BILLING_SECRET, once)
+sql(f"update spaces set plan='Pro' where id='{space}'")
+check("billing webhook: the same event again changes nothing", deliver("/plans-hook", BILLING_SECRET, once) == 200 and sql(f"select plan from spaces where id='{space}'") == "Pro")
 
 passed = sum(results)
 print(f"\n{passed}/{len(results)} payment checks passed")

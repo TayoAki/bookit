@@ -39,12 +39,11 @@ import { credit } from "../../server/results.mjs";
 import { attention, row } from "../../server/connections.mjs";
 import { forgetCustomers, known } from "../../server/quickbooks.mjs";
 import {
-  contact,
+  accountOffers,
+  answerOffers,
   forgetContacts,
   join,
-  leave,
   moveContact,
-  standing,
 } from "../../server/contacts.mjs";
 import { welcome } from "../../server/emails.mjs";
 import { counting, counts } from "../../server/stats.mjs";
@@ -54,12 +53,11 @@ import {
   consentOf,
   consentWords,
   forgetTexts,
-  mayText,
   numberOf,
-  refuse,
-  STOPPED,
+  ownAnswer,
   tickedNumber,
   typedNumber,
+  withdraw,
 } from "../../server/texts.mjs";
 import { onwayView } from "../../server/text-pages.mjs";
 import {
@@ -73,7 +71,7 @@ import {
   samePlace,
   unitOf,
 } from "../../server/places.mjs";
-import { cartView, getsOffers, offersText, signupView } from "../emails";
+import { cartView, offersText, signupView } from "../emails";
 
 import { verify, site, delivery } from "./delivery";
 import {
@@ -118,6 +116,7 @@ import {
   total,
   dueNow,
   rainCheck,
+  savable,
   upfrontModes,
   lineText,
   missingCharge,
@@ -981,6 +980,34 @@ function mutate(d, b, publicOrder, user) {
       r.over = !!(b.over ?? o?.over) && !!limitFull(d, r, items, about);
     }
     priceOrder(d, r, b.email, publicOrder);
+    const first = dueNow(d.settings, r);
+    // The same for all of it. Tax or a rule can have changed since the page was opened, and
+    // a coupon was typed but not applied. Pages from before this do not send `seen`.
+    if (publicOrder && !asking && b.seen) {
+      const { total: all, now, deposit } = b.seen,
+        say = (cents) => cash(d.settings, cents);
+      if (all !== total(r) || now !== first || deposit !== (r.deposit || 0))
+        throw Object.assign(
+          Error(
+            "Your booking comes to " +
+              say(total(r)) +
+              (first && first < total(r)
+                ? ", " + say(first) + " of it to pay first"
+                : "") +
+              (r.deposit
+                ? ", plus a refundable deposit of " + say(r.deposit)
+                : "") +
+              ". Press again to accept.",
+          ),
+          // For the page to show it that way too.
+          {
+            status: 400,
+            more: { price: { discount: r.discount, applied: r.code } },
+          },
+        );
+    }
+    // Made larger or smaller, a booking asks for the part of its new price first.
+    if (o?.upfront != null && total(o) !== total(r)) r.upfront = first;
     check(
       !o?.held || o.deposit === r.deposit,
       "Release the current deposit first.",
@@ -1049,12 +1076,13 @@ function mutate(d, b, publicOrder, user) {
       "Check outstanding balance.",
     );
     o.paid += amount;
-    trigger(d, o, "Payment");
     (o.payments ??= []).push({
       amount,
       date: d.today || date(),
       method: str(b.method),
     });
+    // Last, because an automation can make an invoice, which is a copy of the order.
+    trigger(d, o, "Payment");
     return;
   }
   check(b.op === "status", "This transition is unavailable.");
@@ -1066,6 +1094,61 @@ function mutate(d, b, publicOrder, user) {
     b.missing && { rows: b.missing, priced: !b.crew },
   );
 }
+
+// Takes everything about its customer off an order. Dates, items and money stay.
+function unnamed(o) {
+  Object.assign(o, {
+    // Past sales are still counted by the place they were delivered to.
+    zip: o.zip || postalIn(o.address),
+    address: "",
+    answer: "",
+    question: "",
+    answers: [],
+    asked: "",
+    // The amounts stay, what was answered goes.
+    extras: (o.extras || []).map((l) =>
+      l.answer ? { ...l, name: hiddenAnswer } : l,
+    ),
+    fields: [],
+    note: "",
+    tags: "",
+    cardKey: null,
+    signKey: null,
+    // Links they were sent stop working.
+    payKeys: [],
+  });
+  for (const k of ["quote", "declined"])
+    if (o[k]) {
+      const { name, message, ...kept } = o[k];
+      o[k] = kept;
+    }
+  if (o.quote?.status === "sent") o.quote.status = "withdrawn";
+  if (o.agreement) {
+    // Why they did not sign, in their words. One that is still out is voided soon.
+    const { reason, ...kept } = o.agreement;
+    o.agreement = { ...kept, withdrawn: true };
+  }
+  return o;
+}
+// The store page as the design will look, also while the store is offline: for its own staff,
+// except crews, who never see prices.
+const previews = async (c, req, space) => {
+  if (!req.nextUrl.searchParams.has("preview")) return false;
+  const s = await session(c, req);
+  return s?.space === space && s.kind !== "Crew";
+};
+// The customer records of whoever is signed in: more than their own only when they have
+// shown that the email address is theirs.
+const ownRecords = (d, { user, login }) => {
+  const email = (p) => String(p.email || "").toLowerCase(),
+    all = login.proven && email(user) ? d.people : [];
+  return [
+    user.id,
+    ...all
+      .filter((p) => p !== user && email(p) === email(user))
+      .map((p) => p.id),
+  ];
+};
 
 // How far a visitor's postal code is, for the delivery price at checkout. They ask while
 // they type, so this does not wait for the store's row, and each visitor has a limit.
@@ -1083,9 +1166,7 @@ async function visitorDistance(req, zip) {
     slug,
   );
   need(w, "Store unavailable", 404);
-  const own =
-    req.nextUrl.searchParams.has("preview") &&
-    (await session(pool, req))?.space === w.id;
+  const own = await previews(pool, req, w.id);
   need(own || (w.config.published !== false && valid(w)), "Store offline", 404);
   const s = w.settings;
   if (s.accounts === "Browse" && !own)
@@ -1190,10 +1271,7 @@ async function handle(req) {
           429,
         );
       }
-      const preview =
-        shop &&
-        req.nextUrl.searchParams.has("preview") &&
-        (await session(c, req))?.space === idForStore;
+      const preview = shop && (await previews(c, req, idForStore));
       const owners =
         (shop && b.op === "request") || (b.crew && b.missing)
           ? await ownerEmails(c, idForStore)
@@ -1243,25 +1321,9 @@ async function handle(req) {
               wording: offersText(d.settings.name),
             }),
           );
-        // The customer's own tick on their profile. Saved unchanged, it says nothing new.
-        if (b.op === "profile" && portal.user) {
-          const { email, name } = portal.user,
-            known = await contact(c, w.id, email);
-          if (
-            !!b.marketing !==
-            getsOffers(store, known, standing(d, email, d.today), d.today)
-          )
-            await (b.marketing
-              ? join(c, w.id, {
-                  email,
-                  name,
-                  source: "Customer account",
-                  wording: offersText(d.settings.name),
-                  own: true,
-                })
-              : leave(c, w.id, email, "Customer account"));
-        }
-        if (["customer", "redeem"].includes(b.op)) {
+        if (b.op === "profile" && portal.user)
+          await answerOffers(c, store, portal, !!b.marketing);
+        if (["customer", "redeem"].includes(b.op) && !portal.guessed()) {
           const was = new Map(w.data.people.map((p) => [p.id, p.email]));
           for (const p of d.people)
             await moveContact(c, w.id, was.get(p.id), p.email);
@@ -1286,19 +1348,34 @@ async function handle(req) {
       // the text about it finds the answer.
       async function texting(d, portal) {
         const store = { ...w, data: d },
-          online = async (source, customer) => {
-            if (await agreeOnline(c, store, { phone: agreedTo, source }))
-              typed = [w.id, agreedTo, customer];
+          online = async (source, customers) => {
+            if (
+              await agreeOnline(c, store, {
+                phone: agreedTo,
+                source,
+                customers,
+              })
+            )
+              typed = [w.id, agreedTo, customers[0]];
           };
         if (b.op === "request" && agreedTo)
-          await online("Checkout", d.orders[0].c);
+          await online(
+            "Checkout",
+            portal.user ? ownRecords(d, portal) : [d.orders[0].c],
+          );
         else if (b.op === "profile" && portal.user) {
-          if (agreedTo) await online("My bookings", portal.user.id);
+          if (agreedTo) await online("My bookings", ownRecords(d, portal));
           // The box was there and they left it empty.
           else if (b.texts === false) {
             const phone = numberOf(w, portal.user.phone);
-            if (phone && mayText(await consentOf(c, w.id, phone)))
-              await refuse(c, w.id, phone, "My bookings");
+            if (phone)
+              await withdraw(
+                c,
+                w.id,
+                phone,
+                ownRecords(d, portal),
+                "My bookings",
+              );
           }
         } else if (agreedTo)
           await agreeByStaff(c, store, {
@@ -1501,7 +1578,7 @@ async function handle(req) {
                 ? [
                     order.raincheck
                       ? "Your " +
-                        money(w, order.paid) +
+                        money(w, savable(order)) +
                         " is saved as a rain check, good until " +
                         order.raincheck +
                         ". Contact us to choose a new date."
@@ -2004,6 +2081,11 @@ async function handle(req) {
             "delete from jobs where space=$1 and (lower(recipient)=any($2::text[]) or customer=any($3::int[])) and subject not like 'Relay · %'",
             [w.id, gone.emails, gone.ids],
           );
+          // And what the owners were told about these orders, once they have it.
+          await c.query(
+            "delete from jobs where space=$1 and kind is null and sent is not null and substring(subject from '#([0-9]{1,9})$')::int=any($2::int[])",
+            [w.id, gone.orders.map((o) => o.id)],
+          );
           await forgetContacts(c, w.id, gone.emails);
           await forgetTexts(c, w, gone);
           await c.query(
@@ -2031,37 +2113,19 @@ async function handle(req) {
                 }
               : v,
           );
-          for (const o of gone.orders) {
-            Object.assign(o, {
-              // Past sales are still counted by the place they were delivered to.
-              zip: o.zip || postalIn(o.address),
-              address: "",
-              answer: "",
-              question: "",
-              answers: [],
-              asked: "",
-              // The amounts stay, what was answered goes.
-              extras: (o.extras || []).map((l) =>
-                l.answer ? { ...l, name: hiddenAnswer } : l,
-              ),
-              fields: [],
-              note: "",
-              tags: "",
-              cardKey: null,
-              signKey: null,
-              // Links they were sent stop working.
-              payKeys: [],
-            });
-            for (const k of ["quote", "declined"])
-              if (o[k]) {
-                const { name, message, ...kept } = o[k];
-                o[k] = kept;
-              }
-            if (o.quote?.status === "sent") o.quote.status = "withdrawn";
-          }
+          gone.orders.forEach(unnamed);
+          // What is final keeps what it prints. The rest of the order it was made from goes.
           d.documents = d.documents.filter(
             (v) => !gone.ids.includes(v.order.c) || v.final,
           );
+          for (const { kind, order } of d.documents) {
+            if (!gone.ids.includes(order.c)) continue;
+            const { extras, fields = [] } = order;
+            Object.assign(unnamed(order), {
+              extras,
+              fields: fields.filter((f) => f.show.includes(kind)),
+            });
+          }
         } else if (shop || !(await portal.admin(b))) {
           if (!shop && b.op === "product" && !b.remove)
             b.photos = await itemPhotos(c, w.id, b.photos);
@@ -2081,12 +2145,7 @@ async function handle(req) {
       }
       const profile = shop ? portal.profile() : null;
       if (profile)
-        profile.marketing = getsOffers(
-          w,
-          await contact(c, w.id, portal.user.email),
-          standing(d, portal.user.email, d.today),
-          d.today,
-        );
+        profile.marketing = await accountOffers(c, { ...w, data: d }, portal);
       if (profile) {
         const files = await customerFiles(c, w.id, portal.user.id);
         for (const o of profile.orders) o.files = files[o.id] || [];
@@ -2132,14 +2191,16 @@ async function handle(req) {
       // After saving: what they just ticked counts.
       if (profile) {
         const phone = texts && numberOf(w, profile.phone),
-          v = phone && (await consentOf(c, w.id, phone));
+          { on, stopped } = ownAnswer(
+            phone && (await consentOf(c, w.id, phone)),
+            ownRecords(d, portal),
+          ),
+          number = phoneText(texts?.data.number);
         profile.texts = {
-          on: mayText(v),
+          on,
           // Only they can undo that, from their phone.
-          stopped:
-            !!v?.stopped && v.via === STOPPED
-              ? phoneText(texts.data.number)
-              : "",
+          stopped: stopped ? number : "",
+          ...(on && number ? { start: number } : {}),
         };
       }
       if (blocked)

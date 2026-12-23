@@ -25,7 +25,7 @@ import {
 } from "./text-account.mjs";
 import { clock } from "./letters.mjs";
 import { sendMessage, sentTo, textProblem } from "./twilio.mjs";
-import { total } from "../app/lib.js";
+import { asks, total } from "../app/lib.js";
 export const LOST = "Relay could not find out whether it went out.";
 // A payment link must not stay readable in the history.
 export const unlinked =
@@ -46,7 +46,9 @@ export function stale(t, o, person, w, at = Date.now()) {
       ? "It could not go out in time."
       : "";
   if (t.kind === "balance")
-    return total(o) > (o.paid || 0) ? "" : "The balance was paid first.";
+    return asks(o) || (total(o) > (o.paid || 0) && atOnce(t))
+      ? ""
+      : "The balance was paid first.";
   if (t.kind === "overdue")
     return o.status === "Out" && o.end < now.today
       ? ""
@@ -103,7 +105,9 @@ export async function sendOne(id, { signal } = {}) {
       person = t.customer && (await personOf(pool, t.space, t.customer));
     if (t.kind !== "test") {
       const v = await consentOf(pool, t.space, t.phone),
-        why = mayText(v) ? stale(t, o, person, w) : whyNoTexts(v);
+        why = mayText(v, t.customer)
+          ? stale(t, o, person, w)
+          : whyNoTexts(v, t.customer);
       if (why) return await settled(t, { state: "skipped", detail: why });
       const next = !atOnce(t) && textOpening(w);
       if (next || !valid(w)) return await hold(next);

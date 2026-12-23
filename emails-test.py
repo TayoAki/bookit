@@ -3,7 +3,7 @@ reports, unsubscribing, consent, the sign-up form and the email list. Drives the
 on :3188 and the real worker, whose Resend calls go to resend-recorder.py on :3199 (see
 email-test.py). Delivery reports are signed the way Resend documents. Run by payments-qa.sh.
 """
-import base64, csv, hashlib, hmac, io, json, os, subprocess, sys, time
+import base64, csv, hashlib, hmac, io, json, os, re, subprocess, sys, time
 
 exec(open("safe.py").read().split("assert run('plan'")[0].replace("assert get(a,'/business')['demo']\n", ""))
 exec(open("publishing.py").read().split("if __name__")[0].split("\n", 1)[1])
@@ -247,6 +247,21 @@ edit(rainy, raincheck=day(20))
 sent = to(worker() + worker(), "rain@example.com")
 check("the rain check reminder names the amount and the day", len(sent) == 1 and "USD 90.00" in sent[0]["text"], sent)
 
+# ------------------------------------------------------------------ A quote reminder worded before Relay emailed quotes itself
+RESENT = "We have just sent it to you again in a separate email, with a button to accept it."
+ok("save", kind="quote", subject=words("Your quote"), body=doc(["Hello ", ["first_name"], ","], RESENT + " Is there a question?", "Party Co"))
+sql(f"update spaces set emails=jsonb_set(emails,'{{kinds,quote,on}}','true') where id='{space}'")
+draft = book("quoted@example.com", 40, draft=True)
+r = a.post(url + "/api", json={"op": "sendQuote", "workspace": space, "rev": get(a, "/api")["rev"], "id": draft})
+assert r.status_code == 200, r.text[:300]
+edit(draft, quote={**order(draft)["quote"], "sentAt": day(-3)})
+got = sorted(to(worker() + worker(), "quoted@example.com"), key=lambda m: "See and accept your quote" in m["text"])
+check("the quote's reminder has the button and speaks of no other email", len(got) == 2 and "See and accept your quote: https" in got[1]["text"] and "separate email" not in got[1]["text"] + got[1]["html"], got)
+check("the rest is what the owner wrote", got[1]["text"].startswith("Hello") and "\n\nIs there a question?\n\nParty Co\n\nQuote total: " in got[1]["text"], got[1]["text"])
+check("and so it reads on the Emails page", RESENT not in json.dumps(page()["kinds"]["quote"]) and page()["kinds"]["quote"]["edited"], page()["kinds"]["quote"])
+move(draft, "Canceled")
+ok("set", kind="quote", on=False)
+
 # ------------------------------------------------------------------ Offers: review requests, unsubscribing
 ok("set", kind="review", on=True, timing={"days": 1})
 done = book("happy@example.com", 0, 1, "Returned")
@@ -332,6 +347,74 @@ oldie = next(o["id"] for o in get(a, "/api")["orders"] if o["c"] == next(p["id"]
 edit(oldie, created="2025-01-10")
 check("but not after six months without a rental", not gets("unticked@example.com"))
 country("United States")
+
+# ------------------------------------------------------------------ An account with the email of somebody else
+# This store lets anybody open one without checking the address.
+def account(who, s=None):
+    s = s or new()
+    code = s.post(url + path, json=dict(op="register", name="Somebody", email=who, password=pw, consent="on")).status_code
+    assert code == 200, code
+    return s
+
+
+def save(s, offers):
+    return post(s, "profile", path, name="Somebody", phone="", marketing=offers)
+
+
+ticks = lambda s: get(s, path)["profile"]["marketing"]
+country("Germany")
+write(a, "customer", name="Real One", email="real1@example.com", phone="1")
+for who in ("real1@example.com", "real2@example.com"):
+    lst("signup", slug=prefix, email=who)
+fake = account("real1@example.com")
+check("a new account is not told that its address is on the list", ticks(fake) is False)
+save(fake, True)
+check("its own tick shows", ticks(fake) is True)
+save(fake, False)
+check("and taking it back leaves the person on the list", ticks(fake) is False and not row("real1@example.com")["unsubscribed"] and row("real1@example.com")["source"] == "Sign-up form", row("real1@example.com"))
+lst("leave", k=row("real2@example.com")["key"])
+country("United States")
+fake = account("real2@example.com")
+check("nor that somebody unsubscribed", ticks(fake) is True)
+country("Germany")
+mine = account("mine@example.com")
+save(mine, True)
+check("a tick of their own puts them on the list", ticks(mine) and row("mine@example.com")["source"] == "Customer account")
+save(mine, False)
+check("and they can leave it", not ticks(mine) and row("mine@example.com")["via"] == "Customer account", row("mine@example.com"))
+fake = account("real3@example.com")
+lst("signup", slug=prefix, email="real3@example.com")
+box = lambda who: next(m for m in get(a, "/api")["outbox"] if m["email"] == who)["code"]
+post(fake, "changeEmail", path, email="mallory@example.com", current=pw)
+post(fake, "redeem", path, email="mallory@example.com", code=box("mallory@example.com"), password=pw, consent="on")
+check("what is known about an address does not move to the one they change it to", get(fake, path)["profile"]["email"] == "mallory@example.com" and not ticks(fake) and not (row("mallory@example.com") or {}).get("consent"), row("mallory@example.com"))
+real = new()
+post(real, "forgot", path, email="real1@example.com")
+post(real, "redeem", path, email="real1@example.com", code=box("real1@example.com"), password=pw + "2", consent="on")
+check("whoever opens a link sent there sees how it stands, and can change it", ticks(real) is True and save(real, False) and row("real1@example.com")["via"] == "Customer account", row("real1@example.com"))
+taken = post(real, "changeEmail", path, email="mine@example.com", current=pw + "2")
+free = post(real, "changeEmail", path, email="nobody.has.this@example.com", current=pw + "2")
+check("an account cannot find out who else has one", taken == free, (taken, free))
+write(a, "settings", name="Party Co", open=True, minimum=1, lead=0, amount=0, deliveryFee=0, tax=0, email=email, accounts="Optional",
+      registration=True, verify=True, delivery=True, dueAt="", **{"day" + str(i): True for i in range(7)})
+answers = [new().post(url + path, json=dict(op="register", name="Somebody", email=who, password=pw, consent="on")) for who in ("mine@example.com", "stranger@example.com")]
+check("nor does a store that checks addresses tell a visitor", [r.status_code for r in answers] == [200, 200] and answers[0].json()["message"] == answers[1].json()["message"], [r.text for r in answers])
+check("it tells the mailbox", next(m for m in get(a, "/api")["outbox"] if m["email"] == "mine@example.com")["kind"] == "Password reset")
+write(a, "settings", name="Party Co", open=True, minimum=1, lead=0, amount=0, deliveryFee=0, tax=0, email=email, accounts="Optional",
+      registration=True, delivery=True, dueAt="", **{"day" + str(i): True for i in range(7)})
+country("United States")
+
+# ------------------------------------------------------------------ A link in a name or an address
+r = guest.post(url + path, json=dict(op="request", lines=[dict(chair(), qty=1)], start=day(35), end=day(36), name="https://evil.example/win now", email="victim@example.com", phone="1",
+                                     delivery=True, address="Claim it at www.evil.example or evil.example/addr", zip="33701", note="https://photos.example/yard"))
+assert r.ok, r.text
+move(r.json()["receipt"], "Reserved")
+lst("signup", slug=prefix, email="victim2@example.com", name="evil.example/list")
+new().post(url + path, json=dict(op="register", name="http://evil.example/account Dana", email="victim3@example.com", password=pw, consent="on"))
+got = json.dumps([m for m in worker() if m["to"][0].startswith("victim")])
+check("what a visitor types cannot put a link in an email to somebody else", got.count('"to"') >= 3 and "Delivery to Claim it at" in got and not re.search(r"https?://evil|www\.evil|evil\.example", got), got)
+check("the store reads it as it was typed", "https://photos.example/yard" in sql(f"select string_agg(body,' ') from jobs where space='{space}' and recipient='{email}' and subject like '%booking request%'") or
+      order(r.json()["receipt"])["note"] == "https://photos.example/yard")
 
 # ------------------------------------------------------------------ The list
 refused("staff must write down how someone agreed", "how they agreed", "join", email="paper@example.com", how=" ")

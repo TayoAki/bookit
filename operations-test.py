@@ -178,6 +178,16 @@ check("it moves to the customer's next booking", code == 200 and order(new_id)["
 check("the money is counted once", sum(p["amount"] for o in (order(new_id), order(second)) for p in o["payments"]) == 7500)
 code, body = call(a, "credit", id=new_id, **{"from": second})
 check("and is spent after that", code == 400, (code, body))
+# Every guest checkout makes a new record of the same person.
+code, body = ask(castle, slot(60, "10:00", "12:00"), who="twice@example.com", delivery=False)
+before = body["receipt"]
+paid(before, 6000)
+call(a, "status", id=before, status="Canceled", keep="Rain check")
+code, body = ask(castle, slot(70, "10:00", "12:00"), who="Twice@example.com", delivery=False)
+after = body["receipt"]
+code, body = call(a, "credit", id=after, **{"from": before})
+check("a guest who books again can use theirs, though every checkout makes a new record", order(before)["c"] != order(after)["c"] and code == 200
+      and order(after)["paid"] == 6000, (code, body.get("error")))
 paid(other, 10000)
 code, body = call(a, "status", id=other, status="Canceled", keep="Keep")
 check("a non-refundable payment can be kept", code == 200 and order(other)["paid"] == 10000 and not order(other).get("raincheck"), (code, body.get("error")))

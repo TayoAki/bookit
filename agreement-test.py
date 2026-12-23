@@ -102,6 +102,12 @@ def text_of(pdf_bytes):
     return subprocess.run(["pdftotext", "-", "-"], input=pdf_bytes, capture_output=True).stdout.decode(errors="replace")
 
 
+def js_total(o):
+    return int(subprocess.run(["node", "--no-warnings", "--input-type=module", "-e",
+                               "import {total} from './app/lib.js'; import fs from 'node:fs'; console.log(total(JSON.parse(fs.readFileSync(0, 'utf8'))))"],
+                              input=json.dumps(o), capture_output=True, text=True, check=True).stdout)
+
+
 def owner_emails(oid, what):
     return int(sql(f"select count(*) from jobs where space='{space}' and subject ilike '%Rental agreement {what}%booking #{oid}%'"))
 
@@ -216,10 +222,9 @@ signudoc_webhook(True)
 
 # ------------------------------------------------------------------ Webhook safety
 env3 = envelope(agreement(oid3)["envelope"])
-before = int(sql("select count(*) from failed_hooks"))
 check("forged webhook refused", webhook("envelope.voided", {**env3, "status": "voided"},
                                         secret="whsec_" + base64.b64encode(b"x" * 32).decode()) == 400)
-check("refused delivery logged for the operator", int(sql("select count(*) from failed_hooks")) == before + 1)
+check("refused delivery logged for the operator", sql("select count(*) from failed_hooks where kind='Agreements, wrong signature' and at>now()-interval '20 seconds'") == "1")
 check("stale webhook refused", webhook("signer.viewed", env3, stamp=int(time.time()) - 900) == 400)
 late = {**env3, "status": "sent", "signers": [{**env3["signers"][0], "status": "notified", "signedAt": None}]}
 check("a late 'viewed' after signing does not undo it",
@@ -513,6 +518,18 @@ check("a declined quote leaves the draft as it was and tells the owner why",
       and len(owner_mail(q5, "declined")) == 1 and "Too expensive" in owner_mail(q5, "declined")[0],
       (declined, agreement(q5), order(q5)["status"]))
 
+# --- The customer is erased: why they said no goes, and a quote that is still out can no longer be signed
+erase = lambda oid: write(a, "erase", id=order(oid)["c"])
+sql(f"update jobs set sent=now() where space='{space}' and subject like '%#{q5}'")
+erase(q5)
+check("erasing a customer takes the reason they typed, also from what the owner was told",
+      agreement(q5)["status"] == "declined" and "Too expensive" not in json.dumps(order(q5)) and not owner_mail(q5, "declined"), agreement(q5))
+gone, who = draft(59, "erased")
+staff("quote", gone)
+erase(gone)
+run_worker()
+check("and voids the quote they were sent", agreement(gone)["status"] == "voided" and envelope(agreement(gone)["envelope"])["status"] == "voided", agreement(gone))
+
 # --- Accepted, but the booking cannot be made as signed
 def held(oid, who, why):
     """The acceptance is on record, the draft is untouched, and customer and owner are told."""
@@ -629,6 +646,10 @@ r = a.post(url + "/emails", json={"op": "settings", "space": space, "notify": Tr
                                   "address": "12 Harbour St, Tampa, FL", "country": "United States", "review": ""})
 r2 = a.post(url + "/emails", json={"op": "set", "space": space, "kind": "quote", "on": True})
 assert r.status_code == r2.status_code == 200, (r.text, r2.text)
+# A store that worded the reminder before Relay sent quotes itself: that text said the same.
+RESENT = "We have just sent it to you again in a separate email, with a button to accept it."
+OLD = {"subject": [{"type": "text", "text": "Your quote for you"}], "body": {"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": RESENT + " Is there a question?"}]}]}}
+sql(f"update spaces set emails=jsonb_set(emails,'{{kinds,quote}}',emails->'kinds'->'quote'||'{json.dumps(OLD)}') where id='{space}'")
 q18, who18 = quoted(90, "waiting")
 q19, who19 = quoted(92, "no-offers")
 who20 = "unsigned-" + prefix + "@example.com"
@@ -642,15 +663,27 @@ key19 = sql(f"insert into contacts(space,email,name,unsubscribed,via) values('{s
 for oid in (q18, q19):
     aged(oid, sentAt=ago(2))
 aged(oid20, sentAt=ago(1))
-run_worker()
+
+
+def three_workers():
+    """At once: SignuDoc takes one request of a day, and Relay writes one email."""
+    with concurrent.futures.ThreadPoolExecutor(3) as pool:
+        return list(pool.map(lambda _: run_worker(), range(3)))
+
+
+codes = three_workers()
 check("nor for a booking the store has not confirmed yet", order(oid20)["status"] == "Requested" and followed(who20) == [[], []], (order(oid20)["status"], followed(who20)))
 r = a.post(url + "/api", json={"op": "status", "workspace": space, "rev": get(a, "/api")["rev"], "id": oid20, "status": "Reserved"})
 assert r.status_code == 200, r.text
-run_worker()
+codes += three_workers()
 run_worker()
 got = followed(who18)
 check("two days on, a quote is sent again by SignuDoc with a note from the store, once",
       len(got[0]) == 1 and invites(who18) == 2 and "Quote total:" in got[0][0] and "Unsubscribe" in got[0][0], (got, invites(who18)))
+check("three workers at once all finish well", codes == [0] * 6, codes)
+said = sql(f"select count(*) from audit where space='{space}' and action like 'Reminder sent%'").strip()
+check("and the activity log says once for each that it was sent", said == "2", said)
+check("which says once that it comes in a separate email", got[0][0].count(RESENT) == 1 and "Is there a question?" in got[0][0], got[0])
 check("not to someone who does not want offers", followed(who19) == [[], []] and invites(who19) == 1, (followed(who19), invites(who19), key19))
 got = followed(who20)
 check("an unsigned agreement close to the event is sent again with a note, once, and without an unsubscribe link",
@@ -730,6 +763,27 @@ check("agreement and quote PDFs are byte-for-byte the same on every build, even 
                       "globalThis.Date=class extends Real{constructor(...v){super(...(v.length?v:[now()+2*86400000]))}static now(){return now()+2*86400000}};"
                       "console.log(x!==y&&x===await h()&&y===await h({days:14}))"],
                      capture_output=True, text=True).stdout.strip().endswith("true"))
+
+# ------------------------------------------------------------------ A price that changes at checkout
+# Only here because this suite has a browser: checkout-test.py has what the server answers.
+write(a, "coupons", name="TENOFF", kind="Percentage", value=1000, minimum=0, scope="All products", ids=[], limit=0, enabled=True)
+who22, tax = "price-" + prefix + "@example.com", get(a, "/api")["settings"]["tax"]
+form = dict(name="Agreement Co", open=True, minimum=1, lead=0, amount=0, deliveryFee=0, email=email, accounts="Optional", registration=True,
+            policy="Product deposits", quotes="Off", limit="null", **{"day" + str(i): True for i in range(7)})
+p = subprocess.run(["node", "checkout-price.mjs", json.dumps({
+    "url": url, "store": url + "/?store=" + prefix, "email": who22, "coupon": "tenoff", "settings": {**form, "tax": tax + 500},
+    "dates": [str(start + datetime.timedelta(days=n)) for n in (120, 121)],
+    "cookies": [{"name": c.name, "value": c.value, "url": url} for c in a.cookies]})], capture_output=True, text=True, timeout=120)
+went = json.loads(p.stdout.strip().splitlines()[-1])
+steps = went.get("presses", [])
+mine = [o for o in get(a, "/api")["orders"] if o["c"] in [v["id"] for v in get(a, "/api")["people"] if v["email"] == who22]]
+paid_price = js_total(mine[0]) if mine else 0
+check("a coupon typed and not applied, then a new tax: each time the customer reads the price first, and the third press books it",
+      went["ok"] and went["saved"] == 200 and not went["problems"] and [s["status"] for s in steps] == [400, 400, 200] and len(mine) == 1, went)
+check("the price in the cart is the one they were told, and the one that is booked",
+      len(steps) == 3 and len({went["before"], steps[0]["shown"], steps[1]["shown"]}) == 3 and mine[0]["discount"] > 0 and mine[0]["tax"] * 100 == tax + 500
+      and all(re.search(r"comes to (\S+?)[,.]? ", s["error"]).group(1) in s["shown"] for s in steps[:2])
+      and f"{paid_price / 100:.2f}".removesuffix(".00") in steps[1]["shown"], (went, paid_price))
 
 passed = sum(results)
 print(f"\n{passed}/{len(results)} agreement checks passed")
