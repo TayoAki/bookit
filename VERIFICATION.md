@@ -389,7 +389,7 @@ The reviews looked for mistakes in the app with all its features. What they foun
 
 ## The store's own day
 
-A server on UTC counts the wrong day in the evening of a store in New York. Orders, quotes, coupons, deposits, stock, offers, announcements, letters and the example of a contract now all take the store's day. The suites count days the same way, so they also pass between midnight UTC and midnight in New York. Two fail between midnight and 1 am in New York, items-test.py and agreement-test.py, and visitors-test.py fails when midnight in Chicago falls inside its run. Two tests were changed on purpose: contract-test.py expected the date of UTC on a quote for signing on paper and now expects the store's, and agreement-test.py counts its reminders from the store's day.
+A server on UTC counts the wrong day in the evening of a store in New York. Orders, quotes, coupons, deposits, stock, offers, announcements, letters and the example of a contract now all take the store's day. The suites count days the same way, so they also pass between midnight UTC and midnight in New York. One can still fail: visitors-test.py, when midnight in Chicago falls inside its run.
 
 ## Upgrade and groundwork
 
