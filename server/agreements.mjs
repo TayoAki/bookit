@@ -176,6 +176,7 @@ function payable(w, o) {
   return valid(w) &&
     w.prefs.ready &&
     !o.checkout &&
+    !o.awaiting &&
     !["Draft", "Canceled"].includes(o.status) &&
     due >= 50
     ? due
@@ -581,7 +582,8 @@ export async function quotePayment(id, oid) {
   };
   const { w, o } = await tx((c) => load(c)),
     a = o?.agreement;
-  if (a?.payment !== "pending" || a.payAt > Date.now()) return;
+  // What Stripe did not answer about yet comes first: until then nobody knows what is due.
+  if (a?.payment !== "pending" || a.payAt > Date.now() || o.awaiting) return;
   const due = payable(w, o);
   let session;
   if (due)
@@ -611,6 +613,7 @@ export async function quotePayment(id, oid) {
       b?.payment !== "pending" ||
       b.envelope !== a.envelope ||
       b.payAt !== a.payAt ||
+      o.awaiting ||
       payable(w, o) !== due
     )
       return;
@@ -776,43 +779,59 @@ async function nudge(id, oid) {
 
 // Nobody is to sign for this booking any more.
 const ended = (o) => o.status === "Canceled" || o.agreement?.withdrawn;
+// What could not be done just now, as [what, when to try again]: one that always fails must not
+// use up the time of the others.
+const resting = new Map();
 // Worker pass: voids agreements on canceled bookings, reminds customers about unsigned
 // ones, and asks SignuDoc about open ones not heard of for an hour, so a missed webhook
-// resolves on its own. At most `limit` of each per pass.
-export async function sweepAgreements(limit = 20) {
+// resolves on its own. At most `limit` of each per pass, and nothing new after `signal`.
+export async function sweepAgreements(signal, limit = 20) {
   if (!signing()) return;
-  const due = [],
-    payments = [],
-    nudges = [];
-  // Orders live in their own tables; core_load assembles them, as one() does.
+  // Only the orders with something to follow up on: all orders of all stores are too many.
   const { rows } = await pool.query(
-    "select id, prefs, emails, core_load(id, data) as data from spaces where not suspended",
+      `select s.id as space,s.prefs,s.emails,r.id,coalesce(r.f_status,r.record->>'status') as status,coalesce(r.f_start,r.record->>'start') as start,r.record->'agreement' as agreement
+       from orders r join spaces s on s.id=r.space
+       where not s.suspended and (r.record->'agreement'->>'status' in ('sent','viewed','expired') or r.record->'agreement'->>'payment'='pending')
+       order by s.id,r.id`,
+    ),
+    each = async (what, list, fn) => {
+      let n = 0;
+      for (const v of list) {
+        const key = [what, v.space, v.id].join("/");
+        if (resting.get(key) > Date.now()) continue;
+        if (signal?.aborted || n++ >= limit) return;
+        try {
+          await fn(v);
+          resting.delete(key);
+        } catch (e) {
+          resting.set(key, Date.now() + 600000);
+          console.error(what + " failed", v.space, v.id, e.code || e.message);
+        }
+      }
+    };
+  await each(
+    "Quote payment link",
+    rows.filter((o) => o.agreement.payment === "pending"),
+    (o) => quotePayment(o.space, o.id),
   );
-  for (const { id, data, ...w } of rows)
-    for (const o of data.orders || []) {
-      if (followUp(w, o)) nudges.push([id, o.id]);
-      if (
+  await each(
+    "Agreement reminder",
+    rows.filter((o) => followUp(o, o)),
+    (o) => nudge(o.space, o.id),
+  );
+  await each(
+    "Agreement check",
+    rows.filter(
+      (o) =>
         open(o.agreement) &&
-        (ended(o) || Date.now() - (o.agreement.checkedAt || 0) > 3600000)
-      )
-        due.push({ id, o });
-      if (o.agreement?.payment === "pending") payments.push([id, o.id]);
-    }
-  for (const [id, oid] of payments.slice(0, limit))
-    await quotePayment(id, oid).catch((e) =>
-      console.error("Quote payment link failed", id, oid, e.code || e.message),
-    );
-  for (const [id, oid] of nudges.slice(0, limit))
-    await nudge(id, oid).catch((e) =>
-      console.error("Agreement reminder failed", id, oid, e.code || e.message),
-    );
-  for (const { id, o } of due.slice(0, limit)) {
-    const a = o.agreement;
-    try {
+        (ended(o) || Date.now() - (o.agreement.checkedAt || 0) > 3600000),
+    ),
+    async (o) => {
+      const a = o.agreement;
       if (ended(o)) await finish(a, "The booking was canceled");
       const env = await envelope(a.envelope);
       await commit(
-        id,
+        o.space,
         o.id,
         a,
         async (c, w, y) => {
@@ -823,8 +842,6 @@ export async function sweepAgreements(limit = 20) {
         "Agreement checked",
         "Relay",
       );
-    } catch (e) {
-      console.error("Agreement check failed", id, o.id, e.code || e.message);
-    }
-  }
+    },
+  );
 }

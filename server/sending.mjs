@@ -50,11 +50,12 @@ async function call(method, path, body, signal) {
       body: body && JSON.stringify(body),
       signal: signal ? AbortSignal.any([signal, limit]) : limit,
     });
-    return {
-      status: r.status,
-      ok: r.ok,
-      body: await r.json().catch(() => ({})),
-    };
+    const said = await r.json().catch((e) => {
+      // An answer nobody can read is none: an empty list would mean the domain is gone.
+      if (r.ok) throw e;
+      return {};
+    });
+    return { status: r.status, ok: r.ok, body: said };
   } catch {
     return { status: 0, ok: false, body: {} };
   }

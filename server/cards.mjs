@@ -1,4 +1,4 @@
-import { valid } from "./commercial.mjs";
+import { answered, refused, valid } from "./commercial.mjs";
 import Stripe from "stripe";
 import {
   need,
@@ -10,6 +10,8 @@ import {
   audit,
   local,
   hash,
+  token,
+  pool,
 } from "./db.mjs";
 import {
   balanceEmail,
@@ -31,11 +33,13 @@ import {
 } from "./letters.mjs";
 import { signing } from "./sign.mjs";
 import { wrongSignature } from "./hooks.mjs";
+import { idOf, inTurn } from "./shelf.mjs";
 import { bookQuoted, onPaid, reserve } from "./booking.mjs";
 import {
   HOLD_DAYS,
   holdMayLapse,
   active,
+  awaited,
   billRows,
   cover,
   firstDue,
@@ -70,6 +74,25 @@ async function save(c, w, o, action, actor) {
   await audit(c, w.id, actor, action + (o ? " #" + o.id : ""));
 }
 const connected = (w) => ({ stripeAccount: w.prefs.account });
+// Stripe is never asked while a store is locked: it can take its time, and everybody else at
+// the store, and soon at every store, would wait with it. So whatever needs Stripe looks at
+// the order, asks, and then writes down the answer on the order as it is by then.
+const change = (space, id, fn) =>
+  inTurn(space, () =>
+    tx(async (c) => {
+      const w = await one(
+        c,
+        "select * from spaces where id=$1 for update",
+        space,
+      );
+      need(w, "This store is gone.", 404);
+      return fn(
+        c,
+        w,
+        w.data.orders.find((v) => v.id === id),
+      );
+    }),
+  );
 async function tell(c, w, o, kind, amount) {
   const what =
     {
@@ -104,8 +127,7 @@ async function refundFailed(c, w, o, pi, amount) {
 }
 // The deposit hold is gone at Stripe: it lapsed, or was canceled outside Relay.
 async function lapse(c, w, o) {
-  delete o.authorization;
-  o.held = false;
+  letGo(o);
   o.holdLapsed = clock(w).today;
   await notifyOwners(
     c,
@@ -122,12 +144,30 @@ async function lapse(c, w, o) {
       `). The ${words(w.data.settings).whose("person")} card is no longer held. Authorize the deposit again from the order if you still need it.`,
   );
 }
+// Stripe took this much of the deposit on hold; the rest of the hold is gone.
+async function keepDeposit(c, w, o, amount) {
+  o.kept = (o.kept || 0) + amount;
+  ledger(w, o, {
+    amount,
+    pi: o.authorization,
+    remaining: amount,
+    deposit: true,
+  });
+  await tell(c, w, o, "kept", amount);
+  // It pays for missing or broken pieces first, if any were charged.
+  cover(o);
+  letGo(o);
+}
+function letGo(o) {
+  delete o.authorization;
+  o.held = false;
+}
 // Apply a finished Checkout Session to its order. Shared by the webhook and by the
 // owner's "Check payment status", so a missed webhook can always be recovered. Returns
 // "paid", "held", "lapsed" or "expired", or "" when it is not this order's open link.
-// With a Stripe client (catching up rather than handling a fresh webhook), a hold is
-// checked against its PaymentIntent, which may have lapsed in the meantime.
-async function settle(c, w, o, session, state, stripe) {
+// When catching up rather than handling a fresh webhook, `intent` is what Stripe says about
+// a hold now: it may have lapsed, or been kept, in the meantime.
+async function settle(c, w, o, session, state, intent) {
   const pending = o.checkout;
   if (pending?.id !== session.id || !["complete", "expired"].includes(state))
     return "";
@@ -182,7 +222,11 @@ async function settle(c, w, o, session, state, stripe) {
           " paid by card" +
           (total(o) > o.paid
             ? ", " + money(w, total(o) - o.paid) + " still due."
-            : ". The booking is paid in full.") +
+            : o.paid > total(o)
+              ? ". That is " +
+                money(w, o.paid - total(o)) +
+                " too much. Refund it from the order."
+              : ". The booking is paid in full.") +
           (o.status === "Requested"
             ? " It is waiting for you to reserve it."
             : "") +
@@ -192,12 +236,13 @@ async function settle(c, w, o, session, state, stripe) {
     return "paid";
   }
   o.authorization = session.payment_intent;
-  const intent =
-    stripe &&
-    (await stripe.paymentIntents.retrieve(o.authorization, {}, connected(w)));
   if (intent?.status === "canceled") {
     await lapse(c, w, o);
     return "lapsed";
+  }
+  if (intent?.status === "succeeded") {
+    await keepDeposit(c, w, o, intent.amount_received);
+    return "kept";
   }
   need(
     !intent || intent.status === "requires_capture",
@@ -212,16 +257,45 @@ async function settle(c, w, o, session, state, stripe) {
   delete o.holdLapsed;
   return "held";
 }
-// Ask Stripe what became of the order's payment link, and apply it.
-async function refresh(c, w, o, stripe) {
-  const session = await stripe.checkout.sessions.retrieve(
-    o.checkout.id,
-    {},
-    connected(w),
-  );
-  return session.status === "open"
-    ? "open"
-    : settle(c, w, o, session, session.status, stripe);
+// Asks Stripe what became of the order's payment link, and applies it.
+async function refresh(w, o, action, actor) {
+  const { id, hold } = o.checkout,
+    stripe = gateway(),
+    session = await answered(
+      stripe.checkout.sessions.retrieve(id, {}, connected(w)),
+    ),
+    state = session.status;
+  if (state === "open") return "open";
+  const intent =
+    hold &&
+    state === "complete" &&
+    (await answered(
+      stripe.paymentIntents.retrieve(session.payment_intent, {}, connected(w)),
+    ));
+  return change(w.id, o.id, async (c, w, o) => {
+    const outcome = o && (await settle(c, w, o, session, state, intent));
+    if (outcome) await save(c, w, o, action, actor);
+    // Stripe's webhook was here first.
+    return outcome || (state === "expired" ? state : hold ? "held" : "paid");
+  });
+}
+// Closes the order's payment link, so that nobody can pay with it any more. Returns
+// "closed", or what became of it when it was used a moment ago.
+async function close(w, o, action, actor) {
+  const { id } = o.checkout;
+  try {
+    await answered(gateway().checkout.sessions.expire(id, {}, connected(w)));
+  } catch (e) {
+    const outcome = refused(e) && (await refresh(w, o, action, actor));
+    if (outcome && outcome !== "open") return outcome;
+    throw e;
+  }
+  await change(w.id, o.id, async (c, w, o) => {
+    if (o?.checkout?.id !== id) return;
+    delete o.checkout;
+    await save(c, w, o, action, actor);
+  });
+  return "closed";
 }
 // Creates a Stripe Checkout session on the business's connected account for a payment or,
 // with `hold`, a security-deposit hold. Only talks to Stripe: offerLink records it.
@@ -392,8 +466,8 @@ function linked(w, o) {
 // The customer accepts a quote Relay emailed. A second tap, or a draft the store reserved
 // by hand meanwhile, gets the page as it is now. When the booking cannot be reserved the
 // draft stays as it was with the acceptance on record, and the store takes it from there.
-async function acceptQuote(b) {
-  return await tx(async (c) => {
+async function acceptQuote(req, b) {
+  return await begin(req, b, async (c) => {
     const w = await one(
         c,
         "select * from spaces where slug=$1 for update",
@@ -474,176 +548,143 @@ async function acceptQuote(b) {
     return Response.json(linked(w, o));
   });
 }
-export async function pay(req) {
-  try {
-    const b = await req.json();
-    await guard(req, b, {
-      shop: ["balance", "online", "accept"].includes(b.op),
+// Starts with the store of this request, as the first of its steps.
+const begin = async (req, b, fn) =>
+  inTurn(b.slug ? await idOf(b.slug) : b.space, () => tx(fn), req.signal);
+const refreshOrder = "Refresh this order.",
+  amountChanged = "The amount due changed. Refresh this page.";
+// Who may do this, and the store as it is now, locked.
+async function opened(c, req, b) {
+  const online = b.op === "online",
+    s = online ? { email: "Store" } : await session(c, req);
+  need(online || (s && s.space === b.space && s.kind === "Owner"));
+  const w = online
+      ? await one(c, "select * from spaces where slug=$1 for update", b.slug)
+      : await one(c, "select * from spaces where id=$1 for update", s.space),
+    ending = ["expire", "sync", "refund", "release"].includes(b.op);
+  need(w && (valid(w) || (!w.suspended && ending)));
+  if (online && !b.link)
+    need(w.config.published !== false, "Store offline", 404);
+  await sweep(c, w);
+  const o = w.data.orders.find((v) => v.id === b.id);
+  need(
+    b.op === "connect" || w.prefs.ready || (ending && w.prefs.account),
+    "Connect Stripe first.",
+    409,
+  );
+  return { s, w, o };
+}
+// An order as the owner's page shows it. While Stripe owes an answer about it, only what
+// gets that answer goes on, from whatever page.
+async function current(c, req, b) {
+  const v = await opened(c, req, b),
+    { w, o } = v;
+  if (o?.awaiting) {
+    need(
+      ["sync", "refund", "capture", "release"].includes(b.op),
+      stillWaiting(w, o),
+      409,
+    );
+    return v;
+  }
+  need(
+    o &&
+      w.data.rev === b.rev &&
+      // A canceled booking may still hold a kept payment or a rain check to refund.
+      (b.op === "refund"
+        ? o.status !== "Draft"
+        : !["Canceled", "Draft"].includes(o.status)),
+    refreshOrder,
+    409,
+  );
+  return v;
+}
+async function connect(req, b) {
+  const { s, w } = await begin(req, b, (c) => opened(c, req, b)),
+    stripe = gateway(),
+    origin = process.env.RELAY_ORIGIN;
+  let id = w.prefs.account;
+  if (!id) {
+    ({ id } = await answered(
+      stripe.accounts.create(
+        {
+          type: "express",
+          email: s.email,
+          capabilities: {
+            card_payments: { requested: true },
+            transfers: { requested: true },
+          },
+        },
+        // Stripe refuses a key that comes back with another owner's address.
+        { idempotencyKey: hash(w.id + "/" + s.email) },
+      ),
+    ));
+    // Two presses at once get the same account from Stripe.
+    id = await change(w.id, null, async (c, w) => {
+      w.prefs.account ??= id;
+      await c.query("update spaces set prefs=$1 where id=$2", [w.prefs, w.id]);
+      return w.prefs.account;
     });
-    if (b.op === "accept") return await acceptQuote(b);
-    // The pay page (app/balance) asks what its link is for.
-    if (b.op === "balance")
-      return await tx(async (c) => {
-        const w = await one(c, "select * from spaces where slug=$1", b.slug);
-        return Response.json(linked(w, linkedOrder(w, b)));
-      });
-    return await tx(async (c) => {
-      const online = b.op === "online";
-      const s = online ? { email: "Store" } : await session(c, req);
-      need(online || (s && s.space === b.space && s.kind === "Owner"));
-      const w = online
-        ? await one(c, "select * from spaces where slug=$1 for update", b.slug)
-        : await one(c, "select * from spaces where id=$1 for update", s.space);
-      need(
-        w &&
-          (valid(w) ||
-            (!w.suspended &&
-              !online &&
-              ["expire", "sync", "refund", "release"].includes(b.op))),
-      );
-      if (online && !b.link)
-        need(w.config.published !== false, "Store offline", 404);
-      await sweep(c, w);
-      const stripe = gateway(),
-        origin = process.env.RELAY_ORIGIN,
-        our = words(w.data.settings);
-      let result = {};
-      if (b.op === "connect") {
-        if (!w.prefs.account)
-          w.prefs.account = (
-            await stripe.accounts.create(
-              {
-                type: "express",
-                email: s.email,
-                capabilities: {
-                  card_payments: { requested: true },
-                  transfers: { requested: true },
-                },
-              },
-              { idempotencyKey: w.id },
+  }
+  const account = await answered(stripe.accounts.retrieve(id)),
+    ready = account.charges_enabled && account.payouts_enabled,
+    result = ready
+      ? { message: "Stripe account ready" }
+      : {
+          url: (
+            await answered(
+              stripe.accountLinks.create({
+                account: account.id,
+                return_url: origin + "/#Settings",
+                refresh_url: origin + "/#Settings",
+                type: "account_onboarding",
+              }),
             )
-          ).id;
-        const account = await stripe.accounts.retrieve(w.prefs.account);
-        w.prefs.ready = account.charges_enabled && account.payouts_enabled;
-        if (!w.prefs.ready)
-          result.url = (
-            await stripe.accountLinks.create({
-              account: account.id,
-              return_url: origin + "/#Settings",
-              refresh_url: origin + "/#Settings",
-              type: "account_onboarding",
-            })
-          ).url;
-        else result.message = "Stripe account ready";
-        await save(c, w, null, "Checked Stripe connection", s.email);
-        return Response.json(result);
-      }
-      need(w.prefs.ready, "Connect Stripe first.", 409);
-      const o = w.data.orders.find((v) => v.id === b.id);
-      if (online) {
-        // The deposit the store asked for, or money for the booking.
-        const hold = !!(b.link && b.hold),
-          open = () =>
-            hold
-              ? depositAsked(w, o) === b.amount
-              : payOptions(w, o).includes(b.amount);
-        if (b.link) {
-          linkedOrder(w, b);
-          need(
-            open() || o.checkout,
-            "The amount due changed. Refresh this page.",
-            409,
-          );
-        } else
-          need(
-            o?.status === "Requested" &&
-              o.cardKey &&
-              o.cardKey === hash(String(b.key)) &&
-              !o.paid &&
-              payOptions(w, o).includes(b.amount),
-          );
-        if (o.checkout) {
-          // Reuse the open link; if it finished without us hearing, apply that first.
-          const outcome = await refresh(c, w, o, stripe);
-          if (outcome === "open") {
-            if (o.checkout.amount === b.amount && !!o.checkout.hold === hold)
-              return Response.json({ url: o.checkout.url });
-            // They chose the other amount: close that checkout so only one can be paid.
-            await stripe.checkout.sessions.expire(
-              o.checkout.id,
-              {},
-              connected(w),
-            );
-            delete o.checkout;
-          }
-          // What they came to do is done. Of the other one, only what is left counts.
-          if (outcome === (hold ? "held" : "paid")) {
-            await save(c, w, o, "Checked Stripe payment", "Store");
-            return Response.json({
-              message: hold
-                ? "Your security deposit is held. Thank you."
-                : "Payment received. Thank you.",
-            });
-          }
-          need(open(), "The amount due changed. Refresh this page.", 409);
-        }
-        b.op = hold ? "hold" : "charge";
-        b.rev = w.data.rev;
-      }
-      need(
-        o &&
-          w.data.rev === b.rev &&
-          // A canceled booking may still hold a kept payment or a rain check to refund.
-          (b.op === "refund"
-            ? o.status !== "Draft"
-            : !["Canceled", "Draft"].includes(o.status)),
-        "Refresh this order.",
-        409,
-      );
-      const amount = b.amount;
-      // The address the customer is on. The same payment asked for from another one is
-      // another session, as it leads back there.
-      const from = online
-        ? req.headers.get("origin")
-        : process.env.RELAY_ORIGIN;
-      const opts = {
-        stripeAccount: w.prefs.account,
-        idempotencyKey: hash(
-          [w.id, o.id, b.op, b.rev, amount, b.pi]
-            .concat(from === process.env.RELAY_ORIGIN ? [] : from)
-            .join("/"),
-        ),
-      };
-      const metadata = { business: w.id, order: String(o.id) };
-      if (b.op === "remind") {
-        const email = w.data.people.find((p) => p.id === o.c)?.email;
-        need(total(o) - o.paid >= 50, "Nothing is due on this order.", 409);
-        result.link = await balanceEmail(c, w, o, { force: true });
-        result.message = email
-          ? "Emailed to " + email + ". You can also copy the link and text it:"
-          : `This ${our.person} has no email address. Copy the link and send it:`;
-      } else if (["charge", "hold"].includes(b.op)) {
-        const hold = b.op === "hold";
-        need(
-          !o.checkout &&
-            Number.isSafeInteger(amount) &&
-            amount >= 50 &&
-            (hold
-              ? !o.authorization && !o.held && amount === o.deposit
-              : amount <= total(o) - o.paid),
-          "Check the outstanding amount or existing hold.",
-          409,
-        );
-        const session = await checkoutSession(
-          w,
-          o,
-          amount,
-          hold,
-          Math.floor(Date.now() / 1000) + 1860,
-          opts,
-          b.link || hold ? "/balance" : "/",
-          from,
-        );
+          ).url,
+        };
+  await change(w.id, null, async (c, w) => {
+    w.prefs.ready = ready;
+    await save(c, w, null, "Checked Stripe connection", s.email);
+  });
+  return Response.json(result);
+}
+// What a customer may do with their card: the deposit the store asked for, or an amount for
+// the booking.
+const mayPay = (w, o, { amount, hold }) =>
+  hold ? depositAsked(w, o) === amount : payOptions(w, o).includes(amount);
+// Whether this can still be asked for with a payment link.
+const fits = (w, o, { amount, hold, online }) =>
+  o &&
+  !o.checkout &&
+  !o.awaiting &&
+  !["Canceled", "Draft"].includes(o.status) &&
+  Number.isSafeInteger(amount) &&
+  amount >= 50 &&
+  (online
+    ? mayPay(w, o, { amount, hold })
+    : hold
+      ? !o.authorization && !o.held && amount === o.deposit
+      : amount <= total(o) - o.paid);
+// Makes a payment link and puts it on the order. If that changed while Stripe made it,
+// nobody ever sees the link. `from` is the address the customer is on, as it leads back there.
+async function offer(w, o, b, actor, from = process.env.RELAY_ORIGIN) {
+  const online = b.op === "online",
+    { amount, hold } = b,
+    session = await answered(
+      checkoutSession(
+        w,
+        o,
+        amount,
+        hold,
+        Math.floor(Date.now() / 1000) + 1860,
+        // A link whose answer got lost is known to nobody, so every try is a new one.
+        { ...connected(w), idempotencyKey: token() },
+        b.link || hold ? "/balance" : "/",
+        from,
+      ),
+    ),
+    now = await change(w.id, o.id, async (c, w, o) => {
+      if (fits(w, o, { amount, hold, online })) {
         if (hold) o.holdAsked = clock(w).today;
         await offerLink(c, w, o, session, amount, hold, {
           // Who pays in the store has the link of the email about their request, if the
@@ -655,115 +696,487 @@ export async function pay(req) {
             "The button works for 30 minutes. After that, pay here: " +
               payLink(w, o),
         });
-        result.url = session.url;
-        if (hold && holdMayLapse(o))
-          result.message =
-            "Card holds expire about " +
-            HOLD_DAYS +
-            ` days after the ${our.person} authorizes them. This ${our.booking} ends on ` +
-            o.end +
-            ", so the hold may lapse before the return. Relay emails you if it does.";
-      } else if (["sync", "expire"].includes(b.op)) {
-        // Ask Stripe what happened to the link instead of trusting that a webhook came.
-        need(o.checkout, "No payment link is open.", 409);
-        const outcome = await refresh(c, w, o, stripe);
-        if (outcome === "open" && b.op === "expire") {
-          await stripe.checkout.sessions.expire(o.checkout.id, {}, opts);
-          delete o.checkout;
-        } else
-          result.message = {
-            open: `Still waiting for the ${our.person} to pay.`,
-            paid: `The ${our.person} paid.`,
-            held: `The ${our.person} authorized the deposit.`,
-            lapsed: `The ${our.person} authorized the deposit, but the hold has since expired.`,
-            expired: "The payment link expired.",
-          }[outcome];
-      } else if (b.op === "refund") {
-        const p = o.payments.find((p) => p.pi === b.pi && p.remaining > 0);
-        need(
-          p &&
-            Number.isSafeInteger(amount) &&
-            amount > 0 &&
-            amount <= p.remaining,
-          "Invalid refund.",
-          400,
-        );
-        const refund = await stripe.refunds.create(
-          { payment_intent: p.pi, amount, metadata },
-          opts,
-        );
-        need(
-          ["succeeded", "pending", "requires_action"].includes(refund.status),
-          "Refund declined.",
-          409,
-        );
-        p.remaining -= amount;
-        const pending = refund.status !== "succeeded";
-        refundRow(w, o, {
-          id: refund.id,
-          pi: p.pi,
-          amount,
-          deposit: p.deposit,
-          pending,
+        await save(c, w, o, hold ? "hold" : "charge", actor);
+      }
+      return { ...o?.checkout };
+    });
+  if (now.id === session.id) return session.url;
+  await gateway()
+    .checkout.sessions.expire(session.id, {}, connected(w))
+    .catch((e) => console.error("Unused payment link", e.code || e.type));
+  // Two taps at once: both get the link of the first.
+  need(
+    online && now.amount === amount && !!now.hold === hold,
+    online ? amountChanged : refreshOrder,
+    409,
+  );
+  return now.url;
+}
+// The customer pays, from the store's page or from a link they were sent.
+async function payOnline(req, b) {
+  b.hold = !!(b.link && b.hold);
+  const look = async (c) => {
+    const { w, o } = await opened(c, req, b);
+    if (b.link) {
+      linkedOrder(w, b);
+      need(mayPay(w, o, b) || o.checkout, amountChanged, 409);
+    } else
+      need(
+        o?.status === "Requested" &&
+          o.cardKey &&
+          o.cardKey === hash(String(b.key)) &&
+          !o.paid &&
+          mayPay(w, o, b),
+      );
+    need(
+      !o.awaiting,
+      "The payments of this booking are being updated. Try again in a few minutes.",
+      409,
+    );
+    return { w, o };
+  };
+  let { w, o } = await begin(req, b, look);
+  if (o.checkout) {
+    const { amount, hold, url } = o.checkout,
+      as = ["Checked Stripe payment", "Store"];
+    // Reuse the open link; if it finished without us hearing, apply that first.
+    let outcome = await refresh(w, o, ...as);
+    if (outcome === "open") {
+      if (amount === b.amount && !!hold === b.hold)
+        return Response.json({ url });
+      // They chose the other one: close that checkout so only one can be paid.
+      outcome = await close(w, o, ...as);
+    }
+    // What they came to do is done. Of the other one, only what is left counts.
+    if (outcome === (b.hold ? "held" : "paid"))
+      return Response.json({
+        message: b.hold
+          ? "Your security deposit is held. Thank you."
+          : "Payment received. Thank you.",
+      });
+    ({ w, o } = await begin(req, b, look));
+  }
+  return Response.json({
+    url: await offer(w, o, b, "Store", req.headers.get("origin")),
+  });
+}
+async function ownerLink(req, b) {
+  const hold = (b.hold = b.op === "hold"),
+    { s, w, o } = await begin(req, b, (c) => current(c, req, b));
+  need(
+    fits(w, o, { amount: b.amount, hold }),
+    "Check the outstanding amount or existing hold.",
+    409,
+  );
+  const our = words(w.data.settings),
+    result = { url: await offer(w, o, b, s.email) };
+  if (hold && holdMayLapse(o))
+    result.message =
+      "Card holds expire about " +
+      HOLD_DAYS +
+      ` days after the ${our.person} authorizes them. This ${our.booking} ends on ` +
+      o.end +
+      ", so the hold may lapse before the return. Relay emails you if it does.";
+  return Response.json(result);
+}
+// Asks Stripe what happened to the link instead of trusting that a webhook came.
+async function checkLink(req, b) {
+  const { s, w, o } = await begin(req, b, (c) => current(c, req, b));
+  if (o.awaiting) {
+    const v = await answered(found(w, o.awaiting));
+    need(v, stillWaiting(w, o), 409);
+    return told(w, await record(w, o, o.awaiting, v, s.email));
+  }
+  need(o.checkout, "No payment link is open.", 409);
+  let outcome;
+  try {
+    outcome = await refresh(w, o, b.op, s.email);
+    if (outcome === "open" && b.op === "expire")
+      outcome = await close(w, o, b.op, s.email);
+  } catch (e) {
+    if (b.op !== "expire" || !shut(e)) throw e;
+    return await giveUp(w, o, b.op, s.email);
+  }
+  const our = words(w.data.settings);
+  return Response.json({
+    message: {
+      open: `Still waiting for the ${our.person} to pay.`,
+      paid: `The ${our.person} paid.`,
+      held: `The ${our.person} authorized the deposit.`,
+      kept: `The ${our.person} authorized the deposit, and it was already kept in Stripe. It is on the order now.`,
+      lapsed: `The ${our.person} authorized the deposit, but the hold has since expired.`,
+      expired: "The payment link expired.",
+    }[outcome],
+  });
+}
+
+// Stripe does not let Relay look: the store closed its account there, or took Relay off it.
+// A key of Relay's own that is wrong (401) is another matter.
+const shut = (e) => [403, 404].includes(e.statusCode),
+  REFUSED =
+    "Stripe refused this. Look at the payment in your Stripe dashboard.";
+// Then the owner can still take a payment link or a deposit hold off the order, which nobody
+// could change otherwise.
+async function giveUp(w, o, op, actor) {
+  const { checkout, authorization } = o;
+  await change(w.id, o.id, async (c, w, o) => {
+    if (op === "release" && o?.authorization === authorization) letGo(o);
+    else if (op === "expire" && o?.checkout?.id === checkout.id)
+      delete o.checkout;
+    else return;
+    await save(c, w, o, op, actor);
+  });
+  return Response.json({
+    message:
+      "Stripe does not let Relay look at this payment any more. It is off the order now. Look in your Stripe dashboard what became of it.",
+  });
+}
+
+// ---- Refunds and deposits on hold
+// These move money, and Stripe's answer can get lost. So before Relay asks, the order says
+// what it asks for (`awaiting`), and keeps saying so until the answer is known: at once, from
+// Stripe's webhook, at the next press or from the worker. Until then nothing else happens to
+// the money of that order. Stripe does the same `id` only once.
+const stillWaiting = (w, o) =>
+  "Relay asked Stripe to " +
+  awaited(o, (v) => money(w, v)) +
+  " and has no answer yet. Try again in a few minutes.";
+async function mark(c, w, o, { op, amount }, pi) {
+  const id = token();
+  o.awaiting = { op, id, at: Date.now(), pi, amount };
+  w.data.rev++;
+  await c.query("update spaces set data=$1 where id=$2", [w.data, w.id]);
+  return o.awaiting;
+}
+async function ask(w, o, { op, id, pi, amount }) {
+  const stripe = gateway(),
+    opts = { ...connected(w), idempotencyKey: id };
+  if (op === "refund") {
+    const refund = await stripe.refunds.create(
+      {
+        payment_intent: pi,
+        amount,
+        metadata: { business: w.id, order: String(o.id), ask: id },
+      },
+      opts,
+    );
+    if (!refund.id) throw Error("Unreadable answer");
+    return { refund };
+  }
+  if (op === "release") {
+    await stripe.paymentIntents.cancel(pi, {}, opts);
+    return { intent: { id: pi, status: "canceled" } };
+  }
+  const { status } = await stripe.paymentIntents.capture(
+    pi,
+    { amount_to_capture: amount },
+    opts,
+  );
+  if (status !== "succeeded") throw Error("Capture is " + status);
+  return { intent: { id: pi, status, amount_received: amount } };
+}
+// What Stripe did of what Relay asked for, or nothing if it did not.
+async function found(w, { op, id, pi }) {
+  const stripe = gateway();
+  if (op === "refund") {
+    const { data } = await stripe.refunds.list(
+        { payment_intent: pi, limit: 100 },
+        connected(w),
+      ),
+      refund = data.find((r) => r.metadata?.ask === id);
+    return refund && { refund };
+  }
+  const intent = await stripe.paymentIntents.retrieve(pi, {}, connected(w));
+  return ["succeeded", "canceled"].includes(intent.status) && { intent };
+}
+// A refund that Stripe made goes on the order, once, whoever hears of it first. Of one that it
+// did not make the owners hear, unless they pressed the button just now.
+async function refunded(c, w, o, refund, ask, actor) {
+  const { id, status, amount, payment_intent } = refund,
+    asked = o.awaiting?.id === ask && o.awaiting,
+    known = o.payments.find((p) => p.refund === id);
+  if (asked) delete o.awaiting;
+  if (known)
+    return known.reversed ? "declined" : known.pending ? "pending" : "refunded";
+  const failed = !["succeeded", "pending", "requires_action"].includes(status);
+  if (failed)
+    await c.query("insert into events(id) values($1) on conflict do nothing", [
+      id,
+    ]);
+  // Older news of a refund can come after the news that it failed.
+  if (failed || (await one(c, "select 1 from events where id=$1", id))) {
+    if (asked && actor === "Stripe") await notDone(c, w, o, asked);
+    return "declined";
+  }
+  const pi = payment_intent?.id || payment_intent,
+    p =
+      o.payments.find((p) => p.pi === pi && p.remaining >= amount) ||
+      sourcePayment(o, pi),
+    pending = status !== "succeeded";
+  if (p) p.remaining = Math.max(0, p.remaining - amount);
+  refundRow(w, o, { id, pi, amount, deposit: p?.deposit, pending });
+  if (!pending) await tell(c, w, o, "refund", amount);
+  return pending ? "pending" : "refunded";
+}
+// So does what became of a hold. One that Relay did not let go of has lapsed. What was asked
+// for since then about another payment still waits for its own answer.
+async function decided(c, w, o, intent, asked) {
+  const about = [asked, o.awaiting].filter(
+    (a) => a && a.op !== "refund" && a.pi === intent.id,
+  );
+  if (about.includes(o.awaiting)) delete o.awaiting;
+  if (o.authorization !== intent.id) return "";
+  if (intent.status === "succeeded") {
+    await keepDeposit(c, w, o, intent.amount_received);
+    return "kept";
+  }
+  if (about.some((a) => a.op === "release")) {
+    letGo(o);
+    return "released";
+  }
+  await lapse(c, w, o);
+  return "lapsed";
+}
+const record = (w, o, asked, { refund, intent }, actor) =>
+  change(w.id, o.id, async (c, w, o) => {
+    if (!o) return "";
+    const outcome = refund
+      ? await refunded(c, w, o, refund, asked.id, actor)
+      : await decided(c, w, o, intent, asked);
+    await save(c, w, o, asked?.op || "Checked Stripe payment", actor);
+    return outcome;
+  });
+function told(w, outcome) {
+  need(outcome !== "declined", "Refund declined.", 409);
+  return Response.json({
+    message: {
+      pending: `Stripe has not finished this refund yet. It counts on the order already. Relay emails the ${words(w.data.settings).person} when it goes through, and you if it fails.`,
+      lapsed: "The deposit hold had already expired.",
+    }[outcome],
+  });
+}
+const notDone = (c, w, o, asked, unknown) =>
+  notifyOwners(
+    c,
+    w,
+    (unknown
+      ? "Look at a payment in Stripe"
+      : {
+          refund: "Refund did not go out",
+          capture: "Deposit was not kept",
+          release: "Deposit was not released",
+        }[asked.op]) +
+      " · booking #" +
+      o.id,
+    "You asked to " +
+      awaited({ awaiting: asked }, (v) => money(w, v)) +
+      " for booking #" +
+      o.id +
+      ", and Stripe did not answer then. " +
+      (unknown
+        ? "Now it does not let Relay look at this payment any more, so Relay does not know whether that worked. Look in your Stripe dashboard before you do it again."
+        : "Now it is certain that it did not happen. Do it again from the order if you still want to."),
+  );
+async function moveMoney(req, b) {
+  const { op, amount } = b,
+    whole = Number.isSafeInteger(amount) && amount > 0;
+  let { s, w, o, asked } = await begin(req, b, async (c) => {
+    const v = await current(c, req, b),
+      { w, o } = v;
+    if (o.awaiting) return v;
+    if (op !== "refund") {
+      need(o.authorization, "No deposit is on hold.", 409);
+      need(op !== "capture" || (whole && amount <= o.deposit));
+      // A kept deposit can pay for missing pieces, and an open link still asks for the
+      // amount from before that.
+      need(
+        op !== "capture" || !o.checkout,
+        "A payment link is open. Cancel it first, then keep the deposit.",
+        409,
+      );
+      return v;
+    }
+    const p = o.payments?.find((p) => p.pi === b.pi && p.remaining > 0);
+    need(p && whole && amount <= p.remaining, "Invalid refund.", 400);
+    gateway();
+    return { ...v, asked: await mark(c, w, o, b, p.pi) };
+  });
+  if (!asked && o.awaiting) {
+    // Pressed again. What became of the last time comes first.
+    asked = o.awaiting;
+    const again =
+        op === asked.op &&
+        (op === "release" || amount === asked.amount) &&
+        (op !== "refund" || b.pi === asked.pi),
+      v = await answered(found(w, asked));
+    if (v) {
+      const outcome = await record(
+        w,
+        o,
+        asked,
+        v,
+        // One who pressed something else hears of it by email.
+        again ? s.email : "Stripe",
+      );
+      need(
+        again,
+        "Stripe answered about what you did before that. Refresh this order first.",
+        409,
+      );
+      return told(w, outcome);
+    }
+    need(again, stillWaiting(w, o), 409);
+    // Unless the worker gave up on it a moment ago.
+    await change(w.id, o.id, async (c, w, o) => {
+      need(o?.awaiting?.id === asked.id, refreshOrder, 409);
+      o.awaiting.at = Date.now();
+      await c.query("update spaces set data=$1 where id=$2", [w.data, w.id]);
+    });
+  } else if (!asked) {
+    const pi = o.authorization;
+    let intent;
+    try {
+      intent = await answered(
+        gateway().paymentIntents.retrieve(pi, {}, connected(w)),
+      );
+    } catch (e) {
+      if (op !== "release" || !shut(e)) throw e;
+      return await giveUp(w, o, op, s.email);
+    }
+    if (["succeeded", "canceled"].includes(intent.status)) {
+      const outcome = await record(w, o, null, { intent }, s.email);
+      if (outcome !== "kept") return told(w, outcome);
+      return Response.json({
+        message:
+          "This deposit was already kept in Stripe: " +
+          money(w, intent.amount_received) +
+          ". It is on the order now.",
+      });
+    }
+    need(
+      intent.status === "requires_capture",
+      "Stripe shows this deposit as " +
+        intent.status +
+        ". Check the Stripe dashboard.",
+      409,
+    );
+    asked = await change(w.id, o.id, (c, w, o) => {
+      need(
+        o?.authorization === pi &&
+          !o.awaiting &&
+          (op !== "capture" || (!o.checkout && amount <= o.deposit)),
+        refreshOrder,
+        409,
+      );
+      return mark(c, w, o, b, pi);
+    });
+  }
+  let v;
+  try {
+    v = await ask(w, o, asked);
+  } catch (e) {
+    console.error("Stripe", op, e.code || e.type || e.message);
+    need(
+      refused(e),
+      "Stripe did not answer. Relay asked it to " +
+        awaited({ awaiting: asked }, (v) => money(w, v)) +
+        " and does not know yet whether that worked. It keeps asking, and puts it on the order or emails you. Do not do it in Stripe as well.",
+      503,
+    );
+    await change(w.id, o.id, async (c, w, o) => {
+      if (o?.awaiting?.id !== asked.id) return;
+      delete o.awaiting;
+      await save(c, w, o, "Stripe refused to " + op, s.email);
+    });
+    need(false, REFUSED, 409);
+  }
+  return told(w, await record(w, o, asked, v, s.email));
+}
+// Finds out for the worker what became of the orders in `list` ({space, id}) that still wait
+// for an answer. What Stripe does not know of after five minutes never got there. When it has
+// not let Relay look for an hour, nobody will ever know.
+export async function askAgain(list, signal) {
+  let fault;
+  for (const { space, id } of list) {
+    if (signal?.aborted) break;
+    try {
+      const w = await one(pool, "select * from spaces where id=$1", space),
+        o = w?.data.orders.find((v) => v.id === id),
+        asked = o?.awaiting,
+        age = Date.now() - asked?.at;
+      if (!(age > 60000)) continue;
+      let unknown = false;
+      const v = await found(w, asked).catch((e) => {
+        if (!shut(e) || age < 3600000) throw e;
+        unknown = true;
+      });
+      if (v) await record(w, o, asked, v, "Stripe");
+      else if (age >= 300000)
+        await change(space, id, async (c, w, o) => {
+          // Answered or pressed again meanwhile.
+          if (o?.awaiting?.at !== asked.at) return;
+          delete o.awaiting;
+          await notDone(c, w, o, asked, unknown);
+          await save(c, w, o, "Stripe did not " + asked.op, "Stripe");
         });
-        if (pending)
-          result.message = `Stripe has not finished this refund yet. It counts on the order already. Relay emails the ${words(w.data.settings).person} when it goes through, and you if it fails.`;
-        else await tell(c, w, o, "refund", amount);
-      } else if (["capture", "release"].includes(b.op)) {
-        need(o.authorization, "No deposit is on hold.", 409);
-        const pi = o.authorization;
-        const intent = await stripe.paymentIntents.retrieve(
-          pi,
-          {},
-          connected(w),
-        );
-        if (intent.status === "canceled") {
-          await lapse(c, w, o);
-          result.message = "The deposit hold had already expired.";
-        } else {
-          need(
-            intent.status === "requires_capture",
-            "Stripe shows this deposit as " +
-              intent.status +
-              ". Check the Stripe dashboard.",
-            409,
-          );
-          if (b.op === "capture") {
-            need(
-              Number.isSafeInteger(amount) && amount > 0 && amount <= o.deposit,
-            );
-            // A kept deposit can pay for missing pieces, and an open link still asks for
-            // the amount from before that.
-            need(
-              !o.checkout,
-              "A payment link is open. Cancel it first, then keep the deposit.",
-              409,
-            );
-            const captured = await stripe.paymentIntents.capture(
-              pi,
-              { amount_to_capture: amount },
-              opts,
-            );
-            need(
-              captured.status === "succeeded",
-              "Check the Stripe dashboard.",
-              409,
-            );
-            o.kept = (o.kept || 0) + amount;
-            ledger(w, o, { amount, pi, remaining: amount, deposit: true });
-            await tell(c, w, o, "kept", amount);
-            // It pays for missing or broken pieces first, if any were charged.
-            cover(o);
-          } else await stripe.paymentIntents.cancel(pi, {}, opts);
-          delete o.authorization;
-          o.held = false;
-        }
-      } else need(false);
+    } catch (e) {
+      fault = e;
+      console.error(
+        "No answer from Stripe yet",
+        space,
+        id,
+        e.code || e.type || e.message,
+      );
+    }
+  }
+  if (fault) throw fault;
+}
+export async function pay(req) {
+  let b;
+  try {
+    b = await req.json();
+    await guard(req, b, {
+      shop: ["balance", "online", "accept"].includes(b.op),
+    });
+    if (b.op === "accept") return await acceptQuote(req, b);
+    // The pay page (app/balance) asks what its link is for.
+    if (b.op === "balance")
+      return await tx(async (c) => {
+        const w = await one(c, "select * from spaces where slug=$1", b.slug);
+        return Response.json(linked(w, linkedOrder(w, b)));
+      });
+    if (b.op === "connect") return await connect(req, b);
+    if (b.op === "online") return await payOnline(req, b);
+    if (["charge", "hold"].includes(b.op)) return await ownerLink(req, b);
+    if (["sync", "expire"].includes(b.op)) return await checkLink(req, b);
+    if (["refund", "capture", "release"].includes(b.op))
+      return await moveMoney(req, b);
+    need(b.op === "remind");
+    return await begin(req, b, async (c) => {
+      const { s, w, o } = await current(c, req, b),
+        email = w.data.people.find((p) => p.id === o.c)?.email;
+      need(total(o) - o.paid >= 50, "Nothing is due on this order.", 409);
+      const link = await balanceEmail(c, w, o, { force: true });
       await save(c, w, o, b.op, s.email);
-      return Response.json(result);
+      return Response.json({
+        link,
+        message: email
+          ? "Emailed to " + email + ". You can also copy the link and text it:"
+          : `This ${words(w.data.settings).person} has no email address. Copy the link and send it:`,
+      });
     });
   } catch (e) {
-    return failure(e);
+    if (!shut(e) || b.op === "connect") return failure(e);
+    console.error("Stripe", b.op, e.code || e.type);
+    return Response.json(
+      {
+        error:
+          b.op === "online"
+            ? "This store cannot take card payments right now. Contact the store."
+            : REFUSED,
+      },
+      { status: 409 },
+    );
   }
 }
 export async function webhook(req) {
@@ -783,6 +1196,7 @@ export async function webhook(req) {
       "checkout.session.completed",
       "checkout.session.expired",
       "payment_intent.canceled",
+      "refund.created",
       "refund.updated",
       "refund.failed",
       "payment_intent.payment_failed",
@@ -790,8 +1204,9 @@ export async function webhook(req) {
     !v.metadata?.business
   )
     return Response.json({});
-  try {
-    return await tx(async (c) => {
+  let tooMuch;
+  const apply = () =>
+    tx(async (c) => {
       if (
         !(await one(
           c,
@@ -808,7 +1223,7 @@ export async function webhook(req) {
       need(e.account && w?.prefs.account === e.account);
       const o = w.data.orders.find((x) => String(x.id) === v.metadata.order);
       need(o);
-      if (["refund.updated", "refund.failed"].includes(e.type)) {
+      if (e.type.startsWith("refund.")) {
         await sweep(c, w); // refunds that waited for Stripe before they counted at once
         const done = o.payments?.find((p) => p.refund === v.id && !p.reversed);
         if (done?.pending && v.status === "succeeded") {
@@ -829,12 +1244,18 @@ export async function webhook(req) {
             cover(o);
           }
           await refundFailed(c, w, o, done.pi, -done.amount);
+          // An open link asks for what the refund had taken off.
+          if (o.checkout?.amount > total(o) - o.paid && !o.checkout.hold)
+            tooMuch = { w, o };
+        } else if (!done && v.metadata.ask) {
+          // One Relay asked for and has not heard about yet.
+          await refunded(c, w, o, v, v.metadata.ask, "Stripe");
         } else return Response.json({});
       } else if (e.type === "payment_intent.canceled") {
-        // Releases clear the authorization first, so a cancel for a live hold means
-        // Stripe let it lapse (or it was canceled outside Relay): tell the owner.
+        // A cancel for a hold that nobody at the store let go of means Stripe let it lapse
+        // (or it was canceled outside Relay): tell the owner.
         if (o.authorization !== v.id) return Response.json({});
-        await lapse(c, w, o);
+        await decided(c, w, o, v);
       } else if (e.type === "payment_intent.payment_failed") {
         await audit(c, w.id, "Stripe", "Payment failed #" + o.id);
         return Response.json({});
@@ -846,6 +1267,13 @@ export async function webhook(req) {
       await save(c, w, o, e.type, "Stripe");
       return Response.json({});
     });
+  try {
+    const done = await inTurn(v.metadata.business, apply);
+    if (tooMuch)
+      await close(tooMuch.w, tooMuch.o, "expire", "Stripe").catch((e) =>
+        console.error("Payment link left open", e.code || e.type || e.message),
+      );
+    return done;
   } catch (err) {
     return failure(err);
   }

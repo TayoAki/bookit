@@ -531,7 +531,8 @@ export const orderOf = async (c, space, id) =>
     await one(
       c,
       `select o.record||jsonb_strip_nulls(jsonb_build_object('status',o.f_status,'start',o.f_start,'end',o.f_end,'paid',o.f_paid,'tax',o.f_tax,'deposit',o.f_deposit,'held',o.f_held,'discount',o.f_discount))||jsonb_build_object('id',o.id,'c',o.customer,'lines',
-         coalesce((select jsonb_agg(l.record||jsonb_strip_nulls(jsonb_build_object('qty',l.f_qty,'rate',l.f_rate,'name',l.f_name))||jsonb_build_object('id',l.product) order by seq) from booking_lines l where l.space=o.space and l.booking=o.id),'[]')) as o
+         coalesce((select jsonb_agg(l.record||jsonb_strip_nulls(jsonb_build_object('qty',l.f_qty,'rate',l.f_rate,'name',l.f_name))||jsonb_build_object('id',l.product) order by seq) from booking_lines l where l.space=o.space and l.booking=o.id),'[]'),'payments',
+         coalesce((select jsonb_agg(p.record order by seq) from payments p where p.space=o.space and p.booking=o.id),'[]')) as o
          from orders o where o.space=$1 and o.id=$2`,
       space,
       id,

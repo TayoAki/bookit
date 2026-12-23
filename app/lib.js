@@ -391,6 +391,15 @@ export const total = (o) => {
 export const tax = (o) => total(o) - added(o) - subtotal(o) + (o.discount || 0);
 // What a rain check would be worth: what is paid, without a security deposit the store kept.
 export const savable = (o) => Math.max(0, o.paid - (o.kept || 0));
+// What the store asked Stripe to do with the money of an order while there is no answer yet
+// (server/cards.mjs), or nothing.
+export const awaited = ({ awaiting: a }, money) =>
+  a &&
+  {
+    refund: "refund " + money(a.amount),
+    capture: "keep " + money(a.amount) + " of the deposit",
+    release: "release the deposit",
+  }[a.op];
 // A canceled booking whose payment became a rain check: what is left of it to use on
 // another booking for the same customer, or 0 once it has expired.
 export const rainCheck = (o, today = date()) =>

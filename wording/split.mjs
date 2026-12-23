@@ -30,7 +30,7 @@ const parts = {
     server/connections.mjs server/db.mjs server/domains.mjs server/hooks.mjs server/host.mjs
     server/import.mjs server/intuit.mjs server/media.mjs server/migrate-secrets.mjs
     server/object.mjs server/places.mjs server/quickbooks-page.mjs server/quickbooks.mjs
-    server/recovery.mjs server/secrets.mjs server/sending.mjs server/stats.mjs
+    server/recovery.mjs server/secrets.mjs server/sending.mjs server/shelf.mjs server/stats.mjs
     server/text-account.mjs server/text-card.mjs server/umami.mjs`,
   mail: `
     app/agreement/route.js app/api/accounts.js app/api/book.js app/api/route.js

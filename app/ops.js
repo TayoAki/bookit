@@ -266,6 +266,10 @@ function spendCredit(d, o, from) {
     rainChecks(d, o.c, today).includes(old),
     "This rain check is no longer available.",
   );
+  check(
+    !old.awaiting,
+    "Relay is waiting for Stripe's answer about a refund of this rain check. Try again in a few minutes.",
+  );
   const amount = Math.min(rainCheck(old, today), total(o) - o.paid);
   check(amount > 0, "This booking is already paid.");
   let rest = amount;

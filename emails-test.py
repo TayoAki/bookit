@@ -262,6 +262,55 @@ check("and so it reads on the Emails page", RESENT not in json.dumps(page()["kin
 move(draft, "Canceled")
 ok("set", kind="quote", on=False)
 
+# ------------------------------------------------------------------ What waited while Resend was down
+def round_(mode):
+    requests.post(REC + "/__mode", json={"mode": mode})
+    soon()
+    subprocess.run(["node", "server/worker.mjs", "--once"], env=hosted, capture_output=True, text=True, timeout=120)
+    return requests.get(REC + "/__sent").json()
+
+
+def remind(oid):
+    r = a.post(url + "/pay", json=dict(op="remind", space=space, id=oid, rev=get(a, "/api")["rev"]))
+    assert r.status_code == 200, r.text
+
+
+soon = lambda: sql(f"update jobs set due=now()-interval '1 second' where space='{space}' and sent is null and state='queued'")
+why = lambda who, kind: sql(f"select string_agg(coalesce(state||': '||detail,state),', ' order by created) from jobs where space='{space}' and recipient='{who}@example.com' and kind='{kind}'")
+texts = lambda sent, who: "\n".join(m["subject"] + "\n" + m["text"] for m in to(sent, who + "@example.com"))
+ok("set", kind="tomorrow", on=True)
+worker()
+waited = {who: book(who + "@example.com", at) for who, at in (("called", 1), ("cash", 4), ("moved", 1), ("late", 1), ("owing", 40), ("settled", 40), ("arrived", 40))}
+remind(waited["owing"])
+remind(waited["settled"])
+round_("out")
+check("they wait", all(why(*x).startswith("queued") for x in (("called", "tomorrow"), ("cash", "ready"), ("moved", "tomorrow"), ("late", "tomorrow"), ("owing", "balance"), ("settled", "balance"))))
+move(waited["called"], "Canceled", keep="Keep")
+write(a, "payment", id=waited["cash"], amount=20000, method="Cash")
+moved = order(waited["moved"])
+write(a, "order", id=moved["id"], c=moved["c"], lines=[{"id": x["id"], "qty": x["qty"]} for x in moved["lines"]], start=day(60), end=day(61))
+write(a, "payment", id=waited["owing"], amount=5000, method="Cash")
+write(a, "payment", id=waited["settled"], amount=20000, method="Cash")
+# A day goes by.
+edit(waited["late"], start=day(0), end=day(1))
+sql(f"update jobs set tries=0,created=created-interval '26 hours' where space='{space}' and recipient='late@example.com' and kind='tomorrow'")
+sql(f"delete from jobs where space='{space}' and recipient='arrived@example.com'")
+sql(f"insert into jobs(id,space,recipient,subject,body,kind,state,booking) values('{prefix}-arrived','{space}','arrived@example.com','Paid','Left to pay: USD 200.00','paid','queued',{waited['arrived']})")
+requests.post(REC + "/__mode", json={"mode": "ok", "reset": True})
+round_("lost")
+write(a, "payment", id=waited["arrived"], amount=5000, method="Cash")
+sent = round_("ok")
+check("a reminder of a booking that was canceled is not sent, the news of that is", [m["subject"] for m in to(sent, "called@example.com")] == [f"Booking #{waited['called']} is canceled"] and why("called", "tomorrow") == "blocked: The booking was canceled first.", (texts(sent, "called"), why("called", "tomorrow")))
+check("nobody is asked for money they paid", "Left to pay" not in texts(sent, "cash") and texts(sent, "cash").count("Nothing is left to pay.") == 2 and "Left to pay" not in str(to(sent, "cash@example.com")), texts(sent, "cash"))
+check("one whose booking moved gets the new dates only", [m["subject"].split(":")[0] for m in to(sent, "moved@example.com")] == ["Booking updated"] and all("blocked: " in why("moved", k) for k in ("reserved", "tomorrow")), (texts(sent, "moved"), why("moved", "reserved"), why("moved", "tomorrow")))
+check("a reminder for yesterday stays, also when it was never tried", "tomorrow:" not in texts(sent, "late") and why("late", "tomorrow") == "blocked: It could not go out on its day.", why("late", "tomorrow"))
+check("a balance names what is due now", "Balance due: USD 150.00 (USD 50.00 of USD 200.00 paid)" in texts(sent, "owing") and "USD 150.00 (" in to(sent, "owing@example.com")[-1]["html"] + to(sent, "owing@example.com")[0]["html"], texts(sent, "owing"))
+check("and is not sent when it was paid", why("settled", "balance") == "blocked: The booking changed first.", why("settled", "balance"))
+check("the store's record says what was sent", "USD 150.00 (" in sql(f"select body from jobs where space='{space}' and recipient='owing@example.com' and kind='balance'"))
+n = sum(m["subject"] == "Paid" for m in to(sent, "arrived@example.com"))
+check("one that arrived without Relay knowing goes once, though its amount changed", n == 1 and sql(f"select state from jobs where id='{prefix}-arrived'") == "sent", (n, sql(f"select state,tries,detail from jobs where id='{prefix}-arrived'")))
+ok("set", kind="tomorrow", on=False)
+
 # ------------------------------------------------------------------ Offers: review requests, unsubscribing
 ok("set", kind="review", on=True, timing={"days": 1})
 done = book("happy@example.com", 0, 1, "Returned")

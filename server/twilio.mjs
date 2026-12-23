@@ -29,17 +29,21 @@ async function call(account, url, { form, signal, ms = 8000 } = {}) {
       ...(form ? { body: new URLSearchParams(form) } : {}),
       signal: signal ? AbortSignal.any([signal, limit]) : limit,
     });
-    body = await r.json().catch(() => ({}));
+    body = await r.json().catch(() => undefined);
   } catch (e) {
     throw fault("Twilio did not answer.", {
       http: 0,
       sure: unreached.includes(e.cause?.code || e.code),
     });
   }
+  // An answer nobody can read says as little as none: the text may have gone, and a list is not
+  // empty because of it.
+  if (r.ok && !(body && typeof body === "object"))
+    throw fault("Twilio did not answer.", { http: 0, sure: false });
   if (!r.ok)
     throw fault("Twilio refused.", {
       http: r.status,
-      code: Number(body.code) || r.status,
+      code: Number(body?.code) || r.status,
       // A fault on their side says nothing about whether the text went.
       sure: r.status < 500,
     });
@@ -83,15 +87,16 @@ export async function readApproval(a, number, o) {
 export const sendMessage = (a, form, o) =>
   call(a, at(a, "/Messages.json"), { ms: 10000, ...o, form });
 // Every message to or from a number, the latest first.
-export const sentTo = async (a, to, o) =>
-  (
-    await call(
-      a,
-      at(a, "/Messages.json?") +
-        new URLSearchParams({ To: to, PageSize: "50" }),
-      o,
-    )
-  ).messages || [];
+export async function sentTo(a, to, o) {
+  const { messages } = await call(
+    a,
+    at(a, "/Messages.json?") + new URLSearchParams({ To: to, PageSize: "50" }),
+    o,
+  );
+  if (!Array.isArray(messages))
+    throw fault("Twilio did not answer.", { http: 0, sure: false });
+  return messages;
+}
 
 // What Twilio puts in X-Twilio-Signature: the address it called with every field and its
 // value behind it, sorted by name, signed with the Auth Token.

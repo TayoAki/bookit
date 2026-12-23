@@ -31,31 +31,36 @@ export function refundRow(w, o, { id, pi, amount, deposit, pending }) {
     cover(o);
   }
 }
-// Emails the customer what they owe, with a way to pay it by card when the store takes
-// cards: the balance or, before anything is paid, the booking deposit that holds the date
-// (unless `whole`, once the balance itself is due). `force` is for someone at the store
-// asking for it. Returns the link, or "" without one.
-export async function balanceEmail(c, w, o, { whole = false, force } = {}) {
+// What is due now: the balance or, before anything is paid, the booking deposit that holds
+// the date (unless `whole`, once the balance itself is due).
+export function dueLine(w, o, whole) {
   const due = total(o) - o.paid,
-    first = whole ? due : firstDue(w.data.settings, o) || due,
-    link = w.prefs.ready && due >= 50 ? payLink(w, o) : "";
+    first = whole ? due : firstDue(w.data.settings, o) || due;
+  return first < due
+    ? "Booking deposit due now: " +
+        money(w, first) +
+        " of " +
+        money(w, due) +
+        `. The rest is due before the ${words(w.data.settings).booking}.`
+    : "Balance due: " +
+        money(w, due) +
+        (o.paid
+          ? " (" + money(w, o.paid) + " of " + money(w, total(o)) + " paid)"
+          : "");
+}
+// Emails the customer what they owe, with a way to pay it by card when the store takes
+// cards. `force` is for someone at the store asking for it. Returns the link, or "" without
+// one.
+export async function balanceEmail(c, w, o, { whole = false, force } = {}) {
+  const line = dueLine(w, o, whole),
+    link = w.prefs.ready && total(o) - o.paid >= 50 ? payLink(w, o) : "";
   await send(c, w, "balance", {
     o,
     force,
-    values: { update: first < due ? "Booking deposit due" : "Balance due" },
-    lines: [
-      first < due
-        ? "Booking deposit due now: " +
-          money(w, first) +
-          " of " +
-          money(w, due) +
-          `. The rest is due before the ${words(w.data.settings).booking}.`
-        : "Balance due: " +
-          money(w, due) +
-          (o.paid
-            ? " (" + money(w, o.paid) + " of " + money(w, total(o)) + " paid)"
-            : ""),
-    ],
+    // Relay's own reminder can be told from one the store asked for (stale in emails.mjs).
+    key: whole ? [w.id, o.id, "balance", clock(w).today].join("/") : undefined,
+    values: { update: line.split(/( now)?:/)[0] },
+    lines: [line],
     button: link && { label: "Pay by card", url: link },
   });
   return link;
@@ -74,6 +79,24 @@ export async function notifyOwners(c, w, subject, body, owners) {
   for (const email of owners || (await ownerEmails(c, w.id)))
     await mail(c, w.id, email, w.data.settings.name + " · " + subject, body);
 }
+// When an unpaid request runs out of time.
+const lapse = (o) =>
+  o.status === "Requested" &&
+  o.until &&
+  !o.paid &&
+  !o.checkout &&
+  !o.authorization
+    ? o.until
+    : Infinity;
+// When sweep() has something to do.
+export const lapses = (d) =>
+  Math.min(
+    ...(d.holds || []).map((h) => h.until),
+    d.orders.reduce(
+      (at, o) => Math.min(at, o.pendingRefunds ? 0 : lapse(o)),
+      Infinity,
+    ),
+  );
 // Lets go of what ran out of time: items held in a cart and requests nobody paid for.
 export async function sweep(c, w) {
   let dirty = false;
@@ -83,19 +106,11 @@ export async function sweep(c, w) {
   }
   for (const o of w.data.orders) {
     // Where refunds waited for Stripe before they counted at once.
-    for (const [id, v] of Object.entries(o.pendingRefunds || {})) {
+    if (o.pendingRefunds) dirty = true;
+    for (const [id, v] of Object.entries(o.pendingRefunds || {}))
       refundRow(w, o, { ...v, id, pending: true });
-      dirty = true;
-    }
     delete o.pendingRefunds;
-    if (
-      o.status === "Requested" &&
-      o.until &&
-      o.until <= Date.now() &&
-      !o.paid &&
-      !o.checkout &&
-      !o.authorization
-    ) {
+    if (lapse(o) <= Date.now()) {
       o.status = "Canceled";
       o.canceledOn = clock(w).today;
       dirty = true;

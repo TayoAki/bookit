@@ -10,7 +10,8 @@ POST /__set changes any of these:
   accounts    {sid: {token, type, status, numbers: [{sid, phone_number, sms, sms_url, sms_application_sid}],
               verifications: {number sid: [{status, rejection_reason, date_created}]}}}
   mode        ok, or what happens to a message: drop (taken, then the line goes dead), cut (the same, but what became of
-              it is told as usual), hang (taken, no answer for `seconds`), lost (not taken, line dead), silent (the list of messages is dead), broken (taken, answer 500), busy (429), down (not taken, 503)
+              it is told as usual), hang (taken, no answer for `seconds`), lost (not taken, line dead), silent (the list of messages is dead), garbled (the list is a web page, 200, and a message is taken and
+              answered the same way), broken (taken, answer 500), busy (429), down (not taken, 503)
   codes       {to: error it is refused with}
   later       {to: error it fails with after it was taken}
   callbacks   on, off, or reversed (delivered is told before sent)
@@ -175,9 +176,19 @@ class Handler(BaseHTTPRequestHandler):
         if self.command == "GET":
             if state["mode"] == "silent":
                 return self.dead()
+            if state["mode"] == "garbled":
+                return self.page()
             found = [m for m in reversed(messages) if q.get("To") in (None, m["to"]) and q.get("From") in (None, m["from"])]
             return self.say(200, {"messages": found[:int(q.get("PageSize", 50))]})
         self.message(sid, account, f)
+
+    def page(self):
+        data = b"<html><body>Please wait</body></html>"
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
 
     def message(self, sid, account, f):
         mode, to = state["mode"], f.get("To", "")
@@ -217,6 +228,8 @@ class Handler(BaseHTTPRequestHandler):
         if mode == "cut":
             self.dead()
             return threading.Thread(target=report, args=(sid, m, f.get("StatusCallback")), daemon=True).start()
+        if mode == "garbled":
+            return self.page()
         if mode == "broken":
             return self.refuse(500, 20500)
         self.say(201, {**m, "account_sid": sid, "error_code": None})

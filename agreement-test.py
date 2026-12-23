@@ -269,6 +269,15 @@ check("after a booking is canceled, the worker voids its agreement at SignuDoc",
       code == 0 and envelope(env7).get("status") == "voided" and agreement(oid7).get("status") == "voided",
       (code, envelope(env7).get("status"), agreement(oid7)))
 
+# One store whose orders cannot be read is no reason to leave those of all others.
+oid7b = book(18, "cancelb-" + prefix + "@example.com")["sign"]["id"]
+staff("send", oid7b)
+a.post(url + "/api", json=dict(op="status", workspace=space, rev=get(a, "/api")["rev"], id=oid7b, status="Canceled"))
+sql(f"insert into spaces(slug,data) values('{prefix}-odd','{{\"settings\":{{}},\"__keys\":5}}')")
+run_worker()
+sql(f"delete from spaces where slug='{prefix}-odd'")
+check("the worker follows up without reading every order of every store", agreement(oid7b).get("status") == "voided", agreement(oid7b))
+
 # ------------------------------------------------------------------ Booking edited after signing
 o3 = order(oid3)
 write(a, "order", id=oid3, c=o3["c"], lines=[{"id": l["id"], "qty": l["qty"]} for l in o3["lines"]],
@@ -483,6 +492,11 @@ check("a booking that is no longer a draft takes no quote", code == 409, (code, 
 
 # --- Stripe down, then back; a booking canceled before its link went out
 signed = done[q2]
+hold_until(q2, -1)
+sql(f"""update orders set record=record||'{{"awaiting":{{"op":"refund","at":{int(time.time() * 1000)}}}}}' where space='{space}' and id={q2}""")
+run_worker()
+check("while Stripe has not answered about a payment, the link waits", agreement(q2).get("payment") == "pending" and not agreement(q2).get("payTries"), agreement(q2))
+sql(f"update orders set record=record-'awaiting' where space='{space}' and id={q2}")
 hold_until(q2, -1)
 stripe_rules({"method": "POST", "path": r"^/v1/checkout/sessions$", "error": {"type": "invalid_request_error", "message": "Down."}})
 run_worker()

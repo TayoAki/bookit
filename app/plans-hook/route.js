@@ -1,4 +1,5 @@
-import { one, tx, need, failure } from "../../server/db.mjs";
+import { one, tx, need, failure, pool } from "../../server/db.mjs";
+import { inTurn } from "../../server/shelf.mjs";
 import { watched, wrongSignature } from "../../server/hooks.mjs";
 import { plans, billing } from "../../server/commercial.mjs";
 export const POST = watched("Subscription", receive);
@@ -13,8 +14,17 @@ async function receive(req) {
   } catch {
     return wrongSignature();
   }
-  try {
-    return await tx(async (c) => {
+  const v = e.data.object,
+    isPlan = e.type.startsWith("customer.subscription."),
+    isInvoice = ["invoice.paid", "invoice.payment_failed"].includes(e.type);
+  // Stripe is asked before the business is locked, and about one customer once at a time: its
+  // last answer is the one that stays.
+  const apply = async () => {
+    if (!(await one(pool, "select from spaces where stripe=$1", v.customer)))
+      return Response.json({});
+    const sub = isPlan && (await billing().subscriptions.retrieve(v.id)),
+      inv = isInvoice && (await billing().invoices.retrieve(v.id));
+    return tx(async (c) => {
       if (
         !(await one(
           c,
@@ -23,15 +33,13 @@ async function receive(req) {
         ))
       )
         return Response.json({});
-      const v = e.data.object;
       const w = await one(
         c,
         "select * from spaces where stripe=$1 for update",
         v.customer,
       );
       if (!w) return Response.json({});
-      if (e.type.startsWith("customer.subscription.")) {
-        const sub = await billing().subscriptions.retrieve(v.id);
+      if (sub) {
         if (w.subscription && w.subscription !== v.id && w.state !== "canceled")
           return Response.json({});
         const plan = Object.keys(plans).find(
@@ -44,8 +52,7 @@ async function receive(req) {
           "update spaces set plan=$1,state=$2,subscription=$3,grace=case when $2='past_due' then coalesce(grace,now()+interval '7 days') end,trial=coalesce(to_timestamp($4),trial) where id=$5",
           [plan, sub.status, v.id, sub.trial_end, w.id],
         );
-      } else if (["invoice.paid", "invoice.payment_failed"].includes(e.type)) {
-        const inv = await billing().invoices.retrieve(v.id);
+      } else if (inv) {
         await c.query(
           "insert into invoices(id,space,amount,status,url) values($1,$2,$3,$4,$5) on conflict(id) do update set amount=excluded.amount,status=excluded.status,url=excluded.url",
           [inv.id, w.id, inv.amount_paid, inv.status, inv.hosted_invoice_url],
@@ -53,6 +60,9 @@ async function receive(req) {
       }
       return Response.json({});
     });
+  };
+  try {
+    return await inTurn("plan/" + v.customer, apply);
   } catch (err) {
     return failure(err);
   }

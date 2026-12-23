@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { reveal } from "./secrets.mjs";
-import { need, one, local, hash } from "./db.mjs";
+import { need, one, local, hash, pool } from "./db.mjs";
 import { TOTP, Secret } from "otpauth";
 import Stripe from "stripe";
 // Dollars a month, products, staff, and GB for photos and files.
@@ -120,6 +120,22 @@ export const billing = () => {
     maxNetworkRetries: 1,
   });
 };
+// For what does nothing yet at Stripe, such as making a page to pay on: it can simply be tried
+// again when there is no answer.
+export const answered = (question) =>
+  question.catch((e) => {
+    if (!(e instanceof Stripe.errors.StripeError) || refused(e)) throw e;
+    console.error("Stripe did not answer", e.code || e.type);
+    need(false, "Stripe is not answering. Try again in a minute.", 503);
+  });
+// Whether Stripe said no, so that nothing happened. After no answer, an error of its own or
+// "too many at once" that is not known.
+export const refused = (e) =>
+  e.statusCode >= 400 &&
+  e.statusCode < 500 &&
+  ![409, 429].includes(e.statusCode);
+// Changes the plan. What Stripe has to do with it is not asked while the business is locked:
+// it comes back as a function that returns the address of Stripe's page.
 export async function subscribe(c, w, s, b) {
   const plan = b.plan;
   if (b.op === "plan") {
@@ -154,49 +170,57 @@ export async function subscribe(c, w, s, b) {
         "insert into invoices(id,space,amount,status) values(gen_random_uuid()::text,$1,$2,'Simulated')",
         [w.id, plans[b.op === "plan" ? plan : w.plan][0] * 100],
       );
-    return {};
+    return;
   }
   const stripe = billing(),
-    origin = process.env.RELAY_ORIGIN + "/console#Subscription";
-  if (!w.stripe) {
-    const customer = await stripe.customers.create(
-      { email: s.email, metadata: { workspace: w.id } },
-      { idempotencyKey: "business-" + w.id },
-    );
-    w.stripe = customer.id;
-    await c.query("update spaces set stripe=$1 where id=$2", [w.stripe, w.id]);
-  }
-  if (b.op === "portal" || (w.subscription && w.state !== "canceled"))
-    return {
-      url: (
-        await stripe.billingPortal.sessions.create({
-          customer: w.stripe,
-          return_url: origin,
-        })
-      ).url,
-    };
-  const price = process.env["RELAY_PRICE_" + plan.toUpperCase()];
+    origin = process.env.RELAY_ORIGIN + "/console#Subscription",
+    manage = b.op === "portal" || (w.subscription && w.state !== "canceled"),
+    price = manage || process.env["RELAY_PRICE_" + plan.toUpperCase()];
   need(price, "Configure the selected Stripe price.", 503);
-  const checkout = await stripe.checkout.sessions.create(
-    {
-      customer: w.stripe,
-      mode: "subscription",
-      allow_promotion_codes: true,
-      line_items: [{ price, quantity: 1 }],
-      success_url: origin,
-      cancel_url: origin,
-      subscription_data: {
-        metadata: { workspace: w.id },
-        ...(w.state === "trialing" && w.trial - Date.now() > 172800000
-          ? { trial_end: Math.floor(+w.trial / 1000) }
-          : {}),
-      },
-    },
-    {
-      idempotencyKey: hash(
-        w.id + plan + (w.subscription || "") + Math.floor(Date.now() / 1800000),
-      ),
-    },
-  );
-  return { url: checkout.url };
+  return async () => {
+    let customer = w.stripe;
+    if (!customer) {
+      ({ id: customer } = await answered(
+        stripe.customers.create(
+          { email: s.email, metadata: { workspace: w.id } },
+          { idempotencyKey: "business-" + hash(w.id + "/" + s.email) },
+        ),
+      ));
+      // Two owners at once: the first one's counts.
+      await pool.query(
+        "update spaces set stripe=$1 where id=$2 and stripe is null",
+        [customer, w.id],
+      );
+      customer = (
+        await one(pool, "select stripe from spaces where id=$1", w.id)
+      ).stripe;
+    }
+    const page = manage
+      ? stripe.billingPortal.sessions.create({ customer, return_url: origin })
+      : stripe.checkout.sessions.create(
+          {
+            customer,
+            mode: "subscription",
+            allow_promotion_codes: true,
+            line_items: [{ price, quantity: 1 }],
+            success_url: origin,
+            cancel_url: origin,
+            subscription_data: {
+              metadata: { workspace: w.id },
+              ...(w.state === "trialing" && w.trial - Date.now() > 172800000
+                ? { trial_end: Math.floor(+w.trial / 1000) }
+                : {}),
+            },
+          },
+          {
+            idempotencyKey: hash(
+              w.id +
+                plan +
+                (w.subscription || "") +
+                Math.floor(Date.now() / 1800000),
+            ),
+          },
+        );
+    return (await answered(page)).url;
+  };
 }

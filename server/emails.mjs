@@ -5,7 +5,7 @@ import { hash } from "./db.mjs";
 import { valid } from "./commercial.mjs";
 import { signing } from "./sign.mjs";
 import { standings } from "./contacts.mjs";
-import { balanceEmail } from "./jobs.mjs";
+import { balanceEmail, dueLine } from "./jobs.mjs";
 import { textsDue } from "./texts.mjs";
 import {
   cartLink,
@@ -46,6 +46,7 @@ import { bookable } from "../app/cart.js";
 import { counted } from "../app/figures.js";
 import { limitView } from "../app/limit.js";
 import { answerWords } from "../app/questions.js";
+import { quoteState } from "../app/quotes.js";
 import { words } from "../app/words.js";
 const HOUR = 3600000,
   address = (v) =>
@@ -302,6 +303,96 @@ function due(w, o, { today, tomorrow }, setup) {
       }));
   }
   return list;
+}
+
+// ---- An email can wait for hours when Resend does not answer. So what it says of its booking
+// is looked at again before it leaves: `o` is the booking as it is now.
+const reminders = [
+  "quote",
+  "finish",
+  "tomorrow",
+  "ready",
+  "back",
+  "overdue",
+  "review",
+  "rain",
+];
+// Why an email that waited is not true any more, or "". A reminder is true as long as it would
+// be written again. News of what happened, such as a payment, stays news. `m.newer` says that
+// another one of its kind was written about the booking since.
+export function stale(m, w, o) {
+  if (!o) return "The booking is gone.";
+  const { kind } = m,
+    now = clock(w),
+    [, , what, round] = m.id.split("/"),
+    a = o.agreement,
+    // Not one the store asked for.
+    own = reminders.includes(kind) || what === "balance",
+    says = (v) => !!v && m.body.includes(v),
+    still = {
+      asked: () => o.status === "Draft" && !o.declined,
+      quoted: () => o.status === "Draft" && quoteState(o, now.today) === "open",
+      requested: () => !o.paid,
+      reserved: () => true,
+      balance: () =>
+        (own
+          ? o.status === "Reserved" && o.start >= now.today && asks(o)
+          : total(o) > o.paid) &&
+        (says("Balance due: ") || says(dueLine(w, o))),
+      // The second link in the email about an accepted quote works until all is paid.
+      link: () =>
+        says(o.checkout?.url) ||
+        (says("/balance?store=") &&
+          asks(o) &&
+          says(money(w, firstDue(w.data.settings, o)))),
+      out: () => o.status === "Out" || !returnable(o),
+      missing: () => true,
+      canceled: () => o.status === "Canceled",
+      lapsed: () => o.status === "Canceled",
+    }[kind],
+    // SignuDoc sent the document again (followUpEmail).
+    open = () =>
+      ["sent", "viewed"].includes(a?.status) &&
+      !a.outdated &&
+      String(a.round) === round &&
+      (a.kind === "quote"
+        ? o.status === "Draft" && now.today < a.validUntil
+        : o.status === "Reserved" && o.start >= now.today);
+  if (!still && !own) return "";
+  if (still && m.newer) return "A newer email took its place.";
+  if (o.status === "Canceled" && !["canceled", "lapsed", "rain"].includes(kind))
+    return "The booking was canceled first.";
+  if (still && !says(spanText(o))) return "The dates changed first.";
+  if (
+    still
+      ? still()
+      : what === "nudge"
+        ? open()
+        : due(w, o, now, (kind) => emailSetup(w, kind)).some(
+            ([, key]) => key === m.id,
+          )
+  )
+    return "";
+  return own && clock(w, +m.created).today !== now.today
+    ? "It could not go out on its day."
+    : "The booking changed first.";
+}
+// Its text and page with what is left to pay now.
+export function fresh(m, w, o) {
+  const left =
+      (o.status !== "Canceled" && owed(w, o)) || "Nothing is left to pay.",
+    [first] = dueLine(w, o).split(". "),
+    now = (v) =>
+      v
+        ?.replace(/Left to pay: [A-Z]{3} \d+\.\d\d/g, () => left)
+        .replace(
+          /Booking deposit due now: [A-Z]{3} \d+\.\d\d of [^\n<]*/g,
+          (was) => (was.startsWith(first + ". ") ? was : left),
+        )
+        .replace(/Balance due: [A-Z]{3} \d+\.\d\d( \([^)<]*\))?/g, (was) =>
+          m.kind === "balance" ? dueLine(w, o, true) : was,
+        );
+  return { body: now(m.body), html: now(m.html) };
 }
 
 // ---- Book again: last year's bookings whose day comes around in `weeks` weeks. The same

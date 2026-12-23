@@ -60,6 +60,8 @@ INSERT INTO core_version VALUES(3) ON CONFLICT DO NOTHING;
 CREATE INDEX IF NOT EXISTS inventory_sku ON products(space,f_sku);
 CREATE INDEX IF NOT EXISTS customer_email ON customers(space,lower(f_email));
 CREATE INDEX IF NOT EXISTS rental_window ON orders(space,f_status,f_start,f_end);
+-- What the worker follows up on (sweepAgreements in agreements.mjs).
+CREATE INDEX IF NOT EXISTS orders_signing ON orders(space,id) WHERE record->'agreement'->>'status' in ('sent','viewed','expired') or record->'agreement'->>'payment'='pending';
 CREATE INDEX IF NOT EXISTS lines_product ON booking_lines(space,product);
 CREATE OR REPLACE FUNCTION core_load(s uuid,meta jsonb) RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path=pg_catalog,public AS $$
  DECLARE result jsonb:=meta-'__keys'; keys text[]:=array(select jsonb_array_elements_text(meta->'__keys'));
@@ -78,6 +80,8 @@ IF 'documents'=ANY(keys) THEN result=result||jsonb_build_object('documents',coal
 IF 'templates'=ANY(keys) THEN result=result||jsonb_build_object('templates',coalesce((select jsonb_agg(r.record order by position) from r_templates r where r.space=s),'[]')); END IF;
 IF 'holds'=ANY(keys) THEN result=result||jsonb_build_object('holds',coalesce((select jsonb_agg(r.record order by position) from r_holds r where r.space=s),'[]')); END IF;
  RETURN result; END $$;
+-- New orders, tasks and documents go to the front of their list. So their place is counted from
+-- the end (the last is -1), or each new one would change the row of every other one.
  CREATE OR REPLACE FUNCTION core_save() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
  DECLARE s uuid:=new.id; payload jsonb:=new.data; fields text[]:=array(select k from jsonb_each(new.data) a(k,v) where k=ANY(array['orders','people','products','kits','rules','tasks','blocks','groups','coupons','rulesets','documents','templates','holds']));
  BEGIN
@@ -105,7 +109,7 @@ IF payload?'people' THEN
  DELETE FROM customers a WHERE a.space=s AND NOT EXISTS (select 1 from incoming b where b.id=a.id);
  END IF;
 IF payload?'orders' THEN
- WITH incoming AS (SELECT s space,(x->>'id')::int id,n::int position,x-'id'-'c'-'lines'-'payments'||jsonb_build_object('__payments',x?'payments')||jsonb_build_object('__lines',x?'lines') - array_remove(ARRAY[CASE WHEN jsonb_typeof(x->'status')='string' THEN 'status' END,CASE WHEN jsonb_typeof(x->'start')='string' THEN 'start' END,CASE WHEN jsonb_typeof(x->'end')='string' THEN 'end' END,CASE WHEN jsonb_typeof(x->'paid')='number' THEN 'paid' END,CASE WHEN jsonb_typeof(x->'tax')='number' THEN 'tax' END,CASE WHEN jsonb_typeof(x->'deposit')='number' THEN 'deposit' END,CASE WHEN jsonb_typeof(x->'held')='number' THEN 'held' END,CASE WHEN jsonb_typeof(x->'discount')='number' THEN 'discount' END],NULL) record,(x->>'c')::int,
+ WITH incoming AS (SELECT s space,(x->>'id')::int id,n::int-1-(SELECT jsonb_array_length(payload->'orders')) position,x-'id'-'c'-'lines'-'payments'||jsonb_build_object('__payments',x?'payments')||jsonb_build_object('__lines',x?'lines') - array_remove(ARRAY[CASE WHEN jsonb_typeof(x->'status')='string' THEN 'status' END,CASE WHEN jsonb_typeof(x->'start')='string' THEN 'start' END,CASE WHEN jsonb_typeof(x->'end')='string' THEN 'end' END,CASE WHEN jsonb_typeof(x->'paid')='number' THEN 'paid' END,CASE WHEN jsonb_typeof(x->'tax')='number' THEN 'tax' END,CASE WHEN jsonb_typeof(x->'deposit')='number' THEN 'deposit' END,CASE WHEN jsonb_typeof(x->'held')='number' THEN 'held' END,CASE WHEN jsonb_typeof(x->'discount')='number' THEN 'discount' END],NULL) record,(x->>'c')::int,
   CASE WHEN jsonb_typeof(x->'status')='string' THEN (x->>'status')::text END,
   CASE WHEN jsonb_typeof(x->'start')='string' THEN (x->>'start')::text END,
   CASE WHEN jsonb_typeof(x->'end')='string' THEN (x->>'end')::text END,
@@ -129,7 +133,7 @@ IF payload?'rules' THEN
  DELETE FROM r_rules a WHERE a.space=s AND NOT EXISTS (select 1 from incoming b where b.id=a.id);
  END IF;
 IF payload?'tasks' THEN
- WITH incoming AS (SELECT s space,coalesce(x->>'id',x->>'c','row-'||n) id,n::int position,x record FROM jsonb_array_elements(payload->'tasks') with ordinality a(x,n)),
+ WITH incoming AS (SELECT s space,coalesce(x->>'id',x->>'c','row-'||n) id,n::int-1-(SELECT jsonb_array_length(payload->'tasks')) position,x record FROM jsonb_array_elements(payload->'tasks') with ordinality a(x,n)),
  changed AS (INSERT INTO r_tasks AS prior(space,id,position,record) SELECT * FROM incoming ON CONFLICT(space,id) DO UPDATE SET position=excluded.position,record=excluded.record WHERE (prior.position,prior.record) IS DISTINCT FROM (excluded.position,excluded.record))
  DELETE FROM r_tasks a WHERE a.space=s AND NOT EXISTS (select 1 from incoming b where b.id=a.id);
  END IF;
@@ -154,7 +158,7 @@ IF payload?'rulesets' THEN
  DELETE FROM r_rulesets a WHERE a.space=s AND NOT EXISTS (select 1 from incoming b where b.id=a.id);
  END IF;
 IF payload?'documents' THEN
- WITH incoming AS (SELECT s space,coalesce(x->>'id',x->>'c','row-'||n) id,n::int position,x record FROM jsonb_array_elements(payload->'documents') with ordinality a(x,n)),
+ WITH incoming AS (SELECT s space,coalesce(x->>'id',x->>'c','row-'||n) id,n::int-1-(SELECT jsonb_array_length(payload->'documents')) position,x record FROM jsonb_array_elements(payload->'documents') with ordinality a(x,n)),
  changed AS (INSERT INTO r_documents AS prior(space,id,position,record) SELECT * FROM incoming ON CONFLICT(space,id) DO UPDATE SET position=excluded.position,record=excluded.record WHERE (prior.position,prior.record) IS DISTINCT FROM (excluded.position,excluded.record))
  DELETE FROM r_documents a WHERE a.space=s AND NOT EXISTS (select 1 from incoming b where b.id=a.id);
  END IF;
@@ -347,4 +351,19 @@ CREATE INDEX IF NOT EXISTS session_owner ON sessions(who,expires);
 -- a contact, which keeps when and where they agreed from now on.
 INSERT INTO contacts(space,email,name,consent,source) SELECT space,lower(f_email),coalesce(f_name,''),now(),'Ticked before Relay kept dates' FROM customers WHERE record->>'marketing'='true' AND f_email LIKE '%@%' ON CONFLICT DO NOTHING;
 UPDATE customers SET record=record-'marketing' WHERE record ? 'marketing';
+-- A store's pages are made from its last reading for as long as its row in spaces is the same
+-- (server/shelf.mjs). Saving a store changes that row. Whatever changes one of its lists by
+-- itself, such as a statement typed by hand, gets a new version of the row from here.
+CREATE OR REPLACE FUNCTION core_touch() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
+BEGIN
+ UPDATE spaces SET slug=slug WHERE id IN (SELECT space FROM changed);
+ RETURN NULL;
+END $$;
+DO $$ DECLARE t text; op text; BEGIN
+ FOREACH t IN ARRAY ARRAY['products','customers','orders','payments','inventory_movements','booking_lines','r_kits','r_rules','r_tasks','r_blocks','r_groups','r_coupons','r_rulesets','r_documents','r_templates','r_holds'] LOOP
+  FOREACH op IN ARRAY ARRAY['insert','update','delete'] LOOP
+   EXECUTE format('CREATE OR REPLACE TRIGGER %I AFTER %s ON %I REFERENCING %s TABLE AS changed FOR EACH STATEMENT WHEN (pg_trigger_depth()=0) EXECUTE FUNCTION core_touch()','touch_'||op,op,t,CASE op WHEN 'delete' THEN 'OLD' ELSE 'NEW' END);
+  END LOOP;
+ END LOOP;
+END $$;
 INSERT INTO core_version VALUES(1) ON CONFLICT DO NOTHING;COMMIT;

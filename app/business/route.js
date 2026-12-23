@@ -5,6 +5,7 @@ import { percent } from "../lib.js";
 import {
   one,
   tx,
+  pool,
   session,
   forgetStaff,
   need,
@@ -27,6 +28,7 @@ import {
   authenticator,
   replaceCodes,
 } from "../../server/commercial.mjs";
+import { look } from "../../server/shelf.mjs";
 import { offered, rowOf } from "../../server/domains.mjs";
 import { forget, letGo } from "../../server/sending.mjs";
 import { forgetVisits } from "../../server/stats.mjs";
@@ -61,18 +63,25 @@ async function handle(req) {
       // async (signal) => …, pushed by an operation. See finish().
       after = [];
     await guard(req, b);
+    // Whoever only looks locks nothing.
+    const seen = !op && (await look((await session(pool, req))?.space));
+    // What Stripe is asked for once this is saved: the address of its page.
+    let pages;
     const response = await tx(async (c) => {
       const s = await session(c, req);
       need(s, "Sign in first.", 401);
       const rows = async (q, ...args) => (await c.query(q, args)).rows;
-      const w = await one(
-        c,
-        "select * from spaces where id=$1 for update",
-        s.space,
-      );
+      const w =
+        seen?.id === s.space
+          ? seen
+          : await one(
+              c,
+              "select * from spaces where id=$1 for update",
+              s.space,
+            );
       const u = await one(
         c,
-        "select * from staff where id=$1 for update",
+        "select * from staff where id=$1" + (op ? " for update" : ""),
         s.who,
       );
       const owner = s.kind === "Owner",
@@ -245,7 +254,7 @@ async function handle(req) {
                 "Payment failure requires a current subscription.",
                 409,
               );
-            extra = await subscribe(c, w, s, b);
+            pages = await subscribe(c, w, s, b);
           } else if (op === "offline") {
             need(
               !w.prefs.ready,
@@ -402,6 +411,7 @@ async function handle(req) {
                   (o) =>
                     o.paid ||
                     o.checkout ||
+                    o.awaiting ||
                     o.held ||
                     ["Reserved", "Requested", "Out"].includes(o.status),
                 ),
@@ -564,7 +574,12 @@ async function handle(req) {
       );
     });
     if (response.ok) await finish(after);
-    return response;
+    return pages
+      ? Response.json(
+          { ...(await response.json()), url: await pages() },
+          { headers: { "Cache-Control": "no-store" } },
+        )
+      : response;
   } catch (e) {
     return failure(e);
   }

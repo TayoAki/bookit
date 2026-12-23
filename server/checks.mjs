@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { isIP } from "node:net";
 import path from "node:path";
-import { pool } from "./db.mjs";
+import { beats, pool } from "./db.mjs";
 import { target } from "./domains.mjs";
 
 // One sentence for each setting that cannot be right.
@@ -40,6 +40,10 @@ export function settingFaults(env = process.env) {
     );
   return list;
 }
+// Whether email stands still: one has been tried for more than half an hour, and Resend has
+// taken none in that time. Such emails are tried on, so nothing else would tell.
+export const mailStuck = `(exists(select from jobs where sent is null and tries>=5 and coalesce(state,'queued')='queued' and created<now()-interval '30 minutes')
+  and not exists(select from heartbeat where id=${beats.mailAccepted} and at>now()-interval '30 minutes'))`;
 export const saySettings = () => {
   for (const v of settingFaults()) console.error("Relay setting:", v);
 };

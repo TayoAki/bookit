@@ -2,14 +2,16 @@ import { pathToFileURL } from "node:url";
 import { backup } from "./backup.mjs";
 import { brief, pool, tx, one, local, beat, beats } from "./db.mjs";
 import { sweep } from "./jobs.mjs";
+import { askAgain } from "./cards.mjs";
 import { STRANGE } from "./hooks.mjs";
 import { sweepAgreements } from "./agreements.mjs";
 import { announce } from "./announcements.mjs";
-import { remind } from "./emails.mjs";
+import { fresh, remind, stale } from "./emails.mjs";
 import { contact } from "./contacts.mjs";
-import { lacks, missing, OUTDATED, saySettings } from "./checks.mjs";
+import { lacks, mailStuck, missing, OUTDATED, saySettings } from "./checks.mjs";
 import { checkStoreDomains } from "./domains.mjs";
 import { sendTexts } from "./text-send.mjs";
+import { orderOf } from "./texts.mjs";
 import { keepSites } from "./stats.mjs";
 import { movePhotos, tidy } from "./media.mjs";
 import { sweepQuickbooks } from "./quickbooks.mjs";
@@ -32,7 +34,10 @@ import { emailKinds, validEmail } from "../app/emails.js";
 // Emails that are not kept, and what stays of the others: their text without its links,
 // which open a customer's payment page.
 const passing = "(kind is null or kind in ('account','test'))",
-  unlinked = "regexp_replace(body,'https?://[^[:space:]]+','[link]','g')";
+  unlinked = "regexp_replace(body,'https?://[^[:space:]]+','[link]','g')",
+  // A try sets the time of the next one, so an email that is tried counts from its start.
+  expired =
+    "(due<now()-interval '7 days' or (tries between 1 and 5 and created<now()-interval '7 days'))";
 const OFFERS_A_ROUND = 10;
 // Tells the operator, once an hour at most, or once a day with `daily`. `why` is what went
 // wrong this time. It does not make it another alert.
@@ -87,7 +92,7 @@ export async function run() {
   const { bad, strange } = await one(
     pool,
     `select exists(select 1 from failed_hooks where at>now()-interval '5 minutes' and kind not like '%'||$1)
-       or exists(select 1 from jobs where tries>=6 and sent is null and coalesce(state,'queued')='queued') as bad,
+       or exists(select 1 from jobs where tries>=6 and sent is null and coalesce(state,'queued')='queued') or ${mailStuck} as bad,
        exists(select 1 from failed_hooks where at>now()-interval '5 minutes' and kind like '%'||$1) as strange`,
     STRANGE,
   );
@@ -100,13 +105,7 @@ export async function run() {
 
   await beat(pool, beats.worker);
   if (!["relaytest", "relaycoretest"].includes(process.env.PGDATABASE))
-    await backup().catch((e) =>
-      alert(
-        "PostgreSQL backup failed",
-        // What pg_dump said, when it was that.
-        { why: (e.stderr || e.message || e.name).trim().slice(0, 500) },
-      ),
-    );
+    startBackup();
 
   // What customers wait for goes first, then what calls slower services, each with its own
   // time, so that none of them holds up the others for long.
@@ -114,7 +113,8 @@ export async function run() {
     await step("stores", 0, stores),
     await step("booking emails", 0, sendEmails),
     await step("texts", 15000, sendTexts),
-    await step("agreements", 0, () => sweepAgreements()),
+    await step("card payments", 15000, (signal) => askAgain(unsure, signal)),
+    await step("agreements", 15000, sweepAgreements),
     await step("quickbooks", 15000, (signal) => sweepQuickbooks({ signal })),
     await step("store domains", 10000, (signal) =>
       checkStoreDomains({ signal }),
@@ -127,8 +127,29 @@ export async function run() {
   ];
   return went.every(Boolean);
 }
+// A backup goes on beside the rounds: a large one takes hours, and nobody's email waits for
+// it. After a fault the next try is ten minutes later.
+let saving,
+  nextBackup = 0;
+function startBackup() {
+  if (saving || Date.now() < nextBackup) return;
+  saving = backup()
+    .catch((e) => {
+      nextBackup = Date.now() + 600000;
+      return alert(
+        "PostgreSQL backup failed",
+        // What pg_dump said, when it was that.
+        { why: (e.stderr || e.message || e.name).trim().slice(0, 500) },
+      );
+    })
+    .catch((e) => console.error("Worker error", e.code || e.message))
+    .finally(() => (saving = undefined));
+}
+// Orders that wait for an answer from Stripe, as this round found them.
+let unsure = [];
 async function stores() {
   let fault;
+  unsure = [];
   for (const { id } of (await pool.query("select id from spaces")).rows)
     await tx(async (c) => {
       const w = await one(
@@ -137,6 +158,8 @@ async function stores() {
         id,
       );
       if (!w) return;
+      for (const o of w.data.orders)
+        if (o.awaiting) unsure.push({ space: id, id: o.id });
       await sweep(c, w);
       await remind(c, w);
       // An announcement that cannot go on must not undo the reminders before it.
@@ -181,43 +204,88 @@ async function cleanUp() {
   await pool.query(
     "delete from limits where expires<now();delete from sessions where expires<now();delete from tickets where expires<now()",
   );
-  // Relay's own emails are gone after a week. Those to customers, and texts, stay for two years as
+  // Relay's own emails are gone after a week, and one with a code or link to sign in after a day,
+  // as that has run out long before. Those to customers, and texts, stay for two years as
   // the store's record; one that could not leave for a week is given up on.
   await pool.query(
     `delete from jobs where created<now()-interval '2 years'
-       or (${passing} and (sent<now()-interval '7 days' or (sent is null and due<now()-interval '7 days')));
+       or (${passing} and (sent<now()-interval '7 days' or (sent is null and ${expired})))
+       or (sent is null and (kind='account' or kind is null and space is null) and tries<6 and created<now()-interval '1 day');
      update jobs set state='failed',detail='Relay could not send it for a week.',body=${unlinked},html=null
-       where not ${passing} and sent is null and state='queued' and due<now()-interval '7 days';
+       where not ${passing} and sent is null and state='queued' and ${expired};
      delete from texts where created<now()-interval '2 years';
      delete from failed_hooks where at<now()-interval '90 days'`,
   );
 }
+// What Relay sends by itself on its day. It goes after what somebody is waiting for.
+const reminders = [
+  "ready",
+  "tomorrow",
+  "back",
+  "overdue",
+  "finish",
+  "balance",
+  "review",
+  "rain",
+];
+// Whether Resend said no to this one email. Anything else, such as no answer, a fault of its
+// own, too many at once or a refused key, is no fault of the email: it is tried until it goes.
+const refusedLetter = (e) =>
+  e.resendStatus >= 400 &&
+  e.resendStatus < 500 &&
+  ![401, 403, 408, 429].includes(e.resendStatus);
+const EMAIL_TIME = 25000,
+  LANES = 5,
+  UNLUCKY = 20;
+// Whether the last round had more emails than time, so that the next one starts soon.
+let moreEmails;
 async function sendEmails() {
+  moreEmails = false;
   if (delivery()) {
-    // Booking emails go before any store's offers, and one store's offers cannot fill a
-    // round: each store gets a few, and the rest wait for the next. What could not leave
-    // for a week is not sent any more; cleanUp gives up on it.
+    // Booking emails go before reminders, and those before any store's offers. Among each the
+    // stores take turns, and one store's offers cannot fill a round: each store gets a few,
+    // and the rest wait for the next. What could not leave for a week is not sent any more;
+    // cleanUp gives up on it.
     // Once Resend takes no more for now, offers wait and use up none of their tries.
     const offers = {},
-      refused = new Map();
-    let full = false;
-    for (let n = 0; n < 50; n++) {
-      if (n && n % 10 === 0) await beat(pool, beats.worker);
-      const did = await tx(async (c) => {
+      had = {},
+      refused = new Map(),
+      until = Date.now() + EMAIL_TIME;
+    let full = false,
+      // How many in a row had no luck through no fault of their own. After twenty the rest waits
+      // for the next round, and goes at once when Resend is back.
+      unlucky = 0,
+      sent = 0,
+      fault;
+    const next = () =>
+      tx(async (c) => {
         const m = await one(
           c,
           `select j.*,s.data->'settings'->>'name' as store,s.data->'settings'->>'email' as reply,s.emails->>'paused' as paused,s.emails ? 'domain' as domain,
-               exists(select from announcements a where a.space=j.space and a.id=j.announcement and a.state='stopped') as stopped
+               exists(select from announcements a where a.space=j.space and a.id=j.announcement and a.state='stopped') as stopped,
+               exists(select from jobs n where n.space=j.space and n.booking=j.booking and n.kind=j.kind and n.created>j.created and n.state in ('queued','sent')) as newer
              from jobs j left join spaces s on s.id=j.space
              where j.sent is null and j.tries<6 and j.due<=now() and j.due>=now()-interval '7 days' and coalesce(j.state,'queued')='queued'
                and not (j.offer and ($2 or j.space=any($1::uuid[])))
-             order by j.offer,j.due limit 1 for update of j skip locked`,
+             order by j.offer,coalesce(j.kind=any($3::text[]),false),coalesce(($4::jsonb->>j.space::text)::int,0),j.due limit 1 for update of j skip locked`,
           Object.keys(offers).filter((k) => offers[k] >= OFFERS_A_ROUND),
           full,
+          reminders,
+          JSON.stringify(had),
         );
         if (!m) return false;
+        if (m.space) had[m.space] = (had[m.space] || 0) + 1;
         const known = m.kind && (await contact(c, m.space, m.recipient)),
-          before = lastTry(m);
+          before = lastTry(m),
+          w =
+            m.kind &&
+            (m.domain || m.booking) &&
+            (await one(
+              c,
+              `select ${brief} from spaces s where s.id=$1`,
+              m.space,
+            )),
+          o = m.kind && m.booking && (await orderOf(c, m.space, m.booking));
         // Asked again now: things may have changed since it was queued.
         const stop = known?.bounced
           ? "Email to this address bounces."
@@ -233,7 +301,9 @@ async function sendEmails() {
                   : // Resend knows an email it already took for a day.
                     m.offer && before && Date.now() - before.at > 23 * 3600000
                     ? "It may have arrived the first time, so Relay did not send it again."
-                    : "";
+                    : m.kind && m.booking
+                      ? stale(m, w, o)
+                      : "";
         if (stop) {
           await c.query(
             `update jobs set state='blocked',detail=$2,body=${unlinked},html=null where id=$1`,
@@ -241,22 +311,24 @@ async function sendEmails() {
           );
           return true;
         }
+        if (o) {
+          const { body, html } = fresh(m, w, o);
+          if (body !== m.body)
+            await c.query("update jobs set body=$2,html=$3 where id=$1", [
+              m.id,
+              body,
+              html,
+            ]);
+          Object.assign(m, { body, html });
+        }
         if (m.offer) offers[m.space] = (offers[m.space] || 0) + 1;
-        const w =
-            m.kind &&
-            m.domain &&
-            (await one(
-              c,
-              `select ${brief} from spaces s where s.id=$1`,
-              m.space,
-            )),
-          own = !w
-            ? ""
-            : before?.address.endsWith("@" + w.emails.domain?.name)
-              ? before.address
-              : before || refused.has(m.space)
-                ? ""
-                : ownSender(w);
+        const own = !(m.kind && m.domain)
+          ? ""
+          : before?.address.endsWith("@" + w.emails.domain?.name)
+            ? before.address
+            : before || refused.has(m.space)
+              ? ""
+              : ownSender(w);
         let from = own;
         const go = (own) =>
           deliver({
@@ -275,6 +347,11 @@ async function sendEmails() {
                 "<" + process.env.RELAY_ORIGIN + "/list?k=" + known.key + ">",
               "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
             },
+          }).catch((e) => {
+            // A try that got no answer arrived after all, with what was true then.
+            if (!before || e.resendName !== "invalid_idempotent_request")
+              throw e;
+            return null;
           });
         try {
           const id = await go(own).catch(async (e) => {
@@ -292,7 +369,9 @@ async function sendEmails() {
             [m.id, id],
           );
           await beat(c, beats.mailAccepted);
+          unlucky = 0;
         } catch (e) {
+          if (!refusedLetter(e)) unlucky++;
           if (senderRejected(e)) await beat(c, beats.mailRejected);
           if (e.resendStatus === 429) full = true;
           if (m.offer && full)
@@ -301,22 +380,42 @@ async function sendEmails() {
               [m.id, quotaReached(e) ? "1 hour" : "1 minute"],
             );
           else
+            // Only what Resend says no to is given up after six tries.
             await c.query(
-              "update jobs set tries=tries+1,due=now()+interval '1 minute'*power(2,tries),detail=$2 where id=$1",
+              "update jobs set tries=case when $3 then tries+1 else least(tries+1,5) end,due=now()+least(interval '15 minutes',interval '1 minute'*power(2,tries)),detail=$2 where id=$1",
               [
                 m.id,
                 before?.address === from ||
                 (e.resendStatus >= 400 && e.resendStatus < 500)
                   ? m.detail
                   : triedFrom(from),
+                refusedLetter(e),
               ],
             );
         }
         return true;
       });
-      if (!did) break;
-    }
+    // One after the other. When Resend takes its time, a few more go beside each other.
+    const lanes = [],
+      lane = async () => {
+        while (!fault && unlucky < UNLUCKY && Date.now() < until) {
+          const began = Date.now();
+          try {
+            if (!(await next())) return;
+            if (++sent % 10 === 0) await beat(pool, beats.worker);
+          } catch (e) {
+            fault = e;
+          }
+          if (Date.now() - began > 1000 && lanes.length < LANES)
+            lanes.push(lane());
+        }
+      };
+    lanes.push(lane());
+    // The list grows while this goes through it.
+    for (const v of lanes) await v;
+    moreEmails = !fault && unlucky < UNLUCKY && Date.now() >= until;
     for (const v of refused) await refuse(...v);
+    if (fault) throw fault;
   }
 }
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -340,10 +439,16 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
         if (!well && process.argv.includes("--once")) process.exitCode = 1;
       } catch (e) {
         console.error("Worker error", e.code || e.message);
-        if (process.argv.includes("--once")) throw e;
+        if (process.argv.includes("--once")) {
+          await saving;
+          throw e;
+        }
       }
-      if (process.argv.includes("--once")) break;
-      await new Promise((r) => setTimeout(r, 30000));
+      if (process.argv.includes("--once")) {
+        await saving;
+        break;
+      }
+      await new Promise((r) => setTimeout(r, moreEmails ? 1000 : 30000));
     } while (true);
   }
   await pool.end();

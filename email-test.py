@@ -4,7 +4,7 @@ Resend calls to resend-recorder.py on :3199 and blocks every other external fetc
 real email can leave. Checks message shape, and that broken email shows up in /health
 and does not stop the worker. Run through payments-qa.sh (needs the app on :3188).
 """
-import json, os, subprocess, sys, urllib.error, urllib.request, uuid
+import json, os, subprocess, sys, time, urllib.error, urllib.request, uuid
 
 exec(open("qa_helpers.py").read().split("a=new();")[0])  # sql() and friends, as safe.py does
 REC, APP = "http://127.0.0.1:3199", "http://127.0.0.1:3188"
@@ -125,6 +125,80 @@ queue("after", 1)
 worker()
 status, body = health()
 check("/health recovers once an email is accepted again", status == 200 and body.get("email") == "ok", (status, body))
+
+# ------------------------------------------------------------------ Resend is down for hours
+of = lambda tag, what: sql(f"select {what} from jobs where id like '{tag}{RUN}-%'")
+soon = lambda tag: sql(f"update jobs set due=now()-interval '1 minute' where id like '{tag}{RUN}-%' and sent is null")
+sql("update jobs set sent=now() where sent is null; delete from failed_hooks; delete from alert_log")
+rec("/__mode", {"mode": "out", "reset": True})
+queue("hours", 24)
+worker()
+check("while Resend is down a round tries a few and leaves the rest alone", of("hours", "sum(tries)") == "20", of("hours", "sum(tries)"))
+for _ in range(9):
+    soon("hours")
+    sql(f"update jobs set tries=least(tries+3,5) where id like 'hours{RUN}-%'")
+    worker()
+check("they are never given up for that", of("hours", "count(*) filter(where sent is null and tries between 1 and 5)") == "24", of("hours", "string_agg(tries::text,',')"))
+check("and the next try is never far", of("hours", "max(due)<now()+interval '16 minutes'") == "t", of("hours", "max(due)-now()"))
+status, body = health()
+check("a short outage raises no alarm", status == 200, (status, body))
+sql(f"update jobs set created=now()-interval '40 minutes' where id like 'hours{RUN}-%'; update heartbeat set at=now()-interval '40 minutes' where id=2")
+status, body = health()
+check("/health says so after half an hour", status == 503 and body.get("email") == "failing", (status, body))
+rec("/__mode", {"mode": "ok", "reset": True})
+soon("hours")
+worker()
+check("and all of them leave when Resend is back", len(ours("hours")) == 24 and health()[0] == 200, (len(ours("hours")), health()))
+
+rec("/__mode", {"mode": "out", "reset": True})
+queue("old", 2)
+sql(f"update jobs set created=now()-interval '8 days',tries=5,due=now()-interval '1 minute' where id like 'old{RUN}-%'")
+worker()
+worker()
+check("after a week Relay stops trying", of("old", "count(*)") == "0", of("old", "count(*)"))
+
+# ------------------------------------------------------------------ Whose email goes first
+def store(name):
+    return sql(f"insert into spaces(slug,data) values('{name}{RUN}','{{\"settings\":{{\"name\":\"{name}\"}}}}') returning id").splitlines()[0]
+
+
+def letters(space, tag, kind, n, ago, more="tries", value="0"):
+    sql(f"insert into jobs(id,space,recipient,subject,body,kind,state,due,{more}) select '{tag}{RUN}-'||g,'{space}','{tag}{RUN}'||g||'@example.com','{tag}','x','{kind}','queued',now()-interval '{ago} minutes'+g*interval '1 second',{value} from generate_series(1,{n}) g")
+
+
+sql("update jobs set sent=now() where sent is null")
+rec("/__mode", {"mode": "ok", "reset": True})
+busy, quiet = store("busy"), store("quiet")
+letters(busy, "remind", "back", 60, 120)
+letters(busy, "sure", "reserved", 30, 60)
+letters(quiet, "wait", "reserved", 2, 5)
+code, out = worker()
+went = [m["subject"] for m in rec("/__sent")]
+check("a store's two confirmations do not wait for another's thirty", set(went[:4]) == {"sure", "wait"} and went[:4].count("wait") == 2, went[:8])
+check("nor for its sixty reminders, which go last", went[:32].count("remind") == 0 and went.count("remind") == 60, went)
+
+rec("/__mode", {"mode": "slow", "reset": True})
+letters(busy, "slow", "reserved", 50, 5)
+began = time.time()
+code, out = worker()
+check("a Resend that takes a second for each gets several at once", len(ours("slow")) == 50 and time.time() - began < 40, (len(ours("slow")), time.time() - began))
+
+rec("/__mode", {"mode": "ok", "reset": True})
+sql(f"""update spaces set data=data||jsonb_build_object('people','[{{"id":1,"name":"Dana"}}]'::jsonb,'orders',jsonb_build_array(jsonb_build_object('id',1,'c',1,'status','Reserved','lines','[]'::jsonb,'payments','[]'::jsonb,
+          'paid',0,'start',(now()-interval '4 hours')::date,'end',(now()+interval '20 hours')::date))) where id='{quiet}'""")
+letters(quiet, "yesterday", "tomorrow", 1, 5, "tries,created,booking", "2,now()-interval '26 hours',1")
+letters(quiet, "stillgood", "reserved", 1, 5, "tries,created", "2,now()-interval '26 hours'")
+sql(f"insert into jobs(id,recipient,subject,body,tries,created) values('reset{RUN}-1','reset{RUN}@example.com','Reset your password','https://relay.example/#key=x',3,now()-interval '26 hours')")
+rec("/__mode", {"mode": "out"})
+sql(f"update jobs set due=now()+interval '1 hour' where id='reset{RUN}-1'")
+worker()
+rec("/__mode", {"mode": "ok"})
+soon("stillgood")
+worker()
+check("a reminder for a day that is over is not sent", not ours("yesterday") and of("yesterday", "state||': '||detail") == "blocked: It could not go out on its day.", of("yesterday", "state||': '||detail"))
+check("a confirmation is, however late", len(ours("stillgood")) == 1, rec("/__sent"))
+check("and a password link that ran out long ago is forgotten", of("reset", "count(*)") == "0", of("reset", "count(*)"))
+sql(f"delete from jobs where space in ('{busy}','{quiet}'); delete from orders where space='{quiet}'; delete from customers where space='{quiet}'; delete from spaces where id in ('{busy}','{quiet}')")
 
 # ------------------------------------------------------------------ Hosted without email configured
 probe = ("import('./app/health/route.js').then(m => m.GET()).then(async r => "

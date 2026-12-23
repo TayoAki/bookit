@@ -11,6 +11,7 @@ Modes (POST /__mode {"mode": ...}):
   busy     - 429, too many requests at once
   lost     - accept the message, but answer 500, as when the answer gets lost
   slow     - accept it and take a second to say so
+  out      - 503, Resend itself is down
 GET /__sent returns everything accepted, each with its id and idempotency key (key); GET /__log returns every request and status.
 
 /domains (list, create, read, verify, delete) needs the key re_test_domains: any other gets
@@ -150,6 +151,8 @@ class Handler(BaseHTTPRequestHandler):
                 code, out = (200, {"id": id_}) if before == msg else (409, {"name": "invalid_idempotent_request"})
             elif state["mode"] == "reject" or any(d["name"] == host and d["status"] not in WORKING for d in state["domains"]):
                 code, out = 403, {"name": "validation_error", "message": "The sender domain is not verified."}
+            elif state["mode"] == "out":
+                code, out = 503, {"name": "service_unavailable"}
             elif state["mode"] == "invalid":
                 code, out = 422, {"name": "validation_error", "message": "Resend could not accept this email."}
             elif state["mode"] == "quota":

@@ -8,18 +8,24 @@ export const delivery = () =>
   );
 export async function verify(token, host) {
   if (!site() || !token) return false;
-  const response = await fetch(
-    "https://www.google.com/recaptcha/api/siteverify",
-    {
+  let response, v;
+  try {
+    response = await fetch("https://www.google.com/recaptcha/api/siteverify", {
       method: "POST",
       body: new URLSearchParams({
         secret: process.env.RELAY_CAPTCHA_SECRET,
         response: token,
       }),
       signal: AbortSignal.timeout(8000),
-    },
-  );
-  const v = await response.json();
+    });
+    v = await response.json();
+  } catch (e) {
+    console.error("reCAPTCHA did not answer", e.cause?.code || e.name);
+    throw Object.assign(
+      Error("The check for robots is not answering. Try again in a minute."),
+      { status: 503 },
+    );
+  }
   return (
     response.ok &&
     v.success === true &&

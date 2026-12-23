@@ -40,6 +40,8 @@ check("the next visitor still gets in", opened(2) == 404)
 check("and so does the first one at another store", opened(1, "another-" + prefix) != 429)
 check("a made-up address in front of the real one changes nothing",
       guest.post(url + "/pay", json=dict(op="balance", slug=prefix, id=1, key="x"), headers={"X-Forwarded-For": "8.8.8.8, " + ip(1)}).status_code == 429)
+check("nor does a made-up cookie",
+      guest.post(url + "/pay", json=dict(op="balance", slug=prefix, id=1, key="x"), headers={"X-Forwarded-For": ip(1)}, cookies={"relay": "x" * 43}).status_code == 429)
 wrong = lambda n, **kw: call(new(), "login", "/team", ip=ip(n), email="nobody-" + email, password="wrong-password-1", **kw)[0]
 codes = [wrong(10 + n, slug="shop" + str(n)) for n in range(13)]
 check("signing in stays limited for each address, wherever the tries come from", codes == [401] * 12 + [429], codes)
@@ -229,7 +231,7 @@ try:
         check(f"nothing of it is left in the tables of the new features ({speed})", gone and not left, left)
         check("nor a sign-in of its team, but for whoever works somewhere else too", not signs_in(mail) and not signs_in(only) and signs_in(two))
         if speed == "quick":
-            check("a deleted business takes its files in S3 with it", gone and took < 5 and [p.split("?")[0] for p in asked] == ["/files/" + f for f in files] and trash == [], (r.text, took, asked, trash))
+            check("a deleted business takes its files in S3 with it", gone and took < 5 and sorted(p.split("?")[0] for p in asked) == ["/files/" + f for f in files] and trash == [], (r.text, took, asked, trash))
         else:
             check("S3 that hangs does not stop the deletion, and nobody waits longer than nine seconds", gone and 8 < took < 11, (r.text, took))
             check("its files are kept on a list to try again", trash == files, trash)

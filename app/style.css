@@ -218,6 +218,9 @@ details[open] > summary {
 details[open] > * + *:not(summary) {
   margin-top: 14px;
 }
+details > button {
+  white-space: normal;
+}
 
 /* ---------------------------------------------------------------- Buttons and links */
 button,

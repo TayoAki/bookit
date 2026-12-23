@@ -1,11 +1,36 @@
-import { upload } from "./object.mjs";
+import { uploadFile } from "./object.mjs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import fs from "node:fs/promises";
 import path from "node:path";
+// One dump a day in the folder, and each of them once in the bucket, if there is one. Both can
+// take hours. An empty file with this ending stands beside a dump that is not in the bucket
+// yet: the dump itself is good, and is not made again because the bucket did not answer.
+const UNSENT = ".unsent",
+  HOURS = 3600000;
 export async function backup() {
-  const dir = process.env.RELAY_BACKUPS;
-  if (!dir) return;
+  if (!process.env.RELAY_BACKUPS) return;
+  await dump(process.env.RELAY_BACKUPS);
+  if (process.env.RELAY_BACKUP_BUCKET)
+    await copy(process.env.RELAY_BACKUPS, process.env.RELAY_BACKUP_BUCKET);
+}
+async function copy(dir, bucket) {
+  for (const mark of (await fs.readdir(dir)).sort()) {
+    if (!mark.endsWith(UNSENT)) continue;
+    const name = mark.slice(0, -UNSENT.length);
+    await uploadFile(bucket, name, path.join(dir, name)).catch((e) => {
+      // Somebody deleted that dump.
+      if (e.code === "ENOENT") return;
+      throw Error(
+        name +
+          " is in the folder, but could not be copied to the bucket: " +
+          (e.message || e.name),
+      );
+    });
+    await fs.rm(path.join(dir, mark), { force: true });
+  }
+}
+async function dump(dir) {
   const name = path.join(
     dir,
     "relay-" + new Date().toISOString().slice(0, 10) + ".dump",
@@ -36,16 +61,11 @@ export async function backup() {
   try {
     await promisify(execFile)("pg_dump", ["--no-owner", "-Fc", "-f", tmp], {
       env,
+      timeout: 6 * HOURS,
     });
     await fs.chmod(tmp, 0o600);
     if (process.env.RELAY_BACKUP_BUCKET)
-      await upload(
-        process.env.RELAY_BACKUP_BUCKET,
-        path.basename(name),
-        await fs.readFile(tmp),
-        "application/octet-stream",
-        600000, // a whole database takes longer than a picture
-      );
+      await fs.writeFile(name + UNSENT, "", { mode: 0o600 });
     await fs.rename(tmp, name);
   } finally {
     await fs.rm(tmp, { force: true });

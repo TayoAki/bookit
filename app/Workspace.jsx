@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import {
+  awaited,
   HOLD_DAYS,
   firstDue,
   holdMayLapse,
@@ -528,6 +529,15 @@ export function Cards({ d, o, total }) {
               ? "Refresh Stripe status"
               : "Connect or refresh Stripe",
           )}
+        </>
+      ) : o.awaiting ? (
+        <>
+          <p role="status">
+            Relay asked Stripe to{" "}
+            {awaited(o, (v) => "$" + (v / 100).toFixed(2))} and has no answer
+            yet. It keeps asking. Do not do it in Stripe as well.
+          </p>
+          {button("sync", "Ask Stripe now")}
         </>
       ) : o.checkout ? (
         <>

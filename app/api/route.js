@@ -18,10 +18,12 @@ import {
 } from "../../server/db.mjs";
 import {
   sweep,
+  lapses,
   mailInvoices,
   notifyOwners,
   ownerEmails,
 } from "../../server/jobs.mjs";
+import { forAll, idOf, inTurn, look } from "../../server/shelf.mjs";
 import {
   answerFacts,
   clock,
@@ -1179,21 +1181,25 @@ async function visitorDistance(req, zip) {
   need(own || (w.config.published !== false && valid(w)), "Store offline", 404);
   const s = w.settings;
   if (s.accounts === "Browse" && !own)
-    need(
-      await tx(async (c) => {
-        await scope(c, w.id);
-        return one(
-          c,
-          "select cid from visitors join clients using(space,cid) where token=$1 and expires>$2 and enabled=1",
-          hash(req.cookies.get("relay_customer_" + slug)?.value || ""),
-          Date.now(),
-        );
-      }),
-      "Sign in to continue.",
-      400,
-    );
+    need(await knownVisitor(req, slug, w.id), "Sign in to continue.", 400);
   return s.delivery ? farFrom(landOf({ ...w, data: w }), s, zip) : null;
 }
+// Whether this visitor of a store is signed in there. Anybody can make up a cookie.
+const knownVisitor = (req, slug, id) => {
+  const cookie = req.cookies.get("relay_customer_" + slug)?.value;
+  return (
+    !!cookie &&
+    tx(async (c) => {
+      await scope(c, id);
+      return one(
+        c,
+        "select cid from visitors join clients using(space,cid) where token=$1 and expires>$2 and enabled=1",
+        hash(cookie),
+        Date.now(),
+      );
+    })
+  );
+};
 async function handle(req) {
   try {
     const post = req.method === "POST",
@@ -1215,9 +1221,33 @@ async function handle(req) {
         { distance: await visitorDistance(req, b.zip) },
         { headers: { "Cache-Control": "no-store" } },
       );
+    // Whoever only looks neither waits for others nor makes them wait.
+    const slug = shop && req.nextUrl.searchParams.get("store"),
+      looks = !post || ["estimate", "distance"].includes(b.op),
+      wanted = shop
+        ? await idOf(slug)
+        : looks
+          ? (await session(pool, req))?.space
+          : b.workspace;
+    // Google is asked before the store is locked: it can take seconds.
+    b.checkedCaptcha =
+      shop &&
+      b.op === "register" &&
+      !!(
+        await one(
+          pool,
+          "select data->'settings'->'captcha'='true' as asks from spaces where id=$1",
+          wanted,
+        )
+      )?.asks &&
+      (await verify(
+        b.captchaToken,
+        new URL(req.headers.get("origin")).hostname,
+      ));
+    let seen;
     // A number nobody agreed to texts for before: what typedNumber() asks for.
     let typed;
-    const response = await tx(async (c) => {
+    const answer = async (c) => {
       const staffUser = shop ? null : await session(c, req);
       need(shop || staffUser, "Staff access required", 401);
       if (post && !shop) {
@@ -1236,15 +1266,7 @@ async function handle(req) {
         );
         b.crew = staffUser.kind === "Crew";
       }
-      const idForStore = shop
-        ? (
-            await one(
-              c,
-              "select id from spaces where slug=$1",
-              req.nextUrl.searchParams.get("store"),
-            )
-          )?.id
-        : staffUser.space;
+      const idForStore = shop ? wanted : staffUser.space;
       need(idForStore, "Store unavailable", 404);
       // One visitor can fill a store's day only so far. What the store refuses is undone
       // and does not count, so correcting a form uses nothing up.
@@ -1272,11 +1294,14 @@ async function handle(req) {
           staffUser && (await attention(c, idForStore, staffUser.kind)),
         inBooks = staffUser?.kind === "Owner" && (await known(c, idForStore));
       await scope(c, idForStore);
-      const w = await one(
-        c,
-        "select * from spaces where id=$1 for update",
-        idForStore,
-      );
+      const w =
+        seen?.id === idForStore
+          ? seen
+          : await one(
+              c,
+              "select * from spaces where id=$1 for update",
+              idForStore,
+            );
       need(w && !w.suspended, "Workspace suspended", 403);
       const our = words(w.data.settings);
       if (shop && !preview)
@@ -1294,7 +1319,7 @@ async function handle(req) {
       const siteDesign = brand(
         preview ? { ...w, config: { live: w.config.draft } } : w,
       );
-      await sweep(c, w);
+      if (w !== seen) await sweep(c, w);
       // The store's own number for texts, if it has connected one.
       const texts = await row(c, w.id, "texts"),
         visits = shop && counting(w, await row(c, w.id, "visitors"));
@@ -1758,6 +1783,11 @@ async function handle(req) {
           409,
         );
         need(
+          !o?.awaiting,
+          "Relay is waiting for Stripe's answer about this order. Try again in a few minutes.",
+          409,
+        );
+        need(
           !o?.checkout &&
             (!o?.authorization ||
               (b.status !== "Canceled" &&
@@ -1775,13 +1805,6 @@ async function handle(req) {
             409,
           );
       }
-      b.checkedCaptcha = false;
-      if (b.op === "register" && structuredClone(w.data).settings.captcha)
-        b.checkedCaptcha = await verify(
-          b.captchaToken,
-          new URL(req.headers.get("origin")).hostname,
-        );
-
       let d = structuredClone(w.data);
       if (w.plan === "Starter")
         Object.defineProperty(d, "automationsDisabled", { value: true });
@@ -2063,6 +2086,7 @@ async function handle(req) {
                 (o) =>
                   active(o) ||
                   o.checkout ||
+                  o.awaiting ||
                   o.held ||
                   (o.status === "Canceled"
                     ? rainCheck(o, d.today) > 0
@@ -2353,7 +2377,33 @@ async function handle(req) {
                 expiring: await expiring(c, w.id, d),
               },
       );
-    });
+    };
+    const view = async () => {
+      seen = wanted && (await look(wanted));
+      return tx(answer);
+    };
+    // Strangers all see the same.
+    if (
+      shop &&
+      !post &&
+      !req.nextUrl.searchParams.has("preview") &&
+      !(wanted && (await knownVisitor(req, slug, wanted)))
+    )
+      return new Response(
+        await forAll(wanted, async () => ({
+          body: await (await view()).text(),
+          until: lapses(seen.data),
+        })),
+        {
+          headers: {
+            "Content-Type": "application/json",
+            "Cache-Control": "no-store",
+          },
+        },
+      );
+    const response = looks
+      ? await view()
+      : await inTurn(wanted, () => tx(answer), req.signal);
     // The booking stands, whatever becomes of this.
     if (typed && response.status < 400)
       await typedNumber(req, ...typed).catch((e) =>

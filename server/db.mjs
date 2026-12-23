@@ -2,7 +2,17 @@ import pg from "pg";
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { hostName, ours } from "./host.mjs";
-export const pool = (globalThis.relayPool ??= new pg.Pool({
+const connect = (options) => {
+  const p = new pg.Pool(options);
+  // PostgreSQL ends connections when it restarts or its host moves it. An error on one that
+  // nobody listens to ends the whole program; so the pool takes it out and makes a new one.
+  p.on("error", (e) =>
+    console.error("PostgreSQL ended a connection", e.code || e.name),
+  );
+  p.on("connect", (c) => c.on("error", () => {}));
+  return p;
+};
+export const pool = (globalThis.relayPool ??= connect({
   connectionString: process.env.DATABASE_URL,
   ...(process.env.RELAY_RUNTIME === "1"
     ? {
@@ -21,16 +31,19 @@ export const pool = (globalThis.relayPool ??= new pg.Pool({
 }));
 export async function tx(fn) {
   const c = await pool.connect();
+  let lost;
   try {
     await c.query("begin");
     const out = await fn(c);
     await c.query(out?.status >= 400 ? "rollback" : "commit");
     return out;
   } catch (e) {
-    await c.query("rollback");
+    // A connection that is gone cannot roll back, and nobody gets it again. What went wrong
+    // is still the first error.
+    await c.query("rollback").catch((e) => (lost = e));
     throw e;
   } finally {
-    c.release();
+    c.release(lost);
   }
 }
 export async function one(c, sql, ...args) {
@@ -265,10 +278,11 @@ export async function guard(req, b, { shop = false } = {}) {
               .slice(0, 150),
       ...(sensitive
         ? [req.nextUrl.pathname === "/api" ? store : "", own ? cookie : ""]
-        : // One visitor can use up only their own tries, and only at one store.
+        : // One visitor can use up only their own tries, and only at one store. Staff behind
+          // one address each have theirs; a visitor could make up a cookie for every try.
           [
             store || String(b.slug || "").slice(0, 150),
-            cookie || visitorIp(req) || "",
+            (!shop && cookie) || visitorIp(req) || "",
           ]),
     ]),
   );

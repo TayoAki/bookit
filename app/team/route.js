@@ -4,6 +4,7 @@ import { crewsOf } from "../stops";
 import {
   tx,
   one,
+  brief,
   need,
   password,
   session,
@@ -281,9 +282,12 @@ async function handle(req) {
         );
         return start(who, b.space);
       }
+      // Whoever only looks locks nothing and needs little.
       const w = await one(
         c,
-        "select * from spaces where id=$1 for update",
+        op
+          ? "select * from spaces where id=$1 for update"
+          : `select ${brief} from spaces s where s.id=$1`,
         space,
       );
       const rows = async (sql, ...a) => (await c.query(sql, a)).rows,
