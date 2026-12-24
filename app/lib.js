@@ -530,23 +530,26 @@ export const mostOff = (o) =>
   o.status === "Canceled"
     ? 0
     : Math.max(0, total(o) - Math.max(o.paid, o.kept || 0));
-// Takes `cents` off the price for good, from missing pieces first. Returns what of it those got.
-export function takeOff(o, cents) {
+// Takes `cents` off the price for good, from missing pieces first, but no more than `most` from
+// them. Returns what of it those got.
+export function takeOff(o, cents, most = Infinity) {
   const had = spared(o),
-    part = Math.min(cents, broken(o) - had);
+    part = Math.min(cents, broken(o) - had, most);
   o.adjust = (o.adjust || 0) - cents;
   o.spared = had + part;
   return part;
 }
 // The customer does not have to pay again what a refund gave back: the price comes down by it.
-// Of what was paid too much, or on an order that is off, nothing is owed again anyway.
+// Of what was paid too much, or on an order that is off, nothing is owed again anyway. Only what
+// had been paid for missing pieces can have gone back for them. They may still turn up.
 // unwaive() is for a refund that failed: a lower price since then stays, if this refund was
 // what it took. (o.idle: settle in ops.js.)
 export function waive(o, p) {
   if (p.waived != null || p.reversed || ofDeposit(o, p)) return;
   delete p.owed;
-  p.waived = Math.min(-p.amount, mostOff(o));
-  if (p.waived) p.spared = takeOff(o, p.waived);
+  const paid = broken(o) - spared(o) - missingDue(o, o.paid + wentBack(o));
+  p.waived = Math.min(openOf(p), mostOff(o));
+  if (p.waived) p.spared = takeOff(o, p.waived, paid);
 }
 export function unwaive(o, p) {
   const back = Math.min(p.waived || 0, waived(o)),

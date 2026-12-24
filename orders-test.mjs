@@ -437,6 +437,17 @@ assert.deepEqual(
   [...sums(), asks(order()), open()],
   [14200, 12000, 2200, true, 2200],
 );
+// Of one that the price came down by in part it lets go of the rest, which is what the button
+// names, and not of what came up since.
+shop();
+await out({ end: day(4) });
+await pay(44000);
+await repay(22000);
+await extend(3);
+await charge(5000);
+assert.deepEqual([...sums(), givenBack(order())], [38500, 22000, 16500, 11000]);
+await does({ op: "waive" });
+assert.deepEqual([...sums(), asks(order())], [27500, 22000, 5500, true]);
 // Where the store has to decide about a refund, an email that waited says nothing of it.
 shop();
 await out();
@@ -486,6 +497,19 @@ await repay(11000, false);
 assert.deepEqual([...sums(), tax(order())], [11000, 11000, 0, 1000]);
 await to("Returned", { missing: missing(2) });
 assert.deepEqual([...sums(), tax(order())], [15000, 11000, 4000, 1000]);
+// Nor is it asked for again when a piece turns up that was missing when the money went back. Nobody
+// had paid for that piece, or only for a part of it, so that was no more than the part back.
+for (const some of [0, 3000]) {
+  shop();
+  await out();
+  await pay(22000);
+  await to("Returned", { missing: missing(1, 8000) });
+  if (some) await pay(some);
+  await repay(5000, false);
+  assert.deepEqual(sums(), [25000, 17000 + some, 8000 - some]);
+  await count(0);
+  assert.deepEqual(sums(), [17000 + some, 17000 + some, 0]);
+}
 // A wrong count that is put right before its email left: they hear nothing of it. Before the
 // one about the return left, that one has the right count.
 const told = () =>
