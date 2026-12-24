@@ -596,6 +596,10 @@ export function ModuleForm({
             and your email about it say so, and you decide.
           </small>
           {check(`Stack with ${our.person} discount`, "stack")}
+          <small>
+            Both come off the full price. The code pays for no more than the
+            other discount leaves of its {our.things}.
+          </small>
           {select("Eligible items", "scope", [
             "All products",
             "Specific products",

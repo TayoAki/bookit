@@ -10,6 +10,7 @@ import {
   missingCharge,
   returnable,
   spared,
+  subtotal,
   tax,
   total,
   waived,
@@ -179,6 +180,10 @@ export function after({ was, made, r, id, mails, then, say }) {
       if (!waived(o0) && !o0.kept && total(o) - total(o0) !== more)
         say("owes", `the total ${total(o0)} -> ${total(o)}, pieces ${more}`);
     }
+    // Something more on it makes it no cheaper, but for an item without tax. (A percentage of
+    // each is rounded to the cent.)
+    if (made.more && subtotal(o) - o.discount < subtotal(o0) - o0.discount - 1)
+      say("more", `${made.say} makes the order cheaper`);
     // The same change costs the same as before the store changed its settings.
     if (made.b && !made.renewed && then) {
       const answers = readAnswers(then.settings, made.b, [], {

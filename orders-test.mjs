@@ -13,11 +13,13 @@ import {
   firstDue,
   full,
   givenBack,
+  subtotal,
   tax,
   terms,
   total,
 } from "./app/lib.js";
 import { compare, deliver, dice } from "./books-life.mjs";
+import { priceOrder } from "./app/ops.js";
 import { after, moment, tries } from "./orders/rules.mjs";
 import { begin, form, offered, steps } from "./orders/steps.mjs";
 import {
@@ -196,6 +198,12 @@ const day = (n) => date(n, "2027-03-01"),
   out = async (more) => {
     await book(more);
     await to("Out");
+  },
+  // Makes the order one from before a coupon paid for no more than the discount of its customer
+  // leaves (cuts in ops.js).
+  older = async () => {
+    delete order().coupon.capped;
+    await save();
   };
 // A kept deposit went back: Relay asks for the rental, and "Nothing is left" is not said.
 secured(25000);
@@ -536,26 +544,193 @@ assert.deepEqual(told(), [
   ["missing", "USD 100.00"],
   ["missing", undefined],
 ]);
-// One more of an item can make an order cheaper: with a customer's discount beside a coupon that
-// is worth more than the items, or with an item without tax. Taking it off again leaves what was
-// there, also what a refund took off the price for good.
+// A coupon beside a customer's discount in percent: both come off the full price, but the coupon
+// pays for no more than the discount leaves of the items. So however many there are, the rest
+// costs the same until the coupon is used up.
 const fixed = (value) => ({
-  ...seats,
-  name: "FIX",
-  kind: "Fixed",
-  value,
-  scope: "All products",
-  ids: [],
-  stack: true,
-});
+    ...seats,
+    name: "FIX",
+    kind: "Fixed",
+    value,
+    scope: "All products",
+    ids: [],
+    stack: true,
+  }),
+  setup = { lines: chairs(1), fee: 5000, feeName: "Setup", code: "FIX" },
+  costs = async (pairs) => {
+    for (const [lines, off, all] of pairs) {
+      await save({ lines });
+      assert.deepEqual([order().discount, total(order())], [off, all]);
+    }
+  };
+shop({}, { coupons: [fixed(6000)] });
+await book({ ...setup, pct: 1000 });
+assert.equal(total(order()), 4950);
+await costs([
+  [chairs(2), 4100 + 400, 4950],
+  [chairs(3), 1100 + 5400, 4950],
+  [chairs(4), 1300 + 6000, 6270],
+  [[...chairs(1), { id: 2, qty: 1 }], 1700 + 6000, 10230],
+  [chairs(1), 700 + 1800, 4950],
+]);
+// The same with the discount on the customer's record, and with one by hand as an amount, which
+// is not off anything in particular.
+data().people[0].discount = 1000;
+await save({ code: "", pct: 0, today: true });
+assert.equal(total(order()), 6930);
+await save({ code: "FIX" });
+await costs([[chairs(2), 900 + 3600, 4950]]);
+await save({ fixedMode: true, fixed: 1000 });
+await costs([
+  [chairs(2), 1000 + 4000, 4400],
+  [chairs(4), 1000 + 6000, 6600],
+]);
+await save({ fixed: 9000 });
+await costs([[chairs(1), 7000, 0]]);
+// In percent both come off the full price as before, down to nothing.
+shop({}, { coupons: [{ ...fixed(2000), kind: "Percentage" }] });
+await book({ ...setup, lines: chairs(10), fee: 0, pct: 1000 });
+assert.deepEqual([order().discount, total(order())], [6000, 15400]);
+await save({ pct: 9000 });
+assert.deepEqual([order().discount, total(order())], [20000, 0]);
+// An order that was booked before keeps its price, whatever is saved on it. Today's prices, a
+// new code and another customer go by the new rule.
+shop({}, { coupons: [fixed(6000)] });
+await book({ ...setup, pct: 1000 });
+await older();
+for (const [more, all] of [
+  [{}, 4730],
+  [{ note: "Ring the bell" }, 4730],
+  [{ lines: chairs(2) }, 4510],
+  [{ lines: chairs(1) }, 4730],
+  [{ today: true }, 4950],
+  [{}, 4950],
+]) {
+  await save(more);
+  assert.equal(total(order()), all);
+}
+for (const more of [{ c: 2 }, { code: "" }]) {
+  delete order().coupon.capped;
+  await save({ c: 1 });
+  assert.equal(total(order()), 4730);
+  await save(more);
+  await save({ code: "FIX" });
+  assert.equal(total(order()), 4950);
+  await save({ c: 1 });
+}
+// Nor does it change when it stays out longer.
+for (const [make, two, three] of [
+  [() => {}, 4950, 4950],
+  [older, 4730, 4620],
+]) {
+  shop({}, { coupons: [fixed(6000)] });
+  await book({ ...setup, pct: 1000 });
+  await make();
+  await to("Out");
+  assert.equal(total(order()), two);
+  await extend(3);
+  assert.equal(total(order()), three);
+  await extend(2);
+  assert.equal(total(order()), two);
+}
+// Something more never makes an order cheaper before tax, whatever its discounts are. And only
+// where the two took off more than the items cost does it come to more than it did.
+{
+  const d = dice(77),
+    worth = (o) => subtotal(o) - o.discount;
+  shop({}, {});
+  for (let n = 0; n < 4000; n++) {
+    const kind = d.pick(["Fixed", "Fixed", "Percentage"]),
+      scope = d.pick(["All products", "Specific products"]),
+      items = data().products.map((p) => ({
+        ...p,
+        rate: d.int(1, 30000),
+        noDiscount: d.chance() < 0.2,
+      })),
+      v = {
+        ...fixed(d.int(1, kind === "Fixed" ? 60000 : 10000)),
+        kind,
+        scope,
+        ids: d.pick([[1], [2], [1, 3]]),
+      },
+      base = {
+        c: 1,
+        code: "FIX",
+        start: day(0),
+        end: day(d.int(1, 4)),
+        lines: d
+          .pick([[1], [1, 2], [1, 2, 3]])
+          .map((id) => ({ id, qty: d.int(1, 9) })),
+        fee: d.pick([0, d.int(1, 20000)]),
+        feeName: "Setup",
+        ...d.pick([
+          { pct: d.int(1, 10000) },
+          { pct: 0 },
+          { fixedMode: true, fixed: d.int(1, 50000) },
+        ]),
+      },
+      price = (more, was) => {
+        const r = structuredClone({ ...base, ...more });
+        r.lines = r.lines.map((l) => ({ ...terms(items[l.id - 1]), ...l }));
+        priceOrder(
+          {
+            ...data(),
+            products: items,
+            coupons: [v],
+            people: [{ id: 1, discount: base.pct === 0 ? 1500 : 0 }],
+          },
+          r,
+          false,
+          was,
+        );
+        return r;
+      };
+    let now;
+    try {
+      now = price();
+    } catch (e) {
+      assert.match(e.message, /No eligible items/);
+      continue;
+    }
+    const at = d.int(0, base.lines.length - 1),
+      more = price(
+        d.pick([
+          {
+            lines: base.lines.map((l, i) =>
+              i === at ? { ...l, qty: l.qty + d.int(1, 5) } : l,
+            ),
+          },
+          { fee: base.fee + d.int(1, 9999) },
+        ]),
+      ),
+      // As it was before.
+      old = price({}, { ...now, coupon: { ...now.coupon, capped: undefined } }),
+      say = JSON.stringify([v, base, items.map((p) => [p.rate, p.noDiscount])]);
+    // A percentage of each is rounded to the cent.
+    assert.ok(worth(more) >= worth(now) - (kind === "Fixed" ? 0 : 1), say);
+    assert.ok(worth(now) >= worth(old) && worth(old) >= 0, say);
+    const its = now.lines.filter(
+        (l) =>
+          !l.noDiscount && (scope === "All products" || v.ids.includes(l.id)),
+      ),
+      cost = subtotal({ ...now, lines: its, fee: 0 }),
+      cut = base.fixedMode ? 0 : base.pct || 1500,
+      asked = kind === "Fixed" ? v.value : (cost * v.value) / 10000;
+    if (asked + (cost * cut) / 10000 < cost - 1)
+      assert.equal(now.discount, old.discount, say);
+  }
+}
+// One more of an item can make an order cheaper: with a coupon from before beside a customer's
+// discount, or with an item without tax. Taking it off again leaves what was there, also what a
+// refund took off the price for good.
 for (const [exempt, pct, all, more] of [
   [false, 1000, 4730, 4510],
   [true, 0, 5357, 5278],
 ]) {
   shop({}, { coupons: [fixed(exempt ? 4000 : 6000)] });
   data().products[0].exempt = exempt;
-  const booked = { lines: chairs(1), fee: 5000, feeName: "Setup", code: "FIX" };
-  await book({ ...booked, pct });
+  await book({ ...setup, pct });
+  await older();
   assert.equal(total(order()), all);
   await save({ lines: chairs(2) });
   assert.equal(total(order()), more);
@@ -621,11 +796,7 @@ for (const [exempt, pct, all, more] of [
 // was given back on top of that stays off.
 const delivery = { fee: 10000, feeName: "Delivery", delivery: true };
 for (const [booked, change, asked, ...gifts] of [
-  [
-    { lines: chairs(1), fee: 5000, feeName: "Setup", code: "FIX", pct: 1000 },
-    () => ({ lines: chairs(2) }),
-    220,
-  ],
+  [{ ...setup, pct: 1000 }, () => ({ lines: chairs(2) }), 220],
   [
     { code: "FIX" },
     () => ((data().coupons[0].value = 15000), { today: true }),
@@ -649,6 +820,7 @@ for (const [booked, change, asked, ...gifts] of [
   for (const gift of [0, ...gifts]) {
     shop({}, { coupons: [fixed(6000)] });
     await book(booked);
+    if (booked.pct) await older();
     const all = total(order());
     await pay(all);
     const more = change(),

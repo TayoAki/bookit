@@ -146,12 +146,17 @@ export function codeGone(d, o) {
 const inGroups = (d, v, id) =>
   d.groups.some((g) => v.ids.includes(g.id) && g.ids.includes(id));
 // What is taken off an order: for its customer or by hand, and with the coupon `v`. `most` is
-// all that anything can be taken off. A charge that came later is no part of it.
+// all that anything can be taken off. A charge that came later is no part of it. Both are worked
+// out from the full price, but the coupon pays for no more than the discount in percent leaves of
+// its items. Otherwise an item that it pays for would make the rest of the order cheaper. One
+// from before (without `capped`) did, and an order that was booked with it keeps that.
 function cuts(d, r, v, publicOrder) {
   const lines = r.lines.filter((l) => !l.noDiscount),
     extras = r.extras?.filter((l) => !l.after),
     most = subtotal({ ...r, lines, extras }),
     pct = publicOrder ? 0 : amount(r.pct, 10000),
+    byHand = !publicOrder && r.fixedMode,
+    share = (sum) => Math.round((sum * (pct || r.off || 0)) / 10000),
     eligible = !v
       ? []
       : lines.filter(
@@ -166,14 +171,11 @@ function cuts(d, r, v, publicOrder) {
   return {
     most,
     eligible,
-    customer:
-      !publicOrder && r.fixedMode
-        ? Math.min(most, amount(r.fixed))
-        : Math.round((most * (pct || r.off || 0)) / 10000),
+    customer: byHand ? Math.min(most, amount(r.fixed)) : share(most),
     coupon: !v
       ? 0
       : Math.min(
-          base,
+          base - (v.capped && !byHand ? share(most) - share(most - base) : 0),
           v.kind === "Percentage"
             ? Math.round((base * v.value) / 10000)
             : v.value,
@@ -208,7 +210,7 @@ export function priceOrder(d, r, publicOrder, was, saved = was) {
   const now = r.code ? d.coupons.find((v) => v.name === r.code) : undefined,
     again = !!r.code && same?.code === r.code,
     had = again && same.status !== "Draft",
-    v = (again && same.coupon) || now,
+    v = again ? same.coupon || now : now && { ...now, capped: true },
     // The holds() below say it beside the code on the page of the store.
     holds = (ok, msg) => check(ok, msg, { coupon: true });
   if (r.code) holds(had ? v : now?.enabled, "Coupon not active.");
@@ -974,8 +976,8 @@ function onlyMore(o, r) {
 // is paid, and does not come off a second time. What is left of it stays off as before. `most`
 // of it can have been for what changes, and what was off pieces that are found goes with them.
 //
-// Something more on an order can make it cheaper: with a customer's discount beside a coupon
-// that is worth more than the items, or with an item without tax. No refund was for that. What
+// Something more on an order can make it cheaper: an item without tax, or one that a coupon from
+// before pays for beside a customer's discount (cuts above). No refund was for that. What
 // it used up of one all the same is kept in `idle`, and comes off again when the price of the
 // rental rises, unless something else on the order cost less in between. It only counts while the
 // order is paid for: with more to pay than that, nothing had to be used up. A refund that is

@@ -319,6 +319,10 @@ export const steps = {
         say: `Edit order, ${what} ${JSON.stringify(more).slice(0, 90)}`,
         may: prices,
         renewed,
+        more:
+          what === "a new item" ||
+          (what === "how many" &&
+            more.lines.every((l, i) => l.qty >= o.lines[i].qty)),
         b,
         send: () => staff(b),
       };
