@@ -105,7 +105,7 @@ import KeepCart, { useKeptCart } from "./KeepCart";
 import { SignupForm, SignupPopup } from "./Signup";
 import { offersText, validEmail } from "./emails";
 import { heading, ownHeading, words, worded } from "./words";
-import { Currency, Words } from "./useWords";
+import { Currency, Words, useSign } from "./useWords";
 import WordSettings from "./Words";
 import Standing, { Closed } from "./Standing";
 import { CustomerPaper, PaperHead, Printed } from "./Paper";
@@ -5143,11 +5143,12 @@ export default function App({ shop: own }) {
   );
 }
 function ExtraLines({ rows, update }) {
-  const add = (section) =>
-    update([
-      ...rows,
-      { section, name: "", qty: 1, amount: 0, key: crypto.randomUUID() },
-    ]);
+  const sign = useSign(),
+    add = (section) =>
+      update([
+        ...rows,
+        { section, name: "", qty: 1, amount: 0, key: crypto.randomUUID() },
+      ]);
   return (
     <>
       <div className="row">

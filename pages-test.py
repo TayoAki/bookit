@@ -243,6 +243,8 @@ v = see("account")
 check("a new account starts with the name and email from the cart", v.get("known") == ["Gwen Hale", "new-kay-" + prefix + "@example.com"], why("account"))
 check("confirming it is one password and one button that says so", v.get("fields") == 1 and v["buttons"] == ["Confirm my account"] and "Confirm your account at Pages Co" in v["text"] and "Keep it clean" not in v["text"] and "code" not in v["text"].lower(), why("account"))
 check("in the tab the email opened, the cart is there with their name, and the first tab still has it too", v.get("cart") == ["1", "Gwen Hale"] and "(1)" in v["here"], why("account"))
+v = see("line")
+check("staff add a line and a section of their own to an order", [v[0], float(v[1]), v[2]] == ["Stairs", 12.5, 1] and "Unit amount ($)" in v[3] if isinstance(v, list) else False, why("line"))
 v = see("typed")
 check("a dialog with nothing typed closes at once, and Back stays on the page", v.get("free") == 0 and v["none"] == 0 and v["where"] == "#Orders", why("typed"))
 check("Escape, a click beside it, Back and its button ask before what was typed is thrown away",

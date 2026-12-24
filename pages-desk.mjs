@@ -84,6 +84,28 @@ export default async function desk(tools) {
     };
   });
 
+  await step("line", async () => {
+    await open("Orders");
+    await button("New order").click();
+    await dialog.getByLabel("Notes").waitFor();
+    await dialog.locator("details").evaluateAll((all) => {
+      for (const v of all) v.open = true;
+    });
+    await dialog.getByRole("button", { name: "+ Charge" }).click();
+    await dialog.getByLabel("Charge title").fill("Stairs");
+    await dialog.getByLabel(/^Unit amount/).fill("12.50");
+    await dialog.getByRole("button", { name: "+ Section" }).click();
+    const lines = [
+      await dialog.getByLabel("Charge title").inputValue(),
+      await dialog.getByLabel(/^Unit amount/).inputValue(),
+      await dialog.getByLabel("Section title").count(),
+      await dialog.innerText(),
+    ];
+    await answer(true, escape);
+    asked.splice(0);
+    return lines;
+  });
+
   await step("meanwhile", async () => {
     // Something else was saved: this goes through by itself.
     await fresh("Coupons", "coupon");
