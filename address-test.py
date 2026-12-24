@@ -330,6 +330,15 @@ def costs(s, who, **kw):
     return tuple(order(r.json()["receipt"])[k] for k in ("discount", "tax", "deposit"))
 
 
+def elsewhere(**p):
+    """What the form of a customer says about an account on another record of the same person:
+    that record, and whether the account's address was confirmed."""
+    js = "import { accountElsewhere } from './app/find.js'; let s = ''; for await (const v of process.stdin) s += v; const { d, p } = JSON.parse(s), v = accountElsewhere(d, p); console.log('=>' + JSON.stringify(v ? [v.on.id, v.proven] : null))"
+    r = subprocess.run(["node", "--no-warnings", "--input-type=module", "-e", js], input=json.dumps(dict(d=get(a, "/api"), p=p)), capture_output=True, text=True)
+    assert "=>" in r.stdout, r.stderr[-600:]
+    return json.loads(r.stdout.split("=>")[-1])
+
+
 settings(verify=True, taxRate="10")
 AGREED = "agreed" + email
 add(AGREED, "Ann Agreed (PTA)", discount=1000, address="1 Bay St")
@@ -345,6 +354,16 @@ r = send(ann, "estimate", lines=[line("Chair", 10)], start=day(60), end=day(61),
 check("and what they book there costs 10% less, also beside a coupon", costs(ann, AGREED)[0] == 200 and r.ok and r.json() == {"discount": 2000}, r.text)
 owner("customer", id=got["id"], name="Ann Agreed (PTA)", email=AGREED, phone="1", discount=2000)
 check("a change of it counts at once", me(ann)["discount"] == 2000 and costs(ann, AGREED)[0] == 400, me(ann))
+send(ann, "profile", name="Ann A", phone="2", address="2 Bay St", discount=9000, customerTax=0, depositPolicy="No deposit")
+now_ = people(AGREED)[0]
+check("they can change their name, phone and address there, and not what was agreed", [now_[k] for k in ("name", "phone", "address", "discount", "customerTax", "depositPolicy")] == ["Ann A", "2", "2 Bay St", 2000, None, "Default"], now_)
+# A discount that the owner gives later has to go on that record.
+other_ = people(AGREED)[1]
+owner("customer", id=other_["id"], name="Pat", email=AGREED, phone="1", discount=5000)
+check("a discount on another record of theirs does not count", me(ann)["discount"] == 2000, me(ann))
+check("and the form of that record says which one has the account", elsewhere(**people(AGREED)[1]) == [got["id"], True], elsewhere(**people(AGREED)[1]))
+check("as does the form of a new customer once that address is typed", elsewhere(email=AGREED.upper()) == [got["id"], True])
+check("but not the form of the record itself, nor of somebody without an account", (elsewhere(**now_), elsewhere(email="nobody" + email), elsewhere()) == (None, None, None))
 for who, name, own, want in (
     ("school", "a tax rate of their own, also none", dict(customerTax=0), (0, 0, 0)),
     ("firm2", "a deposit of their own", dict(depositPolicy="Fixed amount", customerAmount=50), (0, 10, 5000)),
@@ -370,6 +389,8 @@ add("unshown" + email, "Una Unshown", discount=1000)
 s = new()
 assert send(s, "register", email="unshown" + email, name="Pat", password=pw, consent="on").ok
 check("whoever only typed the address gets none of it, and does not learn of it", (me(s)["discount"], me(s)["name"], costs(s, "unshown" + email)[0]) == (0, "Pat", 0) and "Una" not in s.get(url + path).text, me(s))
+una = people("unshown" + email)
+check("the store reads that nobody confirmed the address of that account", elsewhere(**una[0]) == [una[1]["id"], False], elsewhere(**una[0]))
 
 print(f"{sum(results)} passed, {len(results) - sum(results)} failed")
 sys.exit(0 if all(results) else 1)

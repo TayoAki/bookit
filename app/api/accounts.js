@@ -623,7 +623,8 @@ export async function accounts(db, d, req, slug) {
         ),
       clients: (
         await run(
-          "SELECT customer cid,login,email,enabled,label,accepted FROM clients JOIN membership ON login=clients.cid",
+          "SELECT customer cid,login,email,enabled,label,accepted,COALESCE(proven,?) proven FROM clients JOIN membership ON login=clients.cid",
+          !!d.settings.verify,
         )
       ).rows,
     }),

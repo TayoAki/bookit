@@ -2,6 +2,7 @@
 // from customerValues(), which treats records with one email as one person.
 import { useMemo, useState } from "react";
 import { customerValues } from "./figures";
+import { accountElsewhere } from "./find";
 import { rainCheck } from "./lib";
 import { quoteText } from "./quotes";
 import { useWords } from "./useWords";
@@ -59,6 +60,23 @@ export function CustomerValue({ v, money }) {
         </>
       )}
       {v.ids.length > 1 && <small>Includes {others(v)}.</small>}
+    </div>
+  );
+}
+// Beside the discount in a customer's form: which record it has to be on for their account.
+export function OtherRecord({ d, p, open }) {
+  const { on, proven } = accountElsewhere(d, p) || {};
+  if (!on) return null;
+  return (
+    <div className="payNote warnNote" role="status">
+      <span>
+        {proven
+          ? `Their account is on another record, “${on.name}”. In your store the discount, tax rate and deposit of that record count, not the ones here.`
+          : `An account with this email is on another record, “${on.name}”. Nobody has confirmed that the address is theirs. What you enter here does not count for that account.`}
+      </span>
+      <button type="button" onClick={() => open(on)}>
+        Open that record
+      </button>
     </div>
   );
 }

@@ -9,6 +9,7 @@ import {
   customerSheet,
   CustomerValue,
   OrderHistory,
+  OtherRecord,
   others,
 } from "./Customers";
 import { counted, customerValues, moneyByDay } from "./figures";
@@ -1534,7 +1535,13 @@ export default function App({ shop: own }) {
           required={shop}
           readOnly={shop && !!d.profile}
           defaultValue={shop ? d.profile?.email || cart.email : x.email}
-          onInput={shop ? (e) => inCart({ email: e.target.value }) : undefined}
+          onInput={
+            shop
+              ? (e) => inCart({ email: e.target.value })
+              : m === "Customer"
+                ? (e) => patch({ typedEmail: e.target.value })
+                : undefined
+          }
         />
       </label>
     ),
@@ -3569,6 +3576,11 @@ export default function App({ shop: own }) {
           {worth && <CustomerValue v={worth} money={money} />}
           {customerFields}
           <CustomerTerms person={x} home={d.workspace.country} />
+          <OtherRecord
+            d={d}
+            p={{ id: x.id, email: x.typedEmail ?? x.email, same: x.same }}
+            open={person}
+          />
           <label>
             {our.Person} discount (%)
             <input

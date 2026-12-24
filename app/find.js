@@ -134,6 +134,19 @@ export function everybody(d) {
     return [...all.values()].sort((a, b) => a.name.localeCompare(b.name));
   });
 }
+// The account of this person when it opens another of their records than `p`, as {on, proven}.
+// What the store agrees with them counts there. Only an owner's page knows the accounts.
+export function accountElsewhere(d, p) {
+  if ((d.settings.accounts || "Off") === "Off") return;
+  const key = personKey(p),
+    ids = new Set(
+      d.people.filter((v) => personKey(v) === key).map((v) => v.id),
+    ),
+    found = d.clients.filter((c) => c.enabled && ids.has(c.cid)),
+    it = found.find((c) => c.email === key) || found[0];
+  if (!it || d.clients.some((c) => c.enabled && c.cid === p.id)) return;
+  return { on: d.people.find((v) => v.id === it.cid), proven: it.proven };
+}
 // Documents have a number of their own beside the one of their order.
 export function findDocuments(q) {
   const test = asked(q);
