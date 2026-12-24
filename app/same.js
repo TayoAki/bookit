@@ -157,7 +157,7 @@ const called = worded((our) => {
     "the payments": "paid payments held holding kept",
     "the status": "status handoffs quote agreement declined",
     "what came back": "missing counted",
-    "the price": "rate basis plan template ruleset unit adjust stay",
+    "the price": "rate basis plan template ruleset unit adjust spared stay",
     "the amount": "value minimum kind",
     "the stock": "stock lots",
     "the photos": "photos photo art",

@@ -427,8 +427,23 @@ export const units = (l, o) =>
       : l.basis === "Weekly"
         ? Math.ceil(billDays(o) / 7)
         : billDays(o);
-export const lineTotal = (l, o) =>
-  l.plan ? charge(l, o) : units(l, o) * l.rate * l.qty;
+// An order whose price stayed when its end moved is charged as if it still had the first one:
+// o.stay is {for, by}, how many minutes it is charged for and how many more than it lasts
+// that is, below zero for fewer (carryPrice in ops.js).
+export function charged(o) {
+  if (!o.stay?.for) return o;
+  const end = shiftStamp(stamp(o.end, o.timed && o.toTime), o.stay.by);
+  return {
+    ...o,
+    end: end.slice(0, 10),
+    ...(o.timed && { toTime: end.slice(11) }),
+    stay: undefined,
+  };
+}
+export const lineTotal = (l, o) => {
+  const r = charged(o);
+  return l.plan ? charge(l, r) : units(l, r) * l.rate * l.qty;
+};
 export const subtotal = (o) =>
   Number(o.fee || 0) +
   (o.extras || []).reduce((s, l) => s + l.qty * l.amount, 0) +
@@ -440,37 +455,51 @@ export const missingCharge = (o) =>
 // Money owed on top of the rental, outside discounts and tax: missing pieces, and o.kept, a
 // security deposit the owner kept (captured), which was paid the moment it was captured.
 // The part of that deposit that pays for missing pieces (o.covered) counts once.
-const broken = (o) => missingCharge(o) - (o.covered || 0),
-  added = (o) => (o.kept || 0) + broken(o) - spared(o);
-// What came off the price for good after a refund (waive below). The rest of o.adjust is what
-// an order kept of its price at another end (o.stay, carryPrice in ops.js).
-export const waived = (o) => Math.max(0, (o.stay?.by || 0) - (o.adjust || 0));
+export const broken = (o) => missingCharge(o) - (o.covered || 0);
+const added = (o) => (o.kept || 0) + broken(o) - spared(o),
+  // Orders from before o.stay was in minutes have the money there, which is in o.adjust too.
+  stayed = (o) => (o.stay?.price ? o.stay.by : 0);
+// What came off the price for good (waive below): o.adjust, below zero. Only an order from
+// before has more in it.
+export const waived = (o) => Math.max(0, stayed(o) - (o.adjust || 0));
 // What of that came off the missing pieces. Money pays the rental first and them last, so it
-// goes back the other way round, and the tax, which they do not carry, stays.
-export const spared = (o) => Math.min(waived(o), broken(o));
+// goes back the other way round, and the tax, which they do not carry, stays. Which it was is
+// written down when it comes off (o.spared): a piece that is missed later has no part in it.
+export const spared = (o) =>
+  Math.min(o.spared ?? waived(o), waived(o), broken(o));
 // What of the charge for them nobody paid yet: as much as a held deposit is there to pay for.
 export const missingDue = (o) =>
   Math.max(0, Math.min(broken(o) - spared(o), total(o) - o.paid));
-// Puts a kept deposit toward the charge for missing pieces, as far as that is unpaid.
-// Called whenever either of them changes.
-export function cover(o) {
-  const most = Math.min(o.kept || 0, missingCharge(o));
-  o.covered = Math.min(o.covered || 0, most);
-  o.covered += Math.max(0, Math.min(total(o) - o.paid, most - o.covered));
+// Puts a kept deposit toward the charge for missing pieces, as far as that is unpaid and by no
+// more than `most`: what was kept just now, or what a count just added.
+export function cover(o, most = Infinity) {
+  const kept = o.kept || 0;
+  o.covered = Math.min(o.covered || 0, kept, missingCharge(o));
+  o.covered += Math.max(0, Math.min(most, kept - o.covered, missingDue(o)));
 }
-// What the store gave back since the last payment came in. A refund that failed later
-// changed nothing, one that was waived lowered the price, and of one with `owed` the store
-// said that the customer pays it again.
-export const givenBack = (o) =>
+// Whether `p` (a row of o.payments) is a deposit that was kept, or money that went back from
+// one: the bill goes up and down with it, and nothing about it is left to say.
+const ofDeposit = (o, p) =>
+  !!p.pi && o.payments.some((v) => v.deposit && v.pi === p.pi);
+// The refunds since the last payment came in of which the store did not say whether the
+// customer has to pay that again. One with `waived` came off the price, as far as there was
+// anything to take off, one with `owed` is left to pay, and one that failed changed nothing.
+export const openRefunds = (o) =>
   (o.payments || []).reduce(
-    (n, p) =>
-      p.reversed || p.waived || p.owed || p.note === "Refund failed"
-        ? n
+    (list, p) =>
+      p.reversed ||
+      p.owed ||
+      p.waived != null ||
+      p.note === "Refund failed" ||
+      ofDeposit(o, p)
+        ? list
         : p.amount > 0
-          ? 0
-          : n - p.amount,
-    0,
+          ? []
+          : [...list, p],
+    [],
   );
+export const givenBack = (o) =>
+  openRefunds(o).reduce((n, p) => n - p.amount, 0);
 // Whether Relay may ask the customer for the balance by itself. A refund leaves the price as
 // it was, so what was given back is open again on every screen. But unless the store said
 // that it is owed again, it may be a gift, or the store is about to lower the price or to
@@ -479,29 +508,60 @@ export const asks = (o) => total(o) - o.paid > givenBack(o);
 // The most that can come off the price of an order: what is left to pay, without a deposit
 // that was kept.
 export const mostOff = (o) =>
-  Math.max(0, Math.min(openBalance(o), total(o) - (o.kept || 0)));
-// The customer does not have to pay again what a refund (a row of o.payments) gave back: the
-// price comes down by it, and the tax in it too. Of a kept deposit nothing is owed again
-// anyway, and neither of what was paid too much, or on an order that is off. unwaive() is for
-// a refund that failed: a lower price since then stays, if this refund was what it took.
+  o.status === "Canceled"
+    ? 0
+    : Math.max(0, total(o) - Math.max(o.paid, o.kept || 0));
+// Takes `cents` off the price for good, from missing pieces first. Returns what of it those got.
+export function takeOff(o, cents) {
+  const had = spared(o),
+    part = Math.min(cents, broken(o) - had);
+  o.adjust = (o.adjust || 0) - cents;
+  o.spared = had + part;
+  return part;
+}
+// The customer does not have to pay again what a refund gave back: the price comes down by it.
+// Of what was paid too much, or on an order that is off, nothing is owed again anyway.
+// unwaive() is for a refund that failed: a lower price since then stays, if this refund was
+// what it took.
 export function waive(o, p) {
-  const most = Math.min(-p.amount, mostOff(o));
-  if (
-    !(most > 0) ||
-    p.waived ||
-    p.reversed ||
-    (p.pi && o.payments.some((v) => v.deposit && v.pi === p.pi))
-  )
-    return;
+  if (p.waived != null || p.reversed || ofDeposit(o, p)) return;
   delete p.owed;
-  p.waived = most;
-  o.adjust = (o.adjust || 0) - most;
+  p.waived = Math.min(-p.amount, mostOff(o));
+  if (p.waived) p.spared = takeOff(o, p.waived);
 }
 export function unwaive(o, p) {
-  if (!p.waived) return;
-  o.adjust = Math.min(o.stay?.by || 0, o.adjust + p.waived);
+  const back = Math.min(p.waived || 0, waived(o)),
+    had = spared(o);
+  if (back) {
+    o.adjust += back;
+    o.spared = Math.min(waived(o), Math.max(0, had - (p.spared ?? had)));
+  }
   delete p.waived;
+  delete p.spared;
 }
+// What came in and was too much right then, because a refund failed after the price came down
+// or somebody paid twice (`over` on the row): that has to go back, so it pays for nothing that
+// comes up later. Up to the next payment, which counts it in. A deposit that goes back takes
+// nothing from it.
+export const tooMuch = (o) =>
+  Math.max(
+    o.paid - total(o),
+    (o.payments || []).reduce(
+      (n, p) =>
+        p.amount > 0
+          ? p.over || 0
+          : ofDeposit(o, p)
+            ? n
+            : Math.max(0, n + p.amount),
+      0,
+    ),
+  );
+export function noteOver(o) {
+  const over = o.paid - total(o);
+  if (over > 0) o.payments.at(-1).over = over;
+}
+// Whether the order `o` may become `r`. What the customer paid for goes back first.
+export const paidFor = (o, r) => total(r) >= o.paid - tooMuch(o);
 // What is left to pay on a booking, or null where nothing is owed: on a draft and on a
 // canceled one.
 export const openBalance = (o) =>
@@ -558,29 +618,40 @@ export const isDelivery = (o) =>
 // Whether a store leaves that charge out of sales tax. An order keeps the answer it was
 // priced with (o.feeExempt); without one its delivery is taxed.
 export const untaxedFee = (s, o) => s.taxDelivery === false && isDelivery(o);
-// What an order costs without anything added after it was over: before tax, the tax, and what
-// o.adjust changes in the two together. That is what the store took off later (waive) or left
-// on it when the dates changed (carryPrice in ops.js). A price that was made smaller than what
-// is off it comes to nothing, and never to less.
+// What an order costs without missing pieces and deposits: before tax, and the tax. A charge
+// that came up later stands for itself: no discount is off it, and its tax is all of its own.
 function priced(o) {
-  const gross = subtotal(o),
+  const later = laterCharges(o),
+    gross = subtotal(o) - later,
     net = gross - (o.discount || 0),
     exempt = o.lines.reduce(
       (a, l) => a + (l.exempt ? lineTotal(l, o) : 0),
       o.feeExempt ? Number(o.fee || 0) : 0,
     );
-  const tax = Math.round(
-    (net * (gross ? 1 - exempt / gross : 0) * o.tax) / 100,
-  );
-  return [net, tax, Math.max((o.adjust || 0) + spared(o), -(net + tax))];
+  return [
+    net + later,
+    Math.round((net * (gross ? 1 - exempt / gross : 0) * o.tax) / 100) +
+      Math.round((later * o.tax) / 100),
+  ];
 }
+export const laterCharges = (o) =>
+  (o.extras || []).reduce((n, l) => n + (l.after ? l.qty * l.amount : 0), 0);
+// What o.adjust changes in those two together. A price that was made smaller than what is off
+// it comes to nothing, and never to less.
+const adjusted = (o, whole) => Math.max((o.adjust || 0) + spared(o), -whole);
+// What the order costs in all without what came off for good, and without a deposit.
+export const full = (o) => {
+  const [net, tax] = priced(o);
+  return net + tax + (o.adjust || 0) + waived(o) + missingCharge(o);
+};
 export const total = (o) => {
-  const [net, tax, adjust] = priced(o);
-  return net + tax + adjust + added(o);
+  const [net, tax] = priced(o);
+  return net + tax + adjusted(o, net + tax) + added(o);
 };
 // The tax on an order, as included in total().
 export const tax = (o) => {
-  const [net, tax, adjust] = priced(o);
+  const [net, tax] = priced(o),
+    adjust = adjusted(o, net + tax);
   return adjust && net + tax
     ? tax + Math.round((adjust * tax) / (net + tax))
     : tax;
@@ -658,36 +729,60 @@ export function dueNow(s, o) {
 // What a customer is asked for first: the booking deposit as they were told it (o.upfront)
 // or, on a booking the store made, by the store's rule. All that is left once something is
 // paid or the rental has begun, because then the rest is due.
-export const firstDue = (s, o) =>
-  o.paid || ["Out", "Returned", "Archived"].includes(o.status)
-    ? total(o) - o.paid
-    : (o.upfront ?? dueNow(s, o));
+export const firstDue = (s, o) => {
+  const left = total(o) - o.paid;
+  return o.paid || ["Out", "Returned", "Archived"].includes(o.status)
+    ? left
+    : Math.min(left, o.upfront ?? dueNow(s, o));
+};
 // Card holds on online card payments last about 7 days (Stripe: "Place a hold on a
 // payment method"). A hold placed now may lapse before a rental ending later returns.
 export const HOLD_DAYS = 7;
 export const holdMayLapse = (o, now = Date.now()) =>
   Date.parse(o.end) + 86400000 - now > HOLD_DAYS * 86400000;
+// The rule a security deposit goes by: the customer's own, or the store's. An order keeps the
+// one it was booked with (o.secured), and with it what each of its items asked for (`each`).
+export function depositRule(s, o, products, customer, was) {
+  const own = customer?.depositPolicy && customer.depositPolicy !== "Default",
+    rule = was || {
+      policy: own ? customer.depositPolicy : s.policy,
+      amount: own ? customer.customerAmount : s.amount,
+      ...(own && { own: true }),
+    };
+  return ["No deposit", "Fixed amount", "Percentage"].includes(rule.policy)
+    ? rule
+    : {
+        ...rule,
+        each: Object.fromEntries(
+          o.lines.map(({ id }) => [
+            id,
+            rule.each?.[id] ??
+              (products.find((p) => p.id === id)?.deposit || 0),
+          ]),
+        ),
+      };
+}
 export function deposit(s, o, products, customer) {
   // A deposit secures what has to come back.
   if (o.lines.length && o.lines.every((l) => l.keep)) return 0;
-  const custom =
-    customer?.depositPolicy && customer.depositPolicy !== "Default";
-  if (custom)
-    s = {
-      ...s,
-      policy: customer.depositPolicy,
-      amount: customer.customerAmount,
+  const { policy, amount, own, each } =
+    o.secured || depositRule(s, o, products, customer);
+  if (policy === "No deposit") return 0;
+  if (policy === "Fixed amount") return amount;
+  // Of what was booked: what is let off or charged later says nothing about what has to come
+  // back.
+  if (policy === "Percentage") {
+    const booked = {
+      ...o,
+      kept: 0,
+      adjust: stayed(o),
+      extras: o.extras?.filter((l) => !l.after),
     };
-  if (s.policy === "No deposit") return 0;
-  if (s.policy === "Fixed amount") return s.amount;
-  if (s.policy === "Percentage")
-    return Math.round((total({ ...o, kept: 0 }) * s.amount) / 10000);
-  const base = o.lines.reduce(
-    (n, l) => n + (products.find((p) => p.id === l.id)?.deposit || 0) * l.qty,
-    0,
-  );
-  return custom && s.policy === "Product deposits"
-    ? Math.round((base * s.amount) / 10000)
+    return Math.round((total(booked) * amount) / 10000);
+  }
+  const base = o.lines.reduce((n, l) => n + (each[l.id] || 0) * l.qty, 0);
+  return own && policy === "Product deposits"
+    ? Math.round((base * amount) / 10000)
     : base;
 }
 const NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],

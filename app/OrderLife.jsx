@@ -9,6 +9,7 @@ import {
   lineText,
   methods,
   mostOff,
+  paidFor,
   returnable,
   shutAt,
   spanText,
@@ -101,7 +102,10 @@ export function AddCharge({ d, o, person, form, submit, money, send }) {
     { name, email } = person,
     added = Number(amount) > 0 && {
       ...o,
-      extras: [...(o.extras || []), { qty: 1, amount: cents(amount) }],
+      extras: [
+        ...(o.extras || []),
+        { qty: 1, amount: cents(amount), after: true },
+      ],
     };
   return form(
     (f) =>
@@ -206,7 +210,7 @@ export function ChangeReturn({ d, o, person, form, submit, money, send }) {
     part = o.lines.some((l) => l.still !== undefined),
     // What came back already was paid for the whole time, and nothing is paid back by itself.
     keep = (price || (longer && !part ? "new" : "keep")) === "keep",
-    low = right && !same && !keep && total(next) < o.paid,
+    low = right && !same && !keep && !paidFor(o, next),
     // The email names this day to the customer.
     shut = right && shutAt(d.settings, end, o.timed && toTime);
   return form(

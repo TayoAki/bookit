@@ -34,6 +34,7 @@ RELAY_RUNTIME=1 node checks-test.mjs
 node operations-rules-test.mjs
 node delivery-rules-test.mjs
 node life-rules-test.mjs
+node orders-test.mjs
 node figures-test.mjs
 node desk-rules-test.mjs
 node books-test.mjs

@@ -162,16 +162,16 @@ v = see("over")
 check("the refundable deposit stands on an order that is out, and no longer on one that is over, nor on its invoice",
       v.get("out") == 1 and (v["done"], v["invoice"]) == (0, 0), why("over"))
 check("the schedule shows an item with an order until it is counted back in", v.get("days") == {"Rope": 0, "Flag": 1}, why("over"))
-# $51.65 without tax came in for the stage and its cleaning, which cost $180 and $10 before.
-check("Item performance has what was charged, and not the prices before discounts and a price that stayed", v.get("charged") == ["Stage", "1", "36", "$48.93"], why("over"))
+# $51.65 without tax came in for the stage and its cleaning, which cost $51 and $10 before.
+check("Item performance has what was charged, and not the prices before discounts and a price that stayed", v.get("charged") == ["Stage", "1", "36", "$43.18"], why("over"))
 v = see("sums")
 cents = lambda text: round(float(re.sub(r"[^0-9.]", "", text)) * 100) * (-1 if text[0] in "−-" else 1)
 adds = lambda bill: [cents(row.split("\n")[-1]) for row in bill["rows"]]
-# Three days cost $180, less 15 percent, and stay at the $54.57 of one, with the tax in it. $10
-# and its tax came later, and $10 went back for good.
-check("every line of the bill is on the order and on its invoice, and they add up", all(sum(adds(v[k])) == cents(v[k]["total"]) == 5527 and adds(v[k]) == [18000, 1000, -2700, -11135, 362]
+# Three days cost what one did, $60 less 15 percent, because the price stayed. $10 and its tax
+# came later, and $10 with its tax went back for good.
+check("every line of the bill is on the order and on its invoice, and they add up", all(sum(adds(v[k])) == cents(v[k]["total"]) == 5527 and adds(v[k]) == [6000, 1000, -900, -935, 362]
       and "Price adjustment" in v[k]["rows"][3] for k in ("saved", "invoice") if v) and v, why("sums"))
-check("and the report has the same total, with nothing due", v.get("report", [])[-3:] == ["$27", "$55.27", "$0"], why("sums"))
+check("and the report has the same total, with nothing due", v.get("report", [])[-3:] == ["$9", "$55.27", "$0"], why("sums"))
 check("a draft of an order that was changed since says so, and can only be deleted", "comes to $60.62 now" in v.get("old", "") and v["ends"] == ["Delete draft"], (v.get("old"), v.get("ends")))
 v = see("booked")
 check("an order says that it keeps its prices, and what it comes to with those of today", "This order keeps the prices" in v.get("note", "") and "$36" in v["note"]

@@ -2,7 +2,7 @@
 import { Cards, Agreement, Workspace, SignIn, endpoint } from "./Workspace";
 import Stock from "./Stock";
 import dynamic from "next/dynamic";
-import { adjustment, adjustText, inStock } from "./lib";
+import { adjustment, adjustText, charged, inStock, paidFor } from "./lib";
 import { CustomerTerms, Destination } from "./Customer";
 import {
   CustomerList,
@@ -1424,7 +1424,9 @@ export default function App({ shop: own }) {
     return (
       <div className="sum">
         <small>
-          {howLong(r)} · {our.count(count, "thing")}
+          {howLong(r)}
+          {r.stay?.for && ", charged for " + howLong(charged(r))} ·{" "}
+          {our.count(count, "thing")}
         </small>
         <dl>
           {[
@@ -4277,7 +4279,7 @@ export default function App({ shop: own }) {
             />
             Use fixed discount
           </label>
-          <StaffAnswers {...{ s, x, patch, money, products }} />
+          <StaffAnswers {...{ s, x, saved, patch, money, products }} />
           <ExtraLines
             rows={x.extras || []}
             update={(extras) => patch({ extras })}
@@ -4325,7 +4327,7 @@ export default function App({ shop: own }) {
           </label>
           {(() => {
             const extras = [
-              ...answerLines(staffAnswers(s, x), x.lines),
+              ...answerLines(staffAnswers(s, x, saved), x.lines),
               ...(x.extras || []),
             ];
             try {
@@ -4675,7 +4677,7 @@ export default function App({ shop: own }) {
               {x.upfront > 0 && firstDue(s, x) < total(x) - x.paid && (
                 <div>
                   <dt>Booking deposit due now</dt>
-                  <dd>{money(x.upfront)}</dd>
+                  <dd>{money(firstDue(s, x))}</dd>
                 </div>
               )}
               <div className={x.paid < total(x) ? "owed" : ""}>
@@ -4695,7 +4697,7 @@ export default function App({ shop: own }) {
               p.note,
               p.deposit && p.amount > 0 && "Deposit kept",
               p.reason,
-              p.waived && "Not owed again",
+              p.waived != null && "Not owed again",
               p.pending && "Stripe has not finished it yet",
             ]
               .filter(Boolean)
@@ -4738,7 +4740,7 @@ export default function App({ shop: own }) {
           (x.extras || []).map(
             (l, i) =>
               l.after &&
-              total(withoutCharge(x, i)) >= x.paid && (
+              paidFor(x, withoutCharge(x, i)) && (
                 <div className="row between screenOnly" key={i}>
                   <span className="grow">
                     {l.name} · {money(l.amount)}{" "}

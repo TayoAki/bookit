@@ -465,7 +465,8 @@ assert.deepEqual(
     of(staff([{ q: "stairs", value: "" }], none), "stairs"),
     undefined,
   );
-  refused(() => staff([{ q: "floor", value: "a" }], none, chairs, there));
+  const sent = { ...chairs, delivery: true };
+  refused(() => staff([{ q: "floor", value: "a" }], none, sent, there));
   // An order from before, saved again: the same words, now as an answer.
   assert.deepEqual(
     readAnswers(old, chairs, undefined, {

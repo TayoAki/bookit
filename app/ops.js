@@ -5,8 +5,12 @@ import {
   closedOn,
   date,
   dayText,
+  broken,
+  charged,
   deposit,
+  depositRule,
   duration,
+  full,
   ended,
   left,
   subtotal,
@@ -17,8 +21,14 @@ import {
   savable,
   waive,
   waived,
+  spared,
+  takeOff,
+  openRefunds,
+  paidFor,
+  tooMuch,
   mostOff,
   missingCharge,
+  missingDue,
   shutAt,
   spanText,
   stamp,
@@ -100,6 +110,9 @@ export function codeGone(d, o) {
     ? used.find(theirs(d, o))
     : undefined;
 }
+// Whether a coupon for collections is for an item, by the collections of today.
+const inGroups = (d, v, id) =>
+  d.groups.some((g) => v.ids.includes(g.id) && g.ids.includes(id));
 // What is taken off an order: for its customer or by hand, and with the coupon `v`. `most` is
 // all that anything can be taken off. A charge that came later is no part of it.
 function cuts(d, r, v, publicOrder) {
@@ -114,9 +127,8 @@ function cuts(d, r, v, publicOrder) {
             v.scope === "All products" ||
             (v.scope === "Specific products"
               ? v.ids.includes(l.id)
-              : d.groups.some(
-                  (g) => v.ids.includes(g.id) && g.ids.includes(l.id),
-                )),
+              : // What it was for when they booked, if the order knows it.
+                (v.items?.includes(l.id) ?? inGroups(d, v, l.id))),
         ),
     base = subtotal({ ...r, lines: eligible, fee: 0, extras: [] });
   return {
@@ -138,58 +150,73 @@ function cuts(d, r, v, publicOrder) {
 }
 const off = (cut) => Math.min(cut.most, cut.customer + cut.coupon);
 // `was` is the order as it was saved. It keeps what it was booked with: its tax rate, its
-// customer's discount, its coupon and its deposit, whatever the store changed since. (Its
-// items keep their prices: asBooked in lib.js.) Without it all of this is today's.
-export function priceOrder(d, r, email, publicOrder, was) {
+// customer's discount, its coupon and the rule of its deposit, whatever the store changed since.
+// (Its items keep their prices: asBooked in lib.js.) Without it all of this is today's. `saved`
+// is that order also where it gets today's prices: what the store agreed on with this customer
+// since, a price that stayed and what came off for good, is on it either way.
+export function priceOrder(d, r, email, publicOrder, was, saved = was) {
   const our = words(d.settings),
     c = d.people.find((c) => c.id === r.c),
     same = was?.c === r.c ? was : null;
   r.off = same?.off ?? c?.discount ?? 0;
-  // On a booking that has the code already it is not used again.
-  const had = !!r.code && same?.code === r.code && same.status !== "Draft",
-    v = r.code
-      ? (had && same.coupon) || d.coupons.find((v) => v.name === r.code)
-      : undefined,
-    cut = cuts(d, r, v, publicOrder);
-  r.coupon = v;
-  if (r.code) {
-    const sum = subtotal(r),
-      // The page of the store says it beside the code.
-      holds = (ok, msg) => check(ok, msg, { coupon: true });
-    holds(v && (had || v.enabled), "Coupon not active.");
+  if (saved) keepTime(saved, r);
+  // The coupon stays as the order got it. On a booking it is not used again either, and it is
+  // the store that changes the booking. On a draft it still has to be good today.
+  const now = r.code ? d.coupons.find((v) => v.name === r.code) : undefined,
+    again = !!r.code && same?.code === r.code,
+    had = again && same.status !== "Draft",
+    v = (again && same.coupon) || now,
+    // The holds() below say it beside the code on the page of the store.
+    holds = (ok, msg) => check(ok, msg, { coupon: true });
+  if (r.code) holds(had ? v : now?.enabled, "Coupon not active.");
+  r.coupon =
+    v?.scope === "Specific collections"
+      ? {
+          ...v,
+          items: r.lines
+            .map((l) => l.id)
+            .filter((id) =>
+              v.items && same.lines.some((l) => l.id === id)
+                ? v.items.includes(id)
+                : inGroups(d, v, id),
+            ),
+        }
+      : v;
+  const cut = cuts(d, r, r.coupon, publicOrder);
+  if (r.code)
     holds(
-      (!v.start || v.start <= r.start) && (!v.end || r.end <= v.end),
-      `${v.name} is for dates ` +
+      !cut.customer || v.stack,
+      `This code cannot be combined with ${our.a("person")} discount.`,
+    );
+  if (r.code && !had) {
+    const sum = subtotal(r);
+    holds(
+      (!now.start || now.start <= r.start) && (!now.end || r.end <= now.end),
+      `${now.name} is for dates ` +
         [
-          v.start && "from " + dayText(v.start),
-          v.end && "until " + dayText(v.end),
+          now.start && "from " + dayText(now.start),
+          now.end && "until " + dayText(now.end),
         ]
           .filter(Boolean)
           .join(" ") +
         ".",
     );
     holds(
-      sum >= v.minimum,
-      `${v.name} needs at least ${cash(d.settings, v.minimum)} before tax. This ${our.booking} comes to ` +
-        `${cash(d.settings, sum)}, so ${cash(d.settings, v.minimum - sum)} is missing.`,
-    );
-    holds(
-      !cut.customer || v.stack,
-      `This code cannot be combined with ${our.a("person")} discount.`,
+      sum >= now.minimum,
+      `${now.name} needs at least ${cash(d.settings, now.minimum)} before tax. This ${our.booking} comes to ` +
+        `${cash(d.settings, sum)}, so ${cash(d.settings, now.minimum - sum)} is missing.`,
     );
     const own = theirs(d, r, email),
-      used = had
-        ? []
-        : uses(d, v.name, r.id).filter((o) => !(unpaid(o) && own(o)));
-    holds(!v.limit || used.length < v.limit, "Coupon limit reached.");
-    const spent = v.once && used.find(own);
+      used = uses(d, now.name, r.id).filter((o) => !(unpaid(o) && own(o)));
+    holds(!now.limit || used.length < now.limit, "Coupon limit reached.");
+    const spent = now.once && used.find(own);
     holds(
       !spent,
       !publicOrder
-        ? `This ${our.person} already used ${v.name}. It works once for each.`
+        ? `This ${our.person} already used ${now.name}. It works once for each.`
         : spent?.status === "Requested" && !spent.paid
-          ? `Your earlier request has ${v.name}, which works once for each ${our.person}. Pay for that one, or leave the code out here.`
-          : `You already used ${v.name}. It works once for each ${our.person}.`,
+          ? `Your earlier request has ${now.name}, which works once for each ${our.person}. Pay for that one, or leave the code out here.`
+          : `You already used ${now.name}. It works once for each ${our.person}.`,
     );
     holds(cut.eligible.length, "No eligible items for this coupon.");
   }
@@ -200,8 +227,10 @@ export function priceOrder(d, r, email, publicOrder, was) {
     same && isDelivery(same) && isDelivery(r)
       ? !!same.feeExempt
       : untaxedFee(d.settings, r);
+  if (saved) settle(saved, r);
   const what = (o) =>
     JSON.stringify([total(o), o.lines.map((l) => [l.id, l.qty])]);
+  r.secured = depositRule(d.settings, r, d.products, c, same?.secured);
   r.deposit =
     same && what(same) === what(r)
       ? same.deposit || 0
@@ -237,8 +266,7 @@ export function priceForm(d, x, saved) {
         }),
         r = { ...x, lines };
       checkTimes(d, r, was);
-      priceOrder(d, r, "", false, was);
-      if (saved) carryPrice(saved, r);
+      priceOrder(d, r, "", false, was, saved);
       return r;
     },
     now = priced(x.today ? null : saved);
@@ -505,11 +533,12 @@ export function countBack(d, o, rows, priced, still = []) {
         ]
       : [];
   });
-  Object.assign(o, withMissing(o, missing));
+  const r = withMissing(o, missing);
   check(
-    total(o) >= o.paid,
+    paidFor(o, r),
     `The ${words(d.settings).person} already paid for these pieces. Refund that first, then change the count.`,
   );
+  Object.assign(o, r);
   const part = o.lines.some((l) => comesBack(l) && later(l));
   for (const l of o.lines)
     if (part && comesBack(l)) l.still = later(l);
@@ -827,85 +856,107 @@ function addCharge(d, o, b) {
       cents = amount(b.amount);
     check(name, "Say what the charge is for.");
     check(cents, "Enter an amount above zero.");
-    (o.extras ??= []).push({ name, qty: 1, amount: cents, after: day(d) });
+    // What came off the price before this cannot have been for it (`had`).
+    const had = waived(o);
+    (o.extras ??= []).push({
+      name,
+      qty: 1,
+      amount: cents,
+      after: day(d),
+      ...(had && { had }),
+    });
     return;
   }
   check(o.extras?.[b.drop]?.after, "This charge is not on the order any more.");
-  Object.assign(o, withoutCharge(o, b.drop));
+  const r = withoutCharge(o, b.drop);
   check(
-    total(o) >= o.paid,
+    paidFor(o, r),
     `The ${words(d.settings).person} already paid for this. Refund ` +
-      cash(d.settings, o.paid - total(o)) +
+      cash(d.settings, o.paid - total(r)) +
       " first, and choose that they do not have to pay it again.",
   );
+  Object.assign(o, r);
 }
 // The order with `missing` as what did not come back of it.
 export function withMissing(o, missing) {
-  const covered = Math.min(o.covered || 0, missingCharge({ missing })),
+  // A deposit that was kept stays kept, so it is what lets go of a piece that is found, and
+  // then what the customer paid themselves. One that is used up lets go of nothing while some
+  // of the pieces are still to pay.
+  const more = missingCharge({ missing }) - missingCharge(o),
+    had = o.covered || 0,
+    open = had < (o.kept || 0) ? 0 : missingDue(o),
+    covered = Math.max(0, had - Math.max(0, -more - open)),
     r = { ...o, missing, covered };
-  settle(o, r);
-  cover(r);
+  settle(o, r, spared(o));
+  cover(r, Math.max(0, more));
   return r;
 }
 // The order without the extra line at `i`.
 export function withoutCharge(o, i) {
   const r = { ...o, extras: o.extras.filter((_, k) => k !== i) };
-  settle(o, r);
+  settle(o, r, waived(o) - (o.extras[i].had || 0));
   return r;
 }
 // The order `o` changes to `r`, and its price may come down by that. What went back to the
 // customer before for good (waived in lib.js) can have been for just this, because nothing
 // that is paid for changes before a refund. So it counts toward the lower price, down to what
-// is paid, and does not come off a second time. What is left of it stays off as before.
-function settle(o, r) {
-  const off = waived(o),
-    by = r.stay?.by || 0,
-    full = (v) => total({ ...v, adjust: v.stay?.by || 0 }),
-    now = full(r),
-    left = Math.max(0, off - Math.max(0, full(o) - now)),
-    adjust = by - now + Math.max(now - off, Math.min(o.paid || 0, now - left));
-  // An order that nothing ever came off is not told so.
-  if (adjust || o.adjust) r.adjust = adjust;
+// is paid, and does not come off a second time. What is left of it stays off as before. `most`
+// of it can have been for what changes, and what was off pieces that are found goes with them.
+function settle(o, r, most = Infinity) {
+  const off = waived(o);
+  if (!off) return;
+  const price = full(r),
+    covered = r.covered || 0,
+    paid = o.paid - tooMuch(o) - (o.kept || 0) + covered,
+    gone = Math.max(0, spared(o) - broken(r)),
+    left =
+      off - Math.max(gone, Math.min(off, most, Math.max(0, full(o) - price))),
+    asked = Math.max(covered, price - off + gone, Math.min(paid, price - left)),
+    now = price - asked;
+  r.adjust = (r.adjust || 0) + waived(r) - now;
+  // What is off the rental changes with the rental only, and is no more than that costs.
+  const same = missingCharge(r) === missingCharge(o),
+    rental = Math.min((same ? now : off) - spared(o), price - missingCharge(r));
+  r.spared = Math.max(0, Math.min(broken(r), now, now - rental));
 }
-// An order without what came up later and what was taken off since, and what it costs then.
-const plain = (o) => ({
-    ...o,
-    extras: o.extras?.filter((l) => !l.after),
-    missing: [],
-    kept: 0,
-    covered: 0,
-    adjust: 0,
-    stay: undefined,
-  }),
-  byPrices = (o) => total(plain(o));
-// An order that kept its price at another end has `stay`: the price that stayed, and by how
-// much (part of o.adjust) it is not what the prices say. When the order changes again to `r`,
-// only as much of that stays as lies between the two, so that taking the change back brings
-// the first price back, too. With fewer items or more of them, both go along.
+// An order that kept its price at another end is charged for the time it had then (o.stay,
+// charged in lib.js). When it changes again to `r`, only as much of that stays as lies between
+// the two, so that taking the change back brings the first price back, too. By the day, only
+// whole days stay.
+function keepTime(o, r) {
+  r.stay = undefined;
+  if (o.stay?.for) {
+    const { for: time, by } = o.stay,
+      off = Math.min(
+        Math.max(time - duration(r), Math.min(by, 0)),
+        Math.max(by, 0),
+      ),
+      now = r.timed ? off : Math.trunc(off / 1440) * 1440;
+    if (now) r.stay = { for: time, by: now };
+  } else if (o.stay) {
+    // From before, in money: it stays for as long as the end does.
+    if (duration(r) === duration(o)) r.stay = o.stay;
+    else r.adjust = -waived(o);
+  }
+}
 export function carryPrice(o, r) {
-  r.stay = stays(o, r);
+  keepTime(o, r);
   settle(o, r);
 }
-function stays(o, r) {
-  if (!o.stay) return;
-  const { start, end, timed, fromTime, toTime } = o,
-    was = subtotal(plain(o)),
-    items = subtotal(plain({ ...r, start, end, timed, fromTime, toTime })),
-    [price, by] = [o.stay.price, o.stay.by].map((n) =>
-      items === was ? n : Math.round((n * items) / (was || 1)),
-    ),
-    off = price - byPrices(r),
-    [low, high] = by < 0 ? [by, 0] : [0, by],
-    now = Math.min(Math.max(off, low), high);
-  return now ? { price, by: now } : undefined;
-}
 // What an order would come to with another end: worked out from the prices it was booked at.
-// A discount in percent grows and shrinks with the rental, any other stays what it was.
-export function withEnd(d, o, end, toTime) {
+// A discount in percent grows and shrinks with the rental, any other stays what it was. With
+// `keep` the price stays as it is.
+export function withEnd(d, o, end, toTime, keep) {
   const r = { ...o, end, toTime: o.timed ? toTime : "" },
     // With the coupon as it was then.
-    coupon = o.code && (o.coupon || d.coupons.find((v) => v.name === o.code)),
-    [was, now] = [o, r].map((v) => cuts(d, v, coupon));
+    coupon = o.code && (o.coupon || d.coupons.find((v) => v.name === o.code));
+  keepTime(o, r);
+  if (keep && !o.stay?.price) {
+    const time = duration(charged(o)),
+      by = time - duration(r);
+    r.stay = by ? { for: time, by } : undefined;
+  }
+  const [was, now] = [o, r].map((v) => cuts(d, v, coupon));
   if (off(was) === (o.discount || 0)) r.discount = off(now);
   else {
     // The order is older than what Relay knows of its discount.
@@ -919,7 +970,13 @@ export function withEnd(d, o, end, toTime) {
       firm + Math.round(((o.discount - firm) * now.most) / (was.most || 1)),
     );
   }
-  carryPrice(o, r);
+  // One from before stays in money (keepTime).
+  if (keep && o.stay?.price) {
+    const by = full(o) - full(r);
+    r.stay = { price: true, by };
+    r.adjust = by - waived(o);
+  }
+  settle(o, r);
   return r;
 }
 // Another end for an order that is out. Only the time it gets on top has to be free. `b.keep`
@@ -930,7 +987,7 @@ function extend(d, o, b) {
     o?.status === "Out" && returnable(o),
     "Only an order that is out can get another end.",
   );
-  const r = withEnd(d, o, b.end, b.toTime);
+  const r = withEnd(d, o, b.end, b.toTime, b.keep);
   check(
     valid(b.end) && duration(r) > 0 && billDays(r) <= 365,
     "Choose an end after the start, 365 days at most.",
@@ -977,15 +1034,8 @@ function extend(d, o, b) {
           ". Choose an earlier end, or change that first.",
       );
     }
-  if (b.keep) {
-    // What went back for good is off the price that stays already.
-    const off = waived(o),
-      by = total(o) + off - total({ ...r, adjust: 0, stay: undefined });
-    r.adjust = by - off;
-    r.stay = by ? { price: byPrices(r) + by, by } : undefined;
-  }
   check(
-    total(r) >= o.paid,
+    paidFor(o, r),
     "With that end this order comes to " +
       cash(d.settings, total(r)) +
       ", and " +
@@ -1071,11 +1121,10 @@ export function operate(d, b) {
           cash(d.settings, most) +
           ".",
       );
-      o.adjust = (o.adjust || 0) - cents;
+      takeOff(o, cents);
       return true;
     }
-    const since = (o.payments || []).findLastIndex((p) => p.amount > 0);
-    o.payments?.slice(since + 1).forEach((p) => waive(o, p));
+    openRefunds(o).forEach((p) => waive(o, p));
     return true;
   }
   if (op === "credit") {

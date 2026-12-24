@@ -424,9 +424,13 @@ export const AnswerFields = ({ list, value, onChange, ...rest }) =>
 export const givenRows = (x) =>
   Object.entries(x.given || {}).map(([q, v]) => ({ q, ...v }));
 // The answers as they will be saved. A half typed one counts as not changed yet.
-export function staffAnswers(s, x) {
+export function staffAnswers(s, x, saved) {
   const read = (rows) =>
-      readAnswers(s, x, rows, { staff: true, old: answersOf(x, s) }),
+      readAnswers(s, x, rows, {
+        staff: true,
+        old: answersOf(x, s),
+        was: saved,
+      }),
     good = givenRows(x).filter((row) => {
       try {
         return read([row]);
@@ -438,16 +442,16 @@ export function staffAnswers(s, x) {
 }
 // The same questions on an order staff make or change: none has to be answered, and each
 // charge can be changed for this order.
-export function StaffAnswers({ s, x, patch, money, products }) {
+export function StaffAnswers({ s, x, saved, patch, money, products }) {
   const sign = useSign();
   const asked = questionsOf(s).filter(
       (q) => q.kind !== "Photo" && applies(q, x),
     ),
-    now = staffAnswers(s, x),
+    now = staffAnswers(s, x, saved),
     before = answersOf(x, s),
-    // Answers to questions that are no longer asked.
+    // Answers to questions that are no longer asked, or not for this order.
     gone = now.filter(
-      (a) => a.kind !== "Photo" && !questionsOf(s).some((q) => q.id === a.q),
+      (a) => a.kind !== "Photo" && !asked.some((q) => q.id === a.q),
     );
   if (!asked.length && !gone.length) return null;
   const give = (q, v) => patch({ given: { ...x.given, [q]: v } });

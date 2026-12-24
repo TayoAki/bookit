@@ -10,7 +10,7 @@
 import { createHash } from "node:crypto";
 import { validEmail } from "../app/emails.js";
 import { counted, moneyParts, taxParts } from "../app/figures.js";
-import { date, lineText, total } from "../app/lib.js";
+import { date, lineText, openRefunds, total } from "../app/lib.js";
 import { hiddenAnswer } from "../app/questions.js";
 import { words, worded } from "../app/words.js";
 const add = (list, of) => list.reduce((n, v) => n + of(v), 0),
@@ -130,9 +130,15 @@ export function bookOf(
 ) {
   const list = o.payments || [],
     out = skipped(list, sent),
-    all = moneyParts(o),
+    // Without them, as a refund takes back what the money before it had paid.
+    all = moneyParts({
+      ...o,
+      payments: list.map((p, i) => (out.has(i) ? { ...p, amount: 0 } : p)),
+    }),
     rows = all.filter((r) => r.i !== null && r.amount && !out.has(r.i)),
     canceled = o.status === "Canceled",
+    // Given away, for all Relay knows: it does not ask for that either (asks in lib.js).
+    gifts = new Set(openRefunds(o)),
     there = !!sent.invoice && !sent.invoice.void;
   if (
     !(o.start >= since || sent.invoice) ||
@@ -152,12 +158,10 @@ export function bookOf(
           // Once sent, it stays as it was sent.
           split: had || now,
           row: r,
-          // Given away: later than the last payment, and the booking is still what it was.
-          // Otherwise the customer owes it again, and also where the store said so.
+          // Not when the booking changed since. Whatever else went back, the store said what
+          // the customer owes, and the price says it too.
           given:
-            !list[r.i]?.owed &&
-            rows.indexOf(r) > rows.indexOf(came.at(-1)) &&
-            (!had || had.every((n, k) => n === now[k])),
+            gifts.has(list[r.i]) && (!had || had.every((n, k) => n === now[k])),
         };
       }),
     gross = add(came, (r) => r.amount),

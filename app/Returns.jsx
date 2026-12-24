@@ -6,6 +6,7 @@ import {
   fullDay,
   lineText,
   missingCharge,
+  paidFor,
   spanText,
   total,
 } from "./lib";
@@ -271,7 +272,7 @@ export default function CountBack({ d, o, send, submit, form, money }) {
       {!crew &&
         again &&
         before > charge &&
-        total(withMissing(o, missing)) < o.paid && (
+        !paidFor(o, withMissing(o, missing)) && (
           <p role="status">
             The {our.person} already paid for these pieces. Refund that first.
           </p>

@@ -93,13 +93,12 @@ import { book } from "./book";
 import { signing } from "../../server/sign.mjs";
 import { accounts, actions, ownRecords } from "./accounts";
 import { isLate, lateFree, mayDo, restriction, stillOut } from "../lib";
-import { asks, fullDay, markedLate, stillQty, waive } from "../lib";
+import { asks, fullDay, markedLate, paidFor, stillQty, waive } from "../lib";
 import { clockText, duration, billDays } from "../lib";
 import { terms } from "../lib";
 import {
   init,
   operate,
-  carryPrice,
   priceOrder,
   checkTimes,
   trigger,
@@ -873,7 +872,7 @@ function mutate(d, b, publicOrder, user, now = publicOrder ? d.now : d.today) {
           : undefined),
       publicOrder
         ? { need: true }
-        : { staff: true, old: o ? answersOf(o, d.settings) : [] },
+        : { staff: true, old: o ? answersOf(o, d.settings) : [], was: o },
     );
     check(
       !publicOrder ||
@@ -993,9 +992,9 @@ function mutate(d, b, publicOrder, user, now = publicOrder ? d.now : d.today) {
               // Still a charge that came later (addCharge in ops.js), which no discount and
               // no price that stayed goes by.
               ...(l.after &&
-                o?.extras?.some((v) => v.after === l.after) && {
-                  after: l.after,
-                }),
+                o?.extras?.some(
+                  (v) => v.after === l.after && v.had === l.had,
+                ) && { after: l.after, ...(l.had && { had: l.had }) }),
             };
           }),
       ],
@@ -1022,6 +1021,7 @@ function mutate(d, b, publicOrder, user, now = publicOrder ? d.now : d.today) {
       paid: o?.paid || 0,
       // What was taken off for good after a refund, or left as it was at another end.
       adjust: o?.adjust,
+      spared: o?.spared,
       stay: o?.stay,
       created: o?.created || d.today,
     };
@@ -1039,8 +1039,7 @@ function mutate(d, b, publicOrder, user, now = publicOrder ? d.now : d.today) {
       );
       r.over = !!(b.over ?? o?.over) && !!limitFull(d, r, items, about);
     }
-    priceOrder(d, r, b.email, publicOrder, was);
-    if (o) carryPrice(o, r);
+    priceOrder(d, r, b.email, publicOrder, was, o);
     const first = dueNow(d.settings, r);
     // The same for all of it. Tax or a rule can have changed since the page was opened, and
     // a coupon was typed but not applied. Pages from before this do not send `seen`.
@@ -1077,7 +1076,7 @@ function mutate(d, b, publicOrder, user, now = publicOrder ? d.now : d.today) {
     const back = r.paid - total(r),
       amount = (cents) => cash(d.settings, cents);
     check(
-      back <= 0,
+      !o || paidFor(o, r),
       "This order now comes to " +
         amount(total(r)) +
         " and " +
@@ -1519,7 +1518,9 @@ async function handle(req) {
             order.tabKey = hash(mine.key);
           }
           if (books) order.until = Date.now() + (w.prefs.hours || 24) * 3600000;
-          if (order.status !== "Requested") delete order.until;
+          // A request that was paid once does not run out by itself any more.
+          if (order.status !== "Requested" || order.payments?.length)
+            delete order.until;
           const store = { ...w, data: d },
             before = w.data.orders.find((o) => o.id === order.id);
           // A new booking, or a draft that became one.
@@ -1540,20 +1541,21 @@ async function handle(req) {
           const charge = missingCharge(order),
             // A charge the customer has not heard of yet: a count of the whole order that
             // changed nothing is no news.
-            charged = charge !== missingCharge(before || {});
-          if (charged) {
-            lines.push(
+            charged = charge !== missingCharge(before || {}),
+            pieces = () => [
               charge
                 ? "Missing or broken: " +
-                    order.missing
-                      .filter((m) => m.amount)
-                      .map(lineText)
-                      .join(", ") +
-                    "\nCharge: " +
-                    money(w, charge)
+                  order.missing
+                    .filter((m) => m.amount)
+                    .map(lineText)
+                    .join(", ") +
+                  "\nCharge: " +
+                  money(w, charge)
                 : `The charge for missing or broken ${our.items} was removed.`,
               owed(store, order),
-            );
+            ];
+          if (charged) {
+            lines.push(...pieces());
             button = payButton(store, order);
           }
           if (books) {
@@ -1604,7 +1606,18 @@ async function handle(req) {
                      and sent is null and tries=0`,
                   [w.id, order.id, kind, said],
                 )
-              ).rowCount > 0;
+              ).rowCount > 0,
+            // With what did not come back, if that is news (`short`).
+            returned = (short) =>
+              tell("returned", order.delivery ? "Collected" : "Returned", {
+                back: true,
+                lines: short ? pieces() : [owed(store, order)],
+                button: payButton(store, order),
+              });
+          // Of a refund that may be a gift only the store says anything.
+          const left =
+            owed(store, order) ||
+            (total(order) <= order.paid && "Nothing is left to pay.");
           // Handing over an order with nothing to bring back finishes it right away, so go
           // by what was done rather than where the order ended up.
           const step = b.op === "status" ? b.status : order.status;
@@ -1672,11 +1685,7 @@ async function handle(req) {
               what = name + ": " + money(w, amount);
             if (!(off && (await unsaid("charge", what + "\n"))))
               await tell("charge", off ? "Charge removed" : "Charge added", {
-                lines: [
-                  what,
-                  "Total now: " + money(w, total(order)),
-                  owed(store, order) || "Nothing is left to pay.",
-                ],
+                lines: [what, "Total now: " + money(w, total(order)), left],
                 button: payButton(store, order),
               });
           } else if (b.op === "waive") {
@@ -1686,7 +1695,7 @@ async function handle(req) {
                 lines: [
                   "Taken off: " + money(w, total(before) - total(order)),
                   "Total now: " + money(w, total(order)),
-                  owed(store, order) || "Nothing is left to pay.",
+                  left,
                 ],
                 button: payButton(store, order),
               });
@@ -1716,7 +1725,18 @@ async function handle(req) {
               if (rowCount) await tell("undone");
             }
           } else if (b.op === "count") {
-            if (charged) await tell("missing");
+            // A count that is put right before the email about it left: they hear once, what
+            // is true now, or nothing when that is what they knew (`heard`).
+            if (charged) {
+              const again = await unsaid("returned"),
+                knew =
+                  again || (await unsaid("missing"))
+                    ? order.heard || 0
+                    : missingCharge(before);
+              order.heard = knew;
+              if (again) await returned(charge !== knew);
+              else if (charge !== knew) await tell("missing");
+            }
           } else if (step === "Reserved") {
             // Saving a booking again without changing it is no news.
             const shown = (o) => sheet(store, o) + o.paid,
@@ -1739,18 +1759,17 @@ async function handle(req) {
               await tell("out", order.delivery ? "Delivered" : "Picked up");
           } else if (step === "Returned" && order.status === "Out") {
             // Part of it is still with them: only a charge is news.
-            if (charged) await tell("missing");
+            if (charged) {
+              order.heard = missingCharge(before);
+              await tell("missing");
+            }
           }
           // Filing a finished order away, or taking it out again, is no news either.
-          else if (step === "Returned" && before?.status !== "Archived")
-            await tell("returned", order.delivery ? "Collected" : "Returned", {
-              back: true,
-              // With what did not come back, if anything, that is said already.
-              ...(!charged && {
-                lines: [owed(store, order)],
-                button: payButton(store, order),
-              }),
-            });
+          else if (step === "Returned" && before?.status !== "Archived") {
+            if (charged || charge || order.heard)
+              order.heard = missingCharge(before);
+            await returned(charged);
+          }
           // Nobody hears that a draft they never knew of is off.
           else if (
             step === "Canceled" &&

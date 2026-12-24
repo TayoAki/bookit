@@ -6,8 +6,9 @@
 // A question: {id, ask, kind, required, when, items, charge, options}. A charge, also of a
 // choice in `options` ({id, label, charge}), is {amount, each} in cents or null; `each` adds
 // it for every piece of `items`. An answer is a copy taken when it was given:
-// {q, ask, kind, value, text, files?, later?, charge?: {amount, each, items}}.
-// `value` is what the form holds, `text` what people read.
+// {q, ask, kind, value, text, when, items?, files?, later?, charge?: {amount, each, items}}.
+// `value` is what the form holds, `text` what people read, and `when` with its `items` what the
+// question was asked for then (not on answers from before, and not on photos, which stay).
 export const questionKinds = [
   "Yes or no",
   "Choose one",
@@ -151,7 +152,8 @@ const copied = (a) => ({
   ...plain(a.ask),
   id: a.q,
   kind: a.kind,
-  items: a.charge?.items || [],
+  when: a.when || "Always",
+  items: a.items || a.charge?.items || [],
   charge: a.kind === "Choose one" ? null : a.charge || null,
   options:
     a.kind === "Choose one"
@@ -209,11 +211,13 @@ function read(q, value) {
 //   staff  staff edit an order that had the answers `old`. Nothing is required. A row can
 //          also have `amount`, this order's own charge in cents (0 waives it). An answer
 //          left as it was keeps its charge, a changed one gets today's, an empty one is
-//          removed and one that was not sent stays. An answer goes when its question no
-//          longer applies to the order. Photos always stay: the staff form takes none.
+//          removed and one that was not sent stays. An answer goes when what it was asked
+//          for leaves the order, and not because the store asks it elsewhere now: `was` is
+//          the order as it was saved, for answers that do not say what they were asked for.
+//          Photos always stay: the staff form takes none.
 //          `old: true` in a row is about the answer as it was given, although its
 //          question has changed since.
-export function readAnswers(s, r, raw, { need, old = [], staff } = {}) {
+export function readAnswers(s, r, raw, { need, old = [], staff, was } = {}) {
   const questions = questionsOf(s),
     sent = new Map();
   for (const row of Array.isArray(raw) ? raw : [])
@@ -224,6 +228,9 @@ export function readAnswers(s, r, raw, { need, old = [], staff } = {}) {
     kind: q.kind,
     value: found.value,
     text: found.text,
+    ...(q.kind === "Photo"
+      ? {}
+      : { when: q.when, ...(q.when === "Items" && { items: q.items }) }),
     ...(found.files ? { files: found.files } : {}),
     ...(found.later ? { later: true } : {}),
     ...(charge
@@ -261,15 +268,20 @@ export function readAnswers(s, r, raw, { need, old = [], staff } = {}) {
   const kept = new Map(old.map((a) => [a.q, a])),
     gone = old.filter((a) => !questions.some((q) => q.id === a.q)).map(copied);
   return [...questions, ...gone].flatMap((asked) => {
-    const before = kept.get(asked.id),
+    const given = kept.get(asked.id),
       row = sent.get(asked.id),
+      its = given?.when ? given : asked,
+      stays =
+        given?.kind === "Photo" ||
+        applies(its, r) ||
+        (!given?.when && !!was && !applies(its, was)),
+      before = stays ? given : undefined,
+      asks = asked.kind !== "Photo" && applies(asked, r),
       q =
-        row?.old && before && applies(asked, r) && before.kind !== "Photo"
+        before && before.kind !== "Photo" && (row?.old || !asks)
           ? copied(before)
           : asked;
-    if (q.kind === "Photo") return before ? [before] : [];
-    if (!applies(q, r)) return [];
-    if (!row) return before ? [before] : [];
+    if (!row || (!asks && q === asked)) return before ? [before] : [];
     const found = read(q, row.value);
     if (!found) return [];
     const same = before?.kind === q.kind && before.value === found.value,

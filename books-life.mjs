@@ -7,6 +7,7 @@ import { moneyParts, taxParts } from "./app/figures.js";
 import {
   cover,
   date,
+  givenBack,
   lineTotal,
   missingCharge,
   tax,
@@ -15,6 +16,7 @@ import {
   waive,
 } from "./app/lib.js";
 import { carryPrice, countBack, operate } from "./app/ops.js";
+import { bookOf, mark, todo } from "./server/books.mjs";
 const sum = (list, of = (v) => v) => list.reduce((n, v) => n + of(v), 0);
 
 // The same numbers for the same seed.
@@ -256,8 +258,7 @@ export function compare(o, books, say) {
     taxed = (v) => sum(v.lines, (l) => (l.taxed ? l.cents : 0)),
     held = (v) => sum(v.lines, (l) => (l.item === "canceledtax" ? l.cents : 0)),
     netTax = invoice.tax - sum(back, (r) => r.tax),
-    netTaxed = taxed(invoice) - sum(back, taxed),
-    last = rows.filter((r) => r.amount).at(-1);
+    netTaxed = taxed(invoice) - sum(back, taxed);
   assert.equal(came - gave, o.paid, say());
   if (o.status === "Canceled") {
     assert.equal(invoice.total, came, say());
@@ -281,11 +282,67 @@ export function compare(o, books, say) {
     }
     return due ? "open" : "paid";
   }
-  // The last money went back and was not paid again. It lowered the sale.
-  assert.ok(last.amount < 0 || o.payments.some((p) => p.reversed), say());
-  assert.ok(open < due && due - open <= gave, say());
+  // Less is open there only for what went back without a word about who owes it: Relay does not
+  // ask for that either. It lowered the sale.
+  assert.ok(open < due && due - open <= givenBack(o), say());
   // Between what Relay collected so far and what it charged.
   assert.ok(netTax <= tax(o), say());
   assert.ok(netTax >= sum(rows, (r) => r.tax) - 1, say());
   return "given";
+}
+// Does the steps in a set of books as QuickBooks keeps them: `sent` is Relay's note of it.
+export function deliver(o, sent, books, options) {
+  for (let turn = 0; turn < 60; turn++) {
+    const book = bookOf(o, { ...options, sent }),
+      [step] = todo(book, sent);
+    if (!step) return book;
+    const { kind, row, i } = step,
+      v = book.invoice,
+      say = () => JSON.stringify([kind, o, book]);
+    if (kind === "void") {
+      assert.equal(sum(Object.values(books.payments)), 0, say());
+      books.invoice = null;
+      sent.invoice.void = true;
+    } else if (kind === "invoice" || kind === "change") {
+      assert.ok(
+        v.lines.length && v.lines.every((l) => l.cents > 0 && l.text),
+        say(),
+      );
+      assert.equal(sum(v.lines, (l) => l.cents) + v.tax, v.total, say());
+      assert.ok(v.tax >= 0 && v.total >= sum(Object.values(books.payments)));
+      books.invoice = v;
+      sent.invoice = {
+        id: 1,
+        who: v.who,
+        total: v.total,
+        date: v.date,
+        day: v.day,
+        hash: mark(v),
+      };
+    } else if (kind === "payment") {
+      assert.ok(!(row.i in books.payments), say());
+      books.payments[row.i] = row.cents;
+      assert.ok(books.invoice.total >= sum(Object.values(books.payments)));
+      sent[row.i] = { id: 1, cents: row.cents, date: row.date };
+    } else if (kind === "refund") {
+      assert.ok(!(row.i in books.refunds), say());
+      assert.equal(sum(row.lines, (l) => l.cents) + row.tax, row.cents, say());
+      assert.ok(
+        row.lines.every((l) => l.cents > 0),
+        say(),
+      );
+      books.refunds[row.i] = row;
+      sent[row.i] = {
+        id: 1,
+        cents: row.cents,
+        date: row.date,
+        split: row.split,
+      };
+    } else if (kind === "remove") {
+      assert.ok(books.refunds[i], say());
+      delete books.refunds[i];
+      delete sent[i];
+    } else assert.fail(say());
+  }
+  assert.fail("no end to it");
 }

@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import {
   awaited,
+  cover,
   HOLD_DAYS,
   firstDue,
   holdMayLapse,
@@ -707,7 +708,11 @@ function MoveMoney({ d, o, v, busy, ask, close }) {
     [amount, type] = useState(v.start ? (v.start / 100).toFixed(2) : ""),
     keeps = v.op === "capture",
     given = Math.round(Number(amount) * 100),
-    sum = given > 0 && cash(d.settings, given);
+    sum = given > 0 && cash(d.settings, given),
+    // What is left of a kept deposit once this went back.
+    rest = v.deposit && { ...o, kept: Math.max(0, o.kept - given) };
+  if (rest) cover(rest, 0);
+  const again = rest && sum && (o.covered || 0) - rest.covered;
   return (
     <form
       onSubmit={(e) => {
@@ -754,7 +759,17 @@ function MoveMoney({ d, o, v, busy, ask, close }) {
           )}
         </>
       ) : (
-        !v.deposit && o.status !== "Canceled" && <StillOwed over={isOver(o)} />
+        <>
+          {!v.deposit && o.status !== "Canceled" && (
+            <StillOwed over={isOver(o)} />
+          )}
+          {again > 0 && (
+            <p>
+              The deposit paid for missing or broken {our.items}.{" "}
+              {cash(d.settings, again)} of that is then left to pay.
+            </p>
+          )}
+        </>
       )}
       <div className="row actions">
         <button className="primary" disabled={busy}>

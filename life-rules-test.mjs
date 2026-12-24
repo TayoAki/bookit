@@ -413,7 +413,7 @@ const product = (id, x = {}) => ({
       };
     assert.deepEqual([back(11, true), back(12), back(13)], [2200, 2200, 3300]);
     assert.equal(w.orders[0].stay, undefined);
-    assert.equal(w.orders[0].adjust, 0);
+    assert.equal(w.orders[0].adjust || 0, 0);
     // A charge for later and a refund that is not owed again stay what they are.
     const x = make({ tax: 0, paid: 2000, payments: [{ amount: 2000 }] }),
       [p] = x.orders,

@@ -212,6 +212,31 @@ check("somebody back early can owe less, also once it is over", code == 200 and 
 note = sent("ava@example.com", "Price lowered")
 check("and hears what came off, the total and what is left", "Taken off: USD 100.00" in note and f"Total now: USD {(full - 10000) / 100:.2f}" in note and "Left to pay: USD" in note, note)
 
+# ------------------------------------------------------------------ A wrong count that is put right
+wire = {"id": item("Chair")["id"], "amount": 1250}
+sure = book({"Chair": 8}, 0, 2)
+owner("status", id=sure, status="Out")
+owner("status", id=sure, status="Returned", missing=[{**wire, "qty": 5}], still=[])
+owner("count", id=sure, missing=[{**wire, "qty": 3}])
+note = sent("ava@example.com", "Returned")
+check("before the email about the return left, it has the right count", said("ava@example.com", sure) == "reserved out returned" and "3 × Chair" in note and "Charge: USD 37.50" in note, note)
+went("ava@example.com")
+owner("count", id=sure, missing=[{**wire, "qty": 4}])
+owner("count", id=sure, missing=[{**wire, "qty": 3}])
+check("after it a wrong one that did not reach them is no news", said("ava@example.com", sure) == "reserved out returned", said("ava@example.com", sure))
+owner("count", id=sure, missing=[])
+check("a right one is", said("ava@example.com", sure) == "reserved out returned missing" and item("Chair")["stock"] == 10, (said("ava@example.com", sure), item("Chair")["stock"]))
+
+# ------------------------------------------------------------------ What the store changed since the booking
+rule = order(early).get("deposit") or 0
+owner("settings", **{**shop, "policy": "Fixed amount", "amount": 50000})
+owner("order", id=early, c=ava, start=day(3), end=day(4), lines=[{"id": item("Arch")["id"], "qty": 2}])
+check("one piece more brings no new deposit rule into a booked order", (order(early).get("deposit") or 0) == rule == 0 and total(order(early)) == 6600, (rule, order(early)["deposit"], total(order(early))))
+owner("order", id=early, c=ava, start=day(3), end=day(4), lines=[{"id": item("Arch")["id"], "qty": 1}], today=True)
+check("today's prices do", order(early)["deposit"] == 50000, order(early))
+owner("settings", **shop)
+owner("order", id=early, c=ava, start=day(3), end=day(4), lines=[{"id": item("Arch")["id"], "qty": 1}], today=True)
+
 # ------------------------------------------------------------------ A note on an order whose price was changed since
 kept = book({"Lift": 1}, 1, 2)
 moved(kept, 0, 1)

@@ -23,6 +23,8 @@ export function ledger(w, o, entry) {
     method: "Stripe",
     ...entry,
   });
+  // A request that was paid once does not run out by itself any more.
+  delete o.until;
 }
 // A refund counts on the order as soon as Stripe has taken it on. Until Stripe is done with
 // it the row is `pending`: that money is on its way out, so it can be neither promised nor
@@ -36,8 +38,11 @@ export function refundRow(w, o, { id, pi, amount, deposit, pending }) {
     ...(pending ? { pending: true } : {}),
   });
   if (deposit) {
+    const had = o.covered || 0;
     o.kept -= amount;
-    cover(o);
+    // What it had paid of missing pieces is left to pay again.
+    cover(o, 0);
+    o.payments.at(-1).uncovered = had - o.covered;
   }
 }
 // What is due now: the balance or, before anything is paid, the booking deposit that holds

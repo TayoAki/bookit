@@ -6,6 +6,7 @@ import {
   billDays,
   date,
   isDelivery,
+  laterCharges,
   lineTotal,
   missingCharge,
   rainCheck,
@@ -69,22 +70,30 @@ export function taxParts(o) {
           ]
         : []),
     ],
-    gross = subtotal(o),
     net = sales(o),
-    yes = pieces.filter((p) => p.taxed),
-    no = pieces.filter((p) => !p.taxed),
-    share = gross ? Math.round((net * add(yes, (p) => p.gross)) / gross) : 0;
+    later = laterCharges(o),
+    gross = subtotal(o) - later,
+    price = gross - (o.discount || 0) + later,
+    // What a charge that came up later still costs: no discount is off it.
+    since = price ? Math.round((net * later) / price) : 0,
+    booked = (taxed) =>
+      pieces.filter((p) => !p.line.after && p.taxed === taxed),
+    yes = booked(true),
+    share = gross
+      ? Math.round(((net - since) * add(yes, (p) => p.gross)) / gross)
+      : 0;
   for (const [cents, group] of [
     [share, yes],
-    [net - share, no],
+    [net - since - share, booked(false)],
+    [since, pieces.filter((p) => p.line.after)],
   ])
     spread(
       cents,
       group.map((p) => p.gross),
     ).forEach((n, i) => (group[i].net = n));
   // A customer or a store that pays no tax: nothing on the order is taxed.
-  if (!o.tax) for (const p of yes) p.taxed = false;
-  const taxed = o.tax ? share : 0;
+  if (!o.tax) for (const p of pieces) p.taxed = false;
+  const taxed = o.tax ? share + since : 0;
   return {
     pieces,
     net,

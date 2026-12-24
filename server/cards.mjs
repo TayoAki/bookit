@@ -48,6 +48,7 @@ import {
   fullDay,
   spanText,
   total,
+  noteOver,
   unwaive,
   waive,
 } from "../app/lib.js";
@@ -176,9 +177,10 @@ async function keepDeposit(c, w, o, amount, reason) {
     deposit: true,
     ...(reason ? { reason } : {}),
   });
-  await tell(c, w, o, "kept", amount, { reason });
   // It pays for missing or broken pieces first, if any were charged.
-  cover(o);
+  cover(o, amount);
+  noteOver(o);
+  await tell(c, w, o, "kept", amount, { reason });
   letGo(o);
 }
 function letGo(o) {
@@ -212,6 +214,7 @@ async function settle(c, w, o, session, state, intent) {
     );
     const { amount } = pending;
     ledger(w, o, { amount, pi: session.payment_intent, remaining: amount });
+    noteOver(o);
     await tell(c, w, o, "paid", amount);
     await onPaid(c, w, o);
     let problem;
@@ -1312,8 +1315,10 @@ export async function webhook(req) {
           });
           if (sourcePayment(o, done.pi)?.deposit) {
             o.kept -= done.amount;
-            cover(o);
+            // What it had paid of missing pieces is paid again, as far as nobody else did.
+            cover(o, done.uncovered ?? -done.amount);
           }
+          noteOver(o);
           await refundFailed(c, w, o, done.pi, -done.amount);
           // An open link asks for what the refund had taken off.
           if (o.checkout?.amount > total(o) - o.paid && !o.checkout.hold)
