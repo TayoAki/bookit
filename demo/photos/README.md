@@ -4,7 +4,7 @@ These photos are for the example store that `npm run demo` makes. They come from
 
 The photographers and the people in the photos have nothing to do with Relay or with the example store.
 
-The photos are smaller than the originals and most are cropped. Names of makers and shapes of people are covered or blurred in `bounce-house.jpg`, `water-slide.jpg`, `arcade.jpg`, `speaker.jpg`, `cooler.jpg` and `generator.jpg`.
+The photos are smaller than the originals and most are cropped. Names of makers and shapes of people are covered or blurred in `bounce-house.jpg`, `water-slide.jpg`, `arcade.jpg`, `speaker.jpg`, `cooler.jpg` and `generator.jpg`. In `bounce-house.jpg` the Dutch words on the wall and on the sign are painted over too.
 
 `photos.json` holds the same list for the command, with a sentence on what each photo shows. To change a photo, put the new file here and change its line in both places.
 

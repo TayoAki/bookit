@@ -2,17 +2,20 @@
 //   npm run demo -- "Sunny Day Party Rentals"
 //   npm run demo -- "Sunny Day Party Rentals" --email you@example.com
 // Everything goes through the running app, the way its screens send it, so nothing is in the
-// store that Relay would not take from a person. From the database it only reads the links
-// that wait in the local inbox, as npm run inbox does. What the business holds is in
-// business.mjs. Every day is counted from the store's today, and nothing is left to chance but
-// the password, so the same name gives the same store.
+// store that Relay would not take from a person. Only the days on which things were written
+// down are set in the database afterwards (days.mjs): the app takes today for all of them. And
+// the links that wait in the local inbox are read there, as npm run inbox does. What the
+// business holds is in business.mjs. Every day is counted from the store's today, and nothing
+// is left to chance but the password, so the same name gives the same store.
 import { randomInt } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { deliveryQuote } from "../app/areas.js";
-import { date, firstDue, total } from "../app/lib.js";
+import { date, firstDue, nowIn, total } from "../app/lib.js";
 import { answerCharge, readAnswers } from "../app/questions.js";
-import { local, pool } from "../server/db.mjs";
+import { local, one, pool, tx } from "../server/db.mjs";
+import { saveStore } from "../server/lists.mjs";
 import * as business from "./business.mjs";
+import { asWritten } from "./days.mjs";
 
 const origin = process.env.RELAY_ORIGIN;
 class Stop extends Error {}
@@ -140,7 +143,6 @@ async function make(name, email, slug, password, known) {
   // only simulated, unless Relay itself was connected to Stripe.
   if ((await owner("/business")).demo)
     await at("/business", { op: "plan", plan: "Growth" });
-  // Half a year of bookings goes in at once. No customer gets an email about those.
   const emails = (notify) =>
     at("/emails", {
       op: "settings",
@@ -154,7 +156,8 @@ async function make(name, email, slug, password, known) {
   await emails(false);
 
   store = await owner("/api");
-  const { today } = store,
+  // The day it is at the store, wherever this computer is.
+  const today = nowIn(business.profile.zone).slice(0, 10),
     weekday = (day) => new Date(day + "T12:00:00").getDay(),
     near = [-1, 0, 1].map((n) => weekday(date(n, today))),
     // Closed on one day of the week that has no work now, a Monday if it can be.
@@ -270,7 +273,9 @@ async function make(name, email, slug, password, known) {
     people[k] = store.people.find((v) => v.email === p.email).id;
   }
 
-  // Everything that happens to one booking, in the order it does.
+  // Everything that happens to one booking, in the order it does. `written` has what
+  // business.mjs says of each, by its number.
+  const written = new Map();
   const lines = (list) =>
       Object.entries(list).map(([k, qty]) => ({ id: ids[k], qty })),
     times = ({ start, end = start, from, to }) => ({
@@ -324,6 +329,7 @@ async function make(name, email, slug, password, known) {
       draft: v.state === "Draft",
     });
     const { id } = store.orders[0];
+    written.set(id, v);
     if (v.crews)
       await change("assign", {
         jobs: ["out", "back"].map((leg, i) => ({
@@ -368,11 +374,21 @@ async function make(name, email, slug, password, known) {
     }
     if (v.state === "Archived") await change("status", { id, status: v.state });
   }
-  const all = business.bookings(calendar),
-    past = all.filter((v) => v.start < date(-1, today));
-  step("Bookings of the last six months");
-  let automatic = false;
-  for (const v of past) {
+  // In the order in which they were booked, as the numbers of orders go up with the days.
+  const all = business
+    .bookings(calendar)
+    .map((v, i) => ({
+      ...v,
+      made:
+        v.state === "Draft"
+          ? today
+          : date(-(v.booked || 10 + ((i * 7) % 9)), v.start),
+    }))
+    .sort((a, b) => a.made.localeCompare(b.made));
+  step("Half a year of bookings, and those of the next two months");
+  let automatic = false,
+    told = false;
+  for (const v of all) {
     // What is still to do after the last ones. On all of them it would be a long list.
     if (v.state === "Returned" && !automatic) {
       automatic = true;
@@ -385,11 +401,12 @@ async function make(name, email, slug, password, known) {
           ]),
         });
     }
+    // No customer gets an email about a booking from before.
+    const current = v.start >= date(-1, today);
+    if (current !== told) await emails((told = current));
     await book(v);
   }
-  step("Bookings of this week and the next two months");
-  await emails(true);
-  for (const v of all) if (!past.includes(v)) await book(v);
+  if (!told) await emails(true);
   const { item: broken, ...repair } = business.repair(calendar);
   await change("blocks", { ...repair, product: ids[broken] });
 
@@ -484,6 +501,24 @@ async function make(name, email, slug, password, known) {
     });
   }
 
+  step("The days on which all that was written down");
+  await tx(async (c) => {
+    const w = await one(
+      c,
+      "select * from spaces where id=$1 for update",
+      space,
+    );
+    asWritten(w.data, written, today, business.profile.zone);
+    w.data.rev++;
+    await saveStore(c, w);
+    // An invoice always goes out by email, here also that of a booking from before.
+    const before = [...written].filter(([, v]) => v.start < date(-1, today));
+    await c.query(
+      "delete from jobs where space=$1 and kind='invoice' and booking=any($2)",
+      [space, before.map(([id]) => id)],
+    );
+  });
+
   step("A sign-in for the crew");
   const driver = "crew@" + slug + ".example";
   await at("/team", {
@@ -521,8 +556,13 @@ async function run() {
     );
   if (!name)
     stop('Give the business a name: npm run demo -- "Sunny Day Party Rentals"');
-  // The store address, as the sign-up page suggests it.
+  const odd = args.find((v) => v.startsWith("--"));
+  if (odd) stop(`There is no option ${odd}. Only --email goes with the name.`);
+  if (name.length > 100) stop("Use a name with at most 100 letters.");
+  // The store address from the name: “Café Olé” is at cafe-ole.
   const slug = name
+      .normalize("NFD")
+      .replace(/\p{M}/gu, "")
       .toLowerCase()
       .replace(/['’]/g, "")
       .replace(/[^a-z0-9]+/g, "-")

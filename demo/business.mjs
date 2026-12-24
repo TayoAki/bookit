@@ -52,6 +52,21 @@ export const site = (name) => ({
   icon: "",
 });
 
+const areas = [
+  { name: "Tampa", codes: "336", fee: 4500, minimum: 10000 },
+  {
+    name: "Brandon and Riverview",
+    codes: "33510, 33511, 33569, 33578, 33579",
+    fee: 6000,
+    minimum: 15000,
+  },
+  {
+    name: "St. Petersburg and Clearwater",
+    codes: "337",
+    fee: 8500,
+    minimum: 25000,
+  },
+];
 // `quiet` is the day of the week on which the store is closed.
 export const settings = (name, quiet) => ({
   open: true,
@@ -74,7 +89,7 @@ export const settings = (name, quiet) => ({
   balanceDays: 3,
   rainMonths: 12,
   headline: "",
-  message: "",
+  message: `We deliver too: ${areas.map((a) => `$${a.fee / 100} in ${a.name}`).join(", ")}. Farther out it depends on the miles.`,
   crossSell: true,
   requirePhone: true,
   quotes: "Beside",
@@ -85,21 +100,7 @@ export const settings = (name, quiet) => ({
     "2190 Harbor Trade Way, Tampa. Drive to the roll-up door on the left side.",
   delivery: true,
   deliveryFee: 0,
-  areas: JSON.stringify([
-    { name: "Tampa", codes: "336", fee: 4500, minimum: 10000 },
-    {
-      name: "Brandon and Riverview",
-      codes: "33510, 33511, 33569, 33578, 33579",
-      fee: 6000,
-      minimum: 15000,
-    },
-    {
-      name: "St. Petersburg and Clearwater",
-      codes: "337",
-      fee: 8500,
-      minimum: 25000,
-    },
-  ]),
+  areas: JSON.stringify(areas),
   areasOnly: false,
   miles: JSON.stringify({
     base: 7500,
@@ -375,7 +376,7 @@ export const items = {
   cotton: {
     name: "Cotton candy machine",
     category: "Food and drinks",
-    photos: ["cotton-candy", "cotton-candy-2"],
+    photos: ["cotton-candy-2", "cotton-candy"],
     basis: "Daily",
     rate: 7000,
     stock: 2,
@@ -837,6 +838,7 @@ export const listed = ["chloe", "ellen", "sofia"];
 //           what happens to the money ("Rain check"); Draft with a quote to its customer
 //   crews   who brings it and who gets it; the first crew of the store without one
 //   pickup  the customer gets it, and brings it back
+//   booked  how many days before it was booked; about two weeks without one
 export const bookings = ({ saturday, soon }) => [
   {
     who: "james",
@@ -893,6 +895,7 @@ export const bookings = ({ saturday, soon }) => [
   },
   {
     who: "tasha",
+    booked: 60,
     start: saturday(-21, -1),
     end: saturday(-21, 1),
     from: "12:00",
@@ -1096,7 +1099,7 @@ export const bookings = ({ saturday, soon }) => [
     start: soon(-1),
     end: soon(0),
     from: "10:00",
-    to: "18:00",
+    to: "20:00",
     items: { tent: 1, chair: 64, tableRound: 8, cooler: 2 },
     answers: { surface: "Grass", chairs: "Yes" },
     pay: [["Check", "all"]],
@@ -1194,9 +1197,48 @@ export const bookings = ({ saturday, soon }) => [
     pay: [["Cash", "all"]],
   },
 
+  // The next weekend.
+  {
+    who: "rosa",
+    start: saturday(0),
+    from: "11:00",
+    to: "16:00",
+    items: {
+      clown: 1,
+      cotton: 1,
+      popcorn: 1,
+      popcornSet: 1,
+      chair: 16,
+      tableLong: 2,
+    },
+    answers: { surface: "Grass", power: "Yes", gate: 60, chairs: "Yes" },
+    pay: [["Cash", "first"]],
+  },
+  {
+    who: "hannah",
+    start: saturday(0),
+    from: "14:00",
+    to: "18:00",
+    items: { gold: 32, tableRound: 4, cloth: 4, arch: 12, bouquet: 4 },
+    answers: { chairs: "Yes", colors: "White and sage green" },
+    pay: [["Bank transfer", "all"]],
+    note: "A bridal shower at her mother's house.",
+  },
+  {
+    who: "church",
+    start: saturday(0, 1),
+    from: "09:00",
+    to: "13:00",
+    items: { chair: 100, tableLong: 12, speaker: 1 },
+    answers: { chairs: "Yes" },
+    pay: [["Check", "all"]],
+    crews: ["White van", "White van"],
+  },
+
   // The next two months.
   {
     who: "school",
+    booked: 30,
     start: saturday(1),
     from: "09:00",
     to: "14:00",
@@ -1215,6 +1257,7 @@ export const bookings = ({ saturday, soon }) => [
   },
   {
     who: "hannah",
+    booked: 60,
     start: saturday(2, -1),
     end: saturday(2, 1),
     from: "12:00",
@@ -1234,6 +1277,7 @@ export const bookings = ({ saturday, soon }) => [
   },
   {
     who: "church",
+    booked: 35,
     start: saturday(3),
     from: "09:00",
     to: "14:00",
@@ -1243,6 +1287,7 @@ export const bookings = ({ saturday, soon }) => [
   },
   {
     who: "tasha",
+    booked: 40,
     start: saturday(4),
     from: "12:00",
     to: "16:00",
@@ -1253,6 +1298,7 @@ export const bookings = ({ saturday, soon }) => [
   },
   {
     who: "neighbors",
+    booked: 45,
     start: saturday(5),
     from: "11:00",
     to: "17:00",
@@ -1262,6 +1308,7 @@ export const bookings = ({ saturday, soon }) => [
   },
   {
     who: "company",
+    booked: 64,
     start: saturday(8, -1),
     from: "11:00",
     to: "16:00",

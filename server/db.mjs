@@ -255,7 +255,7 @@ export async function guard(req, b, { shop = false } = {}) {
     known && req.headers.get("content-type")?.startsWith("application/json"),
     "Invalid origin",
   );
-  const sensitive = [
+  const named = [
     "recover",
     "verifyRecovery",
     "cancelRecovery",
@@ -280,6 +280,9 @@ export async function guard(req, b, { shop = false } = {}) {
     "delete",
     "changeEmail",
   ].includes(b.op);
+  // The Emails page saves the sign-up form and a text under two of these names. One count of
+  // them would be for the owners of all stores together.
+  const sensitive = named && req.nextUrl.pathname !== "/emails";
   const own = [
     "approveRecovery",
     "denyRecovery",

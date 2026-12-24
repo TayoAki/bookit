@@ -2347,7 +2347,7 @@ export default function App({ shop: own }) {
                               )}
                               {s.terms && !asking && (
                                 <>
-                                  <p>{s.terms}</p>
+                                  <p className="asTyped">{s.terms}</p>
                                   <label className="check">
                                     <input
                                       type="checkbox"

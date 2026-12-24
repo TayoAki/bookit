@@ -38,6 +38,9 @@ code, said = make(name, RESEND_API_KEY="re_example")
 check("With real email switched on it refuses", code == 1 and "RESEND_API_KEY" in said and one_line(said), said)
 code, said = make()
 check("Without a name it says how to give one", code == 1 and "Give the business a name" in said, said)
+for odd, why in (("!!! ???", "three letters or digits"), ("Party " * 20, "at most 100"), ("Sunny --mail", "Only --email")):
+    code, said = make(*(odd.split() if "--" in odd else [odd]))
+    check(f"“{odd[:12]}” is refused in a sentence", code == 1 and why in said and one_line(said), said)
 code, said = make(name, RELAY_DEMO_PASSWORD="short")
 check("A short password is refused", code == 1 and "12 to 128" in said, said)
 code, said = make(name, RELAY_ORIGIN="http://127.0.0.1:9")
@@ -73,6 +76,10 @@ check("Nobody is there twice", len({p["email"] for p in d["people"]}) == len(d["
 past = [o for o in state("Returned", "Archived") if o["end"] < today]
 check("Finished bookings go back about six months", len(past) >= 15 and min(o["start"] for o in past) < days(-170), len(past))
 check("All of them went out and came back by status", all([h["status"] for h in o["handoffs"]] == ["Out", "Returned"] for o in past))
+moment = lambda h: datetime.datetime.fromisoformat(h["at"].replace("Z", "+00:00")).astimezone(ZoneInfo(d["workspace"].get("zone") or "America/New_York")).strftime("%Y-%m-%dT%H:%M")
+handed = [(o, h, moment(h)) for o in orders for h in o.get("handoffs", [])]
+check("They were handed over just before they began and were back in time", len(handed) > 30 and not any(h.get("late") for _, h, _ in handed) and
+      all(at[:10] == o["start"] and at[11:] < o["fromTime"] if h["status"] == "Out" else at[:10] == o["end"] < today and at[11:] <= o["toTime"] for o, h, at in handed), [(o["id"], o["start"], o["end"], at) for o, _, at in handed])
 check("Bookings go on for two months", max(o["start"] for o in state("Reserved")) > days(50))
 check("Something is out now and due back today", [o["end"] for o in state("Out")] == [today] * 2, [o["end"] for o in state("Out")])
 check("A booking request, a quote request and a sent quote wait for the owner",
@@ -138,7 +145,13 @@ check("The sales tax report comes to what the bookings cost", sums["taxed"] == s
 check("The money of each day, of each customer and of new and repeat ones is what was paid", sums["money"] == sums["people"] == sums["revenue"] == sums["paid"] > 1_000_000, sums)
 check("Finished bookings are paid, nobody paid too much, and some of the next ones have a balance", sums["open"] == sums["over"] == 0 < sums["due"], sums)
 check("Many customers came back", sums["again"] >= 8, sums)
-check("Every payment is on the day it was recorded, which is the only one Relay takes", sums["days"] == [today], sums["days"])
+check("Money came in all through the half year, for each booking from the day it was made", len({day[:7] for day in sums["days"]}) >= 6 and max(sums["days"]) <= today and
+      not [o["id"] for o in orders for p in o["payments"] if not o["created"] <= p["date"] <= today], sums["days"])
+check("The numbers of the bookings go up with the days they were made on", [o["created"] for o in sorted(orders, key=lambda o: o["id"])] == sorted(o["created"] for o in orders))
+rained = next(o for o in state("Canceled") if o.get("raincheck"))
+check("The rain check is from the day of the storm and good for a year", rained["canceledOn"] == rained["start"] and rained["raincheck"] == str(int(rained["start"][:4]) + 1) + rained["start"][4:], rained)
+check("An invoice is from the day of its last payment, and lists the same payments as the booking",
+      all(v["created"] == v["order"]["payments"][-1]["date"] and v["order"]["payments"] == next(o for o in orders if o["id"] == v["order"]["id"])["payments"] for v in d["documents"]))
 
 # ---- As a visitor
 guest, path = new(), "/api?shop&store=" + slug
@@ -207,7 +220,8 @@ told = sql(f"select recipient||' '||subject from jobs where space='{space}' and 
 gone = {p["email"] for p in d["people"]} - {p["email"] for p in d["people"] for o in orders if o["c"] == p["id"] and o["end"] >= today}
 check("The emails to customers are about what is out or still to come, not about bookings from before",
       gone and not [v for v in told if v.split(" ")[0] in gone] and
-      sum(" Booking confirmed: " in v for v in told) == len(state("Reserved", "Out")), (gone, told))
+      sum(" Booking confirmed: " in v for v in told) == len(state("Reserved", "Out")) and
+      sum(" Invoice #" in v for v in told) == sum(v["order"]["end"] >= today for v in d["documents"]) == 1, (gone, told))
 
 # ---- Again
 was, waiting = get(a, "/api"), sql("select count(*) from jobs")
@@ -216,8 +230,8 @@ check("A second time with the same name it says so in a sentence", code == 1 and
 check("And it changes nothing", get(a, "/api") == was and sql("select count(*) from jobs") == waiting and stores() == had + 1)
 code, said = make("Sunny Night " + mark, "--email", email)
 check("An address that has a sign-in already is refused", code == 1 and "already has a sign-in" in said and stores() == had + 1, said)
-code, said = make("Sunny Night " + mark, "--email", f"night-{mark}@example.com")
-assert code == 0, said
+code, said = make("Sünny Night " + mark, "--email", f"night-{mark}@example.com")
+assert code == 0 and f"/store?shop=sunny-night-{mark}" in said, said
 b = new()
 post(b, "login", email=f"night-{mark}@example.com", password=pw)
 
@@ -228,7 +242,7 @@ def plain(d):
     return [
         [{k: p[k] for k in ("id", "name", "rate", "plan", "stock", "description", "visible", "related", "relatedKits")} for p in d["products"]],
         [{k: p[k] for k in ("id", "name", "email", "phone", "address", "discount")} for p in d["people"]],
-        [{**{k: o.get(k) for k in ("id", "c", "start", "end", "fromTime", "toTime", "status", "lines", "paid", "fee", "tax", "discount", "deposit", "note", "address", "payments")},
+        [{**{k: o.get(k) for k in ("id", "c", "start", "end", "fromTime", "toTime", "status", "lines", "paid", "fee", "tax", "discount", "deposit", "note", "address", "payments", "created", "handoffs", "counted", "canceledOn", "raincheck")},
           "crew": {k: known.get(v) for k, v in (o.get("crew") or {}).items()}, "answers": [x["text"] for x in o["answers"]]} for o in d["orders"]],
     ]
 

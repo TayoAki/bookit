@@ -451,7 +451,7 @@ export function Portal({ link, d, start, cart, reload, money, close, again }) {
                 "Registration",
               ].includes(kind))) && (
             <>
-              <p>{s.terms}</p>
+              <p className="asTyped">{s.terms}</p>
               <label className="check">
                 <input required type="checkbox" name="consent" />
                 {`I accept the ${our.booking} terms`}
