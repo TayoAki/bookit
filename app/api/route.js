@@ -93,7 +93,8 @@ import { book } from "./book";
 import { signing } from "../../server/sign.mjs";
 import { accounts, actions, ownRecords } from "./accounts";
 import { isLate, lateFree, mayDo, restriction, stillOut } from "../lib";
-import { asks, fullDay, markedLate, paidFor, stillQty, waive } from "../lib";
+import { asks, fullDay, markedLate, paidFor, settleBack } from "../lib";
+import { stillQty, waive } from "../lib";
 import { clockText, duration, billDays } from "../lib";
 import { terms } from "../lib";
 import {
@@ -1134,9 +1135,10 @@ function mutate(d, b, publicOrder, user, now = publicOrder ? d.now : d.today) {
     let amount = number(b.amount, 1) * (b.refund ? -1 : 1);
     const due = Math.max(0, total(o) - o.paid),
       say = (cents) => cash(d.settings, cents);
-    if (b.refund)
+    if (b.refund) {
       check(o.paid + amount >= 0, `Only ${say(o.paid)} is paid on this order.`);
-    else {
+      settleBack(o);
+    } else {
       check(
         o.status !== "Canceled",
         "This order is canceled, so nothing is owed on it.",

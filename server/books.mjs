@@ -10,7 +10,7 @@
 import { createHash } from "node:crypto";
 import { validEmail } from "../app/emails.js";
 import { counted, moneyParts, taxParts } from "../app/figures.js";
-import { date, lineText, openRefunds, total } from "../app/lib.js";
+import { date, lineText, openOf, openRefunds, total } from "../app/lib.js";
 import { hiddenAnswer } from "../app/questions.js";
 import { words, worded } from "../app/words.js";
 const add = (list, of) => list.reduce((n, v) => n + of(v), 0),
@@ -138,7 +138,7 @@ export function bookOf(
     rows = all.filter((r) => r.i !== null && r.amount && !out.has(r.i)),
     canceled = o.status === "Canceled",
     // Given away, for all Relay knows: it does not ask for that either (asks in lib.js).
-    gifts = new Set(openRefunds(o)),
+    gifts = openRefunds(o),
     there = !!sent.invoice && !sent.invoice.void;
   if (
     !(o.start >= since || sent.invoice) ||
@@ -161,13 +161,16 @@ export function bookOf(
           // Not when the booking changed since. Whatever else went back, the store said what
           // the customer owes, and the price says it too.
           given:
-            gifts.has(list[r.i]) && (!had || had.every((n, k) => n === now[k])),
+            gifts.includes(list[r.i]) &&
+            (!had || had.every((n, k) => n === now[k]))
+              ? openOf(list[r.i])
+              : 0,
         };
       }),
     gross = add(came, (r) => r.amount),
     parts = taxParts(o),
     own = canceled ? 0 : total(o),
-    again = add(back, (r) => (r.given ? 0 : r.cents)),
+    again = add(back, (r) => r.cents - r.given),
     whole = canceled ? gross : Math.max(own + again, gross),
     remove = Object.keys(sent)
       .filter((k) => list[k]?.reversed)
@@ -200,7 +203,9 @@ export function bookOf(
     // Of what was refunded: the part that lowered the sale is not on the invoice again.
     const lost =
         own + again >= gross
-          ? [0, 1].map((k) => add(back, (r) => (r.given ? r.split[k] : 0)))
+          ? [0, 1].map((k) =>
+              add(back, (r) => Math.round((r.split[k] * r.given) / r.cents)),
+            )
           : [
               parts.tax - add(all, (r) => r.tax),
               parts.taxed - add(all, (r) => r.taxed),

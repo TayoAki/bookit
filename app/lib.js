@@ -498,8 +498,24 @@ export const openRefunds = (o) =>
           : [...list, p],
     [],
   );
+// What of one is still open: `lowered` is what the price came down by after it.
+export const openOf = (p) => -p.amount - (p.lowered || 0);
+const wentBack = (o) => openRefunds(o).reduce((n, p) => n + openOf(p), 0);
 export const givenBack = (o) =>
-  openRefunds(o).reduce((n, p) => n - p.amount, 0);
+  Math.min(wentBack(o), Math.max(0, total(o) - o.paid));
+// Goes before anything that leaves more to pay on `o`, also as the changed order `r`. Where
+// less is left than went back, the price came down by the rest or too much had been paid: that
+// part is settled, and what comes up now is owed like anything else.
+export function settleBack(o, r = o) {
+  let over = wentBack(o) - givenBack(o);
+  if (!over || !r.payments) return;
+  const open = openRefunds(o);
+  r.payments = o.payments.map((p) => {
+    const n = open.includes(p) ? Math.min(over, openOf(p)) : 0;
+    over -= n;
+    return n ? { ...p, lowered: (p.lowered || 0) + n } : p;
+  });
+}
 // Whether Relay may ask the customer for the balance by itself. A refund leaves the price as
 // it was, so what was given back is open again on every screen. But unless the store said
 // that it is owed again, it may be a gift, or the store is about to lower the price or to
@@ -762,6 +778,15 @@ export function depositRule(s, o, products, customer, was) {
         ),
       };
 }
+// What a deposit goes by: what is let off or charged later says nothing about what has to come
+// back.
+export const bookedPrice = (o) =>
+  total({
+    ...o,
+    kept: 0,
+    adjust: stayed(o),
+    extras: o.extras?.filter((l) => !l.after),
+  });
 export function deposit(s, o, products, customer) {
   // A deposit secures what has to come back.
   if (o.lines.length && o.lines.every((l) => l.keep)) return 0;
@@ -769,17 +794,8 @@ export function deposit(s, o, products, customer) {
     o.secured || depositRule(s, o, products, customer);
   if (policy === "No deposit") return 0;
   if (policy === "Fixed amount") return amount;
-  // Of what was booked: what is let off or charged later says nothing about what has to come
-  // back.
-  if (policy === "Percentage") {
-    const booked = {
-      ...o,
-      kept: 0,
-      adjust: stayed(o),
-      extras: o.extras?.filter((l) => !l.after),
-    };
-    return Math.round((total(booked) * amount) / 10000);
-  }
+  if (policy === "Percentage")
+    return Math.round((bookedPrice(o) * amount) / 10000);
   const base = o.lines.reduce((n, l) => n + (each[l.id] || 0) * l.qty, 0);
   return own && policy === "Product deposits"
     ? Math.round((base * amount) / 10000)

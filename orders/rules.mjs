@@ -2,6 +2,7 @@
 // orders-test.mjs. `say(rule, text)` is called with what does not.
 import * as figures from "../app/figures.js";
 import {
+  asks,
   billRows,
   comesBack,
   date,
@@ -146,6 +147,19 @@ export function after({ was, made, r, id, mails, then, say }) {
         want !== left && say("owes", `${left} is left to pay, not ${want}`);
     if (made.same && total(o) !== total(o0))
       say("owes", `the total went from ${total(o0)} to ${total(o)}`);
+    // Relay asks for what comes up, unless it is a refund that may be a gift.
+    const gift =
+      made.refund &&
+      made.owed === undefined &&
+      o.payments.at(-1).uncovered === undefined;
+    if (
+      !["Draft", "Canceled"].includes(o.status) &&
+      left > Math.max(0, before) &&
+      (before <= 0 || asks(o0)) &&
+      !gift &&
+      !asks(o)
+    )
+      say("asks", `not for the ${left} that are left`);
     if (made.paid) owes(before - made.paid);
     if (made.less) owes(before - made.less);
     if (made.refund && made.owed) owes(before + made.refund);

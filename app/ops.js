@@ -24,6 +24,8 @@ import {
   spared,
   takeOff,
   openRefunds,
+  settleBack,
+  bookedPrice,
   paidFor,
   tooMuch,
   mostOff,
@@ -229,7 +231,7 @@ export function priceOrder(d, r, email, publicOrder, was, saved = was) {
       : untaxedFee(d.settings, r);
   if (saved) settle(saved, r);
   const what = (o) =>
-    JSON.stringify([total(o), o.lines.map((l) => [l.id, l.qty])]);
+    JSON.stringify([bookedPrice(o), o.lines.map((l) => [l.id, l.qty])]);
   r.secured = depositRule(d.settings, r, d.products, c, same?.secured);
   r.deposit =
     same && what(same) === what(r)
@@ -856,6 +858,7 @@ function addCharge(d, o, b) {
       cents = amount(b.amount);
     check(name, "Say what the charge is for.");
     check(cents, "Enter an amount above zero.");
+    settleBack(o);
     // What came off the price before this cannot have been for it (`had`).
     const had = waived(o);
     (o.extras ??= []).push({
@@ -903,6 +906,7 @@ export function withoutCharge(o, i) {
 // is paid, and does not come off a second time. What is left of it stays off as before. `most`
 // of it can have been for what changes, and what was off pieces that are found goes with them.
 function settle(o, r, most = Infinity) {
+  settleBack(o, r);
   const off = waived(o);
   if (!off) return;
   const price = full(r),

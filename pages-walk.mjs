@@ -994,6 +994,9 @@ await step("kept", async () => {
     shop.url() === store,
   ];
   await v.review();
+  // The cart is open and has its step in the browser's history.
+  await cart.waitFor();
+  await shop.waitForFunction(() => history.state === "");
   await shop.reload({ waitUntil: "networkidle" });
   await cart.waitFor();
   const reload = await v.typed();

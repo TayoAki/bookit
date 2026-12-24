@@ -1,7 +1,7 @@
 // What Relay emails around a booking apart from the reminders (server/emails.mjs): the
 // balance, final invoices, notices to the owners, and letting unpaid holds go.
 import { mail, audit } from "./db.mjs";
-import { billRows, cover, firstDue, total } from "../app/lib.js";
+import { billRows, cover, firstDue, settleBack, total } from "../app/lib.js";
 import { noLinks } from "../app/emails.js";
 import { papers } from "../app/papers.js";
 import {
@@ -30,6 +30,7 @@ export function ledger(w, o, entry) {
 // it the row is `pending`: that money is on its way out, so it can be neither promised nor
 // spent again. `deposit` is for one taken from a kept security deposit.
 export function refundRow(w, o, { id, pi, amount, deposit, pending }) {
+  settleBack(o);
   ledger(w, o, {
     amount: -amount,
     pi,

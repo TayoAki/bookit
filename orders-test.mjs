@@ -353,6 +353,19 @@ await save({ lines: chairs(11) });
 assert.deepEqual([total(order()), order().deposit], [3300, 12100]);
 await save({ lines: chairs(10) });
 assert.deepEqual([total(order()), order().deposit], [1100, 11000]);
+// Also where nothing is left to pay before and after a change.
+shop({ policy: "Percentage", amount: 5000 });
+await book({
+  fee: 2500,
+  feeName: "Delivery",
+  delivery: true,
+  address: "9 Elm St",
+});
+await pay(24750);
+await repay(24750, false);
+assert.deepEqual([total(order()), order().deposit], [0, 12375]);
+await save({ fee: 0, feeName: "", delivery: false, address: "" });
+assert.deepEqual([total(order()), order().deposit], [0, 11000]);
 // Not owed again, on a draft too.
 shop();
 await book({ draft: true });
@@ -382,6 +395,26 @@ await book();
 await pay(10000);
 await repay(4000, false);
 assert.deepEqual([...sums(), open()], [18000, 6000, 12000, 12000]);
+// A refund nobody said a word about may be a gift, and Relay does not ask for it. Once the price
+// came down by it that is settled, and what comes up after that is owed.
+for (const lower of [
+  () => does({ op: "waive", amount: 22000 }),
+  () => extend(2),
+]) {
+  shop();
+  await out({ end: day(4) });
+  await pay(44000);
+  await repay(22000);
+  assert.deepEqual([...sums(), asks(order())], [44000, 22000, 22000, false]);
+  await lower();
+  assert.deepEqual([...sums(), open()], [22000, 22000, 0, 0]);
+  await charge(4000);
+  assert.deepEqual(
+    [...sums(), asks(order()), open()],
+    [26400, 22000, 4400, true, 4400],
+  );
+  assert.match(letter(), /Left to pay: USD 44\.00/);
+}
 // What came off the rental stays off it when a piece is missed after that: no more tax.
 shop();
 await out();
