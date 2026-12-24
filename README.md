@@ -223,7 +223,7 @@ New since commit 9641727. There is nothing to set for it:
 - **QuickBooks.** The memo of what Relay sends for new bookings has a ref, which tells two bookings with the same number apart. Bookings from before get none. Nothing is sent again because of the upgrade.
 - **Announcements.** An owner can stop one after the plan has ended, also in a store that you suspended.
 - **Large stores** save much faster.
-- **A coupon beside a customer's own discount** pays for no more than that discount leaves of its items. Together they could take off more before, so some new orders cost a little more than the same order did. Orders, quotes and drafts from before keep their price, also when somebody changes them. "Use today's prices" on an order gives it the new rule.
+- **A coupon beside a customer's own discount** pays for no more than that discount leaves of its items. Together they could take off more before, so some new orders cost a little more than the same order did. Orders, quotes and drafts from before keep their price, also when somebody changes them. "Use today's prices" gives an order the new rule. So does another customer, or a code that was taken off, saved and typed in again.
 
 If you come from a commit before 9641727, also:
 
@@ -268,6 +268,7 @@ To go back to an older release, first wait until no order waits for Stripe's ans
 
 An older release can also run on the database of this version, without a restore. Do steps 1 and 2 first there too, and stop the worker before the older release starts. Do not apply the SQL files of the older release. On the desktop its `launch.command` does that by itself, so go back with the backup there. This was tried with commit 9641727, and with two older releases before the column for sign-ins was added. An older release does not know what stores made with newer features:
 
+- Commit 3b0d610 and every older one: they do not know that a coupon stops at what the customer's own discount leaves. Where the two overlap, an order from this version gets the lower price of before when somebody saves it there, and Relay asks for a refund first if it is paid. Another end can cost more than it should. A quote sent with this version is not booked there when the customer accepts it, until the store saves it again.
 - Commit 9641727 and every older one: they do not know the ref in the memos in QuickBooks. If a backup is restored later, they do not find what has one, and send it a second time. So once bookings made with this version went to QuickBooks, do not start an older release on this database, nor on a backup that this version made. The backup from before the upgrade has no such bookings.
 - Every release before commit cd29149: where a price came down or was kept after the booking, for example by a refund the customer does not owe again, the order can show another price.
 - Commit 92c3baa, from just before the store's own words: a store with its own words reads in the standard ones, and loses its own when somebody saves Settings there.

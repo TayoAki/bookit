@@ -597,8 +597,8 @@ export function ModuleForm({
           </small>
           {check(`Stack with ${our.person} discount`, "stack")}
           <small>
-            Both come off the full price. The code pays for no more than the
-            other discount leaves of its {our.things}.
+            Both come off the full price. For {our.a("person")} with 10% off,
+            the code pays at most the other 90% of the {our.things} it is for.
           </small>
           {select("Eligible items", "scope", [
             "All products",

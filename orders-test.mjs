@@ -633,38 +633,64 @@ for (const [make, two, three] of [
   await extend(2);
   assert.equal(total(order()), two);
 }
-// Nor when a draft from before is booked, sent, or accepted from a link that went out before.
-// Where something else changed too, the store reads what it costs with today's prices.
-// One that is older still has a code and no coupon of its own.
-for (const way of ["booked", "accepted"]) {
-  shop({}, { coupons: [fixed(6000)] });
-  await book({ ...setup, pct: 1000, draft: true });
-  await older();
-  if (way === "booked") {
+// Nor when a draft from before is booked or sent as a quote, or a customer accepts one that went
+// out before. One that is older still has a code and no coupon of its own.
+const oldest = async () => {
+    await older();
     delete order().coupon;
-    data().coupons[0].value = 1900;
-    const { error } = await staff({ op: "status", id: 1, status: "Reserved" });
-    assert.match(error, /It says \$47\.30 and would now be \$49\.50\./);
-    data().coupons[0].value = 6000;
-    await to("Reserved");
-  } else {
+  },
+  sends = async () => {
     const { quoteLink, error } = await staff({ op: "sendQuote", id: 1 });
     assert.ok(quoteLink, error);
-    const [, key] = quoteLink.split("#1.");
-    await owner({
+    return quoteLink.split("#1.")[1];
+  },
+  accepts = (key) => {
+    const { round, total } = order().quote;
+    return owner({
       op: "accept",
       key,
+      round,
+      total,
       name: "Ava Stone",
       accepted: true,
-      round: 1,
-      total: 4730,
     });
+  };
+for (const [make, all] of [
+  [() => {}, 4950],
+  [older, 4730],
+  [oldest, 4730],
+])
+  for (const books of [
+    () => to("Reserved"),
+    async () => accepts(await sends()),
+    async () => {
+      await sends();
+      await to("Reserved");
+    },
+  ]) {
+    shop({}, { coupons: [fixed(6000)] });
+    await book({ ...setup, pct: 1000, draft: true });
+    await make();
+    await books();
+    assert.deepEqual([order().status, total(order())], ["Reserved", all]);
+    await save();
+    assert.equal(total(order()), all);
   }
-  assert.deepEqual([order().status, total(order())], ["Reserved", 4730]);
-  delete order().coupon;
-  await save();
-  assert.equal(total(order()), 4730);
-}
+// Where something else changed too, the store reads what it costs with today's prices.
+shop({}, { coupons: [fixed(6000)] });
+await book({ ...setup, pct: 1000, draft: true });
+await older();
+data().coupons[0].value = 1900;
+const { error: changed } = await staff({
+  op: "status",
+  id: 1,
+  status: "Reserved",
+});
+assert.match(changed, /It says \$47\.30 and would now be \$49\.50\./);
+await save({ today: true });
+assert.equal(total(order()), 4950);
+await to("Reserved");
+assert.equal(total(order()), 4950);
 // Something more never makes an order cheaper before tax, whatever its discounts are. And only
 // where the two took off more than the items cost does it come to more than it did.
 {
