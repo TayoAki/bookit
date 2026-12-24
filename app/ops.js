@@ -270,7 +270,7 @@ export function priceOrder(d, r, publicOrder, was, saved = was) {
     same && isDelivery(same) && isDelivery(r)
       ? !!same.feeExempt
       : untaxedFee(d.settings, r);
-  if (saved) settle(saved, r);
+  if (saved) settle(saved, r, Infinity, !same);
   const what = (o) =>
     JSON.stringify([bookedPrice(o), o.lines.map((l) => [l.id, l.qty])]);
   r.secured = depositRule(d.settings, r, d.products, c, same?.secured);
@@ -960,7 +960,7 @@ function onlyMore(o, r) {
       o.lines.reduce((n, l) => n + (l.id === id ? lineTotal(l, o) : 0), 0),
     rest = (o) => subtotal({ ...o, lines: [] }) - Number(o.fee || 0);
   return (
-    ["code", "pct", "off", "fixedMode", "fixed", "tax"].every(
+    ["code", "pct", "off", "fixedMode", "fixed", "tax", "feeExempt"].every(
       (k) => (o[k] || 0) === (r[k] || 0),
     ) &&
     Number(r.fee || 0) >= Number(o.fee || 0) &&
@@ -978,8 +978,10 @@ function onlyMore(o, r) {
 // that is worth more than the items, or with an item without tax. No refund was for that. What
 // it used up of one all the same is kept in `idle`, and comes off again when the price of the
 // rental rises, unless something else on the order cost less in between. It only counts while the
-// order is paid for: with more to pay than that, nothing had to be used up.
-function settle(o, r, most = Infinity) {
+// order is paid for: with more to pay than that, nothing had to be used up. A refund that is
+// used up whole was for that after all: Relay asks for just that much before it lets the price
+// come down. And with `other` terms than it was booked with, that is what made it cheaper.
+function settle(o, r, most = Infinity, other = false) {
   settleBack(o, r);
   const off = waived(o),
     idle = total(o) > o.paid ? 0 : o.idle || 0;
@@ -994,7 +996,12 @@ function settle(o, r, most = Infinity) {
     asked = Math.max(covered, price - off + gone, Math.min(paid, price - left)),
     again = Math.max(0, Math.min(idle, more, asked - covered)),
     now = price - asked + again,
-    rest = more >= 0 ? idle - again : onlyMore(o, r) ? idle + off - now : 0;
+    rest =
+      more >= 0
+        ? idle - again
+        : !other && onlyMore(o, r)
+          ? idle + (now && off - now)
+          : 0;
   r.idle = rest || undefined;
   r.adjust = (r.adjust || 0) + waived(r) - now;
   // What is off the rental changes with the rental only, and is no more than that costs.

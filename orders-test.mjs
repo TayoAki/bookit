@@ -11,6 +11,7 @@ import {
   asks,
   date,
   firstDue,
+  full,
   givenBack,
   tax,
   terms,
@@ -591,6 +592,51 @@ for (const [exempt, pct, all, more] of [
   await save({ lines: chairs(1) });
   assert.deepEqual(sums(), [all, all, 0]);
 }
+// What Relay asks for before a price comes down was for just that. It does not come off again
+// with the next item, whether one more of an item made it cheaper or today's prices did. What
+// was given back on top of that stays off.
+const delivery = { fee: 10000, feeName: "Delivery", delivery: true };
+for (const [booked, change, asked, ...gifts] of [
+  [
+    { lines: chairs(1), fee: 5000, feeName: "Setup", code: "FIX", pct: 1000 },
+    () => ({ lines: chairs(2) }),
+    220,
+  ],
+  [
+    { code: "FIX" },
+    () => ((data().coupons[0].value = 15000), { today: true }),
+    9900,
+    500,
+  ],
+  [{}, () => ((data().products[0].exempt = true), { today: true }), 2000, 500],
+  [
+    { ...delivery, address: "9 Elm St" },
+    () => ((data().settings.taxDelivery = false), { today: true }),
+    1000,
+    500,
+  ],
+  [
+    { fee: 10000, feeName: "Setup" },
+    () => ((data().settings.taxDelivery = false), { feeName: "Delivery" }),
+    1000,
+    500,
+  ],
+])
+  for (const gift of [0, ...gifts]) {
+    shop({}, { coupons: [fixed(6000)] });
+    await book(booked);
+    const all = total(order());
+    await pay(all);
+    const more = change(),
+      { error } = await staff({ id: 1, ...form(order(), more) });
+    assert.equal(+/Refund \$([\d.]+) first/.exec(error)[1], asked / 100);
+    await repay(asked + gift, false);
+    await save(more);
+    const left = all - asked - gift;
+    assert.deepEqual(sums(), [left, left, 0]);
+    await save({ lines: [...order().lines, { id: 2, qty: 1 }] });
+    assert.equal(full(order()) - total(order()), gift);
+  }
 // Less time and more again is another matter: the refund was for that.
 shop();
 await out({ end: day(5) });
