@@ -590,6 +590,11 @@ export function ModuleForm({
             </label>
           </div>
           {check(`One use per ${our.person}`, "once")}
+          <small>
+            Only {our.a("person")} who signed in with a confirmed email is told
+            at checkout that they used it before. For everybody else the order
+            and your email about it say so, and you decide.
+          </small>
           {check(`Stack with ${our.person} discount`, "stack")}
           {select("Eligible items", "scope", [
             "All products",

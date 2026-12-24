@@ -4,12 +4,14 @@
 // unsubscribing and someone signing up all work while it is going out.
 import { audit, hash, need, one, tx } from "./db.mjs";
 import { valid } from "./commercial.mjs";
+import { standing } from "./standing.mjs";
 import { people } from "./contacts.mjs";
 import { offerGate } from "./emails.mjs";
 import { notifyOwners } from "./jobs.mjs";
 import {
   clock,
   hoursOf,
+  longDay,
   momentIn,
   opening,
   send,
@@ -142,6 +144,9 @@ export const newsParts = (w, { button, coupon }, today) => {
   };
 };
 
+// Why nothing goes out now, or "". A plan that ended holds announcements up: they stay as they
+// are and go on by themselves within a week of their time, unless somebody stops them.
+const holdUp = (w) => (valid(w) ? storeStop(w) : standing(w).title + ".");
 const got = async (c, id) =>
   new Set(
     (
@@ -160,7 +165,7 @@ export async function announce(c, w) {
     w.id,
   );
   if (!a) return;
-  const reason = valid(w) ? storeStop(w) : "Your Relay subscription has ended.";
+  const reason = holdUp(w);
   const end = async (state, note = "", tell = true) => {
     await c.query(
       "update announcements set state=$3,note=$4,ended=now() where space=$1 and id=$2",
@@ -268,7 +273,7 @@ async function shown(c, w, a, found) {
   }
   // Why nothing is leaving now, for one that should be.
   if (["scheduled", "sending"].includes(a.state)) {
-    out.stop = valid(w) ? storeStop(w) : "Your subscription has ended.";
+    out.stop = holdUp(w);
     out.opens = opening(w, Math.max(Date.now(), +new Date(a.due)));
   }
   return out;
@@ -331,6 +336,24 @@ export async function newsGet(c, w, q) {
       found = await results(c, w),
       list = [];
     for (const a of rows) list.push(await shown(c, w, a, found));
+    return { list };
+  }
+  // What an owner can still stop once the plan is over (app/Going.jsx).
+  if (q.get("news") === "going") {
+    const { rows } = await c.query(
+      "select * from announcements where space=$1 and state in ('scheduled','sending') order by state desc,due,created",
+      [w.id],
+    );
+    if (!rows.length) return { list: [] };
+    const found = await results(c, w),
+      list = [],
+      dayOf = (at) => longDay(clock(w, at).today);
+    for (const a of rows)
+      list.push({
+        ...(await shown(c, w, a, found)),
+        day: dayOf(+a.due),
+        last: dayOf(+a.due + WEEK),
+      });
     return { list };
   }
   const a = await find(c, w, q.get("news"));
@@ -547,8 +570,9 @@ export const newsPost = (b, staff) =>
   tx(async (c) => {
     const s = await staff(c, b.op === "newsCount" ? "desk" : "owner"),
       w = await one(c, "select * from spaces where id=$1", s.space);
+    // What goes out in the store's name can be called off whatever became of the plan.
     need(
-      valid(w),
+      valid(w) || ["newsStop", "newsBack"].includes(b.op),
       "Subscription expired. Open Business to restore access.",
       402,
     );

@@ -2,6 +2,7 @@ import pg from "pg";
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { hostName, ours } from "./host.mjs";
+import { begin, end, fill } from "./lists.mjs";
 const connect = (options) => {
   const p = new pg.Pool(options);
   // PostgreSQL ends connections when it restarts or its host moves it. An error on one that
@@ -31,11 +32,14 @@ export const pool = (globalThis.relayPool ??= connect({
 }));
 export async function tx(fn) {
   const c = await pool.connect();
-  let lost;
+  let lost, done;
+  begin(c);
   try {
     await c.query("begin");
-    const out = await fn(c);
-    await c.query(out?.status >= 400 ? "rollback" : "commit");
+    const out = await fn(c),
+      refused = out?.status >= 400;
+    await c.query(refused ? "rollback" : "commit");
+    done = !refused;
     return out;
   } catch (e) {
     // A connection that is gone cannot roll back, and nobody gets it again. What went wrong
@@ -43,19 +47,14 @@ export async function tx(fn) {
     await c.query("rollback").catch((e) => (lost = e));
     throw e;
   } finally {
+    end(c, done);
     c.release(lost);
   }
 }
+// The first row, or nothing. A store that is read with its data also gets its lists.
 export async function one(c, sql, ...args) {
   const row = (await c.query(sql, args)).rows[0];
-  if (row?.data?.__keys && row.id)
-    row.data = (
-      await c.query(
-        "select core_load(id,data) as data from spaces where id=$1",
-        [row.id],
-      )
-    ).rows[0].data;
-  return row;
+  return row?.data?.__keys && row.id ? fill(c, row) : row;
 }
 // The columns of a store, as `s`, for what does not need its items, customers and orders:
 // for a store with 5,000 orders those take most of a second to read. It has the settings

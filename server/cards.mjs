@@ -22,6 +22,7 @@ import {
   sweep,
 } from "./jobs.mjs";
 import {
+  afterPaying,
   clock,
   facts,
   longDay,
@@ -35,8 +36,9 @@ import {
 } from "./letters.mjs";
 import { signing } from "./sign.mjs";
 import { wrongSignature } from "./hooks.mjs";
+import { saveStore } from "./lists.mjs";
 import { idOf, inTurn } from "./shelf.mjs";
-import { bookQuoted, onPaid, reserve } from "./booking.mjs";
+import { bookQuoted, onPaid } from "./booking.mjs";
 import {
   HOLD_DAYS,
   holdMayLapse,
@@ -53,7 +55,7 @@ import {
   waive,
 } from "../app/lib.js";
 import { emailSetup } from "../app/emails.js";
-import { codeGone } from "../app/ops.js";
+import { codeGone, codeNote } from "../app/ops.js";
 import { answersOf } from "../app/questions.js";
 import { quoteState, waiting } from "../app/quotes.js";
 import { words } from "../app/words.js";
@@ -74,11 +76,8 @@ export function gateway() {
 }
 async function save(c, w, o, action, actor) {
   w.data.rev++;
-  await c.query("update spaces set data=$1,prefs=$2 where id=$3", [
-    w.data,
-    w.prefs,
-    w.id,
-  ]);
+  await saveStore(c, w);
+  await c.query("update spaces set prefs=$1 where id=$2", [w.prefs, w.id]);
   await audit(c, w.id, actor, action + (o ? " #" + o.id : ""));
 }
 const connected = (w) => ({ stripeAccount: w.prefs.account });
@@ -102,6 +101,7 @@ const change = (space, id, fn) =>
     }),
   );
 // `reason` is what a deposit was kept for, and `again` that a refund is left to pay again.
+// Returns whether an email goes out.
 async function tell(c, w, o, kind, amount, { reason, again } = {}) {
   const what =
       {
@@ -114,7 +114,7 @@ async function tell(c, w, o, kind, amount, { reason, again } = {}) {
     rest = kind === "kept" && o.deposit - amount,
     // Whoever paid may still have the agreement to sign.
     { sign, button } = kind === "paid" ? nextStep(w, o) : {};
-  await send(c, w, kind, {
+  return send(c, w, kind, {
     o,
     values: { update: what },
     lines: [
@@ -215,29 +215,26 @@ async function settle(c, w, o, session, state, intent) {
     const { amount } = pending;
     ledger(w, o, { amount, pi: session.payment_intent, remaining: amount });
     noteOver(o);
-    await tell(c, w, o, "paid", amount);
-    await onPaid(c, w, o);
-    let problem;
-    // The payment holds the date, if the store reserves on payment (Settings).
-    if (o.status === "Requested" && w.data.settings.autoReserve) {
-      problem = await reserve(c, w, o);
-      if (problem)
-        await notifyOwners(
-          c,
-          w,
-          "Paid, not reserved · booking #" + o.id,
-          `The ${words(w.data.settings).person} paid ` +
-            money(w, pending.amount) +
-            " for booking #" +
-            o.id +
-            " (" +
-            spanText(o) +
-            "), but Relay could not reserve it: " +
-            problem +
-            " Open the order to confirm it or refund the payment.",
-        );
-    }
-    if (!problem)
+    // The email about a payment for a request says what becomes of the booking (onPaid).
+    const told =
+        o.status !== "Requested" && (await tell(c, w, o, "paid", amount)),
+      problem = await onPaid(c, w, o, amount, told);
+    if (problem)
+      await notifyOwners(
+        c,
+        w,
+        "Paid, not reserved · booking #" + o.id,
+        `The ${words(w.data.settings).person} paid ` +
+          money(w, pending.amount) +
+          " for booking #" +
+          o.id +
+          " (" +
+          spanText(o) +
+          "), but Relay could not reserve it: " +
+          problem +
+          " Open the order to confirm it or refund the payment.",
+      );
+    else
       await notifyOwners(
         c,
         w,
@@ -255,7 +252,7 @@ async function settle(c, w, o, session, state, intent) {
             ? " It is waiting for you to reserve it."
             : "") +
           "\n\n" +
-          facts(w, o),
+          [facts(w, o), codeNote(w.data, o)].filter(Boolean).join("\n\n"),
       );
     return "paid";
   }
@@ -375,7 +372,8 @@ export function checkoutSession(
 }
 // Keeps a checkout session on the order as its open payment link and emails it, unless
 // the customer is on a page that can pay. Stripe ends a session, so the button for a
-// deposit opens the page that makes a new one whenever it is needed.
+// deposit opens the page that makes a new one whenever it is needed. `due` holds the email
+// back until then.
 export async function offerLink(
   c,
   w,
@@ -383,7 +381,7 @@ export async function offerLink(
   session,
   amount,
   hold,
-  { quiet = false, lines, after } = {},
+  { quiet = false, lines, button, after, due } = {},
 ) {
   o.checkout = {
     id: session.id,
@@ -402,10 +400,13 @@ export async function offerLink(
           ". It is held on your card, not charged."
         : "To pay now: " + money(w, amount),
     ],
-    button: hold
-      ? payTo(w, o, "Authorize the deposit")
-      : { label: "Pay by card", url: session.url },
+    button:
+      button ||
+      (hold
+        ? payTo(w, o, "Authorize the deposit")
+        : { label: "Pay by card", url: session.url }),
     after,
+    due,
   });
 }
 // The security deposit the store asked this customer to authorize, while that is still to do.
@@ -465,6 +466,11 @@ function linked(w, o) {
     paid: o.paid,
     options: valid(w) && w.prefs.ready ? payOptions(w, o) : [],
     hold: (valid(w) && w.prefs.ready && depositAsked(w, o)) || undefined,
+    // Whether no email comes after a payment here.
+    unmailed:
+      !emailSetup(w, "paid").on ||
+      !w.data.people.find((p) => p.id === o.c)?.email ||
+      undefined,
     // Whether their card is still held: they may come back to this page later.
     held: !!o.authorization,
     // The rental agreement can be signed from the same page (agreements.mjs).
@@ -703,13 +709,14 @@ const fits = (w, o, { amount, hold, online }) =>
 async function offer(w, o, b, actor, from = process.env.RELAY_ORIGIN) {
   const online = b.op === "online",
     { amount, hold } = b,
+    ends = Math.floor(Date.now() / 1000) + 1860,
     session = await answered(
       checkoutSession(
         w,
         o,
         amount,
         hold,
-        Math.floor(Date.now() / 1000) + 1860,
+        ends,
         // A link whose answer got lost is known to nobody, so every try is a new one.
         { ...connected(w), idempotencyKey: token() },
         b.link || hold ? "/balance" : "/",
@@ -721,8 +728,14 @@ async function offer(w, o, b, actor, from = process.env.RELAY_ORIGIN) {
         if (hold) o.holdAsked = clock(w).today;
         await offerLink(c, w, o, session, amount, hold, {
           // Who pays in the store has the link of the email about their request, if the
-          // store sends that one.
+          // store sends that one. If not, they get one here that lasts, should they leave
+          // the card page without paying.
           quiet: b.link || (online && emailSetup(w, "requested").on),
+          ...(online && {
+            lines: [owed(w, o)],
+            button: payButton(w, o),
+            due: afterPaying(o, ends * 1000 + 60000),
+          }),
           after:
             !hold &&
             !online &&
@@ -897,7 +910,7 @@ async function mark(c, w, o, { op, amount, reason, owed }, pi) {
     ...(op === "refund" && owed === true ? { owed: true } : {}),
   };
   w.data.rev++;
-  await c.query("update spaces set data=$1 where id=$2", [w.data, w.id]);
+  await saveStore(c, w);
   return o.awaiting;
 }
 async function ask(w, o, { op, id, pi, amount }) {
@@ -1098,7 +1111,7 @@ async function moveMoney(req, b) {
     await change(w.id, o.id, async (c, w, o) => {
       need(o?.awaiting?.id === asked.id, refreshOrder, 409);
       o.awaiting.at = Date.now();
-      await c.query("update spaces set data=$1 where id=$2", [w.data, w.id]);
+      await saveStore(c, w);
     });
   } else if (!asked) {
     const pi = o.authorization;
@@ -1160,9 +1173,16 @@ async function moveMoney(req, b) {
   }
   return told(w, await record(w, o, asked, v, s.email));
 }
-// Finds out for the worker what became of the orders in `list` ({space, id}) that still wait
-// for an answer. What Stripe does not know of after five minutes never got there. When it has
-// not let Relay look for an hour, nobody will ever know.
+// Whether the worker asks Stripe about this order: it owes an answer, or the card page has
+// ended and Stripe did not say how, as when its webhook got lost. That is asked for a day, and
+// usually known before the email about the request leaves (waits in emails.mjs).
+export function unsettled({ awaiting, checkout }) {
+  const late = Date.now() - checkout?.until;
+  return !!awaiting || (late > 0 && late < 86400000);
+}
+// Finds out for the worker what became of the orders in `list` ({space, id}). What Stripe
+// does not know of after five minutes never got there. When it has not let Relay look for an
+// hour, nobody will ever know.
 export async function askAgain(list, signal) {
   let fault;
   for (const { space, id } of list) {
@@ -1172,6 +1192,16 @@ export async function askAgain(list, signal) {
         o = w?.data.orders.find((v) => v.id === id),
         asked = o?.awaiting,
         age = Date.now() - asked?.at;
+      if (o && !asked && unsettled(o))
+        // If this never works, somebody can still press "Check payment status".
+        await refresh(w, o, "Checked Stripe payment", "Relay").catch((e) =>
+          console.error(
+            "How a card page ended is not known yet",
+            space,
+            id,
+            e.code || e.type || e.message,
+          ),
+        );
       if (!(age > 60000)) continue;
       let unknown = false;
       const v = await found(w, asked).catch((e) => {

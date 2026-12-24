@@ -1,39 +1,18 @@
 // One store in memory behind the app's own request handlers, for orders-test.mjs: a stand-in
 // for PostgreSQL that knows the few questions they ask about a store, one for Stripe
 // (stripe.mjs) and a clock that can be moved.
+import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
-import { registerHooks } from "node:module";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import "./imports.mjs";
 import * as stripe from "./stripe.mjs";
 
-const root = new URL("..", import.meta.url).href,
-  origin = "http://127.0.0.1:3188";
+const origin = "http://127.0.0.1:3188";
 Object.assign(process.env, {
   TZ: "America/New_York",
   RELAY_LOCAL: "1",
   RELAY_ORIGIN: origin,
   STRIPE_SECRET_KEY: "sk_test_x",
   STRIPE_WEBHOOK_SECRET: "whsec_x",
-});
-// The build finds these without their ending.
-registerHooks({
-  resolve(name, from, next) {
-    if (name === "stripe")
-      return {
-        url: new URL("stripe.mjs", import.meta.url).href,
-        shortCircuit: true,
-      };
-    const own =
-      from.parentURL?.startsWith(root) &&
-      !from.parentURL.includes("node_modules");
-    if (own && /^\.\.?\//.test(name)) {
-      const path = fileURLToPath(new URL(name, from.parentURL));
-      if (!/\.m?js$/.test(path) && existsSync(path + ".js"))
-        return { url: pathToFileURL(path + ".js").href, shortCircuit: true };
-    }
-    return next(name, from);
-  },
 });
 
 const Real = Date;
@@ -60,6 +39,65 @@ const copy = (v) => JSON.parse(JSON.stringify(v)),
     events: new Set(db.events),
   }),
   mail = (row) => (db.jobs.push(row), [{}]);
+// As server/core.sql keeps a store: its row without the lists, and each list as
+// [[id, position, row], …]. Every change gives it another `stamp`, one to a list also `lists`.
+const change = (more) =>
+    Object.assign(db.w, copy(more), {
+      stamp: randomUUID(),
+      ...(more.data && { lists: randomUUID() }),
+    }),
+  names =
+    "orders people products kits rules tasks blocks groups coupons rulesets documents templates holds",
+  placed = (k, list) =>
+    list.map((v, n) => [
+      v.id ?? v.c,
+      ["orders", "tasks", "documents"].includes(k) ? n - list.length : n + 1,
+      v,
+    ]);
+// Some steps change the store by hand, and the database would notice that too.
+const known = new Map();
+function touch() {
+  const { w } = db,
+    text = JSON.stringify(w.data);
+  if (known.has(w.lists) && known.get(w.lists) !== text)
+    Object.assign(w, { stamp: randomUUID(), lists: randomUUID() });
+  known.set(w.lists, text);
+}
+function stored() {
+  touch();
+  const w = copy(db.w),
+    rows = {};
+  for (const k of names.split(" "))
+    if (w.data[k]) {
+      rows[k] = placed(k, w.data[k]);
+      delete w.data[k];
+    }
+  w.data.__keys = Object.keys(rows);
+  return { w, rows, now: { lists: w.lists, rows } };
+}
+// What core_change() does with the rows that saveStore() in server/lists.mjs says were changed.
+function changed(was, part) {
+  const { w, rows } = stored(),
+    { __change, ...data } = copy(part),
+    { ids, places } = __change,
+    sent = {};
+  if (was !== w.lists) return null;
+  for (const k of Object.keys(ids)) {
+    sent[k] = data[k].map((v, n) => [v.id ?? v.c, places[k][n], v]);
+    rows[k] = rows[k]
+      .filter(([id]) => !ids[k].includes(String(id)))
+      .concat(sent[k])
+      .sort((a, b) => a[1] - b[1]);
+  }
+  for (const [k, all] of Object.entries(rows)) {
+    data[k] = all.map(([, , v]) => v);
+    assert.deepEqual(all, placed(k, data[k]), "every row is in its place");
+  }
+  change({ data });
+  if (!Object.keys(ids).length) db.w.lists = w.lists;
+  known.set(db.w.lists, JSON.stringify(db.w.data));
+  return { lists: db.w.lists, ids, rows: sent };
+}
 let before = null;
 const answers = [
   [/^begin/, () => void (before = photo())],
@@ -76,31 +114,32 @@ const answers = [
       },
     ],
   ],
-  [/^select \* from spaces where (id|slug)=\$1/, () => [copy(db.w)]],
+  [/^select \* from spaces where (id|slug)=\$1/, () => [stored().w]],
   [/^select id from spaces where slug/, () => [{ id: db.w.id }]],
   [/^insert into limits/i, () => [{ hits: 1 }]],
   [
-    /^select s\.\*,.*core_load/s,
+    /^select (s\.\*|lists,data),core_read/,
     () => {
-      const { data, ...w } = copy(db.w);
-      return [{ ...w, version: "v" + data.rev, text: JSON.stringify(data) }];
+      const { w, now } = stored();
+      return [{ ...w, now }];
     },
   ],
   [
-    /^select s\.xmin.*links/s,
-    () => [{ version: "v" + db.w.data.rev, links: null }],
+    /^select stamp,/,
+    () => {
+      touch();
+      return [{ stamp: db.w.stamp, links: null }];
+    },
   ],
-  [
-    /^update spaces set data=\$1,prefs=\$2/,
-    ([data, prefs]) => void Object.assign(db.w, copy({ data, prefs })),
-  ],
-  [/^update spaces set data=\$1/, ([data]) => void (db.w.data = copy(data))],
+  [/^select core_change/, ([, was, part]) => [{ now: changed(was, part) }]],
+  [/^update spaces set data=\$1 where/, ([data]) => void change({ data })],
+  [/^update spaces set prefs=\$1 where/, ([prefs]) => void change({ prefs })],
   [
     /^insert into jobs\(id,space,recipient,subject,body,html,kind/,
-    ([id, , , subject, body, , kind, , order]) =>
+    ([id, , , subject, body, , kind, , order, , due]) =>
       db.jobs.some((j) => j.id === id)
         ? []
-        : mail({ id, order, kind, subject, body, sent: false }),
+        : mail({ id, order, kind, subject, body, due, sent: false }),
   ],
   [
     /^delete from jobs where id=\(select id from jobs where space=\$1 and booking=\$2 and kind=\$3/,
@@ -115,6 +154,31 @@ const answers = [
       db.jobs = db.jobs.filter((v) => v !== j);
       return j ? [{}] : [];
     },
+  ],
+  [
+    /^select due,body from jobs j where space=\$1 and booking=\$2 and kind='requested'/,
+    ([, order]) => {
+      const j = db.jobs
+        .filter(
+          (v) =>
+            v.order === order &&
+            ["requested", "reserved", "paid", "credit", "link"].includes(
+              v.kind,
+            ),
+        )
+        .at(-1);
+      return j?.kind === "requested" && !j.sent ? [j] : [];
+    },
+  ],
+  [
+    /^select body from jobs where space=\$1 and booking=\$2 and kind in \('requested','reserved'\)/,
+    ([, order]) =>
+      db.jobs.filter(
+        (j) =>
+          j.order === order &&
+          ["requested", "reserved"].includes(j.kind) &&
+          !j.sent,
+      ),
   ],
   [
     /^select 1 from jobs where space=\$1 and booking=\$2 and kind='out'/,
@@ -151,6 +215,7 @@ export function open(data) {
   for (const map of [stripe.S.sessions, stripe.S.intents, stripe.S.refunds])
     map.clear();
   stripe.S.n = 0;
+  known.clear();
   Object.assign(db, {
     jobs: [],
     events: new Set(),
@@ -170,6 +235,8 @@ export function open(data) {
         hours: 24,
       },
       emails: {},
+      stamp: randomUUID(),
+      lists: randomUUID(),
       data: copy({ rev: 1, orders: [], ...data }),
     },
   });

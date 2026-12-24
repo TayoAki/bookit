@@ -94,6 +94,14 @@ commit;
 select expect((select count(*)=0 from media where booking=1024),'an order that goes takes its files with it');
 select expect((select array_agg(key)=array['store/setup'] from media_trash),'and the worker is told to delete them');
 select expect((select count(*)=2 from roles where crew is null),'everyone still sees every crew''s jobs');
+-- As it was while an address could have one cart.
+alter table carts drop constraint if exists carts_space_email_key,add constraint carts_space_email_key unique(space,email);
+insert into carts(space,id,email,cart) values('00000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000001','pat@example.com','{"lines":[]}');
+SQL
+ new;new
+ run <<'SQL' >/dev/null
+insert into carts(space,id,email,cart) values('00000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000002','pat@example.com','{"lines":[]}');
+select expect((select count(*)=2 from carts where email='pat@example.com'),'an address keeps the cart it has and can have another');
 delete from sessions;delete from roles;
 delete from media where space='00000000-0000-0000-0000-000000000001';
 select expect((select count(*)=2 from media_trash),'only files in S3 are put in the trash');

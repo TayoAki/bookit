@@ -261,9 +261,10 @@ async function handle(req) {
           );
           await audit(c, t.space, address, "Accepted invitation");
         }
+        // Of several stores not one that Relay suspended: there is no way on from it.
         const r = await one(
           c,
-          "select space from roles where who=$1 order by space limit 1",
+          "select space from roles r join spaces w on w.id=r.space where who=$1 order by w.suspended,space limit 1",
           u.id,
         );
         need(r, "No active membership.");

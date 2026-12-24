@@ -5,8 +5,16 @@ import { plans, valid } from "./commercial.mjs";
 import { ownerEmails } from "./jobs.mjs";
 import { clock, longDay } from "./letters.mjs";
 const DAY = 86400000;
-// Null while nothing ends. `at` is when it does or did, where that is known.
+// Null while nothing ends. `at` is when it does or did, where that is known, and `tab` the
+// part of Business where something can be done about it.
 export function standing(w) {
+  if (w.suspended)
+    return {
+      over: true,
+      title: "Relay has suspended your store",
+      text: "It takes no bookings and nothing can be changed. Everything you entered is still here. Ask us about it under Support.",
+      tab: "Support",
+    };
   const over = !valid(w),
     unpaid = ["past_due", "unpaid"].includes(w.state),
     trial = w.state === "trialing",
@@ -44,6 +52,7 @@ export function standing(w) {
         ? `Pay by ${day}, or your store stops taking bookings.`
         : "Choose a plan before then, or your store stops taking bookings.",
     soon: known && at - Date.now() < 7 * DAY,
+    tab: "Subscription",
     ...(known ? { at } : {}),
   };
 }

@@ -2,11 +2,14 @@
 // the offers after it. The worker calls remind() for every store about twice a minute, so
 // each email has a fixed key and goes out once, inside the hours the store chose.
 import { hash } from "./db.mjs";
+import { cartJob, isAsked } from "./carts.mjs";
 import { valid } from "./commercial.mjs";
-import { standings } from "./contacts.mjs";
+import { holders, standings } from "./contacts.mjs";
 import { balanceEmail, dueLine } from "./jobs.mjs";
+import { saveStore } from "./lists.mjs";
 import { textsDue } from "./texts.mjs";
 import {
+  afterPaying,
   canSign,
   cartLink,
   clock,
@@ -327,9 +330,12 @@ const reminders = [
 ];
 // The one reason below that leaves somebody without an email they should have had.
 export const MISSED = "It could not go out on its day.";
+// Whoever pays for a request right away gets one email, about the payment.
+const PAID = "The booking was paid first.";
 // Why an email that waited is not true any more, or "". A reminder is true as long as it would
 // be written again. News of what happened, such as a payment, stays news. `m.newer` says that
-// another one of its kind was written about the booking since.
+// another one of its kind was written about the booking since or, for the one about a request,
+// one that confirms it, thanks for a payment or has a link of the store's to pay.
 export function stale(m, w, o) {
   if (!o) return "The booking is gone.";
   const { kind } = m,
@@ -342,7 +348,7 @@ export function stale(m, w, o) {
     still = {
       asked: () => o.status === "Draft" && !o.declined,
       quoted: () => o.status === "Draft" && quoteState(o, now.today) === "open",
-      requested: () => !o.paid,
+      requested: () => ["Requested", "Reserved"].includes(o.status),
       reserved: () => true,
       balance: () =>
         (own
@@ -372,7 +378,10 @@ export function stale(m, w, o) {
         ? o.status === "Draft" && now.today < a.validUntil
         : o.status === "Reserved" && o.start >= now.today);
   if (!still && !own) return "";
-  if (still && m.newer) return "A newer email took its place.";
+  if (still && m.newer)
+    return kind === "requested" && o.paid
+      ? PAID
+      : "A newer email took its place.";
   if (o.status === "Canceled" && !["canceled", "lapsed", "rain"].includes(kind))
     return "The booking was canceled first.";
   if (still && !says(spanText(o))) return "The dates changed first.";
@@ -390,6 +399,24 @@ export function stale(m, w, o) {
     ? MISSED
     : "The booking changed first.";
 }
+// The email about a request waits while the customer is on the card page: until when, or
+// nothing when it can go.
+export function waits(m, o) {
+  if (m.kind !== "requested" || !o?.checkout?.until || o.checkout.hold) return;
+  const at = afterPaying(o, o.checkout.until + 60000);
+  return at > Date.now() ? at : undefined;
+}
+// What waits to ask for a payment that has now come needs to go to nobody. Returns whether the
+// email about the request was among it.
+export async function paidFirst(c, w, o) {
+  const { rows } = await c.query(
+    `update jobs set state='dropped',detail=$3,body=regexp_replace(body,'https?://[^[:space:]]+','[link]','g'),html=null where id in(
+       select id from jobs where space=$1 and booking=$2 and sent is null and state='queued'
+         and (kind='requested' or kind='link' and tries=0 and due>now()) for update skip locked) returning kind`,
+    [w.id, o.id, PAID],
+  );
+  return rows.some((v) => v.kind === "requested");
+}
 // Its text and page with the total and what is left to pay as of now.
 export function fresh(m, w, o) {
   // Of a refund that may be a gift only the store says anything, so that line goes.
@@ -403,8 +430,15 @@ export function fresh(m, w, o) {
     now = (v) =>
       v
         ?.replace(
-          /(<br>|\n)?Left to pay: [A-Z]{3} \d+\.\d\d(<br>|\n)?/g,
-          (_, ...near) => line(left(true), ...near),
+          /(<br>|\n)?(?:Left to pay: [A-Z]{3} \d+\.\d\d(, due before [^\n<]*)?|Nothing is left to pay\.)(<br>|\n)?/g,
+          (_, before, when = "", after) => {
+            const said = left(true);
+            return line(
+              said.startsWith("Left") ? said + when : said,
+              before,
+              after,
+            );
+          },
         )
         .replace(
           /(<br>|\n)?(Booking deposit due now: [A-Z]{3} \d+\.\d\d of [^\n<]*)(<br>|\n)?/g,
@@ -417,6 +451,10 @@ export function fresh(m, w, o) {
         .replace(
           /Total( now)?: [A-Z]{3} \d+\.\d\d/g,
           (_, now = "") => "Total" + now + ": " + money(w, total(o)),
+        )
+        .replace(
+          /Already paid: [A-Z]{3} \d+\.\d\d/g,
+          "Already paid: " + money(w, o.paid),
         );
   return rebutton(w, o, { body: now(m.body), html: now(m.html) });
 }
@@ -475,11 +513,12 @@ function again(w, { today }, { on, timing, skip }, known) {
       const theirs = known.orders(known.email(o));
       return (
         // They know where to find the store: a booking ahead, or one made not long ago,
-        // canceled ones too.
+        // canceled ones too. What was only asked for may be somebody else's doing.
         !theirs.some(
           (v) =>
-            (v.start >= today && (v.status === "Draft" || active(v))) ||
-            (v.created || "") >= lately,
+            !isAsked(v) &&
+            ((v.start >= today && (v.status === "Draft" || active(v))) ||
+              (v.created || "") >= lately),
         ) &&
         // A regular needs no reminder.
         theirs.filter((v) => counted(v) && v.start > year && v.start <= today)
@@ -531,17 +570,19 @@ function bookAgain(w, o, known) {
 }
 
 // ---- Unfinished booking: carts whose owner ticked the box at checkout. Each is written
-// about once or not at all, and deleted here either way.
+// about once or not at all, and deleted here either way. An address with several hears of
+// the newest one that is due.
 async function unfinished(c, w, { on, timing }, known) {
   if (!on || !valid(w) || storeStop(w)) return;
-  const carts = (
-    await c.query(
-      `delete from carts where space=$1 and id in(
-         select id from carts where space=$1 and changed<now()-$2*interval '1 hour' order by changed limit 10 for update skip locked)
-       returning *`,
-      [w.id, timing.hours],
-    )
-  ).rows;
+  const due = "space=$1 and changed<now()-$2*interval '1 hour'",
+    carts = (
+      await c.query(
+        `delete from carts where space=$1 and id in(select id from carts where ${due} and email in(
+           select email from carts where ${due} group by email order by min(changed) limit 10) for update skip locked)
+         returning *`,
+        [w.id, timing.hours],
+      )
+    ).rows.sort((a, b) => b.changed - a.changed);
   if (!carts.length) return;
   const emails = carts.map((v) => v.email),
     had = await sentTo(c, w, "cart", "30 days", emails);
@@ -550,7 +591,9 @@ async function unfinished(c, w, { on, timing }, known) {
     const day = clock(w, Date.parse(created)).today;
     if (
       had.has(email) ||
-      known.orders(email).some((o) => (o.created || "") >= day)
+      // Booked with this very cart, and the last save of the page came after that.
+      w.data.orders.some((o) => o.cartId === id) ||
+      known.orders(email).some((o) => !isAsked(o) && (o.created || "") >= day)
     )
       continue;
     const { lines, problem } = bookable(
@@ -570,10 +613,11 @@ async function unfinished(c, w, { on, timing }, known) {
     ).rows[0];
     if (row?.unsubscribed || row?.bounced) continue;
     const person = known.person(email);
+    had.add(email);
     await send(c, w, "cart", {
       email,
       person: person || {},
-      key: [w.id, "cart", id].join("/"),
+      key: cartJob(w, id),
       values: {
         event_day: eventDay(cart.start),
         items: lines.map(lineText).join(", "),
@@ -618,13 +662,15 @@ function lookups(w) {
       }
       return all;
     }),
-    named = once(
-      () => new Map(w.data.people.map((p) => [address(p.email), p])),
-    );
+    named = once(() => holders(w.data));
   return {
     email,
     orders: (v) => byEmail().get(address(v)) || [],
-    person: (v) => named().get(address(v)),
+    // Nobody, where a stranger may have typed the address.
+    person: (v) => {
+      const known = named().get(address(v));
+      return known?.sure ? known.person : null;
+    },
     view: once(() => limitView(w.data, { today: clock(w).today })),
     // Only bookings under way or ahead can be in the way of a new one.
     data: once(() => ({ ...w.data, orders: w.data.orders.filter(active) })),
@@ -639,8 +685,7 @@ export async function remind(c, w) {
   let dirty = await textsDue(c, w, now);
   if (!opening(w)) dirty = (await emailsDue(c, w, now)) || dirty;
   // Only links and dates were added, so an order someone has open can still be saved.
-  if (dirty)
-    await c.query("update spaces set data=$1 where id=$2", [w.data, w.id]);
+  if (dirty) await saveStore(c, w);
 }
 // Returns whether an order was changed.
 async function emailsDue(c, w, now) {

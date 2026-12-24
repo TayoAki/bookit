@@ -79,6 +79,11 @@ for change in (dict(op="status", status="Out"), dict(op="extend", end=str(today 
                dict(op="payment", amount=6527, method="Cash"), dict(op="payment", amount=1000, method="Cash", refund=True, owed=False)):
     r = a.post(url + "/api", json=dict(workspace=space, rev=get(a, "/api")["rev"], id=orders["kept"], **change))
     assert r.ok, (change, r.text)
+# A guest types the same address and the same code.
+r = guest.post(url + path, json=dict(op="request", name="Tess", email="tess-" + prefix + "@example.com", start=str(today + datetime.timedelta(days=20)), end=str(today + datetime.timedelta(days=21)),
+                                     lines=[dict(next(p for p in get(guest, path)["products"] if p["id"] == chair), qty=12)], code="SPRING15"))
+assert r.ok, r.text
+orders["again"] = r.json()["receipt"]
 # Two items of which one is back, and an order with a deposit that is over.
 rope, flag = (write(a, "product", name=name, rate=500, stock=4, visible=False, deposit=2000)["products"][-1]["id"] for name in ("Rope", "Flag"))
 orders["done"] = booked(dev, 0, flag, 1)
@@ -109,6 +114,9 @@ why = lambda name: failed.get(name) or went.get(name) or p.stderr[-400:]
 
 v = see("printed")
 check("the printed run has the phone numbers, the screen has its Call button instead", v == {"screen": False, "paper": True}, why("printed"))
+v = see("again")
+check("staff read on a guest's order where its email used the code before, and take it off there", v == {"note": f"SPRING15 was also used with this email on order #{orders['kept']}. It works once per customer.", "code": "", "off": [900, 0], "left": 0,
+                                                                                                                    "next": "The code SPRING15 is taken off once you press Reserve order at the bottom. That confirms the order too."}, why("again"))
 v = see("cancel")
 check("Cancel order asks first, says who is told, and cancels on the second press",
       v.get("asked") == "Reserved" and "Ann gets an email" in (v.get("told") or "") and v["then"] == "Canceled", why("cancel"))
@@ -298,14 +306,28 @@ check("removing somebody from the staff asks first, and so does another role",
 check("nothing failed and no page had an error", not failed and went.get("problems") == [], (failed, went.get("problems"), p.stderr[-300:]))
 
 
-# The trial of the store ends.
-subprocess.run(["psql", "-XAtqc", f"update spaces set state='trialing',trial=now()-interval '1 hour' where id='{space}'"], check=True)
-p, went = walk(ended=True)
+# The trial of the store ends while one announcement goes out and another is planned.
+subprocess.run(["psql", "-XAtqc", f"insert into announcements(space,subject,state,due) values('{space}','[{{\"type\":\"text\",\"text\":\"Spring sale\"}}]','sending',now()),('{space}','[{{\"type\":\"text\",\"text\":\"Summer sale\"}}]','scheduled',now()+interval '3 days');"
+                f"insert into jobs(id,space,recipient,subject,body,kind,offer,announcement,sent,state) select 'pages-{prefix}-'||n,'{space}','sale'||n||'@example.com','Spring sale','','news',true,a.id,now(),'sent' from announcements a,generate_series(1,3) n where a.space='{space}' and a.state='sending';"
+                f"update spaces set state='trialing',trial=now()-interval '1 hour' where id='{space}'"], check=True)
+p, went = walk(ended="over")
 v, failed = went.get("ended") or {}, went.get("failed", {})
 check("when the trial is over every page says so, and offers nothing that would be refused", v.get("seen") == {"Overview": [1, 0], "Orders": [1, 0], "Settings": [1, 0]} and set(v["links"]) == {"/console#Subscription"}, why("ended"))
 check("Business does not call the store live", "Your free trial ended on" in v.get("setup", "") and "live" not in v["setup"], why("ended"))
 check("and visitors read whose store it is and how to reach it", len(v.get("shop", [])) == 2 and all("Pages Co" in t and "not taking bookings here right now" in t and email in t for t in v["shop"]), why("ended"))
+v = went.get("stopped") or {}
+line = "“Spring sale” is going out: 3 of about 3 sent. The rest waits for now, and goes out by itself if your store can send offers again by "
+check("an owner reads on every page and under Business what still goes out, also on a phone", all(line in t and "“Summer sale” is planned for " in t and wide <= 0 for t, wide in (v.get("seen", ["", 1]), v.get("business", ["", 1]))), why("stopped"))
+check("takes back the one, stops the other, and reads what came of it", v.get("asked") == ["Take it back? It becomes a draft again and nobody gets it.", "Stop now? People who already got it keep it."]
+      and "“Summer sale” is a draft again." in v["back"] and "Stop it" in v["back"] and "“Spring sale” is stopped. Nobody else gets it" in v["stopped"] and v["left"] == 0, why("stopped"))
 check("again without an error on a page", not failed and went.get("problems") == [], (failed, went.get("problems"), p.stderr[-300:]))
+
+# Relay suspends the store.
+subprocess.run(["psql", "-XAtqc", f"update spaces set suspended=true where id='{space}'"], check=True)
+p, went = walk(ended="halted")
+v, failed = went.get("halted") or {}, went.get("failed", {})
+check("the owner of a suspended store reads so, gets to Support and can sign out", "Pages Co" in v.get("seen", "") and v["link"] == "/console#Support" and "suspended" not in v["out"], why("halted"))
+check("and once more without an error on a page", not failed and went.get("problems") == [], (failed, went.get("problems"), p.stderr[-300:]))
 
 passed = sum(results)
 print(f"\n{passed}/{len(results)} page checks passed")

@@ -14,28 +14,12 @@ import {
 } from "./emails";
 import Announcements, { Counting, resultText } from "./Announcements";
 import { SignupForm } from "./Signup";
+import { ask } from "./Going";
 import Fold from "./Fold";
 import TextHistory from "./TextHistory";
 import { useWords } from "./useWords";
 const EmailEditor = dynamic(() => import("./EmailEditor"), { ssr: false });
 
-async function ask(path, body) {
-  const r = await fetch(
-      "/emails" + path,
-      body
-        ? {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(body),
-          }
-        : { cache: "no-store" },
-    ).catch(() => {
-      throw Error("Relay could not be reached. Try again.");
-    }),
-    result = await r.json().catch(() => ({}));
-  if (!r.ok) throw Error(result.error || "Something went wrong. Try again.");
-  return result;
-}
 const day = (v) =>
     new Date(v).toLocaleDateString("en-US", {
       month: "short",
@@ -58,7 +42,16 @@ function standing(m) {
       : m.tries
         ? ["Trying again", "", "Next try " + moment(m.due)]
         : Date.parse(m.due) > Date.now() + 60000
-          ? ["Waiting", "", "Goes out " + moment(m.due)]
+          ? [
+              "Waiting",
+              "",
+              "Goes out " +
+                moment(m.due) +
+                // Whoever pays on the page gets one email, about the payment.
+                (["requested", "link"].includes(m.kind)
+                  ? ", unless they pay by card first"
+                  : ""),
+            ]
           : ["On its way", "", ""];
   return {
     sent: ["Sent", "", ""],

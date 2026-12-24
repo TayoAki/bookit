@@ -1835,6 +1835,23 @@ dialog article {
   background: var(--warn-tint);
   border-color: #efd3a4;
 }
+.going {
+  gap: 14px;
+}
+:is(.entry, .biz) .going,
+.entry article > button {
+  margin-top: 14px;
+}
+/* On a phone the button goes below. */
+.going .row {
+  flex-wrap: wrap;
+}
+.going .grow {
+  flex-basis: 260px;
+}
+.entry h1 + .danger {
+  margin-top: 10px;
+}
 .bundleRow {
   display: grid;
   grid-template-columns: 76px auto 1fr;

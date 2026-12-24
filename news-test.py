@@ -95,6 +95,11 @@ ahead = past("ahead@example.com", AGO)
 book("ahead@example.com", 50)
 past("lately@example.com", AGO)
 move(book("lately@example.com", 51), "Canceled")
+# What anybody could have sent in with their address, and the store did not take.
+past("asked@example.com", AGO)
+request("asked@example.com", 50)
+past("refused@example.com", AGO)
+move(request("refused@example.com", 51).json()["receipt"], "Canceled")
 past("wedding@example.com", AGO, tags="VIP, Wedding")
 past("memorial@example.com", AGO, tags="Memorial Day", note="Baby is showering us with love")
 past("shower@example.com", AGO, note="It is a BABY  shower!")
@@ -119,7 +124,7 @@ one = turn()
 two = turn()
 again = [m for m in one + two if "coming around" in m["subject"]]
 got = collections.Counter(emails(again))
-want = {"again@example.com", "window@example.com", "memorial@example.com", "twice@example.com", "part@example.com"}
+want = {"again@example.com", "window@example.com", "memorial@example.com", "twice@example.com", "part@example.com", "asked@example.com", "refused@example.com"}
 check("it goes once to people who said yes and whose day comes around", got == {w: 1 for w in want}, got)
 check("so not to a customer who was never asked, also in the United States", "noask@example.com" not in got)
 m = to(again, "again@example.com")[0]
@@ -168,12 +173,14 @@ sql(f"update jobs set sent=now()-interval '15 days' where space='{space}' and re
 check("after 14 days it is no longer the email", led(book("window@example.com", 47)) is None)
 sql(f"insert into jobs(id,space,recipient,subject,body,kind,offer,state,sent) values('{prefix}-rv','{space}','reviewer@example.com','x','x','review',true,'sent',now())")
 sql(f"insert into carts(space,email,cart) values('{space}','quoted@example.com','{{}}')")
-led_, carts_ = node("""const { tx, one } = await import('./server/db.mjs'), { reserve } = await import('./server/booking.mjs');
+sql(f"insert into jobs(id,space,recipient,subject,body,kind,offer,state) values('{prefix}-qt','{space}','Quoted@example.com','x','x','again',true,'queued')")
+led_, carts_, wait_ = node("""const { tx, one } = await import('./server/db.mjs'), { reserve } = await import('./server/booking.mjs');
   return tx(async (c) => { const w = await one(c, 'select * from spaces where id=$1 for update', v), o = structuredClone(w.data.orders[0]);
     w.data.people.push({ id: 987654, name: 'Quoted', email: 'Quoted@example.com' });
     Object.assign(o, { id: 987654, c: 987654, status: 'Draft', start: '2027-09-01', end: '2027-09-02' }); delete o.led; w.data.orders.push(o);
-    const why = await reserve(c, w, o); return [o.led || why || null, (await c.query("select 1 from carts where space=$1 and email='quoted@example.com'", [v])).rowCount]; });""", space)
-check("a quote that became a booking takes the cart along", carts_ == 0, (led_, carts_))
+    const why = await reserve(c, w, o), left = async (sql) => (await c.query(sql, [v])).rowCount;
+    return [o.led || why || null, await left("select 1 from carts where space=$1 and email='quoted@example.com'"), await left("select 1 from jobs where space=$1 and recipient='Quoted@example.com' and kind='again'")]; });""", space)
+check("a quote that became a booking takes back the offer that waits, and leaves the cart of that address", (carts_, wait_) == (1, 0), (led_, carts_, wait_))
 sql(f"delete from jobs where space='{space}' and recipient='Quoted@example.com'; delete from carts where space='{space}' and email='quoted@example.com'")
 check("asking for a review brings in no booking", led(book("reviewer@example.com", 48)) is None)
 check("one that staff write down counts as well", led(book("memorial@example.com", 49))["kind"] == "again")
@@ -219,7 +226,7 @@ check("not a second one within 30 days", not carts(turn()) and rows() == 0)
 for who in ("booked@example.com", "other@example.com", "lefty@example.com", "bounce@example.com", "drop@example.com"):
     i = keep(who)["id"]
     if who == "booked@example.com":
-        request(who, 75)
+        request(who, 75, cartId=i)
     if who == "other@example.com":
         request("work@example.com", 76, cartId=i)
     if who == "drop@example.com":
@@ -233,10 +240,35 @@ sql(f"update contacts set bounced=now() where space='{space}' and email='bounce@
 stale()
 check("nobody who unsubscribed, or cannot be reached, is written to", not carts(turn()) and rows() == 0)
 late_ = keep("late2@example.com")["id"]
-request("late2@example.com", 77)
+request("late2@example.com", 77, cartId=late_)
 keep("late2@example.com", id=late_)  # the last save of the page, overtaken by the booking
 stale()
 check("nor someone whose cart arrived after their booking", not carts(turn()) and rows() == 0)
+keep("asked2@example.com")
+request("asked2@example.com", 77)
+stale()
+sent = carts(turn())
+check("a request that nobody paid, sent from somewhere else, is no reason to say nothing", emails(sent) == ["asked2@example.com"] and rows() == 0)
+check("nor is the name in it theirs", "Hi," in sent[0]["text"] and "Pat" not in sent[0]["text"], sent[0]["text"])
+keep("real@example.com")
+move(request("real@example.com", 78).json()["receipt"], "Reserved")
+check("one that the store took leaves the cart where it is", rows() == 1, rows())
+stale()
+check("and nothing goes out about it", not carts(turn()) and rows() == 0)
+write(a, "customer", name="Robin Vale", email="several@example.com", phone="")
+request("several@example.com", 79)  # by somebody who gives another name
+for qty, hours in ((11, 5), (12, 3), (13, 1)):
+    keep("several@example.com", lines=[line("Chair", qty)])
+    stale(hours)
+keep("several@example.com", lines=[line("Chair", 14)])
+sent = carts(turn() + turn())
+check("of several carts of one address that are due it hears of the newest, once", emails(sent) == ["several@example.com"] and "12 × Chair" in sent[0]["text"] and rows() == 2, (sent, rows()))
+check("by the name of the customer, not that of whoever typed their address since", "Hi Robin," in sent[0]["text"]
+      and next(p["name"] for p in page("?list=all")["list"] if p["email"] == "several@example.com") == "Robin Vale", sent[0]["text"])
+stale()
+check("and of the others not at all within the 30 days", not carts(turn()) and rows() == 0, rows())
+# What follows counts the emails about carts.
+sql(f"delete from jobs where space='{space}' and kind='cart' and recipient in ('asked2@example.com','several@example.com')")
 for what, status, kw in (("a robot", 200, dict(website="x")), ("no items", 400, dict(lines=[])), ("an amount of 0", 400, dict(lines=[line("Chair", 0)])), ("a day that has passed", 400, dict(start=day(-3), end=day(-2))),
                          ("dates that are none", 400, dict(start="2026-02-31", end="x")), ("no address", 400, dict(email="nobody@"))):
     keep("bad@example.com" if "email" not in kw else kw.pop("email"), status, **kw)
@@ -270,8 +302,10 @@ sql(f"delete from carts where space='{space}'")
 sql(f"insert into carts(space,email,cart) select '{space}','c'||n||'@example.com','{{}}' from generate_series(1,40) n")
 check("the 41st new cart in an hour is answered, not kept", keep("busy@example.com")["id"] and rows() == 40 and row("busy@example.com") is None)
 sql(f"update carts set changed=now()-interval '8 days' where space='{space}'; delete from heartbeat where id=8; update spaces set emails=jsonb_set(emails,'{{kinds,cart,on}}','false') where id='{space}'")
+sql(f"insert into core_changes(space,was,lists,ids,at) select '{space}',gen_random_uuid(),gen_random_uuid(),jsonb_build_object('old',n),now()-make_interval(hours=>n) from unnest(array[23,25]) n")
 turn()
 check("carts nobody was written about are gone after a week", rows() == 0)
+check("what a save changed is kept for a day", sql(f"select string_agg(ids->>'old',',') from core_changes where space='{space}' and ids?'old'") == "23")
 ok("set", kind="cart", on=True)
 sql(f"update jobs set created=now()-interval '91 days' where space='{space}' and kind='cart'; update contacts set created=now()-interval '91 days' where space='{space}'; delete from heartbeat where id=8")
 turn()
@@ -601,6 +635,91 @@ turn()
 v = look(n["id"])
 check("but not for longer than a week", v["state"] == "stopped" and v["note"].startswith("It could not go out for a week."), v)
 sql(f"update spaces set emails=emails-'paused' where id='{space}'")
+
+# ------------------------------------------------------------------ The plan ended while one goes out
+many = f"insert into products(space,id,position,record,f_name,f_sku,f_rate,f_stock,f_visible) select '{space}',90000+n,90000+n,'{{}}','Extra '||n,'X'||n,100,1,false from generate_series(1,101) n"
+over = {  # how a store gets there, how it comes back, and what its owner reads
+    "a canceled plan": ("state='canceled'", "Your Relay plan ended"),
+    "a trial that is over": ("state='trialing',trial=now()-interval '1 day',subscription=null", "Your free trial ended"),
+    "a payment that is overdue": ("state='past_due',grace=now()-interval '1 day'", "Your Relay plan ended"),
+    "more items than the plan takes": ("plan='Starter'", "Your Starter plan takes up to 100 items"),
+    "a store that Relay suspended": ("suspended=true", "Relay has suspended your store"),
+}
+as_was = sql(f"select format('plan=%L,state=%L,trial=%L,grace=%L,subscription=%L,suspended=%L',plan,state,trial,grace,subscription,suspended) from spaces where id='{space}'")
+ends = lambda how: sql((many + ";" if "Starter" in how else "") + f"update spaces set {how} where id='{space}'")
+renews = lambda: sql(f"delete from products where space='{space}' and id>90000; update spaces set {as_was} where id='{space}'")
+
+
+def going(s=None):
+    r = (s or a).get(url + "/emails?news=going")
+    return r.json().get("list", []) if r.ok else r.status_code
+
+
+def store_says():
+    """What the page of an owner starts with."""
+    body = a.get(url + "/api").json()
+    return (body.get("halted") or body.get("workspace", {})).get("standing") or {}
+
+
+for what, (how, title) in over.items():
+    free()
+    n = draft(title="On its way")
+    news("newsSend", id=n["id"])
+    went = offers(turn())
+    planned = draft(title="Planned for later")
+    news("newsSend", id=planned["id"], day=day(3), hour=10)
+    ends(how)
+    v = going()
+    check(f"{what}: nothing more goes out, and the owner reads what waits", len(went) == 10 and not offers(turn()) and isinstance(v, list) and [(x["id"], x["state"], x["sent"]) for x in v] == [(n["id"], "sending", 10), (planned["id"], "scheduled", 0)]
+          and v[0]["about"] == len(said()) and v[0]["stop"].startswith(title) and store_says().get("title", "").startswith(title), (len(went), v, store_says()))
+    others = {op: mails(op, id=n["id"], audience={"who": "joined"}) for op in ("newsSave", "newsSet", "newsSend", "newsCopy", "newsDelete", "newsCount")}
+    others["set"] = mails("set", kind="again", on=False)
+    check("everything else about emails is refused as before", all(r == (402, {"error": "Subscription expired. Open Business to restore access."}) for r in others.values()), others)
+    codes = [mails(op, staffer[k], id=n["id"])[0] for op in ("newsStop", "newsBack") for k in staffer]
+    check("so is a manager, a clerk and a viewer who presses stop", set(codes) <= {401, 403}, codes)
+    check("the owner stops it", mails("newsStop", id=n["id"])[0] == 200 and look(n["id"])["state"] == "stopped" and look(n["id"])["sent"] == 10, look(n["id"]))
+    check("and takes back the one that was planned", mails("newsBack", id=planned["id"])[0] == 200 and look(planned["id"])["state"] == "draft" and going() == [], going())
+    renews()
+    sql(f"update announcements set due=now()-interval '1 hour' where id='{planned['id']}'")
+    free()
+    check("with a plan again nothing more of either goes out", not offers(turn()) and not offers(turn()) and look(n["id"])["state"] == "stopped" and look(planned["id"])["state"] == "draft", (look(n["id"])["state"], look(planned["id"])["state"]))
+    sql(f"update announcements set state='stopped',ended=now() where space='{space}' and state in ('scheduled','sending'); delete from announcements where id='{planned['id']}'")
+free()
+n = draft(title="Written already")
+news("newsSend", id=n["id"])
+turn("quota")
+queued = sql(f"select count(*) from jobs where announcement='{n['id']}' and sent is null and state='queued'")
+ends("state='canceled'")
+code = mails("newsStop", id=n["id"])[0]
+sql(f"update jobs set due=now() where announcement='{n['id']}' and sent is null")
+check("ten that were written and had not left do not go either", queued == "10" and code == 200 and not offers(turn()), (queued, code))
+renews()
+sql(f"update announcements set state='stopped',ended=now() where space='{space}' and state in ('scheduled','sending')")
+free()
+n = draft(title="Nobody stops it")
+news("newsSend", id=n["id"])
+turn()
+ends("state='canceled'")
+turn()
+renews()
+check("one that nobody stopped goes on by itself after renewing", len(offers(turn())) == 10 and look(n["id"])["state"] == "sending", look(n["id"]))
+ends("state='canceled'")
+sql(f"update announcements set due=now()-interval '8 days' where id='{n['id']}'")
+turn()
+v = look(n["id"])
+renews()
+check("within a week. After that it is over, and says why", v["state"] == "stopped" and v["note"] == "It could not go out for a week. Your Relay plan ended." and not offers(turn()), v)
+ends("suspended=true")
+seen = [(s.get(url + "/api").status_code, "halted" in s.get(url + "/api").text) for s in (a, boss, staffer["Viewer"])] + [(lambda r: (r.status_code, "halted" in r.text or email in r.text))(guest.get(url + path))]
+renews()
+check("the page of a suspended store tells its owner, and nobody else", seen == [(403, True), (401, False), (401, False), (403, False)], seen)
+# Of two stores the first one is suspended.
+first = sql("insert into spaces(id,slug,data,config,suspended) select ('00000000'||substr(gen_random_uuid()::text,9))::uuid,'" + prefix + f"-first',data,config,true from spaces where id='{space}' returning id").splitlines()[0]
+sql(f"insert into roles(space,who,kind) select '{first}',id,'Owner' from staff where email='{email}'")
+post(new(), "login", email=email, password=pw)
+at = sql(f"select space from sessions s join staff f on f.id=s.who where f.email='{email}' order by s.started desc limit 1")
+sql(f"delete from roles where space='{first}'")
+check("whoever owns another store signs in to that one", at == space, (at, space))
 
 # ------------------------------------------------------------------ On a day
 free()

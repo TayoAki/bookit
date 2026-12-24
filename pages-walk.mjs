@@ -61,8 +61,9 @@ const load = async () => (await context.request.get(url + "/api")).json(),
     }),
   // One step that goes wrong does not hide the others.
   step = async (name, work) => {
-    // A walk of its own, once the trial of the store is over.
-    if (!!ended !== (name === "ended")) return;
+    // Walks of their own, once the trial of the store is over and once Relay suspended it.
+    if (ended !== { ended: "over", stopped: "over", halted: "halted" }[name])
+      return;
     try {
       if (name in out) throw Error("There are two steps with this name.");
       out[name] = await work();
@@ -101,6 +102,27 @@ await step("cancel", async () => {
   await press("Cancel order");
   await page.getByText("Order canceled").first().waitFor();
   return { asked, told, then: await status() };
+});
+await step("again", async () => {
+  const off = async () =>
+    (await load()).orders.find((o) => o.id === orders.again).discount;
+  await order(orders.again);
+  const said = dialog.getByText("was also used with"),
+    note = await said.innerText(),
+    before = await off();
+  await press("Take the code off");
+  const code = await dialog.getByLabel("Coupon code").inputValue(),
+    next = await dialog.getByText("is taken off once").innerText();
+  await press("Reserve order");
+  await dialog.waitFor({ state: "detached" });
+  await order(orders.again);
+  return {
+    note,
+    code,
+    next,
+    off: [before, await off()],
+    left: await said.count(),
+  };
 });
 await step("count", async () => {
   await order(orders.out);
@@ -935,6 +957,54 @@ await step("ended", async () => {
     shop.push(await visitor.locator("main").innerText());
   }
   return { seen, links, setup, step, shop };
+});
+// What still goes out then, on the owner's phone: on every page and under Business.
+await step("stopped", async () => {
+  const { context, page: phone } = await start({
+    viewport: { width: 390, height: 844 },
+    extraHTTPHeaders: { Origin: url },
+  });
+  await context.addCookies(cookies);
+  const going = phone.locator(".going"),
+    wide = () =>
+      phone.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+    asked = [];
+  phone.on("dialog", (d) => (asked.push(d.message()), d.accept()));
+  await phone.goto(url + "/#Orders");
+  await going.waitFor();
+  const seen = [await going.innerText(), await wide()];
+  await phone.goto(url + "/console");
+  await going.waitFor();
+  const business = [await going.innerText(), await wide()];
+  await going.getByRole("button", { name: /^Take it back/ }).click();
+  await going.getByRole("status").waitFor();
+  const back = await going.innerText();
+  await going.getByRole("button", { name: /^Stop it/ }).click();
+  await phone.getByText("is stopped.").waitFor();
+  const stopped = await going.innerText();
+  await phone.goto(url + "/#Orders");
+  await phone.locator("main p.danger").waitFor();
+  await phone.waitForLoadState("networkidle");
+  return { seen, business, asked, back, stopped, left: await going.count() };
+});
+// The owner of a store that Relay suspended has one page, and Business.
+await step("halted", async () => {
+  const { context, page: phone } = await start({
+      viewport: { width: 390, height: 844 },
+      extraHTTPHeaders: { Origin: url },
+    }),
+    main = phone.locator("main");
+  await context.addCookies(cookies);
+  await phone.goto(url + "/#Orders");
+  await main.getByText("Relay has suspended your store.").waitFor();
+  const seen = await main.innerText(),
+    link = await main.getByRole("link").getAttribute("href");
+  await phone.goto(url + link);
+  await phone.getByRole("button", { name: "Submit request" }).waitFor();
+  await phone.goto(url + "/");
+  await phone.getByRole("button", { name: "Sign out" }).click();
+  await phone.getByLabel("Password").waitFor();
+  return { seen, link, out: await main.innerText() };
 });
 // The store on a phone. Every step has a tab of its own, some of a store with other
 // `settings`, or at another moment, `now`.

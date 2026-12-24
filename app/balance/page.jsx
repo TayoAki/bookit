@@ -230,8 +230,8 @@ export default function Balance() {
       <article className="balance">
         {back === "received" && (
           <p role="status" className="payNote">
-            Thank you. Your payment went through, and a confirmation email is on
-            its way.
+            Thank you. Your payment went through
+            {d && !d.unmailed ? ", and our email about it is on its way." : "."}
           </p>
         )}
         {/* The address stays the same after the store kept it or let it go. */}

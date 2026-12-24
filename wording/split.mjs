@@ -16,7 +16,7 @@ const parts = {
     app/Between.jsx app/Pick.jsx app/draft.js app/find.js app/same.js
     app/Advanced.jsx app/Announcements.jsx app/Connections.jsx app/ContractEditor.jsx
     app/Count.jsx app/Crew.jsx app/Crews.jsx app/Customer.jsx app/Customers.jsx
-    app/DnsRecord.jsx app/EmailDomain.jsx app/EmailEditor.jsx app/Emails.jsx app/Fold.jsx
+    app/DnsRecord.jsx app/EmailDomain.jsx app/EmailEditor.jsx app/Emails.jsx app/Fold.jsx app/Going.jsx
     app/ItemType.jsx app/Limit.jsx app/Modules.jsx app/OnWay.jsx app/Operations.jsx
     app/OrderLife.jsx
     app/Photos.jsx app/photos.js app/Plans.jsx app/Returns.jsx app/Run.jsx app/SalesTax.jsx app/Split.jsx
@@ -30,7 +30,7 @@ const parts = {
     app/recovery/route.js app/stops.js app/team/route.js app/visit/route.js
     app/visitors/route.js server/backup.mjs server/build-postal.mjs server/checks.mjs server/commercial.mjs
     server/connections.mjs server/db.mjs server/domains.mjs server/hooks.mjs server/host.mjs
-    server/import.mjs server/intuit.mjs server/media.mjs server/migrate-secrets.mjs
+    server/import.mjs server/intuit.mjs server/lists.mjs server/media.mjs server/migrate-secrets.mjs
     server/object.mjs server/places.mjs server/quickbooks-page.mjs server/quickbooks.mjs
     server/recovery.mjs server/secrets.mjs server/sending.mjs server/shelf.mjs server/standing.mjs server/stats.mjs
     server/text-account.mjs server/text-card.mjs server/umami.mjs`,

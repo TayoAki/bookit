@@ -18,7 +18,14 @@ import * as I from "lucide-react";
 import { Modules, ModuleForm, moduleForm, OrderTools } from "./Modules";
 import { Portal, Access, AccountSettings } from "./Portal";
 import { RuleLibrary, Templates, Plans, Variants, Family } from "./Plans";
-import { priceForm, priceOrder, rainChecks, shortages, shortLine } from "./ops";
+import {
+  codeNote,
+  priceForm,
+  priceOrder,
+  rainChecks,
+  shortages,
+  shortLine,
+} from "./ops";
 import { withoutCharge } from "./ops";
 import { Reports, CsvImport, download } from "./Advanced";
 import { Options } from "./Advanced";
@@ -103,7 +110,7 @@ import Coupon, { noCoupon, toCoupon, useCoupon } from "./Coupon";
 import { fromTab, toTab } from "./tab";
 import KeepCart, { useKeptCart } from "./KeepCart";
 import { SignupForm, SignupPopup } from "./Signup";
-import { offersText, validEmail } from "./emails";
+import { offersText } from "./emails";
 import { heading, ownHeading, words, worded } from "./words";
 import { Currency, Words, useSign } from "./useWords";
 import WordSettings from "./Words";
@@ -325,6 +332,7 @@ export default function App({ shop: own }) {
     [drawer, toggle] = state(false),
     [locked, lock] = state(false),
     [closed, shut] = state(null),
+    [halted, halt] = state(null), // the owner of a store that Relay suspended
     // The sign-in ended while something was open, which waits behind a new one.
     [ended, end] = state(false),
     // What `form` needs to show a dialog again with what was typed in it (see `rebase`).
@@ -336,6 +344,7 @@ export default function App({ shop: own }) {
     [view, look] = state("Equipment"),
     [receipt, confirm] = state(null),
     [moved, gone] = state(0), // the request that this tab showed until something became of it
+    [mails, told] = state(false), // whether an email comes about what they just paid
     // The other fields of the checkout, for the next time it opens (tab.js).
     typed = useRef({});
   const edits = useRef(null);
@@ -396,7 +405,6 @@ export default function App({ shop: own }) {
             answers: answerRows(cart.answers).filter(({ q }) =>
               questionsOf(d.settings).some((v) => v.id === q && costs(v)),
             ),
-            email: d.profile?.email || (validEmail(cart.email) && cart.email),
             tries: cart.tries,
           }
         : null,
@@ -485,6 +493,8 @@ export default function App({ shop: own }) {
       }
       const data = await res.json();
       if (data.closed) return shut(data.closed);
+      halt(data.halted || null);
+      if (data.halted && !opened.current) return;
       if (!res.ok) throw Error(data.error);
       opened.current = !pub;
       if (pub)
@@ -631,6 +641,7 @@ export default function App({ shop: own }) {
       if (b.op === "login") await load(false);
       else if (b.op === "logout") {
         lock(true);
+        halt(null);
         set(null);
       } else {
         if (["settings", "words"].includes(b.op)) edits.current?.done();
@@ -664,7 +675,7 @@ export default function App({ shop: own }) {
       if (m.endsWith(" order")) keep();
       error(
         b.op === "request"
-          ? "Connection interrupted. We may have your request already: look for our email before you send it again."
+          ? "Connection interrupted. We may have your request already. Our email about it can take 15 minutes: look for it before you send it again."
           : "Connection interrupted. Refresh to check whether your change was saved.",
       );
     } finally {
@@ -735,7 +746,8 @@ export default function App({ shop: own }) {
         paid = /[?&]card=(received|held)/.test(location.search);
       if (was.cart) basket(was.cart);
       typed.current = was.typed || {};
-      if (!paid && !(was.receipt?.owes?.until < Date.now()))
+      if (paid) told(!!was.receipt?.card?.mails);
+      else if (!(was.receipt?.owes?.until < Date.now()))
         confirm(was.receipt || null);
     }
     if (!pub && location.hash.startsWith("#key=")) {
@@ -1108,6 +1120,12 @@ export default function App({ shop: own }) {
           {!own && <Logo />}
           {closed ? (
             <Closed {...closed} />
+          ) : halted ? (
+            <>
+              <h1>{halted.name}</h1>
+              <Standing d={{ workspace: halted }} />
+              <button onClick={() => send({ op: "logout" })}>Sign out</button>
+            </>
           ) : (
             <>
               {locked && ended && (
@@ -1870,6 +1888,12 @@ export default function App({ shop: own }) {
                       ))}
                   </div>
                 )}
+                {receipt.card && receipt.mailed && (
+                  <p>
+                    Not paying now? A link to pay also goes to {receipt.mailed}{" "}
+                    by email.
+                  </p>
+                )}
                 {receipt.card && <Secure store={s.name} />}
                 <button onClick={() => confirm(null)}>
                   Browse {our.things}
@@ -1883,10 +1907,13 @@ export default function App({ shop: own }) {
                       {moved
                         ? `Request #${moved} has changed since. Our emails to you say how it stands.`
                         : returned === "received"
-                          ? "Thank you. Your payment is in, and a confirmation email is on its way."
+                          ? "Thank you. Your payment is in" +
+                            (mails
+                              ? ", and our email about it is on its way."
+                              : ".")
                           : returned === "held"
                             ? "Thank you. Your security deposit is held on your card. You were not charged."
-                            : "Your payment was not finished. We are still holding your request for now: use the payment link we emailed you to pay."}
+                            : "Your payment was not finished. We are still holding your request for now. You can pay with the link in our email, which can take half an hour to arrive."}
                     </p>
                   )}
                   {toSign && (
@@ -4043,6 +4070,17 @@ export default function App({ shop: own }) {
       return form(
         () => save(drafting),
         <>
+          {saved && !x.code && codeNote(d, saved) && (
+            <div className="payNote warnNote">
+              <span>
+                {drafting
+                  ? `The code ${saved.code} is taken off once you press Save draft at the bottom.`
+                  : saved.status === "Reserved"
+                    ? `The code ${saved.code} is taken off once you press Save order at the bottom.`
+                    : `The code ${saved.code} is taken off once you press Reserve order at the bottom. That confirms the order too.`}
+              </span>
+            </div>
+          )}
           <Pick
             label={our.Person}
             hint="Type a name, phone or email"
@@ -4515,6 +4553,7 @@ export default function App({ shop: own }) {
     const { out: wentOut, back: cameBack } = handedOver(x),
       tookLong = cameBack && !markedLate(x) && lateBy(x, nowStamp(cameBack)),
       missing = short.filter((v) => v.o.id === x.id),
+      codeAgain = codeNote(d, x),
       // Nothing of it was counted back in yet.
       untouched =
         (x.status === "Out" ||
@@ -4594,6 +4633,21 @@ export default function App({ shop: own }) {
             {missing.map((v) => (
               <span key={v.line.id}>{shortLine(v)}</span>
             ))}
+          </div>
+        )}
+        {codeAgain && ["Draft", "Requested", "Reserved"].includes(x.status) && (
+          <div className="payNote warnNote screenOnly">
+            <span>{codeAgain}</span>
+            {d.workspace.kind !== "Viewer" && (
+              <button
+                disabled={!!stuck}
+                onClick={() =>
+                  show("Edit order", { ...orderForm(x), code: "" })
+                }
+              >
+                Take the code off
+              </button>
+            )}
           </div>
         )}
         {wentOut && (
@@ -5030,7 +5084,9 @@ export default function App({ shop: own }) {
           </button>
         </header>
         <div className="body">
-          {(standing?.over || tab === "Overview") && <Standing d={d} />}
+          {(halted || standing?.over || tab === "Overview") && (
+            <Standing d={halted ? { workspace: halted } : d} />
+          )}
           <div className="row title between">
             <div>
               <h1>{titled(tab)}</h1>

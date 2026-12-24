@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import {
   ArrowLeft,
   CheckCircle2,
@@ -18,6 +19,7 @@ import { clockText, fullDay, fullTime } from "../lib";
 import { currencies, currencyIn } from "../currencies";
 import { LIBRARY, shrink, upload } from "../photos";
 import { mayLeave, useAsking } from "../Unsaved";
+const Going = dynamic(() => import("../Going"), { ssr: false });
 const title = [
   "Setup",
   "Storefront",
@@ -653,6 +655,7 @@ export default function Console() {
               {message}
             </p>
           )}
+          {d.standing?.over && d.owner && <Going space={d.space} />}
           {tab === 0 && d.owner && (
             <div className="wizard">
               <article>

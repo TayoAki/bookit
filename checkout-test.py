@@ -355,7 +355,7 @@ owner("status", id=body["receipt"], status="Canceled")
 hold = lambda s=sam, first=20, **kw: call(s, "cartHold", path, lines=[dict(id=chair, qty=1)], start=day(first), end=day(first + 1), **kw)
 refused("nor a hold", "This store prices each rental first.", hold())
 wait = [ask({"Chair": 1}, quote=True, email="often@example.com") for _ in range(4)]
-check("the fourth request of one address waits for an answer", [c for c, _ in wait] == [200, 200, 200, 429] and wait[3][1]["error"] == "We already have your requests and will answer them first.", [c for c, _ in wait])
+check("the fourth request of one address comes in like the others, and only three are confirmed there", [(c, v.get("mailed")) for c, v in wait] == [(200, "often@example.com")] * 4 and [mails("asked", v["receipt"]) for _, v in wait] == [1, 1, 1, 0], [(c, v.get("error"), v.get("mailed")) for c, v in wait])
 before = len(staff()["orders"])
 refused("a robot that fills in every field", "We could not send this. Refresh the page and try again, or email " + email, ask({"Chair": 1}, quote=True, website="http://spam.example"))
 check("leaves nothing", len(staff()["orders"]) == before)
@@ -402,7 +402,12 @@ check("a closed day of the week is named, with the ones that are open", code == 
 
 settings(tax=1000, upfront="Percentage", upfrontAmount=3000)
 owner("coupons", name="FIRST", kind="Percentage", value=1000, minimum=0, scope="All products", ids=[], limit=0, once=True, enabled=True)
-mine = lambda **kw: ask({"Chair": 10}, first=90, email="Once@example.com", code="FIRST", **kw)
+# What a guest hears about a code of that address, and what the store does, is in address-test.py.
+once = new()
+code, body = call(once, "register", path, email="once@example.com", name="Once Again", password=pw, consent="on")
+assert code == 200, body
+sql(f"update clients set proven=true where space='{space}' and email='once@example.com'")
+mine = lambda **kw: ask({"Chair": 10}, s=once, first=90, code="FIRST", **kw)
 both = [mine()[1] for _ in range(2)]
 first, second = (v.get("receipt") for v in both)
 check("a one-use code nobody has paid with yet can be used again by the same customer", first and second and order(first)["discount"] == order(second)["discount"] == 200, [v.get("error") for v in both])
@@ -610,6 +615,7 @@ steps.append((listed()["asking"], listed()["total"]))
 owner("declineQuote", id=mine)
 steps.append((listed()["asking"], listed()["status"]))
 check("the customer's own list follows it, with a price once there is one", steps == [("Quote requested", None), ("Quote sent, see your email", 440), ("The store is changing your quote", None), ("Declined", "Canceled")], steps)
+check("nor is the mark that tells its bookings apart in QuickBooks", order(mine)["mark"] not in json.dumps(shop(sam)))
 check("the store's own drafts are not on it", all(v["status"] != "Draft" for v in shop(sam)["profile"]["orders"]))
 
 # ------------------------------------------------------------------ Limit: a day that is full

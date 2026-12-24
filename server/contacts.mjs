@@ -2,6 +2,7 @@
 // to get offers, whether they unsubscribed and whether email to them bounces. It is the
 // only place this is kept, so the store page, the staff pages and the worker agree.
 import { one } from "./db.mjs";
+import { isAsked } from "./carts.mjs";
 import { clock } from "./letters.mjs";
 import { getsOffers, offersText, offerStop } from "../app/emails.js";
 import { words } from "../app/words.js";
@@ -73,6 +74,22 @@ export async function forgetContacts(c, space, emails) {
     [space, list],
   );
 }
+// Whose name goes with each address: that of its newest customer record. A record that only
+// came with requests which nobody paid and the store has not taken stands behind any other,
+// and is not `sure`: somebody else may have typed the address.
+export function holders(d) {
+  const asked = new Map(),
+    all = new Map();
+  for (const o of d.orders || [])
+    asked.set(o.c, asked.get(o.c) !== false && isAsked(o));
+  for (const p of d.people) {
+    const email = address(p.email),
+      sure = !asked.get(p.id);
+    if (email && (sure || !all.get(email)?.sure))
+      all.set(email, { person: p, sure });
+  }
+  return all;
+}
 // The latest days each address rented something and asked for a quote or booking, which
 // some countries let a store go by (offerStop in app/emails.js).
 export function standings(d, today) {
@@ -135,7 +152,9 @@ export async function answerOffers(c, w, { user, login }, yes) {
   if (yes) {
     const { consent } = await join(c, w.id, ask),
       stood = before?.consent && !before.unsubscribed;
-    login.offers = { consent: stood ? new Date() : consent };
+    // An address that marked an email as spam gets none, and has no such day: that is not
+    // told either.
+    login.offers = { consent: stood || !consent ? new Date() : consent };
   } else {
     const own =
       !before?.consent || +before.consent === +new Date(login.offers?.consent);
@@ -165,9 +184,8 @@ export async function people(c, w) {
     our = words(w.data.settings),
     dealt = standings(w.data, today),
     list = new Map();
-  for (const p of w.data.people)
-    if (address(p.email))
-      list.set(address(p.email), { name: p.name, customer: p.id });
+  for (const [email, { person }] of holders(w.data))
+    list.set(email, { name: person.name, customer: person.id });
   for (const v of known.values())
     if (!list.has(v.email)) list.set(v.email, { name: v.name, customer: null });
   // Without an address or a paid plan nobody gets offers, which the page says once at the

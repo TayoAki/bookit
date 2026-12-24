@@ -2,11 +2,11 @@ import { pathToFileURL } from "node:url";
 import { backup } from "./backup.mjs";
 import { brief, pool, tx, one, local, beat, beats } from "./db.mjs";
 import { sweep } from "./jobs.mjs";
-import { askAgain } from "./cards.mjs";
+import { askAgain, unsettled } from "./cards.mjs";
 import { STRANGE } from "./hooks.mjs";
 import { sweepAgreements } from "./agreements.mjs";
 import { announce } from "./announcements.mjs";
-import { MISSED, fresh, remind, stale } from "./emails.mjs";
+import { MISSED, fresh, remind, stale, waits } from "./emails.mjs";
 import { tellStanding } from "./standing.mjs";
 import { contact } from "./contacts.mjs";
 import { lacks, mailStuck, missing, OUTDATED, saySettings } from "./checks.mjs";
@@ -146,7 +146,7 @@ function startBackup() {
     .catch((e) => console.error("Worker error", e.code || e.message))
     .finally(() => (saving = undefined));
 }
-// Orders that wait for an answer from Stripe, as this round found them.
+// Orders that Stripe is asked about, as this round found them.
 let unsure = [];
 async function stores() {
   let fault;
@@ -160,7 +160,9 @@ async function stores() {
       );
       if (!w) return;
       for (const o of w.data.orders)
-        if (o.awaiting) unsure.push({ space: id, id: o.id });
+        if (unsettled(o))
+          // Money that waits for an answer goes first.
+          unsure[o.awaiting ? "unshift" : "push"]({ space: id, id: o.id });
       await sweep(c, w);
       await remind(c, w);
       await tellStanding(c, w);
@@ -190,8 +192,10 @@ async function tidyMail() {
     )
   )
     return;
+  // And which rows a save changed, for a server that has read the store within a day.
   await pool.query(
-    `delete from carts where changed<now()-interval '7 days';
+    `delete from core_changes where at<now()-interval '1 day';
+     delete from carts where changed<now()-interval '7 days';
      update jobs set recipient='',subject='',body='',html=null
        where kind='cart' and customer is null and recipient<>'' and created<now()-interval '90 days' and (sent is not null or state<>'queued');
      delete from contacts k where consent is null and unsubscribed is null and bounced is null and created<now()-interval '90 days'
@@ -265,7 +269,7 @@ async function sendEmails() {
           c,
           `select j.*,s.data->'settings'->>'name' as store,s.data->'settings'->>'email' as reply,s.emails->>'paused' as paused,s.emails ? 'domain' as domain,
                exists(select from announcements a where a.space=j.space and a.id=j.announcement and a.state='stopped') as stopped,
-               exists(select from jobs n where n.space=j.space and n.booking=j.booking and n.kind=j.kind and n.created>j.created and n.state in ('queued','sent')) as newer
+               exists(select from jobs n where n.space=j.space and n.booking=j.booking and (n.kind=j.kind or j.kind='requested' and n.kind in ('reserved','paid','credit','link')) and n.created>j.created and n.state in ('queued','sent','delivered')) as newer
              from jobs j left join spaces s on s.id=j.space
              where j.sent is null and j.tries<6 and j.due<=now() and j.due>=now()-interval '7 days' and coalesce(j.state,'queued')='queued'
                and not (j.offer and ($2 or j.space=any($1::uuid[])))
@@ -310,6 +314,11 @@ async function sendEmails() {
             `update jobs set state=$3,detail=$2,body=${unlinked},html=null where id=$1`,
             [m.id, stop || old, stop || old === MISSED ? "blocked" : "dropped"],
           );
+          return true;
+        }
+        const later = waits(m, o);
+        if (later) {
+          await c.query("update jobs set due=$2 where id=$1", [m.id, later]);
           return true;
         }
         if (o) {

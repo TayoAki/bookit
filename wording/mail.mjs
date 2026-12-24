@@ -38,8 +38,34 @@ export const added = [
     line: "Total: USD […]",
     why: "An email about a booking says what it comes to.",
   },
+  ...["requested", "reserved", "paid"].map((kind) => ({
+    line: kind + ".hint: […]",
+    why: "Which of these goes out when somebody pays right away.",
+  })),
 ];
+const together =
+  "Whoever pays right away gets one email about it, and the Emails page says which.";
 export const changed = [
+  {
+    was: "When a customer books in your store",
+    now: "When a customer books in your store and does not pay by card right away",
+    why: together,
+  },
+  {
+    was: "When a booking is confirmed, or changed after that",
+    now: "When a booking is confirmed, by you or by a payment, or changed after that",
+    why: together,
+  },
+  {
+    was: "When a payment comes in",
+    now: "When a payment comes in, unless Booking confirmed already says so",
+    why: together,
+  },
+  {
+    was: "Left to pay: USD […]\n\nBooking #",
+    now: "Left to pay: USD […]\n\nPay by card: https://relay.example/#preview\n\nBooking #",
+    why: "The preview of “Booking confirmed” has the button that the email has.",
+  },
   // When a booking is, inside a sentence for the owners.
   ...[
     "The […] for booking #[…] ([…] – […]) was […]: […]. The booking is now reserved. Relay is emailing the customer a payment link. The booking could not be reserved: […] […] Open the order in Relay for details.",

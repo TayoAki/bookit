@@ -59,6 +59,7 @@ curl -fsS --retry 15 --retry-connrefused --retry-delay 1 -o /dev/null http://127
 
 status=0
 python3 payments-test.py || status=1
+RELAY_RUNTIME=1 python3 paid-mail-test.py || status=1
 RELAY_RUNTIME=1 python3 email-test.py || status=1
 RELAY_RUNTIME=1 python3 emails-test.py || status=1
 RELAY_RUNTIME=1 APP_LOG="$app_log" python3 news-test.py || status=1

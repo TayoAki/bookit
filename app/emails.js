@@ -124,7 +124,8 @@ export const kindsFor = worded((our, booking = blanks(our)) => ({
   requested: {
     name: "Booking request received",
     group: 1,
-    when: `When ${our.a("person")} books in your store`,
+    when: `When ${our.a("person")} books in your store and does not pay by card right away`,
+    hint: "Whoever can pay by card on the page has ten minutes for it, or until the card page closes. If they pay, this email does not go out: the one about the payment says it all. While you have that one switched off, this one says what was paid.",
     fields: booking,
     subject: "We got your booking request #{booking_number}",
     body: [
@@ -156,7 +157,8 @@ export const kindsFor = worded((our, booking = blanks(our)) => ({
   reserved: {
     name: "Booking confirmed",
     group: 1,
-    when: "When a booking is confirmed, or changed after that",
+    when: "When a booking is confirmed, by you or by a payment, or changed after that",
+    hint: "If a payment by card confirms the booking, this is the only email about it. It then also says what was paid, and has the invoice if an automation made one. While this email is off, Payment received goes out instead.",
     fields: { ...booking, ...happened },
     subject: "{update}: {event_day}",
     body: ["Hi {first_name},", "{update}. Here is what we have down for you."],
@@ -164,7 +166,8 @@ export const kindsFor = worded((our, booking = blanks(our)) => ({
   paid: {
     name: "Payment received",
     group: 1,
-    when: "When a payment comes in",
+    when: "When a payment comes in, unless Booking confirmed already says so",
+    hint: "If a payment by card also confirms the booking, only Booking confirmed goes out, with the payment in it. While that email is off, this one says that the booking is confirmed.",
     fields: { ...booking, ...happened },
     subject: "{update}",
     body: ["Hi {first_name},", "Thank you. We received your payment."],

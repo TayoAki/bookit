@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { date, dueNow, subtotal, tax, total } from "./app/lib.js";
 import { couponText } from "./app/emails.js";
-import { codeGone, priceOrder } from "./app/ops.js";
+import { codeGone, codeNote, priceOrder } from "./app/ops.js";
 import { postalIn } from "./app/areas.js";
 import {
   answerCharge,
@@ -644,7 +644,8 @@ assert.deepEqual(
 
 // ---------------------------------------------------------------- Coupons
 // A code says why it does not hold, with the amounts, and beside the code (`coupon`). A
-// request nobody has paid uses nothing up for the customer who made it.
+// request nobody has paid uses nothing up for the customer who made it. Who used one before
+// is said to a customer whose address it is for sure, and to the store.
 {
   const code = (more) => ({
       id: 1,
@@ -682,23 +683,25 @@ assert.deepEqual(
       paid: 0,
       ...more,
     }),
-    tries = (d, email, { c = null, rate = 20000, pub = true, start } = {}) => {
+    // Somebody signed in is `c`, and a guest nobody.
+    tries = (d, c, { rate = 20000, pub = true, start } = {}) => {
       const r = {
         c,
+        codeBefore: !c,
         code: "SPRING15",
         start: start || "2027-05-10",
         end: "2027-05-11",
         lines: [{ id: 1, qty: 1, rate, basis: "Fixed" }],
       };
       try {
-        priceOrder(d, r, email, pub);
+        priceOrder(d, r, pub);
         return r.discount;
       } catch (e) {
         assert.deepEqual([e.status, e.more], [400, { coupon: true }]);
         return e.message;
       }
     },
-    gwen = "Gwen@example.com";
+    [guest, gwen, rob] = [null, 3, 2];
   assert.equal(tries(d(), gwen), 3000);
   assert.equal(
     tries(d(), gwen, { rate: 13500 }),
@@ -726,28 +729,42 @@ assert.deepEqual(
   assert.equal(tries(d(free), gwen), 3000);
   assert.equal(tries(d(free, { limit: 1 }), gwen), 3000);
   // For everybody else a request holds its place among the uses that are left.
-  assert.equal(
-    tries(d(free, { limit: 1 }), "rob@example.com"),
-    "Coupon limit reached.",
-  );
+  assert.equal(tries(d(free, { limit: 1 }), rob), "Coupon limit reached.");
+  assert.equal(tries(d(free, { limit: 1 }), guest), "Coupon limit reached.");
   // One that is paid, taken by the store, or being paid right now is a use.
   for (const more of [
     { paid: 5000 },
     { status: "Reserved" },
     { status: "Returned" },
-  ])
+  ]) {
     assert.equal(
       tries(d([had(10, 1, more)]), gwen),
       "You already used SPRING15. It works once for each customer.",
     );
+    assert.equal(tries(d([had(10, 1, more)]), guest), 3000);
+  }
   assert.equal(
     tries(d([had(10, 1, { checkout: { id: "cs_1" } })]), gwen),
     "Your earlier request has SPRING15, which works once for each customer. Pay for that one, or leave the code out here.",
   );
-  assert.equal(tries(d([had(10, 1, { paid: 1 })]), "rob@example.com"), 3000);
+  assert.equal(tries(d([had(10, 1, { paid: 1 })]), rob), 3000);
+  // What somebody only typed Gwen's address on takes nothing from her before it is paid or
+  // taken, whatever card page is open for it. Of the uses that are left, an open card page
+  // holds one for everybody.
+  const typed = (more) => had(10, 1, { codeBefore: true, ...more }),
+    page = { checkout: { id: "cs_1" } };
+  assert.equal(tries(d([typed()]), gwen), 3000);
+  assert.equal(tries(d([typed(page)]), gwen), 3000);
+  assert.equal(tries(d([typed()], { limit: 1 }), gwen), 3000);
+  assert.equal(
+    tries(d([typed(page)], { limit: 1 }), gwen),
+    "Coupon limit reached.",
+  );
+  for (const more of [{ paid: 1 }, { status: "Reserved" }])
+    assert.match(tries(d([typed(more)]), gwen), /^You already used SPRING15/);
   // Staff read it about their customer, whichever of their records it is.
   assert.equal(
-    tries(d([had(10, 1, { status: "Reserved" })]), "", { c: 3, pub: false }),
+    tries(d([had(10, 1, { status: "Reserved" })]), gwen, { pub: false }),
     "This customer already used SPRING15. It works once for each.",
   );
 
@@ -764,10 +781,75 @@ assert.deepEqual(
   assert.equal(both({ paid: 100, c: 2 }), undefined);
   assert.equal(both({ paid: 100 }, { once: false }), undefined);
   assert.equal(both({ paid: 100 }, { once: false, limit: 1 }), 20);
+  assert.equal(both(page), 20);
+  assert.equal(both({ ...page, codeBefore: true }), undefined);
+  assert.equal(both({ paid: 100, codeBefore: true }), 20);
   assert.equal(
     codeGone(d([{ ...one, paid: 100 }]), { ...two, status: "Reserved" }),
     undefined,
   );
+
+  // Nobody told a guest that their address used the code, so their order says it to the store,
+  // on which one. They can pay whatever becomes of the others. Only another one of the same
+  // record stands in the way.
+  const sent = (orders, more) => {
+    const all = d(orders, more),
+      r = { ...had(30, 3), coupon: all.coupons[0], codeBefore: true };
+    return [
+      codeNote(all, r),
+      codeGone({ ...all, orders: [r, ...orders] }, r)?.id,
+    ];
+  };
+  const used = had(10, 1, { status: "Reserved" }),
+    also = (on) =>
+      `SPRING15 was also used with this email on ${on}. It works once per customer.`;
+  assert.deepEqual(sent([]), ["", undefined]);
+  assert.deepEqual(
+    sent([used, had(11, 2), had(12, 1, { status: "Canceled" })]),
+    [also("order #10"), undefined],
+  );
+  // One that came later counts too, and one of somebody who had typed the address as well.
+  assert.deepEqual(sent([used, had(31, 1, { codeBefore: true, paid: 100 })]), [
+    also("orders #10, #31"),
+    undefined,
+  ]);
+  // What nobody paid has used nothing, such as the request they send again with other dates.
+  for (const more of [{}, { codeBefore: true }, page, { status: "Draft" }])
+    assert.equal(sent([had(10, 1, more)])[0], "");
+  assert.deepEqual(sent([used], { once: false }), ["", undefined]);
+  assert.deepEqual(sent([used], { once: false, limit: 1 }), ["", undefined]);
+  assert.equal(sent([had(10, 3, { paid: 100 })])[1], 10);
+  // An order of somebody who was told, or that the store wrote down, needs no note.
+  assert.equal(codeNote(d([used]), { ...had(30, 3), coupon: code() }), "");
+  // The store has read it, and prices the order again as often as it likes. Another code or
+  // customer is another matter.
+  const told = {
+      ...had(30, 3),
+      codeBefore: true,
+      lines: [],
+      start: "2027-05-10",
+    },
+    priced = (more, was) => {
+      const r = {
+        ...told,
+        end: "2027-05-11",
+        lines: [{ id: 1, qty: 1, rate: 20000, basis: "Fixed" }],
+        ...more,
+      };
+      try {
+        priceOrder(d([used]), r, false, was, told);
+        return r.codeBefore;
+      } catch (e) {
+        return e.message;
+      }
+    };
+  assert.equal(priced(), true);
+  assert.equal(priced({ code: "" }), undefined);
+  assert.equal(
+    priced({ c: 1 }),
+    "This customer already used SPRING15. It works once for each.",
+  );
+  assert.equal(priced({ c: 2 }), undefined);
 
   // What an email promises says what it takes, and not what is used up.
   const promise = (more, orders) => couponText(d(orders, more), "SPRING15");

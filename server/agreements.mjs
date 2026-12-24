@@ -27,6 +27,7 @@ import {
   hash,
 } from "./db.mjs";
 import { notifyOwners } from "./jobs.mjs";
+import { saveStore } from "./lists.mjs";
 import { wrongSignature } from "./hooks.mjs";
 import { clock, money, payLink, send } from "./letters.mjs";
 import { followUp, followUpEmail, offerProblem } from "./emails.mjs";
@@ -68,11 +69,8 @@ const LINK_SECONDS = 23 * 3600,
 
 async function save(c, w, o, action, actor) {
   w.data.rev++;
-  await c.query("update spaces set data=$1,prefs=$2 where id=$3", [
-    w.data,
-    w.prefs,
-    w.id,
-  ]);
+  await saveStore(c, w);
+  await c.query("update spaces set prefs=$1 where id=$2", [w.prefs, w.id]);
   await audit(c, w.id, actor, action + (o ? " #" + o.id : ""));
 }
 

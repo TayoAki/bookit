@@ -93,9 +93,13 @@ def deliver(path, secret, e, signature=None):
                          "Stripe-Signature": signature or f"t={t},v1={sig}"}).status_code
 
 
+asked = {}  # The email about each request as it was written: nobody gets it who pays right away.
+
+
 def book(day, who, **kw):
     code, body = call(guest, "request", path, lines=[dict(tent, qty=1)], start=str(start + datetime.timedelta(days=day)),
                       end=str(start + datetime.timedelta(days=day + 1)), name="Rent", email=who, **kw)
+    asked[who] = mail(who, "%request%")
     return body.get("card") if code == 200 else None
 
 
@@ -199,7 +203,7 @@ check("capture: captured deposit refundable", any(p.get("pi") == "pi_hold_1" and
 told = mail("rent@example.com", "Security deposit kept%")
 check("capture: the customer hears how much is kept, what for, and that the rest is let go",
       all(t in told for t in ("Security deposit kept: USD 30.00", "What for: Red wine on the canvas", "The other USD 20.00 is let go")), told)
-code, body = public("balance", **link(mail("rent@example.com", "%request%")))
+code, body = public("balance", **link(asked["rent@example.com"]))
 check("capture: their pay page says the same", {"text": "Security deposit kept: Red wine on the canvas", "amount": 3000} in body["rows"] and not body.get("held") and not body.get("hold"), (code, body))
 code, body = owner("refund", oid, amount=1000, pi="pi_hold_1")
 o = order(oid)
@@ -340,9 +344,26 @@ overlay()
 
 # ------------------------------------------------------------------ One code on two requests
 write(a, "coupons", name="ONCE", kind="Percentage", value=1000, minimum=0, scope="All products", ids=[], limit=0, once=True, enabled=True)
+# Two guests, who have not shown that the address is theirs: each pays as if there were no other.
+overlay({"method": "GET", "path": r"^/v1/checkout/sessions/[^/]+$", "fields": {"status": "open"}})
+pays = lambda c: call(guest, "online", "/pay", slug=prefix, id=c["id"], key=c["key"], amount=c["amount"])
+one, two = (book(d, "guests@example.com", code="ONCE") for d in (80, 85))
+check("two guests with one address both get to the card page with a code that works once", [pays(v)[0] for v in (one, two)] == [200, 200])
+deliver("/hooks", RENTAL_SECRET, event("checkout.session.completed", completed(one["id"], order(one["id"])["checkout"]["id"], one["amount"], "pi_guest_1"), acct))
+code, body = pays(two)
+check("also once one of them has paid", order(one["id"])["paid"] == one["amount"] and code == 200, (code, body))
+deliver("/hooks", RENTAL_SECRET, event("checkout.session.completed", completed(two["id"], order(two["id"])["checkout"]["id"], two["amount"], "pi_guest_2"), acct))
+told = mail(email, f"%Payment received · booking #{two['id']}")
+check("and the store reads that the first had it, in the email about the money", order(two["id"])["paid"] == two["amount"] and f"ONCE was also used with this email on order #{one['id']}. It works once per customer." in told
+      and "also used" not in mail(email, f"%Payment received · booking #{one['id']}"), told)
+overlay()
+
+# A customer whose address it is for sure.
+guest, visitor = new(), guest
+assert call(guest, "register", path, email="twice@example.com", name="Twice", password=pw, consent="on")[0] == 200
+sql(f"update clients set proven=true where space='{space}' and email='twice@example.com'")
 one, two = (book(d, "twice@example.com", code="ONCE") for d in (90, 95))
 check("a customer who has not paid yet can use their code on another request", one and two and order(two["id"])["discount"] == 1000, (one, two))
-pays = lambda c: call(guest, "online", "/pay", slug=prefix, id=c["id"], key=c["key"], amount=c["amount"])
 overlay({"method": "GET", "path": r"^/v1/checkout/sessions/[^/]+$", "fields": {"status": "open"}})
 check("either can be paid", pays(one)[0] == 200)
 code, body = pays(two)
@@ -353,6 +374,7 @@ deliver("/hooks", RENTAL_SECRET, event("checkout.session.completed", completed(o
 check("paid once, it is used up", order(one["id"])["paid"] == one["amount"] and pays(two)[0] == 409 and not order(two["id"])["paid"], order(one["id"])["paid"])
 code, body = pays(one)
 check("a page that still shows the paid one says so instead of refusing access", code >= 400 and "It may be paid already" in body["error"], (code, body))
+guest = visitor
 overlay()
 
 # ------------------------------------------------------------------ A security deposit the customer comes back to later
@@ -657,7 +679,7 @@ back = next(p for p in o["payments"] if p["amount"] == -2500)
 check("a refund that is not owed again takes the price down with it", code == 200 and (o["paid"], balance(o), back.get("waived")) == (7500, 0, 2500), (code, body, o["paid"], balance(o)))
 code, body = owner("remind", c["id"])
 check("nothing is left to ask for", code >= 400, (code, body))
-where = link(mail("goodwill@example.com", "%request%"))
+where = link(asked["goodwill@example.com"])
 code, body = public("balance", **where)
 check("the pay page lists what came off", {"text": "Price adjustment", "amount": -2500} in body["rows"] and body["total"] == body["paid"] == 7500, body)
 failed = copy.deepcopy(REFUND)
@@ -746,8 +768,10 @@ d, o = get(a, "/api"), order(c["id"])
 bills = [v for v in d["documents"] if v["order"]["id"] == c["id"]]
 check("a card payment runs the automations for payments, as cash does", [t["text"] for t in d["tasks"] if t["order"] == c["id"]] == ["Send a card"]
       and o["tags"] == "paid by card" and o["status"] == "Reserved" and len(bills) == 1 and bills[0]["final"], (d["tasks"], o["tags"], bills))
-check("the invoice has the payment on it and is emailed once", [p["amount"] for p in bills[0]["order"]["payments"]] == [5000] == [bills[0]["order"]["paid"]]
-      and all(t in mail("rules@example.com", "Invoice%") for t in ("Paid USD 50.00", "Left to pay: USD ", "Pay by card: ")) and jobs("rules@example.com", "Invoice%") == 1, bills)
+told = mail("rules@example.com", "Booking confirmed%")
+check("the invoice has the payment on it and is in the one email about it", [p["amount"] for p in bills[0]["order"]["payments"]] == [5000] == [bills[0]["order"]["paid"]]
+      and all(t in told for t in ("Payment received: USD 50.00", "Invoice #", "Paid USD 50.00", "Left to pay: USD ", "Pay by card: "))
+      and jobs("rules@example.com", "Invoice%") == 0 == jobs("rules@example.com", "Payment received%"), (bills, told))
 owner("refund", c["id"], amount=1000, pi="pi_rules_1")
 check("a refund runs none of them", len([v for v in get(a, "/api")["documents"] if v["order"]["id"] == c["id"]]) == 1)
 for r in get(a, "/api")["rules"]:

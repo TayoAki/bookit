@@ -468,14 +468,17 @@ export const waived = (o) => Math.max(0, stayed(o) - (o.adjust || 0));
 export const spared = (o) =>
   Math.min(o.spared ?? waived(o), waived(o), broken(o));
 // What of the charge for them nobody paid yet: as much as a held deposit is there to pay for.
-export const missingDue = (o) =>
-  Math.max(0, Math.min(broken(o) - spared(o), total(o) - o.paid));
+export const missingDue = (o, paid = o.paid) =>
+  Math.max(0, Math.min(broken(o) - spared(o), total(o) - paid));
+// The same for the deposit that was kept for them: money that has to go back (tooMuch below)
+// paid for none of it.
+export const missingOpen = (o) => missingDue(o, o.paid - tooMuch(o));
 // Puts a kept deposit toward the charge for missing pieces, as far as that is unpaid and by no
 // more than `most`: what was kept just now, or what a count just added.
 export function cover(o, most = Infinity) {
   const kept = o.kept || 0;
   o.covered = Math.min(o.covered || 0, kept, missingCharge(o));
-  o.covered += Math.max(0, Math.min(most, kept - o.covered, missingDue(o)));
+  o.covered += Math.max(0, Math.min(most, kept - o.covered, missingOpen(o)));
 }
 // Whether `p` (a row of o.payments) is a deposit that was kept, or money that went back from
 // one: the bill goes up and down with it, and nothing about it is left to say.
@@ -538,7 +541,7 @@ export function takeOff(o, cents) {
 // The customer does not have to pay again what a refund gave back: the price comes down by it.
 // Of what was paid too much, or on an order that is off, nothing is owed again anyway.
 // unwaive() is for a refund that failed: a lower price since then stays, if this refund was
-// what it took.
+// what it took. (o.idle: settle in ops.js.)
 export function waive(o, p) {
   if (p.waived != null || p.reversed || ofDeposit(o, p)) return;
   delete p.owed;
@@ -547,7 +550,9 @@ export function waive(o, p) {
 }
 export function unwaive(o, p) {
   const back = Math.min(p.waived || 0, waived(o)),
-    had = spared(o);
+    had = spared(o),
+    idle = Math.max(0, (o.idle || 0) - ((p.waived || 0) - back));
+  if (o.idle) o.idle = idle;
   if (back) {
     o.adjust += back;
     o.spared = Math.min(waived(o), Math.max(0, had - (p.spared ?? had)));

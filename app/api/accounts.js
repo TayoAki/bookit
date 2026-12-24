@@ -16,6 +16,7 @@ const trim = (v, n = 150) =>
   String(v || "")
     .trim()
     .slice(0, n);
+const same = (v) => trim(v).toLowerCase();
 import { promisify } from "node:util";
 const derive = promisify(scrypt);
 const password = async (v, salt) => {
@@ -49,20 +50,21 @@ export async function signedIn(c, req, slug) {
 // has shown that its email address is theirs, every other with that address, such as the one
 // each guest checkout makes. A colleague who shares a company's record has an address of
 // their own, so theirs count and not the company's.
-export const ownRecords = (d, { user, login }) => {
-  const same = (v) =>
-    String(v || "")
-      .trim()
-      .toLowerCase();
-  return [
-    user.id,
-    ...(login.proven && same(login.email)
-      ? d.people
-          .filter((p) => p !== user && same(p.email) === same(login.email))
-          .map((p) => p.id)
-      : []),
-  ];
-};
+export const ownRecords = (d, { user, login }) => [
+  user.id,
+  ...(login.proven && same(login.email)
+    ? d.people
+        .filter((p) => p !== user && same(p.email) === same(login.email))
+        .map((p) => p.id)
+    : []),
+];
+// Whether the address of what a visitor sends in is theirs for sure. Whoever only typed it,
+// or never opened a link we sent there, is told nothing that the store knows about it, and
+// changes nothing that belongs to it.
+export const isTheirs = (portal) =>
+  !!portal?.user &&
+  portal.login.proven &&
+  same(portal.login.email) === same(portal.user.email);
 // The same from the tables, for a request that does not load the whole store.
 export async function signedRecords(c, req, slug, space) {
   const customer = await signedIn(c, req, slug);
@@ -106,6 +108,9 @@ export async function accounts(db, d, req, slug) {
     person = (id) => d.people.find((p) => p.id === id);
   const user = active && member ? person(member.customer) : null;
   let queued, guessed;
+  // Asked before anything is looked up about an address: the answer is the same for all.
+  const emails = () =>
+    check(local() || delivery(), "Email delivery is unavailable.");
   async function queue(
     cid,
     email,
@@ -121,7 +126,7 @@ export async function accounts(db, d, req, slug) {
       );
       if (last && last.expires > now + 3540000) return;
     }
-    check(local() || delivery(), "Email delivery is unavailable.");
+    emails();
     const code = key(),
       stored = local() ? code : hash(code),
       link =
@@ -321,6 +326,7 @@ export async function accounts(db, d, req, slug) {
           /^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$/.test(email),
         "Enter an unused email.",
       );
+      emails();
       // One that somebody else uses reads the same here, and gets no link.
       if (
         !account &&
@@ -335,6 +341,7 @@ export async function accounts(db, d, req, slug) {
       return ok("Confirm the new address using the link or code.");
     }
     if (b.op === "forgot") {
+      emails();
       if (account?.enabled)
         await queue(
           account.cid,
@@ -369,6 +376,7 @@ export async function accounts(db, d, req, slug) {
         "Use your invitation or sign in.",
       );
       if (s.verify) {
+        emails();
         // Whether the address has an account is told in its mailbox, not here.
         if (account?.enabled)
           await queue(

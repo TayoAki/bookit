@@ -14,6 +14,7 @@ import {
   quoted,
   readOff,
   refundBody,
+  tagOf,
   todo,
   tookBack,
   want,
@@ -254,6 +255,57 @@ assert.ok(look(order(), { since: "2026-06-06" }));
     "Relay booking 1042, cash. Real date May 2, 2026.",
   );
 }
+// Every note says whose it is: by the number, and by the mark that no other booking gets.
+{
+  const mark = "3f9a1c07be",
+    book = look(
+      order({ mark, ...paid(["2026-05-02", 10800], ["2026-05-03", -100]) }),
+      { closed: "2026-05-02" },
+    );
+  assert.deepEqual(
+    [book.invoice, ...book.payments, ...book.refunds].map((v) => v.note),
+    [
+      "Relay booking 1042 (ref 3f9a1c07be)",
+      "Relay booking 1042 (ref 3f9a1c07be), cash. Real date May 2, 2026.",
+      "Relay booking 1042 (ref 3f9a1c07be), refund, cash",
+    ],
+  );
+  // It alone is no change, so an update of Relay sends nothing again.
+  assert.equal(
+    want(book),
+    want(
+      look(order({ ...paid(["2026-05-02", 10800], ["2026-05-03", -100]) }), {
+        closed: "2026-05-02",
+      }),
+    ),
+  );
+  for (const [note, tag] of [
+    ["Relay booking 1042", { id: 1042, mark: null }],
+    ["Relay booking 1042, cash", { id: 1042, mark: null }],
+    ["Relay booking 1042. Real date June 6, 2026.", { id: 1042, mark: null }],
+    ["Voided - Relay booking 1042", { id: 1042, mark: null }],
+    ["Relay booking 1042 (ref 3f9a1c07be), refund", { id: 1042, mark }],
+    ["Voided - Relay booking 1042 (ref 3f9a1c07be)", { id: 1042, mark }],
+    // Something typed in front of it changes nothing: nobody else has the mark.
+    ["Paid. Relay booking 1042 (ref 3f9a1c07be)", { id: 1042, mark }],
+    // Without the mark it has to be Relay's own note, or nobody knows (mark "").
+    ["See Relay booking 1042", { id: 1042, mark: "" }],
+    ["Relay booking 1042 and 1043", { id: 1042, mark: "" }],
+    ["Relay booking 1042 paid by check", { id: 1042, mark: "" }],
+    ["Relay booking", null],
+    ["", null],
+    [undefined, null],
+  ])
+    assert.deepEqual(tagOf({ PrivateNote: note }), tag, note);
+  // The number Relay gives an invoice, when nothing is left of the note.
+  for (const [DocNumber, PrivateNote, tag] of [
+    ["R1042", "Thank you", { id: 1042, mark: "" }],
+    ["R1042", "Relay booking 7 (ref 3f9a1c07be)", { id: 7, mark }],
+    ["1042", "Thank you", null],
+    ["R1042-2", undefined, null],
+  ])
+    assert.deepEqual(tagOf({ DocNumber, PrivateNote }), tag, DocNumber);
+}
 // The requests themselves.
 {
   const company = {
@@ -359,7 +411,13 @@ assert.ok(look(order(), { since: "2026-06-06" }));
       );
   assert.deepEqual(read(true, [0, 0, 0]), [80, 900, 20]);
   assert.deepEqual(read(false, [80, 900, 20]), [80, 900, 20]);
-  assert.deepEqual(read(false, [0, 5000, 0]), [80, 1000, 20]);
+  assert.deepEqual(read(false, [0, 5000, 0]), [80, 900, 20]);
+  assert.deepEqual(read(false, [0, 0, 0]), [80, 900, 20]);
+  // Of one line without tax it cannot be told, so it is what the booking has now.
+  back.lines = [{ item: "refunds", text: "Refund", cents: 1100 }];
+  back.tax = 0;
+  assert.deepEqual(read(false, [0, 0, 0]), [0, 0, 0]);
+  assert.deepEqual(read(false, [0, 5000, 0]), [0, 1100, 0]);
   // The same total with another tax is not the same invoice.
   const sale = (tax, cents) =>
     readOff(

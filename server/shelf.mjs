@@ -1,43 +1,31 @@
 import { one, pool, need, tx } from "./db.mjs";
 import { sweep, lapses } from "./jobs.mjs";
-// Reading a store with 5,000 orders out of its tables takes PostgreSQL most of a second, and
-// every page of the store needs it, although it only changes when somebody books or edits.
-// So whoever only looks gets it from here: the text of the last reading, for as long as the
-// store's row is the same. They neither wait for others nor lock the store. Whoever changes
-// a store locks its row and reads it afresh, never from here. What changes one of its lists
-// without saving the store makes the row a new one as well: core_touch() in core.sql.
-const all = (globalThis.relayShelf ??= {
-    shelf: new Map(),
-    coming: new Map(),
-    running: new Map(),
-    lines: new Map(),
-    used: 0,
-  }),
-  { shelf, coming, running, lines } = all,
-  // Characters.
-  ROOM = 32e6,
-  version = "s.xmin::text||s.ctid::text";
-function forget(id) {
-  all.used -= shelf.get(id)?.text.length || 0;
-  shelf.delete(id);
-}
+import { assemble, keep, reading, renew } from "./lists.mjs";
+// Whoever only looks at a store gets it from this server's memory, for as long as its row is
+// the same: spaces.stamp is another random value after every change to the row or to one of
+// its lists (core.sql). They neither wait for others nor lock the store.
+const { copies, coming, running, lines } = (globalThis.relayLooks ??= {
+  // For each reading (lists.mjs) the rest of the store's row and when that was read.
+  copies: new WeakMap(),
+  coming: new Map(),
+  running: new Map(),
+  lines: new Map(),
+});
 function read(id) {
   const began = performance.now(),
+    was = reading(id),
     copy = pool
       // One statement, so that all of it is from the same moment.
       .query(
-        `select s.*,${version} as version,core_load(s.id,s.data)::text as text from spaces s where s.id=$1`,
-        [id],
+        "select s.*,core_read(s.id,$2) as now from spaces s where s.id=$1",
+        [id, was?.lists],
       )
-      .then(({ rows: [row] }) => {
-        if (!row) return;
-        const { text, version, data, ...rest } = row,
-          copy = { began, version, text, row: rest };
-        forget(id);
-        shelf.set(id, copy);
-        all.used += text.length;
-        // Those nobody looked at for the longest time make room.
-        for (const old of shelf.keys()) if (all.used > ROOM) forget(old);
+      .then(({ rows: [found] }) => {
+        if (!found) return;
+        const { now, ...row } = found,
+          copy = { began, row, lists: renew(was, now) };
+        copies.set(copy.lists, copy);
+        keep(id, copy.lists);
         return copy;
       })
       .finally(() => coming.delete(id));
@@ -51,23 +39,19 @@ async function latest(id) {
   const asked = performance.now(),
     now = await one(
       pool,
-      `select ${version} as version,(select string_agg(x.xmin::text||x.ctid::text,' ') from connections x where x.space=s.id) as links from spaces s where s.id=$1`,
+      "select stamp,(select string_agg(x.xmin::text||x.ctid::text,' ') from connections x where x.space=s.id) as links from spaces s where s.id=$1",
       id,
     );
   if (!now) return {};
-  let copy = shelf.get(id);
-  while (copy?.version !== now.version && !(copy?.began >= asked)) {
+  let copy = copies.get(reading(id));
+  while (copy?.row.stamp !== now.stamp && !(copy?.began >= asked)) {
     copy = await (coming.get(id) ?? read(id));
     if (!copy) return {};
   }
-  if (shelf.get(id) === copy) {
-    shelf.delete(id);
-    shelf.set(id, copy);
-  }
+  if (reading(id) === copy.lists) keep(id, copy.lists);
   return { copy, links: now.links };
 }
-const store = (copy) =>
-  copy && { ...structuredClone(copy.row), data: JSON.parse(copy.text) };
+const store = (copy) => copy && assemble(structuredClone(copy.row), copy.lists);
 // A store for looking at, as a copy of one's own. What ran out of time is let go first, as
 // that is a change.
 export async function look(id) {

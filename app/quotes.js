@@ -2,6 +2,8 @@
 // through SignuDoc are in o.agreement. None of this is there on an ordinary draft.
 import { date, dueNow, total } from "./lib.js";
 export const QUOTE_DAYS = 14;
+// How many quote requests a day are confirmed to one address. The page says it (Quotes.jsx).
+export const COPIES = 3;
 // A quote request the store has not answered yet. Once its day has passed it no longer waits.
 export const waiting = (o, today = date()) =>
   o.status === "Draft" &&

@@ -33,6 +33,7 @@ import {
   replaceCodes,
 } from "../../server/commercial.mjs";
 import { standing } from "../../server/standing.mjs";
+import { saveStore } from "../../server/lists.mjs";
 import { look } from "../../server/shelf.mjs";
 import { offered, rowOf } from "../../server/domains.mjs";
 import { forget, letGo } from "../../server/sending.mjs";
@@ -318,8 +319,8 @@ async function handle(req) {
               email: s.email,
             });
             w.data.rev++;
-            await c.query("update spaces set data=$1,prefs=$2 where id=$3", [
-              w.data,
+            await saveStore(c, w);
+            await c.query("update spaces set prefs=$1 where id=$2", [
               w.prefs,
               w.id,
             ]);
@@ -405,19 +406,13 @@ async function handle(req) {
                 w.data.settings.terms = config.live.conditions;
               w.data.settings.open = true;
               w.data.rev++;
-              await c.query("update spaces set data=$1 where id=$2", [
-                w.data,
-                w.id,
-              ]);
+              await saveStore(c, w);
             }
           } else if (op === "unpublish") {
             config.published = false;
             w.data.settings.open = false;
             w.data.rev++;
-            await c.query("update spaces set data=$1 where id=$2", [
-              w.data,
-              w.id,
-            ]);
+            await saveStore(c, w);
           } else if (op === "delete") {
             need(
               b.confirm === w.slug &&

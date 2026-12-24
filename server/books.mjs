@@ -83,6 +83,23 @@ function skipped(list, sent) {
   });
   return out;
 }
+// What the note of every entry starts with. The number alone is not enough: after a restored
+// backup the next booking gets the number of one that is gone, but never its mark.
+const title = (o) =>
+  "Relay booking " + o.id + (o.mark ? " (ref " + o.mark + ")" : "");
+// And back again: {id, mark} of an entry there, or null when nothing in it points to a booking.
+// `mark` is null in a note from before there were marks, and "" where the note is not as Relay
+// wrote it, or only the number of the invoice is Relay's: that may be the booking's or not.
+export function tagOf(v) {
+  const note = v.PrivateNote || "",
+    [, id, mark] =
+      /\bRelay booking (\d+) \(ref ([0-9a-z]+)\)/.exec(note) ||
+      /^(?:Voided - )?Relay booking (\d+)(?:[,.]|$)/.exec(note)?.concat(null) ||
+      /\bRelay booking (\d+)()(?!\d)/.exec(note) ||
+      /^R(\d+)()$/.exec(v.DocNumber) ||
+      [];
+  return id ? { id: Number(id), mark } : null;
+}
 const how = (method) =>
   method === "Stripe" ? "card" : latin(method, 60).toLowerCase();
 function memo(o, r, p, date) {
@@ -99,7 +116,7 @@ function memo(o, r, p, date) {
           .filter(Boolean)
           .join(", ");
   return (
-    ["Relay booking " + o.id, what].filter(Boolean).join(", ") +
+    [title(o), what].filter(Boolean).join(", ") +
     (date === r.date ? "" : ". Real date " + dayText(r.date)) +
     (other || date !== r.date ? "." : "")
   );
@@ -200,16 +217,20 @@ export function bookOf(
       line(kind, pieceText(kind, l), net, taxed);
     line("missing", missingText(o), parts.missing);
     line("kept", "Security deposit kept", parts.kept);
-    // Of what was refunded: the part that lowered the sale is not on the invoice again.
-    const lost =
-        own + again >= gross
-          ? [0, 1].map((k) =>
+    // Of what was refunded: the part that lowered the sale is not on the invoice again. It is no
+    // more than nobody paid: a refund can also have been for missing pieces.
+    const unpaid = [
+        parts.tax - add(all, (r) => r.tax),
+        parts.taxed - add(all, (r) => r.taxed),
+      ],
+      lost = unpaid.map((n, k) =>
+        own + again > gross
+          ? Math.min(
+              Math.max(0, n),
               add(back, (r) => Math.round((r.split[k] * r.given) / r.cents)),
             )
-          : [
-              parts.tax - add(all, (r) => r.tax),
-              parts.taxed - add(all, (r) => r.taxed),
-            ],
+          : n,
+      ),
       more = between(refunded[0] - lost[0], extra),
       taxed = between(refunded[1] - lost[1], extra - more),
       text =
@@ -236,9 +257,7 @@ export function bookOf(
       day,
       date: when,
       note:
-        "Relay booking " +
-        o.id +
-        (when === day ? "" : ". Real date " + dayText(day) + "."),
+        title(o) + (when === day ? "" : ". Real date " + dayText(day) + "."),
       lines,
     },
     payments: came.map((r) => ({
@@ -431,19 +450,24 @@ export const readOff = (v) =>
     ]),
   ]);
 // What a refund receipt that was found there took back, see share(). The booking's tax may
-// have changed since it was sent. Without sales tax there no line is marked as taxed.
+// have changed since it was sent. Without sales tax there no line is marked as taxed, but what
+// is taxed comes first (refunds in bookOf).
 export function tookBack(v, [, taxed], usesTax) {
   const of = (test) => add(soldOn(v).filter(test), (l) => centsOf(l.Amount)),
     tax =
       centsOf(v.TxnTaxDetail?.TotalTax || 0) +
       of((l) => l.Description === taxText),
-    kept = of((l) => l.Description === heldText);
+    [first, rest] = soldOn(v)
+      .filter((l) => ![taxText, heldText].includes(l.Description))
+      .map((l) => centsOf(l.Amount));
   return [
     tax,
     usesTax
       ? of((l) => l.SalesItemLineDetail?.TaxCodeRef?.value === "TAX")
-      : between(taxed, centsOf(v.TotalAmt) - tax - kept),
-    kept,
+      : tax || rest
+        ? first || 0
+        : between(taxed, first || 0),
+    of((l) => l.Description === heldText),
   ];
 }
 

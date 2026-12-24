@@ -25,7 +25,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS contact_key ON contacts(key);
 ALTER TABLE jobs ADD COLUMN IF NOT EXISTS announcement uuid;
 CREATE INDEX IF NOT EXISTS mail_news ON jobs(space,announcement) WHERE announcement IS NOT NULL;
 CREATE TABLE IF NOT EXISTS announcements(space uuid not null references spaces on delete cascade,id uuid not null default gen_random_uuid(),subject jsonb,body jsonb,button text not null default '',coupon text not null default '',audience jsonb not null default '{"who":"joined"}',state text not null default 'draft',due timestamptz,started timestamptz,ended timestamptz,note text not null default '',author text,created timestamptz not null default now(),primary key(space,id));
-CREATE TABLE IF NOT EXISTS carts(space uuid not null references spaces on delete cascade,id uuid not null default gen_random_uuid(),email text not null,cart jsonb not null,created timestamptz not null default now(),changed timestamptz not null default now(),primary key(space,id),unique(space,email));
+CREATE TABLE IF NOT EXISTS carts(space uuid not null references spaces on delete cascade,id uuid not null default gen_random_uuid(),email text not null,cart jsonb not null,created timestamptz not null default now(),changed timestamptz not null default now(),primary key(space,id));
+-- A cart belongs to the browser that filled it. Anybody can type an address, so it can have several.
+ALTER TABLE carts DROP CONSTRAINT IF EXISTS carts_space_email_key;
 -- One store for each email domain.
 CREATE UNIQUE INDEX IF NOT EXISTS mail_domain ON spaces((emails->'domain'->>'name')) WHERE emails->'domain'->>'id' IS NOT NULL;
 -- The Connections page: one row for each service a store has set up (server/connections.mjs).
@@ -69,6 +71,8 @@ CREATE TABLE IF NOT EXISTS quickbooks_bookings(
 -- What the store looked like when its bookings were last gone through, and what a booking
 -- comes to, for the list.
 ALTER TABLE quickbooks ADD COLUMN IF NOT EXISTS planned text;
+-- What was found there and is not on the list, by kind and booking, and how far Relay looked.
+ALTER TABLE quickbooks ADD COLUMN IF NOT EXISTS seen jsonb;
 ALTER TABLE quickbooks_bookings ADD COLUMN IF NOT EXISTS total int;
 CREATE INDEX IF NOT EXISTS quickbooks_due ON quickbooks_bookings(space,due) WHERE status='waiting';
 ALTER TABLE quickbooks ENABLE ROW LEVEL SECURITY;
@@ -85,7 +89,7 @@ GRANT USAGE ON SCHEMA public TO relay_scoped;
 GRANT SELECT ON spaces,products,customers,orders,payments,inventory_movements,media,support,invoices TO relay_scoped;
 GRANT UPDATE(data,prefs,config) ON spaces TO relay_scoped;
 GRANT SELECT,INSERT,DELETE ON jobs TO relay_scoped;
--- To lock the emails a booking takes back (booked in carts.mjs); nothing changes this column there.
+-- To lock the emails a booking takes back (takeBack in carts.mjs); nothing changes this column there.
 GRANT UPDATE(detail) ON jobs TO relay_scoped;
 GRANT SELECT,INSERT,UPDATE,DELETE ON contacts,carts,text_consents TO relay_scoped;
 GRANT SELECT,INSERT,DELETE ON texts TO relay_scoped;

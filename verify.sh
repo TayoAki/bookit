@@ -52,6 +52,7 @@ python3 delivery-test.py
 python3 money-test.py
 python3 desk-test.py
 python3 checkout-test.py
+python3 address-test.py
 python3 words-test.py
 python3 together-test.py
 python3 access.py
@@ -60,6 +61,8 @@ python3 shared-test.py
 RELAY_RUNTIME=1 node shared-test.mjs
 RELAY_RUNTIME=1 node visitors-rules-test.mjs
 RELAY_RUNTIME=1 node boundary.mjs
+RELAY_RUNTIME=1 node lists-test.mjs
+RELAY_RUNTIME=1 node large-test.mjs
 node pricing-test.mjs
 python3 contract-test.py
 psql -f roundtrip.sql

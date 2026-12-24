@@ -1,17 +1,24 @@
 // The end of the trial or the plan (server/standing.mjs): owners read it all along on
-// Overview, and everybody on every page once nothing can be saved any more.
+// Overview, and everybody on every page once nothing can be saved any more. What still goes
+// out then can be stopped beside it.
+import dynamic from "next/dynamic";
+const Going = dynamic(() => import("./Going"), { ssr: false });
 export default function Standing({ d: { workspace } }) {
-  const v = workspace.standing;
+  const v = workspace.standing,
+    owner = workspace.kind === "Owner";
   if (!v) return null;
   return (
-    <p className={v.over ? "danger" : v.soon ? "payNote warnNote" : ""}>
-      <b>{v.title}.</b> {v.text}{" "}
-      {workspace.kind === "Owner" ? (
-        <a href="/console#Subscription">Open Subscription</a>
-      ) : (
-        "An owner can do that under Business."
-      )}
-    </p>
+    <>
+      <p className={v.over ? "danger" : v.soon ? "payNote warnNote" : ""}>
+        <b>{v.title}.</b> {v.text}{" "}
+        {owner ? (
+          <a href={"/console#" + v.tab}>Open {v.tab}</a>
+        ) : (
+          "An owner can do that under Business."
+        )}
+      </p>
+      {v.over && owner && <Going space={workspace.space} />}
+    </>
   );
 }
 // What visitors read instead of a store whose plan ended.

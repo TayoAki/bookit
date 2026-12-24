@@ -22,11 +22,13 @@ import {
   emailValues,
   eventDay,
   hoursOf,
+  leftToPay,
   letter,
   longDay,
   money,
   opening,
   partDue,
+  takesCards,
 } from "./letters.mjs";
 import { welcome } from "./emails.mjs";
 import { dropCart, keepCart } from "./carts.mjs";
@@ -349,7 +351,11 @@ function example(w, kind, o, b) {
       asked: ["Estimated total: " + emailValues(w, o).total],
       quote: ["Quote total: " + emailValues(w, o).total],
       finish: [partDue(w, 5000, total(o))],
-      reserved: [left],
+      // One that a payment confirmed says what was paid.
+      reserved:
+        takesCards(w) && w.data.settings.autoReserve && o.paid > 0
+          ? ["Payment received: " + money(w, o.paid), leftToPay(w, o)]
+          : [left],
       paid: [update, left],
       balance: ["Balance due: " + balance],
       ready: [left],
@@ -386,6 +392,7 @@ function example(w, kind, o, b) {
       welcome: link(`See our ${our.things}`),
       quote: link("See and accept your quote"),
       finish: link("Pay by card to keep it"),
+      reserved: takesCards(w) && link("Pay by card"),
       balance: link("Pay by card"),
       ready: link("Pay by card"),
       review: link("Leave a review"),

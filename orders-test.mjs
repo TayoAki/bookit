@@ -511,6 +511,129 @@ assert.deepEqual(told(), [
   ["missing", "USD 100.00"],
   ["missing", undefined],
 ]);
+// One more of an item can make an order cheaper: with a customer's discount beside a coupon that
+// is worth more than the items, or with an item without tax. Taking it off again leaves what was
+// there, also what a refund took off the price for good.
+const fixed = (value) => ({
+  ...seats,
+  name: "FIX",
+  kind: "Fixed",
+  value,
+  scope: "All products",
+  ids: [],
+  stack: true,
+});
+for (const [exempt, pct, all, more] of [
+  [false, 1000, 4730, 4510],
+  [true, 0, 5357, 5278],
+]) {
+  shop({}, { coupons: [fixed(exempt ? 4000 : 6000)] });
+  data().products[0].exempt = exempt;
+  const booked = { lines: chairs(1), fee: 5000, feeName: "Setup", code: "FIX" };
+  await book({ ...booked, pct });
+  assert.equal(total(order()), all);
+  await save({ lines: chairs(2) });
+  assert.equal(total(order()), more);
+  await save({ lines: chairs(1) });
+  await card(all);
+  // Stripe cannot pay back what is still owed after all.
+  await back(all - 2000, false);
+  await back(2000, true);
+  await fails();
+  assert.deepEqual(sums(), [2000, 2000, 0]);
+  for (let n = 0; n < 2; n++) {
+    await save({ lines: chairs(2) });
+    assert.deepEqual(sums(), [2000, 2000, 0]);
+    await save({ lines: chairs(1) });
+    assert.deepEqual(sums(), [2000, 2000, 0]);
+  }
+  // With something else on it as well, it costs what it would without that in between.
+  const both = [...chairs(2), { id: 2, qty: 1 }];
+  await save({ lines: both });
+  const at = sums();
+  await save({ lines: chairs(1) });
+  await save({ lines: chairs(2) });
+  await save({ lines: both });
+  assert.deepEqual(sums(), at);
+  // Nor while some of it is to be paid again, whatever is added then.
+  await save({ lines: chairs(1) });
+  const paid = structuredClone(order());
+  await save({ lines: chairs(2) });
+  await back(500, true);
+  await save({ lines: both });
+  await save({ lines: chairs(2) });
+  assert.deepEqual(sums(), [2000, 1500, 500]);
+  data().orders[0] = paid;
+  // Once something else on it cost less in between, that is what the refund was for.
+  const start = structuredClone(order()),
+    ends = [];
+  for (const first of [chairs(1), chairs(2)]) {
+    data().orders[0] = structuredClone(start);
+    await save({ lines: first });
+    await save({ lines: [{ id: 2, qty: 1 }], fee: 0, feeName: "" });
+    const [now] = sums();
+    await save({ lines: chairs(1), fee: 5000, feeName: "Setup" });
+    ends.push([now, ...sums()]);
+  }
+  assert.deepEqual(ends[1], ends[0]);
+  data().orders[0] = start;
+  // Nor is anything of it left when the other refund did not go through either.
+  await save({ lines: chairs(1) });
+  await save({ lines: chairs(2) });
+  worked(
+    await tells(
+      stripe.failRefund(
+        order().payments.find((p) => p.refund && !p.reversed).refund,
+      ),
+    ),
+  );
+  assert.deepEqual(sums(), [more, all, more - all]);
+  await save({ lines: chairs(1) });
+  assert.deepEqual(sums(), [all, all, 0]);
+}
+// Less time and more again is another matter: the refund was for that.
+shop();
+await out({ end: day(5) });
+await pay(55000);
+await repay(22000, false);
+await extend(3);
+await extend(5);
+assert.deepEqual(sums(), [55000, 33000, 22000]);
+// A piece that is missed and found leaves the deposit where it was, also while the customer has
+// to get money back, and when the deposit is not enough for one more.
+for (const each of [700, 8000]) {
+  secured(10000);
+  await out();
+  await to("Returned", { missing: missing(1, each) });
+  await keeps(10000, 10000);
+  await card(22000);
+  await back(5000);
+  await pay(5000);
+  await fails();
+  assert.deepEqual(sums(), [32000, 37000, -5000]);
+  await count(2, each);
+  await count(1, each);
+  assert.deepEqual(sums(), [32000, 37000, -5000]);
+}
+// What went back without a word is given away, for all QuickBooks knows. That is no more tax than
+// nobody paid, also when a part had been paid too much and another part for a missing piece.
+shop();
+await out();
+await to("Returned", { missing: missing(1, 6000) });
+await card(22000);
+await pay(6000);
+await back(5000, true);
+await pay(5000);
+await fails();
+await back(17000);
+await count(1, 6000);
+assert.deepEqual(sums(), [28000, 16000, 12000]);
+{
+  const books = { invoice: null, payments: {}, refunds: {} };
+  deliver(order(), {}, books, { today: "2027-12-31" });
+  compare(order(), books, () => "QuickBooks");
+  assert.equal(books.invoice.tax - books.refunds[5].tax, 1455);
+}
 
 // ---- At random
 const from = performance.now();

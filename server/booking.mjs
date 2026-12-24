@@ -4,10 +4,20 @@ import { init, priceOrder, setStatus, trigger } from "../app/ops.js";
 import { contractKinds } from "../app/contract.js";
 import { total } from "../app/lib.js";
 import { words } from "../app/words.js";
-import { mailInvoices, sweep } from "./jobs.mjs";
-import { clock, depositDue, money, nextStep, owed, send } from "./letters.mjs";
+import { emailSetup } from "../app/emails.js";
+import { invoiceText, mailInvoices, newInvoices, sweep } from "./jobs.mjs";
+import {
+  clock,
+  depositDue,
+  leftToPay,
+  money,
+  nextStep,
+  owed,
+  send,
+} from "./letters.mjs";
+import { paidFirst } from "./emails.mjs";
 import { credit } from "./results.mjs";
-import { booked as stopAsking } from "./carts.mjs";
+import { noOffers } from "./carts.mjs";
 import { confirmText } from "./texts.mjs";
 
 // A broken rule (ops.js) is worded for people. Anything else is a fault in Relay: log it
@@ -56,38 +66,85 @@ function attempt(w, o, act) {
 }
 const finals = (d) =>
   new Set((d.documents || []).filter((v) => v.final).map((v) => v.id));
-// The store's "Payment" automations, for money that came by card. It is there whatever
-// becomes of them.
-export async function onPaid(c, w, o) {
-  const final = finals(w.data);
+const addressOf = (w, o) => w.data.people.find((p) => p.id === o.c)?.email;
+// What follows a payment by card, which is there whatever becomes of it: the store's
+// "Payment" automations, and one for a request holds the date, if the store reserves on
+// payment (Settings). Returns why it could not, if so. Whoever pays for a request gets one
+// email here about all of it, and `told` says that any other had one about the payment.
+export async function onPaid(c, w, o, amount, told) {
+  const asked = o.status === "Requested",
+    final = finals(w.data),
+    // Whether the email about their request had not left yet.
+    waited = (asked || told) && (await paidFirst(c, w, o));
+  if (asked) await noOffers(c, w, addressOf(w, o));
   attempt(w, o, (d, paid) => trigger(d, paid, "Payment"));
-  await mailInvoices(c, w, w.data, final);
+  if (!asked) return mailInvoices(c, w, w.data, final);
+  const paid = { amount, final, waited };
+  if (!w.data.settings.autoReserve) return receipt(c, w, o, paid);
+  const problem = await reserve(c, w, o, { paid });
+  if (problem) await receipt(c, w, o, paid);
+  return problem;
+}
+// The one email about a payment for a request, with the invoices automations made of it. It
+// is the first that whoever pays right away gets, so it has what the one about the request
+// had. The store can switch off "Booking confirmed" and "Payment received": then the other one
+// says it all, or the one about the request, if that has not left. An invoice goes in any case.
+async function receipt(c, w, o, { amount, final, waited, confirmed }) {
+  const on = (kind) => emailSetup(w, kind).on,
+    kind =
+      confirmed && on("reserved")
+        ? "reserved"
+        : waited && !on("paid")
+          ? "requested"
+          : "paid",
+    came = "Payment received: " + money(w, amount),
+    { sign, button } = nextStep(w, o),
+    sent = await send(c, w, kind, {
+      o,
+      values: { update: kind === "reserved" ? "Booking confirmed" : came },
+      lines: [
+        came,
+        leftToPay(w, o),
+        depositDue(w, o),
+        kind !== "reserved" &&
+          (confirmed
+            ? "Your booking is confirmed."
+            : "We still have to confirm your booking."),
+        sign,
+      ],
+      button,
+      more: newInvoices(w.data, final).map(
+        (v) => `Invoice #${v.id}\n` + invoiceText(w, v, o),
+      ),
+    });
+  if (!sent) await mailInvoices(c, w, w.data, final);
 }
 
-// Returns why not, if it cannot. `extra` goes to the customer's email.
-export async function reserve(c, w, o, extra = {}) {
+// Returns why not, if it cannot. `paid` is the payment that did it, for the customer's email
+// (see receipt), and `extra` goes to that email otherwise.
+export async function reserve(c, w, o, { paid, ...extra } = {}) {
   const d = w.data,
     before = { ...o },
     final = finals(d),
     problem = attempt(w, o, (d, v) => setStatus(d, v, "Reserved"));
   if (problem) return problem;
   delete o.until;
-  if (before.status === "Draft") {
-    await credit(c, w, d, o);
-    await stopAsking(c, w, d.people.find((p) => p.id === o.c)?.email);
+  if (before.status === "Draft") await credit(c, w, d, o);
+  await noOffers(c, w, addressOf(w, o));
+  if (paid) await receipt(c, w, o, { ...paid, confirmed: true });
+  else {
+    // Whoever has not signed yet can pay and sign from this one.
+    const { sign, button } = nextStep(w, o);
+    await send(c, w, "reserved", {
+      o,
+      values: { update: "Booking confirmed" },
+      ...extra,
+      lines: [...(extra.lines || [owed(w, o), depositDue(w, o)]), sign],
+      button: sign ? button : extra.button,
+    });
   }
-  // A payment or an accepted quote brought us here, and its own email has the pay button.
-  // Whoever has not signed yet can do both from this one.
-  const { sign, button } = nextStep(w, o);
-  await send(c, w, "reserved", {
-    o,
-    values: { update: "Booking confirmed" },
-    ...extra,
-    lines: [...(extra.lines || [owed(w, o), depositDue(w, o)]), sign],
-    button: sign ? button : extra.button,
-  });
   await onReserved(c, w, d, o, { before });
-  await mailInvoices(c, w, d, final);
+  if (!paid) await mailInvoices(c, w, d, final);
 }
 
 // The order priced as reserving it would price it now, without changing the order.

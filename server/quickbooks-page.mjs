@@ -30,6 +30,7 @@ import {
   howTo,
   keep,
   letGo,
+  lookAgain,
   mayRun,
   refresh,
   sealed,
@@ -179,7 +180,7 @@ async function view(space, role, find = {}) {
     page = Math.max(1, Math.min(10000, Math.floor(Number(find.page)) || 1)),
     list = (
       await pool.query(
-        `select b.booking,p.f_name as name,b.total,b.status,b.sent,b.due,b.tries,b.code,b.problem,b.tid,b.docs ? 'invoice' as there,count(*) over()::int as found
+        `select b.booking,p.f_name as name,b.total,b.status,b.sent,b.due,b.tries,b.code,b.problem,b.tid,b.docs ? 'invoice' as there,b.docs->'ask'->>'twin' as twin,b.code='removed' and ${unpaid("b.docs")} as anew,count(*) over()::int as found
            from quickbooks_bookings b
            left join orders o on o.space=b.space and o.id=b.booking
            left join customers p on p.space=b.space and p.id=o.customer
@@ -334,6 +335,18 @@ async function rowIn(q, b, ...statuses) {
   );
   return row;
 }
+async function twinIn(q, b) {
+  const { code, docs } = await rowIn(q, b, "problem");
+  need(
+    code === "twin" && b.twin && docs.ask?.twin === b.twin,
+    "This changed in the meantime. Look again.",
+    409,
+  );
+}
+// No payment or refund went over for it. One that did stays with the invoice that was removed,
+// and a new one would be open there for good.
+const unpaid = (docs) =>
+  `not exists(select from jsonb_object_keys(${docs}) k where k ~ '^-?[0-9]+$')`;
 const again =
   "status='waiting',due=now(),first=now(),tries=0,code=null,problem=null,tid=null";
 const mark = (q, set, where, ...args) =>
@@ -531,20 +544,57 @@ const both = {
     await mark(q, again, "booking=$3", b.booking);
   }),
   replace: queue(async (q, b) => {
-    const row = await rowIn(q, b, "problem");
-    need(
-      row.code === "hand" && row.docs.invoice,
-      "This changed in the meantime. Look again.",
-      409,
-    );
+    const { code, docs } = await rowIn(q, b, "problem"),
+      // The one there was removed, so this one is new, and asked for with an id of its own.
+      anew = code === "removed",
+      { rowCount } =
+        docs.invoice && (anew || code === "hand")
+          ? await mark(
+              q,
+              again +
+                (anew
+                  ? `,docs=jsonb_set(docs,'{invoice,void}','true')||jsonb_build_object('n',coalesce((docs->>'n')::int,0)+1)`
+                  : `,docs=jsonb_set(docs,'{invoice,force}','true')`),
+              "booking=$3" + (anew ? " and " + unpaid("docs") : ""),
+              b.booking,
+            )
+          : {};
+    need(rowCount, "This changed in the meantime. Look again.", 409);
+    return {
+      audit: anew
+        ? "Sent a new invoice for booking " + b.booking + " to QuickBooks"
+        : "Put Relay's version of booking " + b.booking + " in QuickBooks",
+    };
+  }),
+  // The two answers to whether something there is this booking's. `twin` is what the person
+  // saw, as there may be one more to ask about.
+  same: queue(async (q, b) => {
+    await twinIn(q, b);
     await mark(
       q,
-      again + `,docs=jsonb_set(docs,'{invoice,force}','true')`,
+      again + ",docs=jsonb_set(docs,'{ask,yes}','true')",
       "booking=$3",
       b.booking,
     );
     return {
-      audit: "Put Relay's version of booking " + b.booking + " in QuickBooks",
+      audit:
+        "Matched booking " + b.booking + " with what QuickBooks has for it",
+    };
+  }),
+  apart: queue(async (q, b) => {
+    await twinIn(q, b);
+    await mark(
+      q,
+      again +
+        ",docs=docs-'ask'||jsonb_build_object('apart',coalesce(docs->'apart','[]')||(docs->'ask'->'twin'))",
+      "booking=$3",
+      b.booking,
+    );
+    return {
+      audit:
+        "Sent booking " +
+        b.booking +
+        " to QuickBooks apart from what is there with its number",
     };
   }),
   send: queue(async (q, b) => {
@@ -722,6 +772,7 @@ async function arrive(req) {
           connected: clock(w).today,
         },
         items: same ? q.items : {},
+        seen: same ? await lookAgain(q, mark) : null,
         state: run || "setup",
         problem: null,
         grants: 0,

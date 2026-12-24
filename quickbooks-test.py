@@ -99,7 +99,7 @@ def sync(where=None, rounds=30):
             return
 
 
-number = re.compile(r"^(?:Voided - )?Relay booking (\d+)(?=,|\.|$)")
+number = re.compile(r"^(?:Voided - )?Relay booking (\d+)(?: \(ref [0-9a-f]{10}\))?(?=,|\.|$)")
 about = lambda v, oid: (number.match(v.get("PrivateNote") or "") or [0, 0])[1] == str(oid)
 live = lambda list: [v for v in list if not (v.get("PrivateNote") or "").startswith("Voided")]
 
@@ -896,24 +896,26 @@ sync()
 check("erasing that customer changes nothing there", books()["Invoice"] == before["Invoice"] and row(wants)["status"] == "sent" and writes() == [], (row(wants), writes()))
 owner("settings", **base)
 
-# A backup from before the booking got another customer: its invoice is found, whoever it is for.
-oid = sent("Dana Cole")
-owner("order", id=oid, c=person["Sam 100% Ortiz"], start=str(today), end=day(1), lines=[{"id": chair, "qty": 10}])
-was = [v["Id"] for v in held(oid)[0]]
-sql(f"delete from quickbooks_bookings where space='{space}' and booking={oid}; update quickbooks set planned=null,settings=settings||'{{\"connected\":\"{today}\"}}' where space='{space}'")
-stand("mode", {"mode": "ok", "forget": True})
-sync()
-later()
-sync()
-check("an invoice is found again by its day when the booking is for another customer now", [v["Id"] for v in held(oid)[0]] == was and right(oid), (was, row(oid), held(oid)))
-
-# The whole database goes back, orders too, while QuickBooks has what was sent since: the
-# owner gets to see each invoice that says something else. The statement is the README's.
+# The whole database goes back, while QuickBooks has what was sent since. The statement is the
+# README's.
 def restored():
     sql(f"""update quickbooks set planned=null, settings=settings||jsonb_build_object('connected',to_char(now(),'YYYY-MM-DD'),'compare',0);
       update quickbooks_bookings set docs=jsonb_set(docs,'{{invoice,found}}','true') where docs ? 'invoice'""")
 
 
+# A backup from before the booking got another customer: its invoice is found, whoever it is for.
+oid = sent("Dana Cole")
+owner("order", id=oid, c=person["Sam 100% Ortiz"], start=str(today), end=day(1), lines=[{"id": chair, "qty": 10}])
+was = [v["Id"] for v in held(oid)[0]]
+sql(f"delete from quickbooks_bookings where space='{space}' and booking={oid}")
+restored()
+stand("mode", {"mode": "ok", "forget": True})
+sync()
+later()
+sync()
+check("an invoice is found again when the booking is for another customer now", [v["Id"] for v in held(oid)[0]] == was and right(oid), (was, row(oid), held(oid)))
+
+# The orders went back too: the owner gets to see each invoice that says something else.
 back, fine_ = sent("Dana Cole"), sent("Dana Cole")
 old = sql(f"select docs from quickbooks_bookings where space='{space}' and booking={back}")
 redo(back, 14)
@@ -935,6 +937,421 @@ check("which takes one question for up to 100 invoices", len(asked) == 1 and ask
 check("and is done once", sql(f"select settings ? 'compare' from quickbooks where space='{space}'") == "f")
 qb("replace", booking=back)
 check("Relay's version puts it right", right(back), row(back))
+
+# ------------------------------------------------------------------ After a backup, by the mark
+# A backup comes back with everything Relay had: the bookings, the list and what it noted about
+# the company. Only the keys stay, or the owner would have to connect again.
+def backup():
+    sql(f"""create schema if not exists kept; drop table if exists kept.d,kept.q,kept.b;
+      create table kept.d as select id,core_load(id,data) as data from spaces where id='{space}';
+      create table kept.q as select * from quickbooks where space='{space}';
+      create table kept.b as select * from quickbooks_bookings where space='{space}'""")
+
+
+def comes_back(forget=True):
+    sql(f"""update kept.q k set tokens=q.tokens,access_until=q.access_until,refresh_until=q.refresh_until,busy=null,busy_until=null from quickbooks q where q.space=k.space;
+      update spaces s set data=d.data from kept.d d where d.id=s.id;
+      delete from quickbooks where space='{space}'; insert into quickbooks select * from kept.q; insert into quickbooks_bookings select * from kept.b""")
+    restored()
+    stand("mode", {"mode": "ok", "forget": forget})
+    stand("log")
+
+
+def settle():
+    worker()
+    later()
+    sync()
+
+
+def switch(bk, who, first, chairs=10):
+    owner("order", id=bk, c=person[who], start=day(first), end=day(first + 1), lines=[{"id": chair, "qty": chairs}])
+
+
+def there(kind, id=None, **set_):
+    """Something in the company, changed over there first."""
+    if set_:
+        stand("edit", {"realm": A, "entity": kind, "id": id, "set": set_})
+    return next((v for v in books()[kind] if v["Id"] == id), None)
+
+
+long = lambda n: f"{today + datetime.timedelta(days=n):%B %-d, %Y}"
+dated = lambda bk: held(bk)[0][0]["TxnDate"]
+ids = lambda bk: [[v["Id"] for v in list] for list in held(bk)]
+whose = lambda bk: there("Customer", cust(bk))["DisplayName"]
+asked = lambda kind: [e["query"] for e in log() if f"from {kind} where MetaData" in e.get("query", "")]
+state = lambda bk: (row(bk), held(bk))
+for name in ("Ann Early", "Bea Later", "Cy Third"):
+    someone(name, name.split()[0].lower() + ".marks@example.com")
+# Bookings of the last days go over too, so that one without money can get another first day.
+sql(f"update quickbooks set settings=settings||'{{\"since\":\"{day(-2)}\"}}' where space='{space}'")
+for numbers in (False, True):
+    also = ", with their own numbers on" if numbers else ""
+    stand("prefs", {"realm": A, "numbers": numbers})
+    qb("check")
+
+    # Due today without money, so that the invoice can move to somebody else.
+    first_, second_ = book("Ann Early"), book("Ann Early")
+    backup()
+    settle()
+    was = ids(first_), ids(second_)
+    comes_back()
+    switch(first_, "Bea Later", -1)  # before Relay looked for it
+    settle()
+    switch(second_, "Bea Later", -2)  # and after
+    settle()
+    r = row(first_)
+    # Whether the day was changed here or there, Relay cannot know.
+    check("the owner is told that the invoice there has another day" + also, r["code"] == "hand" and r["problem"] == f"This invoice says something else in QuickBooks. Relay has $108.88 on {long(-1)}." and dated(first_) == day(0) and row(second_)["status"] == "sent", state(first_))
+    qb("replace", booking=first_)
+    check("another customer and another day after the backup: still one invoice" + also, (ids(first_), ids(second_)) == was and right(first_) and right(second_), (was, state(first_), state(second_)))
+    check("for them, on that day" + also, [(whose(o), dated(o)) for o in (first_, second_)] == [("Bea Later", day(-1)), ("Bea Later", day(-2))], (held(first_), held(second_)))
+
+    first_ = sent("Ann Early", 0)
+    switch(first_, "Bea Later", -1)
+    backup()
+    settle()
+    was = ids(first_)
+    comes_back()
+    settle()
+    check("both changed before the backup and sent after it: one invoice" + also, ids(first_) == was and right(first_) and whose(first_) == "Bea Later", (was, state(first_)))
+
+    # Somebody else's after the backup, and with the backup the first one's again.
+    someone("Dee Only" + also, f"dee{numbers}.marks@example.com")
+    first_, second_, third_ = [sent("Dee Only" + also, 0) for _ in range(3)]
+    backup()
+    for one in (first_, second_):
+        switch(one, "Bea Later", 0)
+    switch(third_, "Bea Later", 0, 12)
+    pay(second_, 2500)
+    settle()
+    was = ids(first_), ids(second_)[0], ids(third_)
+    comes_back()
+    # Of this one only the chairs are typed in again, so the invoice there has the right amount.
+    switch(third_, "Dee Only" + also, 0, 12)
+    settle()
+    check("an invoice that went to somebody else after the backup goes back" + also, ids(first_) == was[0] and right(first_) and whose(first_) == "Dee Only" + also, (whose(first_), state(first_)))
+    check("also when it already says the amount and the day that Relay has" + also, ids(third_) == was[2] and right(third_) and whose(third_) == "Dee Only" + also, (whose(third_), state(third_)))
+    check("but not with their money on it" + also, ids(second_)[0] == was[1] and whose(second_) == "Bea Later", state(second_))
+    check("and the next booking is not sent to them" + also, whose(sent("Dee Only" + also, 0)) == "Dee Only" + also)
+
+    # A booking that is gone, and another one that gets its number.
+    backup()
+    gone_ = sent("Ann Early", 2500, first=3)
+    (was,), _, _ = ids(gone_)
+    comes_back()
+    new_ = book("Bea Later", 5, 12)
+    pay(new_, 2500)
+    settle()
+    mine = [v for v in held(new_)[0] if v["Id"] != was]
+    check("a different booking with the number of one that is gone gets its own invoice" + also, new_ == gone_ and len(mine) == 1 and mine[0]["TxnDate"] == day(5) and amounts(mine) == [13065] and round(mine[0]["Balance"] * 100) == 10565, state(new_))
+    check("and that of the first stays as it was" + also, there("Invoice", was)["TxnDate"] == day(3) and there("Invoice", was)["Balance"] == 83.88, there("Invoice", was))
+    backup()
+    gone_ = sent("Ann Early", 2500, first=3)
+    comes_back(forget=False)
+    new_ = book("Ann Early", 3)
+    pay(new_, 2500)
+    settle()
+    check("also when it is just like the first, and Intuit still knows what was asked" + also, new_ == gone_ and [len(v) for v in held(new_)] == [2, 2, 0] and row(new_)["status"] == "sent", state(new_))
+stand("prefs", {"realm": A, "numbers": False})
+qb("check")
+marks = [o.get("mark") or "" for o in get(a, "/api")["orders"]]
+check("every booking has a mark of its own, whoever made it", all(re.fullmatch("[0-9a-f]{10}", m) for m in marks) and len(set(marks)) == len(marks) > 60, marks)
+check("which the note says for a person too", held(second_)[0][0]["PrivateNote"].startswith(f"Relay booking {second_} (ref {order(second_).get('mark')})"), held(second_)[0][0]["PrivateNote"])
+
+# Money that is typed in again after the restore has the day of now.
+typed, gave = book("Cy Third", 3), book("Cy Third", 4)
+backup()
+pay(typed, 2500)
+pay(gave, 4000)
+owner("payment", id=gave, amount=1000, method="Cash", refund=True)
+settle()
+was = ids(typed), ids(gave)
+for kind, id in (("Payment", was[0][1][0]), ("Payment", was[1][1][0]), ("RefundReceipt", was[1][2][0])):
+    there(kind, id, TxnDate=day(-3))
+comes_back()
+pay(typed, 2500)
+settle()
+r = row(typed)
+check("a payment typed in again on a later day is not sent a second time", ids(typed) == was[0], state(typed))
+check("the owner is asked whether it is the same", r["code"] == "twin" and r.get("twin") == was[0][1][0] and f"QuickBooks has a payment of $25 on {long(-3)} that says “Relay booking {typed}”" in r["problem"] and f"In Relay the same amount is on {long(0)}. Is it the same payment?" in r["problem"], r)
+if r["code"] == "twin":
+    refused("no answer to what was not asked", "changed in the meantime", 409, a, "same", booking=typed, twin="1")
+    refused("nor to what the page does not name", "changed in the meantime", 409, a, "apart", booking=typed)
+    refused("nor from a clerk", "Your role cannot open this.", 403, login["Clerk"], "same", booking=typed, twin=r["twin"])
+    qb("same", manager, booking=typed, twin=r["twin"])
+    check("Yes, use it: it is the same payment", right(typed) and ids(typed) == was[0] and row(typed)["status"] == "sent", state(typed))
+    refused("a second tap changes nothing", "changed in the meantime", 409, manager, "apart", booking=typed, twin=r["twin"])
+    pay(gave, 4000)
+    settle()
+    qb("same", booking=gave, twin=row(gave)["twin"])
+    owner("payment", id=gave, amount=1000, method="Cash", refund=True)
+    settle()
+    r = row(gave)
+    check("about a refund too", r["code"] == "twin" and "a refund of $10 " in r["problem"] and ids(gave) == was[1], r)
+    qb("apart", booking=gave, twin=r["twin"])
+    check("No, send a new one: it was another refund", row(gave)["status"] == "sent" and amounts(held(gave)[2]) == [1000, 1000] and len(held(gave)[1]) == 1, state(gave))
+    pay(gave, 1000)
+    settle()
+    check("and nothing more is asked", row(gave)["status"] == "sent" and amounts(held(gave)[1]) == [1000, 4000], state(gave))
+    check("both answers are on the audit list", sql(f"select count(*) from audit where space='{space}' and (action like 'Matched booking {typed} %' or action like 'Sent booking {gave} %apart%')") == "2")
+
+# How often Relay asks, and for which time.
+backup()
+sql("update kept.b set sent=now()-interval '2 days'")
+gone_ = [sent("Cy Third", 1000, first=n) for n in (2, 3, 4)]
+comes_back()
+new_ = [book("Cy Third", n) for n in (2, 3, 4)]
+for bk in new_:
+    pay(bk, 1000)
+settle()
+one_time = asked("Invoice")
+check("after a restore Relay looks once for the whole store", len(one_time) == 1 and "STARTPOSITION 1 " in one_time[0] and asked("Payment") == [], (one_time, asked("Payment")))
+from_ = datetime.datetime.fromisoformat(re.search(r"LastUpdatedTime >= '([^']+)'", (one_time or ["LastUpdatedTime >= '2000-01-01T00:00:00Z'"])[0])[1])
+check("among what was made since the last booking that the backup has as sent", datetime.timedelta(days=2.9) < datetime.datetime.now(datetime.timezone.utc) - from_ < datetime.timedelta(days=3.1), one_time)
+check("and each new booking has its own", new_ == gone_ and all(len(held(o)[0]) == 2 for o in new_), new_)
+
+# In a company with many invoices: a page at a time, and on from there after a silence. What is
+# deleted or changed there meanwhile hides nothing.
+early, moved = book("Ann Early"), book("Ann Early")
+backup()
+settle()
+was, by = [ids(early), ids(moved)], cust(early)
+many_ = [stand("edit", {"realm": A, "entity": "Invoice", "id": "none", "set": {"TxnDate": day(0), "TotalAmt": 5, "PrivateNote": "By hand", "CustomerRef": {"value": by}}})["Invoice"]["Id"] for _ in range(1000)]
+comes_back()
+switch(early, "Bea Later", 0)
+pages = lambda: [e["query"] for e in log() if "from Invoice where MetaData" in e.get("query", "") and e.get("status") == 200]
+stand("mode", {"mode": "down", "after": 4})  # what is on the list, and a page or two
+worker()
+part_ = len(pages())
+for id in many_[:10] + many_[-10:]:
+    stand("edit", {"realm": A, "entity": "Invoice", "id": id, "set": None})
+there("Invoice", was[1][0][0], CustomerMemo={"value": "Thank you"})
+ok()
+later()
+sync()
+check("in pages, and after a silence on from where it stopped", 0 < part_ < 3 and len(set(pages())) == len(pages()) > part_, (part_, pages()))
+check("an invoice is found among 1,000 others, also when some are deleted meanwhile", ids(early) == was[0] and right(early) and whose(early) == "Bea Later", (was, state(early)))
+check("or when it is changed itself", ids(moved) == was[1] and row(moved)["status"] == "sent", (was, state(moved)))
+# So is one whose answer was lost.
+quiet = book("Ann Early")
+worker()
+later()
+stand("mode", {"mode": "500after", "left": 1})
+worker()
+was = ids(quiet)
+stand("log")
+stand("mode", {"mode": "down", "after": 1, "forget": True})
+later()
+worker()
+part_ = len(pages())
+ok()
+later()
+sync()
+check("what was sent without an answer is looked for in the same way", len(was[0]) == 1 == part_ and ids(quiet) == was and row(quiet)["status"] == "sent" and len(set(pages())) == len(pages()) > 1, (part_, pages(), state(quiet)))
+for id in many_[10:-10]:
+    stand("edit", {"realm": A, "entity": "Invoice", "id": id, "set": None})
+
+# Should QuickBooks ever refuse that question, nothing goes there unasked.
+one = book("Ann Early")
+backup()
+settle()
+was = ids(one)
+comes_back()
+stand("prefs", {"realm": A, "timeless": True})
+settle()
+check("a question that is refused stops the booking and sends nothing", ids(one) == was and row(one)["status"] == "problem" and row(one)["code"] == "other" and writes() == [], state(one))
+stand("prefs", {"realm": A, "timeless": False})
+qb("retry", booking=one)
+check("and Try again goes on from there", ids(one) == was and right(one) and row(one)["status"] == "sent", state(one))
+
+# A payment is on its way without an answer. Until it is asked again, the invoice is moved in
+# QuickBooks and the booking gets another customer in Relay.
+one, two = sent("Ann Early", 0), sent("Dee Only", 0)
+pay(one, 2500)
+stand("mode", {"mode": "down"})
+worker()
+later()
+sync()
+there("Invoice", held(one)[0][0]["Id"], CustomerRef={"value": held(two)[0][0]["CustomerRef"]["value"]})
+switch(one, "Bea Later", 0)
+stand("mode", {"mode": "ok"})
+settle()
+check("a payment that is refused as its invoice was moved goes after the invoice", row(one)["status"] == "sent" and right(one) and whose(one) == "Bea Later", state(one))
+
+# Relay voided an invoice after the backup, and the booking is on again. Whether the owner did
+# that, Relay cannot know, so they are asked, and can have a new one.
+one = sent("Ann Early", 0)
+backup()
+owner("status", id=one, status="Canceled")
+settle()
+gone_ = held(one)[0] == []
+comes_back()
+settle()
+check("an invoice voided after the backup is not made again unasked", gone_ and held(one)[0] == [] and row(one)["code"] == "removed" and row(one)["anew"] and writes() == [], state(one))
+check("the owner can have a new one", qb("replace", booking=one)["message"] == "Everything is in QuickBooks" and right(one) and row(one)["status"] == "sent", state(one))
+refused("once", "changed in the meantime", 409, a, "replace", booking=one)
+backup()
+two = sent("Ann Early", 2500)
+edit(two)
+switch(two, "Ann Early", 0, 12)
+settle()
+check("but not where a payment is on the one that was removed", row(two)["code"] == "removed" and not row(two)["anew"], row(two))
+refused("also not when asked for it", "changed in the meantime", 409, a, "replace", booking=two)
+edit(two, entity="Payment")  # its number is used again below
+comes_back()
+settle()
+
+# With a payment that went over after the backup too.
+one = sent("Ann Early", 0)
+backup()
+pay(one, 2500)
+settle()
+was = ids(one)
+comes_back()
+owner("status", id=one, status="Canceled")
+settle()
+r = row(one)
+check("an invoice with money on it is not voided for a canceled booking", r["code"] == "money" and "QuickBooks has money on its invoice" in r["problem"] and ids(one) == was and writes() == [], state(one))
+refused("also not when asked for it", "changed in the meantime", 409, a, "replace", booking=one)
+edit(one, entity="Payment")
+qb("retry", booking=one)
+check("but once that payment is deleted there", held(one) == ([], [], []) and row(one)["status"] == "sent", state(one))
+one = sent("Ann Early", 0)
+backup()
+pay(one, 1500)
+settle()
+lost_ = ids(one)[1][0]
+comes_back()
+two = book("Ann Early")
+settle()
+there("Payment", lost_, Line=[{"Amount": 15, "LinkedTxn": [{"TxnId": ids(two)[0][0], "TxnType": "Invoice"}]}])
+pay(one, 1500)
+stand("log")
+settle()
+r = row(one)
+check("a payment that was put on another invoice there is not sent again unasked", r["code"] == "twin" and r["twin"] == lost_ and "It is not on this booking’s invoice there." in r["problem"] and writes() == [], state(one))
+there("Payment", lost_, Line=[{"Amount": 15, "LinkedTxn": [{"TxnId": ids(one)[0][0], "TxnType": "Invoice"}]}])
+qb("same", booking=one, twin=lost_)
+check("put back there it is the one", ids(one)[1] == [lost_] and right(one) and row(one)["status"] == "sent", state(one))
+
+# Intuit may still know what was asked after the backup, and answers with what it made then.
+off, gone_ = book("Ann Early"), book("Ann Early")
+backup()
+settle()
+owner("status", id=off, status="Canceled")
+settle()
+edit(gone_)
+stand("mode", {"mode": "ok", "days": 1})
+sql("update kept.b set sent=sent-interval '1 day'")
+comes_back(forget=False)
+settle()
+check("an invoice that was voided or deleted since is not taken for sent", all(right(o) and row(o)["status"] == "sent" for o in (off, gone_)), (state(off), state(gone_)))
+
+# The ref taken out of the memo there, or the whole memo written anew.
+torn = book("Ann Early")
+pay(torn, 2500)
+backup()
+settle()
+was = ids(torn)
+for kind, id in (("Invoice", was[0][0]), ("Payment", was[1][0])):
+    there(kind, id, PrivateNote=re.sub(r" \(ref \w+\)", "", there(kind, id)["PrivateNote"]))
+comes_back()
+settle()
+r = row(torn)
+check("without the ref in its memo the owner is asked about an invoice", r["code"] == "twin" and r["twin"] == was[0][0] and f"that says “Relay booking {torn}”" in r["problem"] and writes() == [], state(torn))
+qb("same", booking=torn, twin=was[0][0])
+check("and its payment is known by the invoice", ids(torn) == was and right(torn) and row(torn)["status"] == "sent", state(torn))
+stand("prefs", {"realm": A, "numbers": True})
+qb("check")
+torn = book("Ann Early")
+backup()
+settle()
+(was,), _, _ = ids(torn)
+there("Invoice", was, PrivateNote="Thank you")
+comes_back()
+settle()
+r = row(torn)
+check("without the memo by the number of the invoice", r["code"] == "twin" and r["twin"] == was and f", number R{torn}, but Relay has no record" in r["problem"] and writes() == [], r)
+qb("same", booking=torn, twin=was)
+check("Yes, use it: it is the only one", row(torn)["status"] == "sent" and [v["Id"] for v in live(books()["Invoice"]) if v.get("DocNumber") == f"R{torn}"] == [was], row(torn))
+stand("prefs", {"realm": A, "numbers": False})
+qb("check")
+
+# Bookings from before there were marks: their number, and then the customer or the day.
+plain, yes, no_ = old_ = [book("Ann Early") for _ in range(3)]
+for bk in old_:
+    patch(bk, lambda o: o.pop("mark", None))
+backup()
+settle()
+was = [ids(o) for o in old_]
+check("a booking from before has a note without one, and gets none", all(held(o)[0][0]["PrivateNote"] == f"Relay booking {o}" and "mark" not in order(o) for o in old_), held(plain))
+stand("log")
+sql(f"update quickbooks set planned=null,seen=null where space='{space}'" if connection("to_jsonb(quickbooks) ? 'seen'") == "t" else "select 1")
+settle()
+check("an upgrade sends nothing again, asks nothing and flags nothing", writes() == [] and see()["counts"]["problem"] == 0 and [e for e in log() if "query" in e] == [], (writes(), see()["counts"]))
+comes_back()
+switch(plain, "Ann Early", -1)
+switch(yes, "Bea Later", -1)
+switch(no_, "Bea Later", -1)
+settle()
+check("without a mark the same customer is enough", ids(plain) == was[0] and row(plain)["code"] == "hand", state(plain))
+qb("replace", booking=plain)
+check("and it gets the day of now", ids(plain) == was[0] and right(plain) and dated(plain) == day(-1), state(plain))
+r = row(yes)
+check("with both changed nothing is sent before the owner has said whether it is the one", r["code"] == "twin" and [ids(yes), ids(no_)] == was[1:] and "An earlier booking may have had the same number. Is the invoice for this one?" in r["problem"], state(yes))
+check("and reads for whom it is there", "an invoice of $108.88 for Ann Early on " in r["problem"], r["problem"])
+if r["code"] == "twin":
+    stand("log")
+    qb("retry", booking=yes)
+    check("Try again asks again", row(yes)["code"] == "twin" and writes() == [], row(yes))
+    qb("same", booking=yes, twin=r["twin"])
+    qb("replace", booking=yes)
+    check("Yes, use it: that invoice, as the booking is now", ids(yes) == was[1] and right(yes) and whose(yes) == "Bea Later", state(yes))
+    qb("apart", booking=no_, twin=row(no_)["twin"])
+    check("No, send a new one: and the other stays as it was", len(held(no_)[0]) == 2 and there("Invoice", was[2][0][0])["TxnDate"] == day(0) and row(no_)["status"] == "sent", state(no_))
+backup()
+bk = sent("Ann Early", 0)
+(was,), _, _ = ids(bk)
+comes_back()
+new_ = book("Ann Early")
+patch(new_, lambda o: o.pop("mark", None))
+settle()
+check("an invoice with a mark is not taken for one without", new_ == bk and len(held(new_)[0]) == 2 and row(new_)["status"] == "sent", state(new_))
+
+# A lost answer, and everything changed before Relay could ask again.
+bk = book("Ann Early")
+worker()
+later()
+stand("mode", {"mode": "500after", "left": 1})
+worker()
+stand("mode", {"mode": "ok", "forget": True})
+switch(bk, "Cy Third", -1)
+settle()
+check("after a lost answer it is found by its mark", len(held(bk)[0]) == 1 and right(bk) and whose(bk) == "Cy Third", state(bk))
+
+# Relay's numbers for customers come again as well, and are the name of who has no other there.
+theirs = []
+for name in ("Иван", "Пётр", "Олег"):
+    backup()
+    someone(name)
+    bk = sent(name, 0)
+    one = there("Customer", held(bk)[0][-1]["CustomerRef"]["value"])
+    theirs.append((one["Id"], one["DisplayName"]))
+    there("Customer", one["Id"], MetaData={"CreateTime": day(-9) + "T12:00:00-08:00", "LastUpdatedTime": day(-9) + "T12:00:00-08:00"})
+    comes_back()
+settle()
+check("somebody new with the number of a customer who is gone is not taken for them", len({id for id, _ in theirs}) == 3 and all(n.startswith("Relay customer") for _, n in theirs), theirs)
+
+# Only staff see the marks.
+wants = asks("Pia Quote")
+link = owner("sendQuote", id=wants)["quoteLink"].split("#")[1].split(".")
+paper = new().post(url + "/pay", json=dict(op="balance", slug=prefix, id=wants, key=link[1])).text
+marks = [o["mark"] for o in get(a, "/api")["orders"] if o.get("mark")]
+shown = paper + guest.get(url + path).text + login["Crew"].get(url + "/api").text
+check("no mark on a customer's quote, the store's page or the crew's", '"total":12521' in paper and len(marks) > 60 and not any(m in shown for m in marks), paper)
+owner("status", id=wants, status="Canceled")
+sql(f"drop table kept.d,kept.q,kept.b; drop schema kept; update quickbooks set settings=settings||'{{\"since\":\"{today}\"}}' where space='{space}'")
+check("and the books hold nothing that must not happen", books()["wrong"] == [], books()["wrong"])
 
 # ------------------------------------------------------------------ The list
 v = see(status="left")

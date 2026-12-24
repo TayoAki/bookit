@@ -1,6 +1,8 @@
 // The carts visitors ticked a box for at checkout, to be sent a link if they do not book
 // (app/KeepCart.jsx). A cart holds the address, items, amounts, dates and times, and is gone
-// as soon as they book, untick the box or have been written to (unfinished, emails.mjs).
+// as soon as they book, untick the box or have been written to (unfinished, emails.mjs). It
+// belongs to the browser that knows its number, whatever address was typed there: an address
+// can have several.
 import { randomUUID } from "node:crypto";
 import { brief, hash, hits, need, one, tx, visitorIp } from "./db.mjs";
 import { scope, valid } from "./commercial.mjs";
@@ -10,16 +12,17 @@ import { billDays, duration } from "../app/lib.js";
 import { clock } from "./letters.mjs";
 import { cartText, cartView, validEmail } from "../app/emails.js";
 import { words } from "../app/words.js";
-const uuid = (v) =>
+export const isCart = (v) =>
   typeof v === "string" &&
   /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
+const address = (v) =>
+  String(v || "")
+    .trim()
+    .toLowerCase();
 const EACH = 40; // new carts an hour in one store
 
 export async function keepCart(req, b) {
-  const email = String(b.email || "")
-    .trim()
-    .toLowerCase()
-    .slice(0, 150);
+  const email = address(b.email).slice(0, 150);
   need(validEmail(email), "Enter a valid email address.", 400);
   const visitor = visitorIp(req);
   return tx(async (c) => {
@@ -65,10 +68,10 @@ export async function keepCart(req, b) {
       `Choose ${words(w.data.settings).items} and dates first.`,
       400,
     );
-    const id = uuid(b.id) ? b.id : randomUUID();
+    const id = isCart(b.id) ? b.id : randomUUID();
     // People do not see this field, so whoever filled it in is a robot.
     if (b.website) return Response.json({ id });
-    // Two tabs, one address: the later one wins.
+    // One after the other, or two at once would both count the same.
     await c.query("select pg_advisory_xact_lock(hashtext($1))", [
       "cart/" + w.id,
     ]);
@@ -87,11 +90,6 @@ export async function keepCart(req, b) {
       // Said to nobody: a person can still book, and a robot learns nothing.
       if (n >= EACH) return Response.json({ id });
     }
-    await c.query("delete from carts where space=$1 and email=$2 and id<>$3", [
-      w.id,
-      email,
-      id,
-    ]);
     await c.query(
       `insert into carts(space,id,email,cart) values($1,$2,$3,$4)
          on conflict(space,id) do update set email=excluded.email,cart=excluded.cart,changed=now()`,
@@ -108,7 +106,7 @@ export async function keepCart(req, b) {
   });
 }
 export async function dropCart(req, b) {
-  if (uuid(b.id))
+  if (isCart(b.id))
     await tx(async (c) => {
       const found = await one(c, "select id from spaces where slug=$1", b.slug);
       if (found)
@@ -119,22 +117,47 @@ export async function dropCart(req, b) {
     });
   return Response.json({});
 }
-// Someone booked, so no email that asks them to: neither the cart they were filling, on
-// this device or another, nor what waits in the queue. One that is on its way out right now
-// is left alone, or a slow email service would hold up the booking.
-export async function booked(c, w, email, cartId) {
-  email = String(email || "")
-    .trim()
-    .toLowerCase();
-  await c.query("delete from carts where space=$1 and (email=$2 or id=$3)", [
+// A visitor sent in a booking or a quote request, so nothing about the cart it came from
+// goes out any more: that of their browser, whose number `id` nobody else has. Their address
+// anybody could have typed. Only where it is theirs for sure (`email`) do the carts of their
+// other devices go too, and the offers that wait for it.
+export async function takeCarts(c, w, id, email) {
+  await c.query("delete from carts where space=$1 and (id=$2 or email=$3)", [
     w.id,
-    email || null,
-    uuid(cartId) ? cartId : null,
+    id || null,
+    address(email) || null,
   ]);
-  if (email)
-    await c.query(
-      `delete from jobs where id in(select id from jobs where space=$1 and lower(recipient)=$2 and offer
-         and kind in ('cart','again') and sent is null and state='queued' for update skip locked)`,
-      [w.id, email],
-    );
+  if (id) await takeBack(c, "id=$1", [cartJob(w, id)]);
+  if (email) await noOffers(c, w, email);
 }
+// A booking that was paid, or that the store took: no email that waits in the queue asks this
+// address to book any more. Its carts stay until they run out, and nothing is said about
+// those that are older (unfinished in emails.mjs).
+export const noOffers = async (c, w, email) =>
+  address(email) &&
+  takeBack(
+    c,
+    "space=$1 and lower(recipient)=$2 and offer and kind in ('cart','again')",
+    [w.id, address(email)],
+  );
+// One that is on its way out right now is left alone, or a slow email service would hold up
+// the booking.
+const takeBack = (c, which, values) =>
+  c.query(
+    `delete from jobs where id in(select id from jobs where ${which}
+       and sent is null and state='queued' for update skip locked)`,
+    values,
+  );
+// The key of the email about a cart.
+export const cartJob = (w, id) => [w.id, "cart", id].join("/");
+// Whether an order is no more than what somebody sent in: nobody has paid for it, and the
+// store has neither taken it nor answered it with a quote. Its address may be a stranger's
+// to them, so it changes nothing of what that address is sent.
+export const isAsked = (o) =>
+  !o.payments?.length &&
+  (o.status === "Requested" ||
+    !!o.until ||
+    (!!o.asked &&
+      !o.quote &&
+      !o.agreement &&
+      ["Draft", "Canceled"].includes(o.status)));

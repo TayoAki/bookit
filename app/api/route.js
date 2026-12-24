@@ -22,9 +22,12 @@ import {
   mailInvoices,
   notifyOwners,
   ownerEmails,
+  waitingInvoices,
 } from "../../server/jobs.mjs";
+import { lend, saveStore } from "../../server/lists.mjs";
 import { forAll, idOf, inTurn, look } from "../../server/shelf.mjs";
 import {
+  afterPaying,
   answerFacts,
   clock,
   depositDue,
@@ -37,11 +40,12 @@ import {
   payButton,
   payLink,
   payTo,
+  toHold,
   send,
   sheet,
 } from "../../server/letters.mjs";
 import { onRequested, onReserved } from "../../server/booking.mjs";
-import { booked } from "../../server/carts.mjs";
+import { isAsked, isCart, noOffers, takeCarts } from "../../server/carts.mjs";
 import { credit } from "../../server/results.mjs";
 import { attention, row } from "../../server/connections.mjs";
 import { forgetCustomers, known } from "../../server/quickbooks.mjs";
@@ -91,7 +95,7 @@ import {
 } from "../pricing";
 import { book } from "./book";
 import { signing } from "../../server/sign.mjs";
-import { accounts, actions, ownRecords } from "./accounts";
+import { accounts, actions, isTheirs, ownRecords } from "./accounts";
 import { isLate, lateFree, mayDo, restriction, stillOut } from "../lib";
 import { asks, fullDay, markedLate, paidFor, settleBack } from "../lib";
 import { stillQty, waive } from "../lib";
@@ -100,6 +104,7 @@ import { terms } from "../lib";
 import {
   init,
   operate,
+  codeNote,
   priceOrder,
   checkTimes,
   trigger,
@@ -158,7 +163,6 @@ import {
   readAnswers,
   sampleAnswers,
 } from "../questions";
-import { waiting } from "../quotes";
 import {
   cleanLimit,
   dayText,
@@ -173,6 +177,7 @@ import { phoneText } from "../phone";
 import { contractKinds } from "../contract";
 import { cleanWords, words } from "../words";
 import { wholeForm } from "./settings";
+import { COPIES } from "../quotes";
 import { standing } from "../../server/standing.mjs";
 export const dynamic = "force-dynamic";
 // More quote requests than this in a day, and the owners get one email about all the rest.
@@ -284,8 +289,15 @@ function startOf(b, old) {
   };
 }
 // `now` is what restriction() goes by: customers cannot book hours that are over.
-function mutate(d, b, publicOrder, user, now = publicOrder ? d.now : d.today) {
+function mutate(
+  d,
+  b,
+  publicOrder,
+  portal,
+  now = publicOrder ? d.now : d.today,
+) {
   const { products, people, orders } = d,
+    user = portal?.user,
     our = words(d.settings);
   let o = orders.find((x) => x.id === b.id);
   if (!publicOrder && b.op === "import") {
@@ -797,18 +809,6 @@ function mutate(d, b, publicOrder, user, now = publicOrder ? d.now : d.today) {
         asking || !d.settings.terms || b.accepted,
         `Accept the ${our.booking} terms.`,
       );
-      if (asking) {
-        const email = str(b.email).toLowerCase(),
-          theirs = new Set(
-            people.filter((p) => p.email === email).map((p) => p.id),
-          );
-        need(
-          orders.filter((x) => theirs.has(x.c) && waiting(x, d.today)).length <
-            3,
-          "We already have your requests and will answer them first.",
-          429,
-        );
-      }
     }
     let status =
       asking || (!publicOrder && b.draft === true)
@@ -1023,6 +1023,7 @@ function mutate(d, b, publicOrder, user, now = publicOrder ? d.now : d.today) {
       // What was taken off for good after a refund, or left as it was at another end.
       adjust: o?.adjust,
       spared: o?.spared,
+      idle: o?.idle,
       stay: o?.stay,
       created: o?.created || d.today,
     };
@@ -1040,7 +1041,10 @@ function mutate(d, b, publicOrder, user, now = publicOrder ? d.now : d.today) {
       );
       r.over = !!(b.over ?? o?.over) && !!limitFull(d, r, items, about);
     }
-    priceOrder(d, r, b.email, publicOrder, was, o);
+    // Somebody whose address is not surely theirs gets a code as if it had not been used
+    // with it. The store reads where it was (codeNote), and decides.
+    if (publicOrder && r.code && !isTheirs(portal)) r.codeBefore = true;
+    priceOrder(d, r, publicOrder, was, o);
     const first = dueNow(d.settings, r);
     // The same for all of it. Tax or a rule can have changed since the page was opened, and
     // a coupon was typed but not applied. Pages from before this do not send `seen`.
@@ -1126,7 +1130,13 @@ function mutate(d, b, publicOrder, user, now = publicOrder ? d.now : d.today) {
     )
       o.quote.status = "withdrawn";
     if (o) Object.assign(o, r);
-    else orders.unshift(r);
+    else {
+      // Its number can come again after a restored backup, its mark cannot: that is how its
+      // entries in QuickBooks are told apart (server/books.mjs). Never changed, never shown to
+      // a customer.
+      r.mark = randomBytes(5).toString("hex");
+      orders.unshift(r);
+    }
     if (changed) trigger(d, r, r.status);
     return r.id;
   }
@@ -1198,6 +1208,7 @@ function unnamed(o) {
     tags: "",
     cardKey: null,
     tabKey: null,
+    cartId: null,
     signKey: null,
     // Links they were sent stop working.
     payKeys: [],
@@ -1372,7 +1383,20 @@ async function handle(req) {
               "select * from spaces where id=$1 for update",
               idForStore,
             );
-      need(w && !w.suspended, "Workspace suspended", 403);
+      need(
+        w && !w.suspended,
+        "Workspace suspended",
+        403,
+        // Only an owner gets here as staff, and can still stop what goes out.
+        staffUser &&
+          w && {
+            halted: {
+              ...staffUser,
+              name: w.data.settings.name,
+              standing: standing(w),
+            },
+          },
+      );
       const our = words(w.data.settings),
         ending = standing(w);
       if (shop && !preview) {
@@ -1520,24 +1544,42 @@ async function handle(req) {
             order.tabKey = hash(mine.key);
           }
           if (books) order.until = Date.now() + (w.prefs.hours || 24) * 3600000;
-          // A request that was paid once does not run out by itself any more.
-          if (order.status !== "Requested" || order.payments?.length)
+          // A request that was paid once does not run out by itself any more. One that is
+          // canceled keeps it: nobody paid, and the store did not take it (isAsked).
+          if (
+            !["Requested", "Canceled"].includes(order.status) ||
+            order.payments?.length
+          )
             delete order.until;
           const store = { ...w, data: d },
-            before = w.data.orders.find((o) => o.id === order.id);
+            // Only an order that was there before can be found.
+            before =
+              b.id !== undefined
+                ? w.data.orders.find((o) => o.id === order.id)
+                : undefined,
+            address = d.people.find((p) => p.id === order.c)?.email;
           // A new booking, or a draft that became one.
-          if (
+          const fresh =
             !before ||
-            (before.status === "Draft" && order.status === "Reserved")
-          ) {
-            await credit(c, w, d, order);
-            await booked(
+            (before.status === "Draft" && order.status === "Reserved");
+          if (fresh) await credit(c, w, d, order);
+          if (b.op === "request") {
+            // The cart it came from, also where the page's last save of it is still on its
+            // way (unfinished in emails.mjs). Of somebody signed in whose address is theirs
+            // for sure all with it: their own, also where they book for a company.
+            if (isCart(b.cartId)) order.cartId = b.cartId;
+            await takeCarts(
               c,
               w,
-              d.people.find((p) => p.id === order.c)?.email,
-              b.op === "request" && b.cartId,
+              order.cartId,
+              portal.user && portal.login.proven && portal.login.email,
             );
-          }
+          } else if (
+            !isAsked(order) &&
+            order.status !== "Canceled" &&
+            (fresh || isAsked(before))
+          )
+            await noOffers(c, w, address);
           const lines = [];
           let button;
           const charge = missingCharge(order),
@@ -1565,15 +1607,15 @@ async function handle(req) {
               now = dueNow(d.settings, order);
             order.upfront = now;
             owes = { now, all, until: order.until };
-            if (now && now < all) lines.push(owed(store, order));
-            const held = depositDue(store, order);
-            if (held) lines.push(held);
             if (w.prefs.ready && now >= 50) {
               order.cardKey = order.tabKey;
-              card = { ...mine, amount: now };
+              card = {
+                ...mine,
+                amount: now,
+                // Whether an email comes for sure after they paid.
+                mails: emailSetup(store, "paid").on,
+              };
               if (now < all) card.full = all;
-              // The page the guest is on can pay; this link still works if they leave it.
-              button = payTo(w, order, "Pay by card to hold your date");
             }
           }
           // The guest signs the rental agreement in the store with this one-time key.
@@ -1582,22 +1624,18 @@ async function handle(req) {
             order.signKey = hash(key);
             sign = { key, slug: w.slug, id: order.id };
           }
-          // Whoever cannot pay by card from here can still sign from it.
-          if (books && !button) {
-            const next = nextStep(store, order);
-            if (next.sign) {
-              lines.push(next.sign);
-              ({ button } = next);
-            }
-          }
-          const tell = (kind, update, more) =>
-              send(c, store, kind, {
+          let told = false; // whether an email about this goes out
+          const tell = async (kind, update, more) => {
+              const sent = await send(c, store, kind, {
                 o: order,
                 values: { update },
                 lines,
                 button,
                 ...more,
-              }),
+              });
+              told ||= sent;
+              return sent;
+            },
             // An email that says the opposite of `kind` is about to be written. If that one
             // has not left, neither has to: it goes, and this says so. `said` stands in it.
             unsaid = async (kind, said = "") =>
@@ -1620,6 +1658,12 @@ async function handle(req) {
           const left =
             owed(store, order) ||
             (total(order) <= order.paid && "Nothing is left to pay.");
+          // Checkout took the code without a word (codeNote), so they hear why the price rose.
+          const off =
+            before?.c === order.c &&
+            before.code !== order.code &&
+            codeNote(w.data, before) &&
+            `We took the code ${before.code} off, because it works once for each ${our.person}.`;
           // Handing over an order with nothing to bring back finishes it right away, so go
           // by what was done rather than where the order ended up.
           const step = b.op === "status" ? b.status : order.status;
@@ -1649,15 +1693,35 @@ async function handle(req) {
             if (b.email !== false)
               await tell("refused", "", { note: order.declined.message });
           } else if (b.op === "request") {
-            const sent = await (books
-              ? tell("requested")
-              : tell("asked", "", {
-                  lines: [
-                    "Estimated total: " + money(w, total(order)),
-                    order.askDelivery &&
-                      "Delivery is not in it yet. We will price it for you.",
-                  ],
-                }));
+            // Anybody can type an address. So many of its quote requests a day are confirmed
+            // there, and the page says that to everyone, whichever this one is.
+            const theirs = new Set(
+                d.people.filter((p) => p.email === address).map((p) => p.id),
+              ),
+              enough =
+                !books &&
+                emailSetup(store, "asked").on &&
+                d.orders.filter(
+                  (o) =>
+                    theirs.has(o.c) &&
+                    Date.now() - Date.parse(o.asked) < 86400000,
+                ).length > COPIES;
+            const sent =
+              enough ||
+              (await (books
+                ? // The page they are on can pay, and then the email about that says it all.
+                  // This one, with a link that lasts, is for whoever leaves the page.
+                  tell("requested", "", {
+                    ...toHold(store, order),
+                    due: card && afterPaying(order, Date.now() + 10 * 60000),
+                  })
+                : tell("asked", "", {
+                    lines: [
+                      "Estimated total: " + money(w, total(order)),
+                      order.askDelivery &&
+                        "Delivery is not in it yet. We will price it for you.",
+                    ],
+                  })));
             // The page may only say so when an email really goes out.
             mailed = sent ? str(b.email) : "";
             await onRequested(c, w, d, order, { b, req });
@@ -1672,12 +1736,22 @@ async function handle(req) {
               money(w, Number(b.amount));
             // A refund says what is left to pay where the store said that it is.
             const says = !b.refund || b.owed === true,
-              { sign, button } = b.refund ? {} : nextStep(store, order);
+              { sign, button } = b.refund ? {} : nextStep(store, order),
+              // It takes the place of the email about their request, and has what that had.
+              first =
+                !b.refund &&
+                emailSetup(store, "paid").on &&
+                (await unsaid("requested"));
             await tell(b.refund ? "refund" : "paid", what, {
-              lines: [what, says && owed(store, order), sign],
+              lines: [
+                what,
+                says && owed(store, order),
+                first && depositDue(store, order),
+                sign,
+              ],
               button: b.refund
                 ? says && payButton(store, order)
-                : sign && button,
+                : (sign || first) && button,
             });
           } else if (b.op === "charge") {
             const off = b.drop !== undefined,
@@ -1750,8 +1824,15 @@ async function handle(req) {
                   ? "Booking updated"
                   : "Booking confirmed",
                 {
-                  lines: [owed(store, order), depositDue(store, order), sign],
+                  lines: [
+                    off,
+                    order.paid > 0 && "Already paid: " + money(w, order.paid),
+                    owed(store, order),
+                    depositDue(store, order),
+                    sign,
+                  ],
                   button,
+                  more: await waitingInvoices(c, store, order),
                 },
               );
             await onReserved(c, w, d, order, { before });
@@ -1791,6 +1872,35 @@ async function handle(req) {
                   ]
                 : [],
             });
+          // While the email about their request waits, it goes by what the store changes. One
+          // about this change takes its place (stale in emails.mjs), if the store sends that.
+          // So does an earlier one, and then it is not written again.
+          if (!told && ["Requested", "Reserved"].includes(order.status)) {
+            const {
+              rows: [was],
+            } = await c.query(
+              `select due,body from jobs j where space=$1 and booking=$2 and kind='requested' and sent is null and state='queued'
+                 and not exists(select from jobs n where n.space=j.space and n.booking=j.booking and n.kind in ('reserved','paid','credit','link')
+                   and n.created>j.created and n.state in ('queued','sent','delivered')) limit 1`,
+              [w.id, order.id],
+            );
+            if (was) {
+              const more = await waitingInvoices(c, store, order);
+              await unsaid("requested");
+              const { lines, button } = toHold(store, order),
+                // An earlier change can have taken the code off.
+                [said] = was.body.match(/^We took the code .+ off, .+$/m) || [];
+              await tell("requested", "", {
+                lines: [
+                  off || (before?.c === order.c && !order.code && said),
+                  ...lines,
+                ],
+                button,
+                more,
+                due: was.due,
+              });
+            }
+          }
           // The same pieces again, with a charge the office decided on, are no news.
           if (
             b.crew &&
@@ -1880,6 +1990,7 @@ async function handle(req) {
                     .join(" · "),
                   (books ? "Total " : "Estimated total ") +
                     money(w, total(order)),
+                  codeNote(d, order) || null,
                   order.askDelivery &&
                     "Delivery is not priced yet: " + order.askDelivery,
                   placeNote(order),
@@ -1905,10 +2016,11 @@ async function handle(req) {
             "stock",
             "downtime",
           ].includes(b.op);
-        await c.query(
-          "update spaces set data=$1,config=case when $3 then config-'test' else config end where id=$2",
-          [d, w.id, resetTest],
-        );
+        await saveStore(c, w, d);
+        if (resetTest)
+          await c.query("update spaces set config=config-'test' where id=$1", [
+            w.id,
+          ]);
         await audit(
           c,
           w.id,
@@ -2016,7 +2128,7 @@ async function handle(req) {
             409,
           );
       }
-      let d = structuredClone(w.data);
+      let d = lend(w);
       if (w.plan === "Starter")
         Object.defineProperty(d, "automationsDisabled", { value: true });
       Object.defineProperty(d, "ownContracts", { value: contractKinds(w) });
@@ -2053,7 +2165,7 @@ async function handle(req) {
             404,
           );
           const url = payLink(w, o);
-          await c.query("update spaces set data=$1 where id=$2", [d, w.id]);
+          await saveStore(c, w, d);
           return reply({ url });
         }
         const result = await portal.publicAction(b);
@@ -2164,6 +2276,7 @@ async function handle(req) {
           ...b,
           extras: [],
           c: portal.user?.id || null,
+          codeBefore: !isTheirs(portal),
           id: null,
           fee: 0,
           feeName: "Delivery",
@@ -2180,7 +2293,7 @@ async function handle(req) {
           r.lines,
         );
         if (b.delivery) r.fee = trip(d, b.zip, r).fee || 0;
-        priceOrder(d, r, b.email, true);
+        priceOrder(d, r, true);
 
         return reply({ discount: r.discount });
       }
@@ -2402,7 +2515,7 @@ async function handle(req) {
         } else if (shop || !(await portal.admin(b))) {
           if (!shop && b.op === "product" && !b.remove)
             b.photos = await itemPhotos(c, w.id, b.photos);
-          id = mutate(d, b, shop, portal.user);
+          id = mutate(d, b, shop, portal);
           // Nobody pays more by card than the order comes to by now.
           const link = !shop && w.data.orders.find((o) => o.id === b.id),
             now = link?.checkout && d.orders.find((o) => o.id === b.id);

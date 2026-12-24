@@ -5,7 +5,7 @@ import * as I from "lucide-react";
 import Modal from "./Modal";
 import { date, left, total } from "./lib";
 import { limitFull } from "./limit";
-import { firstPayment, quoteState, quoteUntil } from "./quotes";
+import { COPIES, firstPayment, quoteState, quoteUntil } from "./quotes";
 import { useWords } from "./useWords";
 
 const day = (v) =>
@@ -33,7 +33,8 @@ export function QuoteReceipt({ name, receipt, done }) {
         Quote request #{receipt.id} sent.
       </h1>
       <p>
-        {receipt.mailed && "We emailed a copy to " + receipt.mailed + ". "}
+        {receipt.mailed &&
+          `We email a copy to ${receipt.mailed}, at most ${COPIES} a day. `}
         {name} will write back with a price. Nothing is booked yet.
       </p>
       <button onClick={done}>Browse {our.things}</button>

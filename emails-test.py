@@ -484,10 +484,13 @@ country("United States")
 r = guest.post(url + path, json=dict(op="request", lines=[dict(chair(), qty=1)], start=day(35), end=day(36), name="https://evil.example/win now", email="victim@example.com", phone="1",
                                      delivery=True, address="Claim it at www.evil.example or evil.example/addr", zip="33701", note="https://photos.example/yard"))
 assert r.ok, r.text
+# The email about the request, as if they had not paid on the page.
+sql(f"update jobs set due=now() where space='{space}' and recipient='victim@example.com' and kind='requested'")
+got = worker()
 move(r.json()["receipt"], "Reserved")
 lst("signup", slug=prefix, email="victim2@example.com", name="evil.example/list")
 new().post(url + path, json=dict(op="register", name="http://evil.example/account Dana", email="victim3@example.com", password=pw, consent="on"))
-got = json.dumps([m for m in worker() if m["to"][0].startswith("victim")])
+got = json.dumps([m for m in got + worker() if m["to"][0].startswith("victim")])
 check("what a visitor types cannot put a link in an email to somebody else", got.count('"to"') >= 3 and "Delivery to Claim it at" in got and not re.search(r"https?://evil|www\.evil|evil\.example", got), got)
 check("the store reads it as it was typed", "https://photos.example/yard" in sql(f"select string_agg(body,' ') from jobs where space='{space}' and recipient='{email}' and subject like '%booking request%'") or
       order(r.json()["receipt"])["note"] == "https://photos.example/yard")

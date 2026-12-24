@@ -14,6 +14,9 @@
 //   restored backup asks with the same one too.
 // - What is in `docs` is there and is never sent again. An invoice that says something else
 //   than Relay last sent is left alone.
+// - When something may be there that is not in `docs`, as a backup came back or an answer got
+//   lost, it is looked for by the mark of the booking in its note, whatever was changed since.
+//   Where that cannot tell, the owner is asked, and nothing is sent before they answered.
 import { randomUUID } from "node:crypto";
 import { currencyAmount, date } from "../app/lib.js";
 import { personKey } from "../app/figures.js";
@@ -33,6 +36,7 @@ import {
   quoted,
   refundBody,
   readOff,
+  tagOf,
   todo,
   tookBack,
   want,
@@ -176,17 +180,20 @@ export async function call(x, request) {
     });
   }
 }
+async function part(x, name, where, from, most) {
+  const { QueryResponse: r } = await call(x, {
+    path: "query",
+    query: {
+      query: `select * from ${name}${where ? " where " + where : ""} STARTPOSITION ${from} MAXRESULTS ${most}`,
+    },
+  });
+  return r?.[name] || [];
+}
 const PAGE = 1000;
 export async function find(x, name, where) {
   const all = [];
   for (let from = 1; from < 20000; from += PAGE) {
-    const { QueryResponse: r } = await call(x, {
-        path: "query",
-        query: {
-          query: `select * from ${name}${where ? " where " + where : ""} STARTPOSITION ${from} MAXRESULTS ${PAGE}`,
-        },
-      }),
-      found = r?.[name] || [];
+    const found = await part(x, name, where, from, PAGE);
     all.push(...found);
     if (found.length < PAGE) break;
   }
@@ -259,7 +266,8 @@ export async function refresh(x) {
 
 // After a backup of the database was restored (see the README), Relay's list is older than what
 // it sent. An invoice that says something else there than on the list is taken for changed, so
-// the owner gets to see it. `compare` is the last booking that was looked at.
+// the owner gets to see it. One that went to another of the store's customers since is noted as
+// theirs. `compare` is the last booking that was looked at.
 async function compare(x) {
   const { q } = x,
     put = (sql, ...args) =>
@@ -275,28 +283,53 @@ async function compare(x) {
       "and booking>$3 and status<>'left' and docs ? 'invoice' and not docs->'invoice' ? 'void' order by booking limit 100",
       Number(q.settings.compare),
     );
-    const ids = rows.map((r) => quoted(r.docs.invoice.id)).join(","),
+    const those = (name, ids) =>
+        find(x, name, "Id in (" + ids.map(quoted).join(",") + ")").catch(
+          async (e) => {
+            if (e.kind !== "refused") throw e;
+            await shut(q, e);
+            // Bookings go over all the same.
+            console.error("QuickBooks invoices not compared:", q.space, e.code);
+          },
+        ),
       list =
         rows.length &&
-        (await find(x, "Invoice", "Id in (" + ids + ")").catch(async (e) => {
-          if (e.kind !== "refused") throw e;
-          await shut(q, e);
-          // Bookings go over all the same.
-          console.error("QuickBooks invoices not compared:", q.space, e.code);
-        }));
+        (await those(
+          "Invoice",
+          rows.map((r) => r.docs.invoice.id),
+        ));
     if (!list) {
-      await put("settings=settings-'compare',planned=null");
+      const seen = await lookAgain(q, q.realm_hash);
+      await put("settings=settings-'compare',planned=null,seen=$3", seen);
       delete q.settings.compare;
-      q.planned = null;
+      Object.assign(q, { planned: null, seen });
       return;
     }
-    const there = new Map(list.map((v) => [String(v.Id), v]));
+    const there = new Map(list.map((v) => [String(v.Id), v])),
+      payer = (row) => payerOf(there.get(row.docs.invoice.id)),
+      moved = rows.map(payer).filter((id, i) => id && id !== rows[i].customer),
+      customers =
+        (moved.length && (await those("Customer", [...new Set(moved)]))) || [];
+    if (moved.length) x.w ??= await whole(q.space);
     for (const row of rows) {
       const { invoice } = row.docs,
-        v = there.get(invoice.id);
-      if (centsOf(v?.TotalAmt) !== invoice.total || v.TxnDate !== invoice.date)
+        v = there.get(invoice.id),
+        who = !v
+          ? invoice.who
+          : payer(row) === row.customer
+            ? row.person
+            : personOf(
+                x,
+                customers.find((c) => String(c.Id) === payer(row)),
+                invoice.who,
+              );
+      if (
+        centsOf(v?.TotalAmt) !== invoice.total ||
+        v.TxnDate !== invoice.date ||
+        who !== invoice.who
+      )
         await save(x, row, {
-          docs: { ...row.docs, invoice: { ...invoice, hash: "" } },
+          docs: { ...row.docs, invoice: { ...invoice, who, hash: "" } },
         });
     }
     q.settings.compare = rows.at(-1).booking;
@@ -355,7 +388,9 @@ async function plan(x) {
       // Not on the list any more, such as after a later first day was chosen.
       if (
         !row.flight &&
-        !Object.keys(row.docs).some((k) => !["n", "look"].includes(k))
+        !Object.keys(row.docs).some(
+          (k) => !["n", "look", "ask", "apart"].includes(k),
+        )
       )
         drop.push(row.booking);
     } else if (!open)
@@ -401,7 +436,7 @@ const entity = {
 };
 // Sends one request that changes something there, and notes what came of it.
 //   {kind, op: create|change|void|delete, i: place of the row, body, set: what to note}
-async function write(x, row, flight) {
+async function write(x, row, { sought, ...flight }) {
   const { q } = x;
   flight.id ??= digest([
     q.space,
@@ -413,6 +448,8 @@ async function write(x, row, flight) {
     row.docs.n || 0,
     flight.body,
   ]).slice(0, 40);
+  // When it left: without an answer it is looked for among what was made since.
+  flight.at = new Date().toISOString();
   await save(x, row, { flight });
   const { kind, op, body, id } = flight;
   let said;
@@ -426,10 +463,13 @@ async function write(x, row, flight) {
   } catch (e) {
     const next = { ...row.docs, n: (row.docs.n || 0) + 1 },
       // They know this request, but not what came of it.
-      known = e.code === "600";
+      known = e.code === "600",
+      // Whatever is made next is looked for first, as this one may be there after all.
+      look = op === "create" && flight.again && kind !== "customer";
     // Only a clear no is an answer. The same request may be right later, but then as a new
     // one: Intuit would repeat this no.
-    if (e.kind === "refused" || (known && op !== "create"))
+    if (e.kind === "refused" || (known && op !== "create")) {
+      if (look) await lookFrom(x, entity[kind], flight.at);
       await save(x, row, {
         flight: null,
         docs: {
@@ -438,17 +478,32 @@ async function write(x, row, flight) {
           ...(op === "change" && flight.again
             ? { invoice: { ...row.docs.invoice, maybe: flight.set } }
             : {}),
-          // Whatever is made next is looked for first.
-          ...(op === "create" && flight.again ? { look: true } : {}),
+          ...(look ? { look } : {}),
         },
       });
+    }
     // For half an hour it was not to be found there: it never came to anything.
     else if (known && row.tries > 3)
       await save(x, row, { flight: { ...flight, id: undefined }, docs: next });
     if (known && op !== "create") return;
     throw e;
   }
-  await land(x, row, flight, said[entity[kind]]);
+  const v = said[entity[kind]];
+  // Intuit answers a request that it knows from memory, also one from before a backup came
+  // back. What it made then can say something else by now, or be gone: then it is asked for
+  // as a new one.
+  if (
+    op === "create" &&
+    Date.parse(v?.MetaData?.CreateTime) < Date.parse(flight.at) - 60000
+  ) {
+    const now = await read(x, kind, v.Id);
+    if (now) return found(x, row, flight, now);
+    return save(x, row, {
+      flight: null,
+      docs: { ...row.docs, n: (row.docs.n || 0) + 1 },
+    });
+  }
+  await land(x, row, flight, v);
 }
 async function land(x, row, { kind, op, i, set, who }, v) {
   const docs = { ...row.docs },
@@ -460,6 +515,7 @@ async function land(x, row, { kind, op, i, set, who }, v) {
     return save(x, row, done);
   }
   delete docs.look;
+  delete docs.ask;
   if (op === "void") {
     docs.invoice = { ...docs.invoice, void: true, total: 0 };
     // A new invoice for this booking must not get the answer of the first.
@@ -480,7 +536,8 @@ async function land(x, row, { kind, op, i, set, who }, v) {
     docs.invoice = {
       ...set,
       id: String(v.Id),
-      ...(docs.invoice?.found && op === "change" ? { found: true } : {}),
+      // Also a new one for one that is gone: its payments may still be there.
+      ...(docs.invoice?.found ? { found: true } : {}),
       ...(docs.invoice?.paid && op === "change" ? { paid: true } : {}),
       ...(right ? {} : { total: got.cents, date: got.date, hash: "" }),
     };
@@ -491,58 +548,212 @@ async function land(x, row, { kind, op, i, set, who }, v) {
 // A request without a clear end: is it there? If not, the same again.
 async function settle(x, row) {
   const { flight } = row,
-    { kind, op, body, set, i } = flight;
-  if (op === "create") {
-    const name = entity[kind],
-      list =
-        kind === "customer"
-          ? (
-              await find(x, name, "DisplayName = " + quoted(body.DisplayName))
-            ).filter(
-              (v) =>
-                (v.PrimaryEmailAddr?.Address || "").toLowerCase() ===
-                (body.PrimaryEmailAddr?.Address || "").toLowerCase(),
-            )
-          : await there(x, row, { kind, body, set, i });
-    if (list[0]) return found(x, row, flight, list[0]);
+    { kind, op, body } = flight;
+  if (op === "create" && kind === "customer") {
+    const { DisplayName, PrimaryEmailAddr } = body,
+      emailIn = (v) => (v?.Address || "").toLowerCase(),
+      v = (
+        await find(x, "Customer", "DisplayName = " + quoted(DisplayName))
+      ).find((v) => emailIn(v.PrimaryEmailAddr) === emailIn(PrimaryEmailAddr));
     // Not by that name: matched again from the start, which asks with the same id.
-    if (kind === "customer") return save(x, row, { flight: null });
+    return v ? found(x, row, flight, v) : save(x, row, { flight: null });
+  }
+  if (op === "create") {
+    const name = entity[kind];
+    // Once for each time it left, however many turns the reading takes.
+    if (!flight.sought) {
+      await lookFrom(x, name, flight.at);
+      await save(x, row, { flight: { ...flight, sought: true } });
+    }
+    const v = await there(x, row, flight, await unlisted(x, row, name));
+    if (v) return found(x, row, flight, v);
   }
   await write(x, row, { ...flight, again: true });
 }
-// What QuickBooks already has that is this very entry: by the customer, the note with the
-// booking's number and, for money, the amount, the invoice and the real day. The day it was
-// put on can be another by now, as the books may have been closed since. An invoice is looked
-// for by its days too, today's and the rental's before it was canceled: the booking may have
-// been for another customer when it was sent.
-const dayOf = (v) =>
+// ------------------------------------------------------------------ What is there already
+// QuickBooks can be asked for what was made or changed since a moment, but not for a note. So
+// where something may be there that is not on the list, as after a restored backup, a lost
+// answer or in a company that was just connected, Relay reads what was made in the time in
+// question, once for the whole store, and notes what has the number of a booking:
+// seen = {Invoice: {from, at, ids: {1042: [id]}}, …}. The oldest change comes first and the
+// next page starts at the time of the last one: what is changed meanwhile comes again at the
+// end, and what is deleted moves nothing. `at` is only more than 1 when a page was full of one
+// second, and 0 at the end. A kind that was never read is read from the first booking on.
+const LOOK = 500,
+  // As their questions take it. "" when it says nothing.
+  moment = (v) =>
+    +new Date(v) ? new Date(v).toISOString().slice(0, 19) + "Z" : "",
+  // A day earlier, as two clocks and two time zones are in it.
+  dayBefore = (v) => moment(new Date(v) - 86400000),
+  // Nothing of a booking can be there from before it was made.
+  birth = (o) => /^\d{4}-\d\d-\d\d/.exec(o.created)?.[0] || "2000-01-01";
+async function unlisted(x, row, name) {
+  const { q } = x;
+  let now = q.seen?.[name] || {
+    from: dayBefore(x.w.data.orders.map(birth).sort()[0] || q.settings.since),
+    at: 1,
+    ids: {},
+  };
+  let listed;
+  while (now.at) {
+    const list = await part(
+        x,
+        name,
+        `MetaData.LastUpdatedTime >= ${quoted(now.from)} ORDERBY MetaData.LastUpdatedTime`,
+        now.at,
+        LOOK,
+      ),
+      ids = { ...now.ids };
+    // Also what is another store's here, which had this company before.
+    listed ??= new Set(
+      (
+        await pool.query(
+          "select b.docs from quickbooks q join quickbooks_bookings b on b.space=q.space and b.realm_hash=$1",
+          [q.realm_hash],
+        )
+      ).rows.flatMap((r) => idsIn(r.docs)),
+    );
+    for (const v of list) {
+      const n = tagOf(v)?.id,
+        id = String(v.Id);
+      if (n && !listed.has(id)) ids[n] = [...new Set([...(ids[n] || []), id])];
+    }
+    const last = moment(list.at(-1)?.MetaData?.LastUpdatedTime);
+    now =
+      list.length < LOOK
+        ? { ...now, ids, at: 0 }
+        : last > now.from
+          ? { from: last, at: 1, ids }
+          : { ...now, ids, at: now.at + LOOK };
+    await keep(q, { seen: { ...q.seen, [name]: now } });
+  }
+  const ids = now.ids[row.booking];
+  return ids ? find(x, name, "Id in (" + ids.map(quoted).join(",") + ")") : [];
+}
+// Has it read again from a time on. What was found before stays noted, and a time that was not
+// read to its end stays in question too.
+const reread = ({ from, at, ids }, time) => ({
+  from: at && from < time ? from : time,
+  at: 1,
+  ids,
+});
+async function lookFrom({ q }, name, time) {
+  if (time && q.seen?.[name])
+    await keep(q, {
+      seen: { ...q.seen, [name]: reread(q.seen[name], dayBefore(time)) },
+    });
+}
+const idsIn = (docs) =>
+  Object.values(docs).flatMap((v) => (v?.id ? [String(v.id)] : []));
+// What to note when the list may have gone back: all it does not know was made after the last
+// booking that it says was sent.
+export async function lookAgain({ space, seen }, realm) {
+  const { last } = await one(
+    pool,
+    "select max(sent) as last from quickbooks_bookings where space=$1 and realm_hash=$2",
+    space,
+    realm,
+  );
+  if (!seen || !last) return null;
+  return Object.fromEntries(
+    Object.entries(seen).map(([name, v]) => [name, reread(v, dayBefore(last))]),
+  );
+}
+const madeOn = (v) => String(v.MetaData?.CreateTime || "").slice(0, 10),
+  dayOf = (v) =>
     /Real date (.+?)\.$/.exec(v.PrivateNote || "")?.[1] || day(v.TxnDate),
   noteOf = (v) =>
-    (v.PrivateNote || "").replace(/\. Real date .*$/, "").replace(/\.$/, "");
-async function there(x, row, { kind, body, set }) {
-  const known = Object.values(row.docs).map((v) => v?.id),
-    { start } = x.w.data.orders.find((o) => o.id === row.booking) || {},
-    days = kind === "invoice" ? [body.TxnDate, start] : [];
-  for (const where of new Set([
-    "CustomerRef = " + quoted(body.CustomerRef.value),
-    ...days.filter(Boolean).map((day) => "TxnDate = " + quoted(day)),
-  ])) {
-    const list = (await find(x, entity[kind], where)).filter(
+    (v.PrivateNote || "")
+      .replace(/ \(ref \w+\)/, "")
+      .replace(/\. Real date .*$/, "")
+      .replace(/\.$/, ""),
+  voided = (v) =>
+    centsOf(v.TotalAmt) === 0 && /^Voided/.test(v.PrivateNote || ""),
+  // The same money: one amount, day and way. The day it was put on can be another by now, as
+  // the books may have been closed since.
+  alike = (v, cents, body) =>
+    centsOf(v.TotalAmt) === cents &&
+    dayOf(v) === dayOf(body) &&
+    noteOf(v) === noteOf(body);
+// Which of `list` is this very entry, or nothing. The booking's mark says whose it is, whatever
+// was changed since. A booking from before the marks has only its number, which an earlier one
+// may have had: its invoice has to be for the same customer or on one of its days, as today's
+// or the first one before it was canceled. What may be it and may not is for the owner to say.
+async function there(x, row, { kind, body, set, i }, list) {
+  const o = x.w.data.orders.find((o) => o.id === row.booking) || {},
+    { id, mark } = tagOf(body),
+    not = [...idsIn(row.docs), ...(row.docs.apart || [])],
+    // The payments of a booking are on its invoice.
+    on = (v) =>
+      v.Line?.some((l) =>
+        l.LinkedTxn?.some((t) => String(t.TxnId) === row.docs.invoice?.id),
+      ),
+    maybe = list
+      .filter((v) => {
+        const its = tagOf(v);
+        if (its?.id !== id || voided(v) || not.includes(String(v.Id)))
+          return false;
+        if (its.mark) return its.mark === mark;
+        // From before the marks, or its note was changed there. Then it is not this booking's
+        // when it is on another invoice or older than the booking.
+        return kind === "payment" ? on(v) : madeOn(v) >= date(-1, birth(o));
+      })
+      .sort((a, b) => Number(a.Id) - Number(b.Id));
+  if (!maybe.length) return;
+  const who =
+      !mark && (body.CustomerRef.value || (await customerThere(x, row))?.id),
+    // Its note is as Relay writes it for this booking.
+    own = (v) => tagOf(v).mark === mark,
+    theirs = (v) => mark || String(v.CustomerRef?.value) === String(who);
+  let sure,
+    doubt = maybe;
+  if (kind === "invoice") {
+    const mine = maybe.filter(own);
+    sure =
+      mine.find(theirs) ||
+      mine.find((v) => [body.TxnDate, o.start].includes(v.TxnDate));
+  } else {
+    sure = maybe.find(
       (v) =>
-        noteOf(v) === noteOf(body) &&
-        !known.includes(String(v.Id)) &&
-        (kind === "invoice" ||
-          (centsOf(v.TotalAmt) === set.cents && dayOf(v) === dayOf(body))) &&
-        (kind !== "payment" ||
-          v.Line?.some((l) =>
-            l.LinkedTxn?.some(
-              (t) => String(t.TxnId) === String(row.docs.invoice?.id),
-            ),
-          )),
+        alike(v, set.cents, body) &&
+        (kind === "payment" ? on(v) : own(v) && theirs(v)),
     );
-    if (list.length) return list;
+    // Not what is for other money of this booking, which is still to be found.
+    const book = o.id && bookOf(o, { ...howTo(x.q, x.w), sent: row.docs }),
+      others = book
+        ? [...book.payments, ...book.refunds].filter(
+            (r) => r.i !== i && !row.docs[r.i],
+          )
+        : [];
+    doubt = maybe.filter(
+      (v) =>
+        centsOf(v.TotalAmt) === set.cents &&
+        !others.some((r) =>
+          alike(v, r.cents, { PrivateNote: r.note, TxnDate: r.date }),
+        ),
+    );
   }
-  return [];
+  const { ask } = row.docs,
+    it =
+      sure ||
+      (ask?.yes && doubt.find((v) => String(v.Id) === ask.twin)) ||
+      null;
+  if (it || !doubt.length) return it;
+  const [v] = doubt;
+  await save(x, row, { docs: { ...row.docs, ask: { twin: String(v.Id) } } });
+  throw trouble("problem", {
+    code: "twin",
+    what: kind,
+    got: {
+      ...cents(v),
+      day: dayOf(v),
+      whose: kind === "invoice" && v.CustomerRef?.name,
+      number: v.DocNumber,
+      noted: /Relay booking/.test(v.PrivateNote),
+      loose: kind === "payment" && !on(v),
+    },
+    meant: dayOf(body),
+  });
 }
 const found = (x, row, flight, v) =>
   flight.kind === "invoice"
@@ -562,66 +773,102 @@ const found = (x, row, flight, v) =>
         },
         v,
       );
-// An invoice that was found there. When it says something else than it was sent with, it was
-// changed since, and the next step looks at that. It stays with the customer it is on there.
-const adopt = (x, row, { set, body }, v) => {
-  const { look, ...docs } = row.docs;
+// An invoice that was found there. When it says something else than Relay does now, the booking
+// or the invoice was changed since, and the next step looks at that. It stays with the customer
+// it is on there, unless that is another one of the store's: then the booking was for them when
+// it was sent.
+async function adopt(x, row, { set, body }, v) {
+  const { look, ask, ...docs } = row.docs,
+    to = payerOf(v),
+    who =
+      body.CustomerRef.value || !to || to === row.customer
+        ? set.who
+        : personOf(
+            x,
+            (await find(x, "Customer", "Id in (" + quoted(to) + ")"))[0],
+            set.who,
+          ),
+    dated = dayOf(v) === day(set.day);
   return save(x, row, {
     flight: null,
-    ...(set.who === row.person && v.CustomerRef?.value
-      ? { customer: String(v.CustomerRef.value) }
-      : {}),
+    ...(to && who === row.person ? { customer: to } : {}),
     docs: {
       ...docs,
       invoice: {
         ...set,
+        who,
         id: String(v.Id),
         found: true,
-        date: v.TxnDate,
+        // The day it was put on, as the books may have been closed then.
+        date: dated ? v.TxnDate : set.date,
         hash:
+          who === set.who &&
           centsOf(v.TotalAmt) === set.total &&
-          dayOf(v) === day(set.day) &&
+          dated &&
           readOff(v) === readOff(body)
             ? set.hash
             : "",
       },
     },
   });
-};
-// Sends something new. What dates from before this company was connected may be there from
-// an earlier time that this database knows nothing of, such as before a backup was restored.
-// The payments and refunds of an invoice made just now cannot be.
-async function create(x, row, flight, day) {
-  const { kind } = flight,
-    { invoice } = row.docs;
-  // The day a booking was made is counted in London and can be one ahead of the store's.
-  if (
-    row.docs.look ||
-    (kind === "invoice"
-      ? date(-1, day) <= x.q.settings.connected
-      : invoice.found)
-  ) {
-    const [v] = await there(x, row, flight);
-    if (v) return found(x, row, { ...flight, op: "create" }, v);
-  }
-  return write(x, row, { ...flight, op: "create" });
+}
+const payerOf = (v) => String(v?.CustomerRef?.value || "");
+// Which of the store's customers `c`, a customer there, is: `who`, if it can be, or another
+// one. Somebody whom Relay does not know there is the owner's choice for `who`.
+function personOf({ w }, c, who) {
+  const { people } = w.data,
+    email = (c?.PrimaryEmailAddr?.Address || "").toLowerCase(),
+    is = (p) =>
+      email === emailOf(p).toLowerCase() &&
+      (!!email || customerNames(p).includes(c.DisplayName));
+  return !c || people.some((p) => p.id === who && is(p))
+    ? who
+    : (people.find(is)?.id ?? who);
+}
+// Sends something new, unless it is there already. It is looked for when it may be from an
+// earlier time that this database knows nothing of, such as before a backup was restored.
+// `ready` makes the request with the customer in it.
+async function create(x, row, flight, earlier, ready = () => flight) {
+  const v =
+    (earlier || row.docs.look) &&
+    (await there(x, row, flight, await unlisted(x, row, entity[flight.kind])));
+  if (v) return found(x, row, { ...flight, op: "create" }, v);
+  return write(x, row, { ...(await ready()), op: "create" });
 }
 
-// The customer of a booking: the one of this person's other bookings, or theirs by email or
-// by name, or a new one. Customers that are there are never changed.
-async function customer(x, row) {
-  if (row.customer) return row.customer;
+// The customer of a booking who is there already: the one of this person's other bookings, or
+// theirs by email or by name. Customers that are there are never changed.
+const numbered = /^Relay customer \d+$| \(Relay \d+\)( \d)?$/;
+async function customerThere(x, row) {
   const { q, w } = x,
     person = w.data.people.find((p) => p.id === row.person) || {
       id: row.person,
       name: "",
     },
-    { currency } = x.company(),
+    names = customerNames(person);
+  if (row.customer) return { id: row.customer, person, names };
+  const { currency } = x.company(),
     // In a company with several currencies each customer has one, for good.
     usable = (v) =>
       v.Active !== false &&
       String(v.Id) !== x.gone &&
       (!currency || (v.CurrencyRef?.value || currency) === currency),
+    // A name with Relay's number for somebody may be of somebody else who had that number
+    // before a backup was restored: then it is older than all bookings of this one.
+    begun = w.data.orders
+      .filter((o) => o.c === person.id)
+      .map(birth)
+      .sort()[0],
+    first = (list) =>
+      list.filter(usable).sort((a, b) => Number(a.Id) - Number(b.Id))[0]?.Id,
+    called = async (name) =>
+      first(
+        (await find(x, "Customer", "DisplayName = " + quoted(name))).filter(
+          (v) =>
+            !v.PrimaryEmailAddr?.Address &&
+            !(begun && numbered.test(name) && madeOn(v) < date(-1, begun)),
+        ),
+      ),
     known = await one(
       pool,
       // One that is left out may be of somebody who is not a customer any more.
@@ -633,24 +880,30 @@ async function customer(x, row) {
         .map((p) => p.id),
       x.gone || null,
     ),
-    names = customerNames(person),
-    email = emailOf(person),
-    first = (list) =>
-      list.filter(usable).sort((a, b) => Number(a.Id) - Number(b.Id))[0],
-    called = (name) => find(x, "Customer", "DisplayName = " + quoted(name)),
-    found =
+    email = emailOf(person);
+  return {
+    person,
+    names,
+    called,
+    id:
       known?.customer ||
       (email &&
-        first(await find(x, "Customer", "PrimaryEmailAddr = " + quoted(email)))
-          ?.Id) ||
-      first(
-        (await called(names[0])).filter((v) => !v.PrimaryEmailAddr?.Address),
-      )?.Id;
-  if (found) {
-    await save(x, row, { customer: String(found) });
+        first(
+          await find(x, "Customer", "PrimaryEmailAddr = " + quoted(email)),
+        )) ||
+      (await called(names[0])),
+  };
+}
+// That one, or a new one.
+async function customer(x, row) {
+  if (row.customer) return row.customer;
+  const { id, person, names, called } = await customerThere(x, row);
+  if (id) {
+    await save(x, row, { customer: String(id) });
     return row.customer;
   }
-  let bare = false;
+  let bare = false,
+    more = 1;
   for (let n = 0; ;)
     try {
       await write(x, row, {
@@ -659,7 +912,8 @@ async function customer(x, row) {
         who: person.id,
         body: customerBody(person, names[n], x.company(), bare),
       });
-      return row.customer;
+      // Not when Intuit only remembered one that is gone.
+      if (row.customer) return row.customer;
     } catch (e) {
       if (e.kind !== "refused") throw e;
       // They do not take the email or the phone: the booking goes over without.
@@ -669,17 +923,22 @@ async function customer(x, row) {
       }
       if (e.code !== "6240") throw e;
       if (++n < names.length) continue;
-      // The last name has Relay's own number in it, so it is this person's.
-      const own = first(await called(names.at(-1)));
-      if (!own) throw e;
-      await save(x, row, { customer: String(own.Id) });
-      return row.customer;
+      // The last name has Relay's own number in it, so it is this person's, or somebody's who
+      // had that number before.
+      const own = await called(names[n - 1]);
+      if (own) {
+        await save(x, row, { customer: String(own) });
+        return row.customer;
+      }
+      if (++more > 9) throw e;
+      names.push(names.at(-1).replace(/( \d)?$/, " " + more));
     }
 }
 // Whether the invoice is on another customer there by now: the owner chose another one, or
 // made one customer of two. Payments and refunds have to be for the same one.
 async function follow(x, row, now) {
-  const to = (now || (await read(x, row)))?.CustomerRef?.value;
+  const to = (now || (await read(x, "invoice", row.docs.invoice.id)))
+    ?.CustomerRef?.value;
   if (!to || String(to) === row.customer) return false;
   await save(x, row, { customer: String(to) });
   return true;
@@ -724,16 +983,17 @@ async function company(x, v) {
   await stock(x, itemsIn(v, usesTax));
   return x.company();
 }
-const cents = (v) => ({ cents: centsOf(v.TotalAmt), date: v.TxnDate });
-// The invoice as it is there now, or null once it was removed.
-async function read(x, row) {
+const cents = (v) => ({ cents: centsOf(v.TotalAmt), date: v.TxnDate }),
+  // Whether there is money on an invoice, also money that Relay has no note of, such as after
+  // a restored backup or when the owner entered it there.
+  paid = (v) => centsOf(v.Balance ?? v.TotalAmt) < centsOf(v.TotalAmt);
+// An entry as it is there now, or null once it was removed.
+async function read(x, kind, id) {
   try {
-    const { Invoice: v } = await call(x, {
-      path: "invoice/" + row.docs.invoice.id,
+    const { [entity[kind]]: v } = await call(x, {
+      path: entity[kind].toLowerCase() + "/" + id,
     });
-    return v &&
-      v.status !== "Deleted" &&
-      !(centsOf(v.TotalAmt) === 0 && /^Voided/.test(v.PrivateNote || ""))
+    return v && v.status !== "Deleted" && v.Active !== false && !voided(v)
       ? v
       : null;
   } catch (e) {
@@ -744,44 +1004,45 @@ async function read(x, row) {
 const steps = {
   async invoice(x, row, { book, o }) {
     const v = book.invoice,
-      who = await customer(x, row);
+      about = {
+        ...(await company(x, v)),
+        ...(x.plain ? { numbers: false } : {}),
+      },
+      flight = (who) => ({
+        kind: "invoice",
+        body: invoiceBody(v, who, about, row.booking),
+        set: note(v),
+      });
+    // One that is there needs no customer, so none is made for it.
     await create(
       x,
       row,
-      {
-        kind: "invoice",
-        body: invoiceBody(
-          v,
-          who,
-          { ...(await company(x, v)), ...(x.plain ? { numbers: false } : {}) },
-          row.booking,
-        ),
-        set: note(v),
-      },
-      String(o.created || v.day).slice(0, 10),
+      flight(""),
+      // Those two days are of different time zones.
+      date(-1, birth(o)) <= x.q.settings.connected,
+      async () => flight(await customer(x, row)),
     );
   },
   async change(x, row, { book }) {
     const v = book.invoice,
       { invoice: had } = row.docs,
-      now = await read(x, row);
+      now = await read(x, "invoice", had.id);
     if (!now) throw trouble("problem", { code: "removed" });
     const is = cents(now),
-      ours = [had, had.maybe].some(
-        (h) => h && is.cents === h.total && is.date === h.date,
-      );
-    if (!ours && !had.force) {
-      // Somebody made it say just what Relay says.
-      if (is.cents === v.total && is.date === v.date)
+      says = (h) => h && is.cents === h.total && is.date === h.date;
+    if (!says(had) && !says(had.maybe) && !had.force) {
+      if (!says(v))
+        throw trouble("problem", { code: "hand", got: is, meant: v.date });
+      // Somebody made it say just what Relay says. For another customer it is still to go to
+      // the one Relay has now.
+      if (had.who === v.who)
         return save(x, row, {
           docs: { ...row.docs, invoice: { ...had, ...note(v) } },
         });
-      throw trouble("problem", { code: "hand", got: is, meant: v.date });
     }
     if (had.who === v.who) await follow(x, row, now);
-    // For somebody else now, but there is money on it that Relay has no note of, such as
-    // after a restored backup or when the owner entered it there.
-    else if (centsOf(now.Balance ?? now.TotalAmt) < is.cents)
+    // For somebody else now, but with somebody's money on it.
+    else if (paid(now))
       return save(x, row, {
         docs: { ...row.docs, invoice: { ...had, paid: true } },
       });
@@ -824,11 +1085,13 @@ const steps = {
   },
   async void(x, row) {
     const { invoice: had } = row.docs,
-      now = await read(x, row);
+      now = await read(x, "invoice", had.id);
     if (!now)
       return save(x, row, {
         docs: { ...row.docs, invoice: { ...had, void: true, total: 0 } },
       });
+    // Relay only voids what it knows no money of. That payment would be lost there.
+    if (paid(now)) throw trouble("problem", { code: "money" });
     const is = cents(now);
     if (
       !had.force &&
@@ -858,7 +1121,8 @@ const steps = {
         ),
         set: { cents: v.cents, date: v.date },
       },
-      v.day,
+      // On an invoice that was made just now there cannot be any.
+      row.docs.invoice.found,
     );
   },
   async refund(x, row, { step: { row: v } }) {
@@ -871,7 +1135,7 @@ const steps = {
         body: refundBody(v, await customer(x, row), await company(x, v)),
         set: { cents: v.cents, date: v.date, split: v.split },
       },
-      v.day,
+      row.docs.invoice.found,
     );
   },
   // Something QuickBooks had wrong: right by now?
@@ -893,19 +1157,11 @@ const steps = {
   // The refund failed later, so its receipt has to go.
   async remove(x, row, { step: { i } }) {
     const had = row.docs[i],
-      gone = () => {
-        const { [i]: _, ...docs } = row.docs;
-        return save(x, row, { docs });
-      };
-    let now;
-    try {
-      now = (await call(x, { path: "refundreceipt/" + had.id })).RefundReceipt;
-    } catch (e) {
-      if (e.kind === "refused" && ["610", "404"].includes(e.code))
-        return gone();
-      throw e;
+      now = await read(x, "refund", had.id);
+    if (!now) {
+      const { [i]: _, ...docs } = row.docs;
+      return save(x, row, { docs });
     }
-    if (!now || now.status === "Deleted") return gone();
     if (centsOf(now.TotalAmt) !== had.cents)
       throw trouble("problem", { code: "undo", meant: had.cents });
     await write(x, row, {
@@ -936,9 +1192,15 @@ async function mend(x, row, e, step, did, book) {
       throw trouble("problem", { code, tid: e.tid, ...more });
     };
   await shut(q, e);
-  // An earlier change was asked again and is no longer possible: look at what is there. Or an
-  // earlier customer has a name that is taken: go on with the next name.
-  if (step.op && step.op !== "create" && once("again")) return true;
+  // An earlier change was asked again and is no longer possible: look at what is there. The
+  // same for a payment of a booking that is somebody else's by now: its invoice goes first. Or
+  // an earlier customer has a name that is taken: go on with the next name.
+  if (
+    step.op &&
+    (step.op !== "create" || (invoice && !theirs)) &&
+    once("again")
+  )
+    return true;
   if (
     step.kind === "customer" &&
     /^(6240|2\d{3})$/.test(e.code) &&
@@ -1016,13 +1278,18 @@ function why(x, row, e, step) {
     removed:
       "This invoice was removed in QuickBooks. Choose Leave it out if that is right.",
     hand:
-      "This invoice was changed in QuickBooks. " +
+      // After a restored backup it can be the booking that was changed.
+      (row.docs.invoice?.found
+        ? "This invoice says something else in QuickBooks. "
+        : "This invoice was changed in QuickBooks. ") +
       (!row.total
         ? "In Relay this booking is canceled and nothing was paid."
         : "Relay has " +
           money(row.total) +
           (e.got?.cents === row.total && e.meant ? " on " + day(e.meant) : "") +
           "."),
+    money:
+      "In Relay this booking is canceled and nothing was paid, but QuickBooks has money on its invoice. If that payment is wrong, delete it there and choose Try again. If it is right, choose Leave it out.",
     off:
       e.got?.cents !== e.meant?.cents
         ? e.what === "invoice"
@@ -1057,6 +1324,31 @@ function why(x, row, e, step) {
       "A refund that did not go through is still in QuickBooks. Delete the " +
       money(amount) +
       " refund receipt there, then choose Leave it out.",
+    // Answered with the buttons "Yes, use it" and "No, send a new one".
+    twin:
+      "QuickBooks has " +
+      (e.what === "invoice" ? "an invoice" : "a " + e.what) +
+      " of " +
+      money(e.got?.cents || 0) +
+      (e.got?.whose ? " for " + latin(e.got.whose, 60) : "") +
+      " on " +
+      e.got?.day +
+      (e.got?.number ? ", number " + latin(e.got.number, 40) : "") +
+      (e.got?.noted
+        ? (e.got.number ? "," : "") +
+          " that says “Relay booking " +
+          row.booking +
+          "”"
+        : "") +
+      ", but Relay has no record of sending it. " +
+      (e.got?.loose ? "It is not on this booking’s invoice there. " : "") +
+      (e.what === "invoice"
+        ? "An earlier booking may have had the same number. Is the invoice for this one?"
+        : "In Relay the same amount is on " +
+          e.meant +
+          ". Is it the same " +
+          e.what +
+          "?"),
     person: `This ${words(x.w.data.settings).person} was removed in QuickBooks. Bring them back there, then choose Try again.`,
     other:
       "QuickBooks did not accept this booking" +

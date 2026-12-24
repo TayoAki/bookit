@@ -138,10 +138,12 @@ export function happen(d, o, day, others = []) {
     if (what === "edit") priced(d, o);
     else if (what === "taxed") o.tax = o.tax ? 0 : 8.875;
     // Something dropped, and the difference given back at once.
-    else o.lines = o.lines.slice(0, -1);
+    else {
+      o.lines = o.lines.slice(0, -1);
+      o.discount = 0;
+    }
     if (o.lines.length) carryPrice(was, o);
     if (what === "less" && o.lines.length) {
-      o.discount = 0;
       const over = o.paid - Math.max(0, total(o));
       if (over > 0) pay(o, day, -over, "Stripe", { refund: "re_" + ++refunds });
     }

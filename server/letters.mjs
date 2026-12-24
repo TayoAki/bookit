@@ -147,6 +147,12 @@ export function owed(w, o, whole) {
     first = whole ? all : firstDue(w.data.settings, o) || all;
   return first < all ? partDue(w, first, all) : "Left to pay: " + money(w, all);
 }
+// The same after a payment, with when it is due.
+export function leftToPay(w, o) {
+  if (total(o) <= o.paid) return "Nothing is left to pay.";
+  const left = owed(w, o);
+  return left && left + `, due before the ${words(w.data.settings).booking}`;
+}
 // The security deposit that comes on top of that, until the store has it.
 export const depositDue = (w, o) =>
   o.deposit > 0 &&
@@ -167,10 +173,7 @@ export const payTo = (w, o, label) => {
 // the store's trial or plan is over, so no email may send anybody there for it.
 export const takesCards = (w) => !!w.prefs.ready && valid(w);
 export const payButton = (w, o) =>
-  takesCards(w) &&
-  asks(o) &&
-  total(o) - o.paid >= 50 &&
-  payTo(w, o, "Pay by card");
+  takesCards(w) && asks(o) && total(o) - o.paid >= 50 && payTo(w, o, PAY);
 // The rental agreement can still be signed from a link: nobody has started one, or it is
 // open in the store. One that went out by email is reminded about in agreements.mjs.
 export const canSign = (w, o) =>
@@ -193,16 +196,42 @@ export function nextStep(w, o) {
       }
     : { button: pay };
 }
-const BOTH = "Sign and pay by card";
+const PAY = "Pay by card",
+  BOTH = "Sign and pay by card",
+  TO_HOLD = "Pay by card to hold your date";
+// A request whose date only a payment holds.
+const unpaid = (o) => o.status === "Requested" && !o.paid;
+// What the email about a request asks for: the booking deposit, the security deposit on top of
+// it and a payment by card. Whoever cannot pay by card can still sign from it. It can also be
+// written after the store took a payment or confirmed the booking (api/route.js).
+export function toHold(w, o) {
+  const now = firstDue(w.data.settings, o),
+    pays = takesCards(w) && now >= 50 && unpaid(o),
+    { sign, button } = pays ? { button: payTo(w, o, TO_HOLD) } : nextStep(w, o);
+  return {
+    lines: [
+      ...(o.paid > 0
+        ? ["Already paid: " + money(w, o.paid), leftToPay(w, o)]
+        : [now > 0 && now < total(o) && owed(w, o)]),
+      depositDue(w, o),
+      sign,
+    ],
+    button: (pays || sign || !unpaid(o)) && button,
+  };
+}
+// When an email may go that asks for a payment the customer can make on the page they are on.
+// It waits until `at`, but leaves while the dates are still held for them.
+export const afterPaying = (o, at) =>
+  new Date(Math.min(at, (o.until || Infinity) - 15 * 60000));
 // The buttons of a letter that waited, as its booking is now: none to pay with once nothing is
 // left to pay or the store takes no cards any more.
 export function rebutton(w, o, { body, html }) {
-  if (payButton(w, o)) return { body, html };
-  const agreement = words(w.data.settings).booking + " agreement";
-  for (const [was, now] of [
-    ["Pay by card"],
-    [BOTH, canSign(w, o) && `Read and sign the ${agreement}`],
-  ]) {
+  const sign =
+    canSign(w, o) &&
+    `Read and sign the ${words(w.data.settings).booking} agreement`;
+  for (const [was, now] of payButton(w, o)
+    ? [[TO_HOLD, unpaid(o) ? TO_HOLD : PAY]]
+    : [[PAY], [BOTH, sign], [TO_HOLD, sign]]) {
     body = now
       ? body?.replace(`\n\n${was}: `, `\n\n${now}: `)
       : body?.replace(new RegExp(`\\n\\n${was}: \\S+`), "");
@@ -301,8 +330,8 @@ export function emailValues(w, o, person = {}) {
 const BUTTON =
   '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:4px 0 20px">';
 // One email, as text and as a page. `lines` are what this email is about (an amount, a
-// time), `list` a few points under a title, `details` replaces the booking's details, and
-// `leave` is the unsubscribe link.
+// time), `list` a few points under a title, `details` replaces the booking's details, `more`
+// are other details below them, such as an invoice, and `leave` is the unsubscribe link.
 export function letter(
   w,
   kind,
@@ -316,6 +345,7 @@ export function letter(
     button,
     after,
     details,
+    more = [],
     back,
     leave,
     wording,
@@ -326,7 +356,7 @@ export function letter(
     known = kindsFor(our)[kind],
     { subject, body } = wording || emailSetup(w, kind),
     fill = { ...emailValues(w, o, person), ...values },
-    about = (details ?? (o ? sheet(w, o, back) : "")) || "",
+    boxes = [details ?? (o ? sheet(w, o, back) : ""), ...more].filter(Boolean),
     said = lines.filter(Boolean).flatMap((v) => v.split("\n")),
     title = plain(subject, fill).replace(/\s+/g, " ").slice(0, 200),
     questions = s.email
@@ -345,7 +375,7 @@ export function letter(
     list?.rows.length && [list.title, ...list.rows].join("\n- "),
     button && button.label + ": " + button.url,
     after,
-    about,
+    ...boxes,
     questions,
     known.offer && why + "\nUnsubscribe: " + leave + "\n" + postal,
   ]
@@ -372,7 +402,7 @@ ${said.length ? `<p style="margin:0 0 16px;font-weight:700">${rows(said)}</p>` :
 ${list?.rows.length ? `<p style="margin:0 0 6px;font-weight:700">${esc(list.title)}</p><ul style="margin:0 0 18px;padding-left:22px">${list.rows.map((v) => `<li style="margin:0 0 6px">${esc(v)}</li>`).join("")}</ul>` : ""}
 ${button ? `${BUTTON}<tr><td style="background:${accent};border-radius:8px"><a href="${esc(button.url)}" style="display:inline-block;padding:13px 22px;${font}font-size:16px;font-weight:700;color:#ffffff;text-decoration:none">${esc(button.label)}</a></td></tr></table>` : ""}
 ${after ? `<p style="margin:0 0 16px;font-size:14px;color:#51607a">${links(after)}</p>` : ""}
-${about ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px;background:#f7f9fb;border:1px solid #e3e8ee;border-radius:8px"><tr><td style="padding:14px 16px;${font}font-size:15px;line-height:1.6;color:#17202e">${rows(about.split("\n")).replace(/^(.*?)(<br>|$)/, "<strong>$1</strong>$2")}</td></tr></table>` : ""}
+${boxes.map((v) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px;background:#f7f9fb;border:1px solid #e3e8ee;border-radius:8px"><tr><td style="padding:14px 16px;${font}font-size:15px;line-height:1.6;color:#17202e">${rows(v.split("\n")).replace(/^(.*?)(<br>|$)/, "<strong>$1</strong>$2")}</td></tr></table>`).join("\n")}
 </td></tr>
 <tr><td style="padding:0 28px 24px;${font}font-size:14px;line-height:1.5;color:#51607a">${esc(questions)}</td></tr>
 </table>

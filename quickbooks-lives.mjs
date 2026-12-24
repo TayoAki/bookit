@@ -3,7 +3,9 @@
 // everything goes wrong: the server dies at any step, answers are lost, QuickBooks hangs after
 // it wrote, forgets request ids, bookings change while they are sent, also to another
 // customer, the owner puts invoices on other customers or makes one customer of two over
-// there, two servers work at once, a backup is restored. In the end the stand-in's books are compared with Relay's
+// there, two servers work at once. A backup of some days ago is restored, and then bookings have
+// both another customer and another day, a different booking has the number of one that is gone,
+// and money is typed in again on a later day. In the end the stand-in's books are compared with Relay's
 // figures to the cent. Runs from quickbooks-qa.sh.
 //   LIVES=2000 FROM=1 node quickbooks-lives.mjs    more of them, or the ones from a seed
 //   FOCUS=backup LIVES=500 node quickbooks-lives.mjs    one kind of trouble most of the time
@@ -18,10 +20,10 @@ const { imprint, seal } = await import("./server/secrets.mjs");
 const { trade } = await import("./server/intuit.mjs");
 const { bookOf, centsOf, customerNames, emailOf, products, todo } =
   await import("./server/books.mjs");
-const { sealed, survey, sweepQuickbooks, turnOf } =
+const { lookAgain, sealed, survey, sweepQuickbooks, turnOf } =
   await import("./server/quickbooks.mjs");
 const { born, compare, dice, happen } = await import("./books-life.mjs");
-const { date, tax } = await import("./app/lib.js");
+const { date } = await import("./app/lib.js");
 const STAND = "http://127.0.0.1:3201",
   LIVES = Number(process.env.LIVES) || 120,
   FROM = Number(process.env.FROM) || 1,
@@ -61,7 +63,7 @@ async function clean() {
 // A connected store, as the pages would have left it.
 async function store(n, orders, more = {}) {
   const space = randomUUID(),
-    realm = "9130" + String(n).padStart(10, "0");
+    realm = more.realm || "9130" + String(n).padStart(10, "0");
   await query(
     "insert into spaces(id,slug,state,plan,data) values($1,$2,'active','Pro',$3)",
     [
@@ -113,7 +115,8 @@ async function store(n, orders, more = {}) {
     "update quickbooks set company=$2,choices=$3,busy=null,busy_until=null where space=$1",
     [space, company, choices],
   );
-  return { space, realm, orders, rev: 1 };
+  // `lost`: what is there about bookings that are gone since a backup was restored.
+  return { space, realm, orders, rev: 1, lost: new Map() };
 }
 // The owner says yes at Intuit.
 async function signIn(space, realm) {
@@ -137,6 +140,13 @@ async function reconnect(s) {
     `update quickbooks set state='on',problem=null,planned=null,tokens=$2,access_until=$3,refresh_until=$4,settings=settings||'{"connected":"2026-12-01"}' where space=$1`,
     [s.space, tokens, access_until, refresh_until],
   );
+  const { rows } = await query("select * from quickbooks where space=$1", [
+    s.space,
+  ]);
+  await query("update quickbooks set seen=$2 where space=$1", [
+    s.space,
+    await lookAgain(rows[0], rows[0].realm_hash),
+  ]);
   await query(
     "update quickbooks_bookings set docs=jsonb_set(docs,'{invoice,found}','true') where space=$1 and docs ? 'invoice'",
     [s.space],
@@ -216,6 +226,35 @@ async function finish(s, say) {
     const list = await rows(s),
       bad = list.filter((r) => r.status === "problem");
     for (const r of bad) {
+      if (r.code === "twin") {
+        // The owner knows which of the two buttons is right.
+        const { twin } = r.docs.ask,
+          ours = !s.lost.has(twin);
+        count(ours ? "same" : "apart");
+        await query(
+          "update quickbooks_bookings set status='waiting',due=now(),docs=" +
+            (ours
+              ? "jsonb_set(docs,'{ask,yes}','true')"
+              : "docs-'ask'||jsonb_build_object('apart',coalesce(docs->'apart','[]')||(docs->'ask'->'twin'))") +
+            " where space=$1 and booking=$2",
+          [s.space, r.booking],
+        );
+        continue;
+      }
+      if (r.code === "removed" && s.restored) {
+        // Relay voided it after the backup, as the booking came to nothing. The owner wants a
+        // new one. Money never was on it.
+        const { Invoice } = await stand("books?realm=" + s.realm),
+          v = Invoice.find((v) => v.Id === r.docs.invoice.id);
+        assert.match(v.PrivateNote, /^Voided/, say());
+        assert.ok(!Object.keys(r.docs).some((k) => /^-?\d+$/.test(k)), say());
+        count("anew");
+        await query(
+          `update quickbooks_bookings set status='waiting',due=now(),docs=jsonb_set(docs,'{invoice,void}','true')||jsonb_build_object('n',coalesce((docs->>'n')::int,0)+1) where space=$1 and booking=$2`,
+          [s.space, r.booking],
+        );
+        continue;
+      }
       assert.equal(r.code, "hand", r.problem + " " + say());
       s.hands = (s.hands || 0) + 1;
       await query(
@@ -231,7 +270,9 @@ async function finish(s, say) {
   );
   assert.fail("no end to it " + JSON.stringify(q) + say());
 }
-const NOTE = /^(?:Voided - )?Relay booking (\d+)(?=,|\.|$)/;
+const NOTE =
+    /^(?:Voided - )?Relay booking (\d+)(?: \(ref ([0-9a-f]+)\))?(?=,|\.|$)/,
+  text = ({ SyncToken, MetaData, CustomerRef, ...v }) => JSON.stringify(v);
 // The books of the company against the store.
 async function audit(s, list, say) {
   const there = await stand("books?realm=" + s.realm),
@@ -243,8 +284,12 @@ async function audit(s, list, say) {
         .map((v) => JSON.stringify(v))
         .join("\n"),
     items = Object.fromEntries(there.Item.map((v) => [v.Id, itemKey[v.Name]])),
+    // What is about a booking that is gone, whose number another one has now, is not of that.
     of = (list, id) =>
-      list.filter((v) => Number(NOTE.exec(v.PrivateNote)?.[1]) === id),
+      list.filter(
+        (v) =>
+          Number(NOTE.exec(v.PrivateNote)?.[1]) === id && !s.lost.has(v.Id),
+      ),
     cents = (v) => centsOf(v.TotalAmt),
     tax = (v) => centsOf(v.TxnTaxDetail?.TotalTax || 0),
     lines = (v) =>
@@ -255,6 +300,12 @@ async function audit(s, list, say) {
       }));
   assert.deepEqual(there.wrong, [], why());
   let known = 0;
+  // And that stays as it was.
+  for (const v of [there.Invoice, there.Payment, there.RefundReceipt].flat()) {
+    if (!s.lost.has(v.Id)) continue;
+    assert.equal(text(v), s.lost.get(v.Id), "taken for another " + why());
+    if (!there.Invoice.includes(v)) known++;
+  }
   for (const o of s.orders) {
     const row = list.find((r) => r.booking === o.id),
       docs = row?.docs || {},
@@ -262,7 +313,7 @@ async function audit(s, list, say) {
         (v) => !/^Voided/.test(v.PrivateNote),
       ),
       money = Object.entries(docs).filter(
-        ([k]) => !["n", "look", "invoice"].includes(k),
+        ([k]) => !["n", "look", "ask", "apart", "invoice"].includes(k),
       ),
       book = bookOf(o, { today: "2026-12-31", sent: docs, since: s.since }),
       // Sent after the backup that came back, and then taken back in Relay: a refund that
@@ -281,17 +332,6 @@ async function audit(s, list, say) {
       [payments, refunds] = all.map((v) => v.filter((p) => !left(p)));
     known += all.flat().length;
     if (all.flat().some(left)) count("stranded");
-    // The one way to a second invoice that is left, see the README: after the backup the
-    // booking got both another customer and another day.
-    const differ = (of) => new Set(invoices.map(of)).size > 1;
-    if (
-      s.restored &&
-      differ((v) => v.CustomerRef.value) &&
-      differ((v) => v.TxnDate)
-    ) {
-      count("second");
-      continue;
-    }
     assert.ok(invoices.length <= 1, "two invoices " + why());
     const [v] = invoices;
     if (s.restored && v && !docs.invoice && !book) {
@@ -318,7 +358,7 @@ async function audit(s, list, say) {
       assert.equal(p.CustomerRef.value, v.CustomerRef.value, why());
     }
     // It is in the name of who it was sent for, unless the owner chose another there.
-    if (v && !s.moved && !s.restored) {
+    if (v && !s.moved) {
       const who = people.find((p) => p.id === docs.invoice.who),
         c = there.Customer.find((c) => c.Id === v.CustomerRef.value),
         email = c.PrimaryEmailAddr?.Address || "";
@@ -329,6 +369,8 @@ async function audit(s, list, say) {
         "another customer " + why(),
       );
     }
+    for (const e of [v, ...payments, ...refunds])
+      if (e) marks.push([NOTE.exec(e.PrivateNote)[2], o.mark, why]);
     // And they are what the booking asks for today.
     assert.deepEqual(todo(book, docs), [], why());
     if (!book) continue;
@@ -375,6 +417,8 @@ async function audit(s, list, say) {
   seen.entries = (seen.entries || 0) + known + there.Invoice.length;
 }
 const seen = {},
+  // Which mark each entry has and which its booking.
+  marks = [],
   count = (k) => (seen[k] = (seen[k] || 0) + 1);
 await stand("reset", {});
 await clean();
@@ -422,7 +466,40 @@ if (FROM === 1)
     seen["crash" + (n + 1)] = done;
   }
 
+// ---- Another store had this company before, and its bookings have the same numbers and no marks
+{
+  const plain = (orders) => orders.map((o) => ({ ...o, mark: undefined })),
+    orders = plain([1, 2, 3].map((id) => born(dice(id), id, "2026-05-1" + id))),
+    say = () => "two stores, one company",
+    one = await store(200001, orders);
+  await finish(one, say);
+  const was = (await stand("books?realm=" + one.realm)).Invoice.map(text);
+  await query(
+    "update quickbooks set state='off',tokens=null,realm=null where space=$1",
+    [one.space],
+  );
+  const two = await store(200001, plain(orders), {
+      realm: one.realm,
+      connected: "2026-12-01",
+    }),
+    list = await finish(two, say),
+    { Invoice } = await stand("books?realm=" + one.realm);
+  assert.ok(was.length);
+  assert.deepEqual(
+    [Invoice.slice(0, was.length).map(text), Invoice.length],
+    [was, was.length * 2],
+    "one store took the invoices of another",
+  );
+  assert.deepEqual(
+    list.map((r) => r.status),
+    was.map(() => "sent"),
+  );
+  await query("delete from spaces where id=any($1)", [[one.space, two.space]]);
+  seen.shared = was.length;
+}
+
 // ---- Random lives with random trouble
+const markOf = (d) => d.int(16 ** 6, 16 ** 7 - 1).toString(16);
 const troubles = [
   ...["500after", "cutafter", "hang", "duplicate"].map((mode) => [mode, mode]),
   ...["down", "deaf", "429", "stale"].map((mode) => [mode, mode]),
@@ -431,9 +508,16 @@ for (let n = FROM; n < FROM + LIVES; n++) {
   const d = dice(n * 7919),
     first = "2026-05-" + String(d.int(1, 28)).padStart(2, "0"),
     untaxed = d.chance() < 0.2,
+    // Most stores have marks on their bookings. In the others they are all from before that,
+    // or some of them.
+    old = d.pick([0, 0, 0, 0, 0.5, 1]),
+    make = (id, start) => ({
+      ...born(d, id, start),
+      ...(d.chance() < old ? {} : { mark: markOf(d) }),
+    }),
     s = await store(
       n,
-      Array.from({ length: d.int(2, 4) }, (_, i) => born(d, i + 1, first)),
+      Array.from({ length: d.int(2, 4) }, (_, i) => make(i + 1, first)),
       {
         prefs: {
           numbers: d.chance() < 0.5,
@@ -495,6 +579,14 @@ for (let n = FROM; n < FROM + LIVES; n++) {
       o.c = d.pick(people).id;
       said.push("customer" + o.id + "=" + o.c);
       count("customer");
+      return put(s);
+    }
+    if (d.chance() < 0.08) {
+      o.c = d.pick(people.filter((p) => p.id !== o.c)).id;
+      const more = d.int(1, 9);
+      for (const k of ["start", "end"]) o[k] = date(more, o[k]);
+      said.push("both" + o.id + "=" + o.c + "," + o.start);
+      count("both");
       return put(s);
     }
     const did = happen(d, o, day, s.orders);
@@ -563,14 +655,37 @@ for (let n = FROM; n < FROM + LIVES; n++) {
       await stand("mode", {});
       await stand("prefs", { realm: s.realm, loose: false });
     } else if (d.chance() < 0.5 || !kept)
-      kept = (await rows(s)).map((r) => ({ ...r, flight: r.flight }));
+      kept = {
+        rows: await rows(s),
+        seen: (
+          await query(
+            "select to_jsonb(q)->'seen' as seen from quickbooks q where space=$1",
+            [s.space],
+          )
+        ).rows[0].seen,
+      };
     else {
       // Relay's list goes back to how it was. Its bookings are typed in again.
       said.push("restored");
       count("restored");
       s.restored = true;
+      // That was some days ago: what Intuit still answers from memory is as old.
+      const days = d.int(0, 3),
+        ago = (v) => v && new Date(new Date(v) - days * 86400000).toISOString();
+      await stand("mode", { days });
+      for (const r of kept.rows) {
+        r.sent = ago(r.sent);
+        if (r.flight?.at) r.flight.at = ago(r.flight.at);
+      }
+      for (const v of Object.values(kept.seen || {}))
+        v.from = ago(v.from).slice(0, 19) + "Z";
       await query("delete from quickbooks_bookings where space=$1", [s.space]);
-      for (const r of kept)
+      if (kept.seen !== null)
+        await query("update quickbooks set seen=$2 where space=$1", [
+          s.space,
+          JSON.stringify(kept.seen),
+        ]);
+      for (const r of kept.rows)
         await query(
           `insert into quickbooks_bookings select * from jsonb_populate_record(null::quickbooks_bookings,$1)`,
           [r],
@@ -586,6 +701,35 @@ for (let n = FROM; n < FROM + LIVES; n++) {
       );
       // Intuit no longer knows the request ids of then.
       if (d.chance() < 0.7) await stand("mode", { forget: true });
+      const there = await stand("books?realm=" + s.realm);
+      for (const [i, o] of s.orders.entries()) {
+        const row = kept.rows.find((r) => r.booking === o.id);
+        // Made after the backup, so it is gone, and a different one got its number.
+        if (!row && d.chance() < 0.4) {
+          for (const v of [
+            there.Invoice,
+            there.Payment,
+            there.RefundReceipt,
+          ].flat())
+            if (Number(NOTE.exec(v.PrivateNote)?.[1]) === o.id)
+              s.lost.set(v.Id, text(v));
+          s.orders[i] = {
+            ...born(d, o.id, date(d.int(0, 20), first)),
+            mark: markOf(d),
+          };
+          said.push("another" + o.id);
+          count("another");
+        }
+        // Money that is not in the backup is typed in again, on the day of then or of now.
+        else if (d.chance() < 0.4)
+          for (const [i, p] of o.payments.entries())
+            if (!row?.docs[i] && !row?.flight && p.method !== "Stripe") {
+              p.date = date(20, p.date);
+              said.push("typed" + o.id + "." + i);
+              count("typed");
+            }
+      }
+      await put(s);
       kept = null;
     }
   }
@@ -602,6 +746,10 @@ for (let n = FROM; n < FROM + LIVES; n++) {
   await query("delete from spaces where id=$1", [s.space]);
   if (s.hands) seen.hands = (seen.hands || 0) + s.hands;
 }
+// At the end, as what is wrong in the books says more.
+for (const [is, mark, why] of marks)
+  assert.equal(is, mark, "not its mark " + (is === mark || why()));
+seen.marked = marks.filter(([is]) => is).length;
 await clean();
 console.error = errors;
 console.log(JSON.stringify(seen));

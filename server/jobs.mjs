@@ -1,6 +1,7 @@
 // What Relay emails around a booking apart from the reminders (server/emails.mjs): the
 // balance, final invoices, notices to the owners, and letting unpaid holds go.
 import { mail, audit } from "./db.mjs";
+import { saveStore } from "./lists.mjs";
 import { billRows, cover, firstDue, settleBack, total } from "../app/lib.js";
 import { noLinks } from "../app/emails.js";
 import { papers } from "../app/papers.js";
@@ -131,32 +132,53 @@ export async function sweep(c, w) {
   }
   if (dirty) {
     w.data.rev++;
-    await c.query("update spaces set data=$1 where id=$2", [w.data, w.id]);
+    await saveStore(c, w);
   }
 }
 
-// Emails the customer each invoice that became final (say, by a "Finalize invoice"
-// automation) since `finalBefore`, the ids of the invoices that were already final.
+// The invoices that became final (say, by a "Finalize invoice" automation) since
+// `finalBefore`, the ids of the invoices that were already final.
+export const newInvoices = (d, finalBefore) =>
+  (d.documents || []).filter(
+    (v) => v.kind === "Invoice" && v.final && !finalBefore.has(v.id),
+  );
+// What an invoice says, for an email. `o` is its order as it is now.
+export const invoiceText = (w, doc, o) =>
+  [
+    noLinks(doc.name),
+    ...billRows(doc.order).map(
+      (r) => r.text + " · " + (r.amount < 0 ? "-" : "") + money(w, r.amount),
+    ),
+    "Total " + money(w, total(doc.order)),
+    "Paid " + money(w, o.paid),
+  ].join("\n");
+// Those in an email about this booking that waits and that another one is about to replace.
+export async function waitingInvoices(c, w, o) {
+  const { rows } = await c.query(
+    "select body from jobs where space=$1 and booking=$2 and kind in ('requested','reserved') and sent is null and state='queued'",
+    [w.id, o.id],
+  );
+  return newInvoices(w.data, new Set())
+    .filter(
+      (v) =>
+        v.order.id === o.id &&
+        v.order.c === o.c &&
+        rows.some((m) => m.body.includes(`\n\nInvoice #${v.id}\n`)),
+    )
+    .map((v) => `Invoice #${v.id}\n` + invoiceText(w, v, o));
+}
+// Emails the customer each of those invoices.
 export async function mailInvoices(c, w, d, finalBefore) {
-  for (const doc of d.documents || [])
-    if (doc.kind === "Invoice" && doc.final && !finalBefore.has(doc.id)) {
-      const { o, due } = papers(d)(doc),
-        button = due > 0 && payButton(w, o);
-      await send(c, { ...w, data: d }, "invoice", {
-        o,
-        values: { update: "Invoice #" + doc.id },
-        lines: [due > 0 && "Left to pay: " + money(w, due)],
-        button,
-        after: due > 0 && !button && "Reply to this email to ask how to pay.",
-        details: [
-          noLinks(doc.name),
-          ...billRows(doc.order).map(
-            (r) =>
-              r.text + " · " + (r.amount < 0 ? "-" : "") + money(w, r.amount),
-          ),
-          "Total " + money(w, total(doc.order)),
-          "Paid " + money(w, o.paid),
-        ].join("\n"),
-      });
-    }
+  for (const doc of newInvoices(d, finalBefore)) {
+    const { o, due } = papers(d)(doc),
+      button = due > 0 && payButton(w, o);
+    await send(c, { ...w, data: d }, "invoice", {
+      o,
+      values: { update: "Invoice #" + doc.id },
+      lines: [due > 0 && "Left to pay: " + money(w, due)],
+      button,
+      after: due > 0 && !button && "Reply to this email to ask how to pay.",
+      details: invoiceText(w, doc, o),
+    });
+  }
 }

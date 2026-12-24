@@ -30,7 +30,7 @@ import {
   tooMuch,
   mostOff,
   missingCharge,
-  missingDue,
+  missingOpen,
   shutAt,
   spanText,
   stamp,
@@ -39,6 +39,7 @@ import {
   comesBack,
   returnable,
   lineText,
+  lineTotal,
   cover,
   untaxedFee,
   isDelivery,
@@ -87,10 +88,11 @@ export function init(d) {
   ])
     d[k] ??= [];
 }
-// Whether a request only waits to be paid. Until then its customer can still use its code for
-// another one, and codeGone() below sees to it that they pay with it once.
-const unpaid = (o) =>
-  o.status === "Requested" && !o.paid && !o.checkout && !o.authorization;
+// A request that nobody has paid, and the store has not taken.
+const waits = (o) => o.status === "Requested" && !o.paid;
+// Whether it does not even have a card page open. Until then its customer can still use its
+// code for another one, and codeGone() below sees to it that they pay with it once.
+const unpaid = (o) => waits(o) && !o.checkout && !o.authorization;
 const uses = (d, code, but) =>
   d.orders.filter(
     (o) =>
@@ -98,18 +100,46 @@ const uses = (d, code, but) =>
       o.code === code &&
       !["Canceled", "Draft"].includes(o.status),
   );
-// Which orders are of the same customer as `r`, whose email is `email`.
-function theirs(d, r, email) {
-  const at = (id) => d.people.find((p) => p.id === id)?.email,
-    addr = clean(email || at(r.c)).toLowerCase();
-  return (o) => (r.c && o.c === r.c) || (!!addr && at(o.c) === addr);
+// Which orders with a code are of the same customer as `r`: those of their record and, where
+// the address on it is theirs for sure, of every other record with it. Anybody can type an
+// address, so an order with a code from somebody who had not shown it to be theirs has
+// `codeBefore`, and is judged by its own record alone: whatever it was told would tell them
+// about that address.
+function theirs(d, r) {
+  const at = (p) => clean(p?.email).toLowerCase(),
+    addr = r.codeBefore ? "" : at(d.people.find((p) => p.id === r.c)),
+    ids = new Set(
+      addr ? d.people.filter((p) => at(p) === addr).map((p) => p.id) : [],
+    );
+  return (o) => (!!r.c && o.c === r.c) || ids.has(o.c);
+}
+// The first of these orders that used up a code for the customer of `r`. One that somebody
+// else may have sent in with their address does so only once it is paid or taken.
+const spentOn = (d, r, orders) => {
+  const own = theirs(d, r);
+  return orders.find(
+    (o) => own(o) && !(o.codeBefore && waits(o) && o.c !== r.c),
+  );
+};
+// What the store reads on such an order when the code works once for each customer and was
+// used with the same address on another one, or "". The customer was not told.
+export function codeNote(d, o) {
+  if (!o.codeBefore || !o.coupon?.once) return "";
+  const own = theirs(d, { c: o.c }),
+    also = uses(d, o.code, o.id).filter((x) => own(x) && !waits(x));
+  return also.length
+    ? `${o.code} was also used with this email on order` +
+        (also.length > 1 ? "s " : " ") +
+        also.map((x) => "#" + x.id).join(", ") +
+        `. It works once per ${words(d.settings).person}.`
+    : "";
 }
 // The booking that has used up the code of a request nobody has paid yet, or nothing.
 export function codeGone(d, o) {
   const v = o.code && unpaid(o) && d.coupons?.find((v) => v.name === o.code),
     used = v ? uses(d, v.name, o.id).filter((x) => !unpaid(x)) : [];
   return v?.once || (v?.limit && used.length >= v.limit)
-    ? used.find(theirs(d, o))
+    ? spentOn(d, o, used)
     : undefined;
 }
 // Whether a coupon for collections is for an item, by the collections of today.
@@ -156,12 +186,15 @@ const off = (cut) => Math.min(cut.most, cut.customer + cut.coupon);
 // (Its items keep their prices: asBooked in lib.js.) Without it all of this is today's. `saved`
 // is that order also where it gets today's prices: what the store agreed on with this customer
 // since, a price that stayed and what came off for good, is on it either way.
-export function priceOrder(d, r, email, publicOrder, was, saved = was) {
+export function priceOrder(d, r, publicOrder, was, saved = was) {
   const our = words(d.settings),
     c = d.people.find((c) => c.id === r.c),
     same = was?.c === r.c ? was : null;
   r.off = same?.off ?? c?.discount ?? 0;
   if (saved) {
+    // It is about one code and one customer.
+    r.codeBefore =
+      saved.code === r.code && saved.c === r.c ? saved.codeBefore : undefined;
     const rest = withoutGone(saved, r);
     if (rest !== saved) {
       const { adjust, spared, payments } = rest;
@@ -216,10 +249,10 @@ export function priceOrder(d, r, email, publicOrder, was, saved = was) {
       `${now.name} needs at least ${cash(d.settings, now.minimum)} before tax. This ${our.booking} comes to ` +
         `${cash(d.settings, sum)}, so ${cash(d.settings, now.minimum - sum)} is missing.`,
     );
-    const own = theirs(d, r, email),
+    const own = theirs(d, r),
       used = uses(d, now.name, r.id).filter((o) => !(unpaid(o) && own(o)));
     holds(!now.limit || used.length < now.limit, "Coupon limit reached.");
-    const spent = now.once && used.find(own);
+    const spent = now.once && spentOn(d, r, used);
     holds(
       !spent,
       !publicOrder
@@ -276,7 +309,7 @@ export function priceForm(d, x, saved) {
         }),
         r = { ...x, lines };
       checkTimes(d, r, was);
-      priceOrder(d, r, "", false, was, saved);
+      priceOrder(d, r, false, was, saved);
       return r;
     },
     now = priced(x.today ? null : saved);
@@ -895,7 +928,7 @@ export function withMissing(o, missing) {
   // of the pieces are still to pay.
   const more = missingCharge({ missing }) - missingCharge(o),
     had = o.covered || 0,
-    open = had < (o.kept || 0) ? 0 : missingDue(o),
+    open = had < (o.kept || 0) ? 0 : missingOpen(o),
     covered = Math.max(0, had - Math.max(0, -more - open)),
     r = { ...o, missing, covered };
   settle(o, r, spared(o));
@@ -921,23 +954,48 @@ function withoutGone(o, r) {
   }
   return o;
 }
+// Whether `r` is the order `o` with something more on it, and nothing less.
+function onlyMore(o, r) {
+  const costs = (o, id) =>
+      o.lines.reduce((n, l) => n + (l.id === id ? lineTotal(l, o) : 0), 0),
+    rest = (o) => subtotal({ ...o, lines: [] }) - Number(o.fee || 0);
+  return (
+    ["code", "pct", "off", "fixedMode", "fixed", "tax"].every(
+      (k) => (o[k] || 0) === (r[k] || 0),
+    ) &&
+    Number(r.fee || 0) >= Number(o.fee || 0) &&
+    rest(r) >= rest(o) &&
+    o.lines.every((l) => costs(r, l.id) >= costs(o, l.id))
+  );
+}
 // The order `o` changes to `r`, and its price may come down by that. What went back to the
 // customer before for good (waived in lib.js) can have been for just this, because nothing
 // that is paid for changes before a refund. So it counts toward the lower price, down to what
 // is paid, and does not come off a second time. What is left of it stays off as before. `most`
 // of it can have been for what changes, and what was off pieces that are found goes with them.
+//
+// Something more on an order can make it cheaper: with a customer's discount beside a coupon
+// that is worth more than the items, or with an item without tax. No refund was for that. What
+// it used up of one all the same is kept in `idle`, and comes off again when the price of the
+// rental rises, unless something else on the order cost less in between. It only counts while the
+// order is paid for: with more to pay than that, nothing had to be used up.
 function settle(o, r, most = Infinity) {
   settleBack(o, r);
-  const off = waived(o);
-  if (!off) return;
+  const off = waived(o),
+    idle = total(o) > o.paid ? 0 : o.idle || 0;
+  if (!off && !idle) return;
   const price = full(r),
+    more = price - missingCharge(r) - (full(o) - missingCharge(o)),
     covered = r.covered || 0,
     paid = o.paid - tooMuch(o) - (o.kept || 0) + covered,
     gone = Math.max(0, spared(o) - broken(r)),
     left =
       off - Math.max(gone, Math.min(off, most, Math.max(0, full(o) - price))),
     asked = Math.max(covered, price - off + gone, Math.min(paid, price - left)),
-    now = price - asked;
+    again = Math.max(0, Math.min(idle, more, asked - covered)),
+    now = price - asked + again,
+    rest = more >= 0 ? idle - again : onlyMore(o, r) ? idle + off - now : 0;
+  r.idle = rest || undefined;
   r.adjust = (r.adjust || 0) + waived(r) - now;
   // What is off the rental changes with the rental only, and is no more than that costs.
   const same = missingCharge(r) === missingCharge(o),

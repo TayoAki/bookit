@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import * as I from "lucide-react";
 import { hourText, kindsFor } from "./emails";
+import { newsChanged } from "./Going";
 import { pushStep } from "./here";
 import { useWords } from "./useWords";
 const EmailEditor = dynamic(() => import("./EmailEditor"), { ssr: false });
@@ -400,6 +401,7 @@ function Announcement({
       const r = await ask("", { op, space, id: a.id, ...body });
       if (done) done(r);
       else take(r);
+      if (after[op]) newsChanged();
       return r;
     } catch (e) {
       // It may have worked all the same, or changed in another window: show it as it is.

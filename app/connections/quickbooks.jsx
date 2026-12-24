@@ -667,7 +667,8 @@ function Row({ r, busy, act, money, go }) {
         disabled={!!busy}
         aria-label={name + ", booking " + r.booking}
         onClick={() =>
-          (!question || confirm(question)) && act(op, { booking: r.booking })
+          (!question || confirm(question)) &&
+          act(op, { booking: r.booking, twin: r.twin })
         }
       >
         {busy === op + r.booking ? doing : name}
@@ -706,7 +707,13 @@ function Row({ r, busy, act, money, go }) {
       )}
       {r.status === "problem" && (
         <span className="row booksDo">
-          {go && button("retry", "Try again", "Trying…")}
+          {go &&
+            r.code === "twin" &&
+            button("same", "Yes, use it", "Matching…")}
+          {go &&
+            r.code === "twin" &&
+            button("apart", "No, send a new one", "Sending…")}
+          {go && r.code !== "twin" && button("retry", "Try again", "Trying…")}
           {go &&
             r.code === "hand" &&
             button(
@@ -715,6 +722,7 @@ function Row({ r, busy, act, money, go }) {
               "Sending…",
               "Put Relay's version of this invoice in QuickBooks? Its lines, tax, total and day there are replaced.",
             )}
+          {go && r.anew && button("replace", "Send a new one", "Sending…")}
           {leave}
         </span>
       )}

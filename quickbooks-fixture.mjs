@@ -24,7 +24,7 @@ const companies = new Map(),
 // ok, or how it misbehaves. `left` counts down where one is given.
 const modes = [
   "ok",
-  "down", // 503 to everything
+  "down", // 503 to everything, with after: n once it has answered so often
   "429",
   "grant", // refresh keys are refused
   "500after", // writes, then answers 500
@@ -54,6 +54,8 @@ function company(realm) {
         multi: false,
         home: "USD",
         group: "3",
+        // Takes no question about when something was made or changed.
+        timeless: false,
       },
       rate: 8.875,
       next: 100,
@@ -489,6 +491,7 @@ const write = {
     invoice.Balance = round(invoice.Balance - l.Amount);
     // As in QuickBooks, a payment is a change to its invoice.
     invoice.SyncToken = String(Number(invoice.SyncToken) + 1);
+    invoice.MetaData = { ...invoice.MetaData, LastUpdatedTime: done.time };
     return done;
   },
   refundreceipt(c, body, operation) {
@@ -514,23 +517,49 @@ const flags = {
   CustomerRef: (v) => v.CustomerRef?.value,
   PrimaryEmailAddr: (v) => v.PrimaryEmailAddr?.Address,
 };
+// When an entry was made is a filter the documentation shows for invoices only.
 const filters = {
   Customer: ["DisplayName", "PrimaryEmailAddr", "Active", "Id"],
   Item: ["Name", "Active", "Id"],
   Account: ["Name", "Active", "Id", "AccountType"],
   TaxCode: ["Name", "Active", "Id"],
-  Invoice: ["CustomerRef", "TxnDate", "DocNumber", "Id"],
-  Payment: ["CustomerRef", "TxnDate", "TotalAmt", "Id"],
-  RefundReceipt: ["CustomerRef", "TxnDate", "TotalAmt", "Id"],
+  Invoice: [
+    "CustomerRef",
+    "TxnDate",
+    "DocNumber",
+    "Id",
+    "MetaData.CreateTime",
+    "MetaData.LastUpdatedTime",
+  ],
+  Payment: [
+    "CustomerRef",
+    "TxnDate",
+    "TotalAmt",
+    "Id",
+    "MetaData.LastUpdatedTime",
+  ],
+  RefundReceipt: [
+    "CustomerRef",
+    "TxnDate",
+    "TotalAmt",
+    "Id",
+    "MetaData.LastUpdatedTime",
+  ],
 };
 function query(c, text) {
   const m =
-    /^select \* from (\w+)(?: where (.+?))?(?: STARTPOSITION (\d+))?(?: MAXRESULTS (\d+))?$/i.exec(
+    /^select \* from (\w+)(?: where (.+?))?(?: ORDERBY (MetaData\.\w+)( DESC)?)?(?: STARTPOSITION (\d+))?(?: MAXRESULTS (\d+))?$/i.exec(
       text || "",
     );
-  must(m && filters[m[1]], 4000, "QueryParserError");
-  const [, entity, where, from = 1, most = 100] = m,
-    tests = [];
+  must(
+    m && filters[m[1]] && (!m[3] || filters[m[1]].includes(m[3])),
+    4000,
+    "QueryParserError",
+  );
+  must(!c.prefs.timeless || !/MetaData/.test(text), 4000, "not queryable");
+  const [, entity, where, ordered, newest, from = 1, most = 100] = m,
+    tests = [],
+    times = [];
   let rest = where || "",
     ids;
   while (rest) {
@@ -538,6 +567,16 @@ function query(c, text) {
     if (some && !tests.length) {
       ids = some[1].match(/\d+/g);
       break;
+    }
+    // With a time and its zone. There is no "or".
+    const time =
+      /^(MetaData\.\w+) (>=|<=|>|<|=) '(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:Z|[+-]\d\d:\d\d))'(?: and (?=\w)|$)/i.exec(
+        rest,
+      );
+    if (time && filters[entity].includes(time[1])) {
+      times.push([time[1].slice(9), time[2], Date.parse(time[3])]);
+      rest = rest.slice(time[0].length);
+      continue;
     }
     const t =
       /^(\w+) = (?:'((?:[^'\\]|\\.)*)'|(true|false))(?: and (?=\w)|$)/i.exec(
@@ -553,17 +592,43 @@ function query(c, text) {
   }
   must(most <= 1000, 4000, "maxresults");
   const all = [...c.list[entity].values()].filter(
-      (v) =>
-        (v.Active !== false || tests.some(([f]) => f === "Active")) &&
-        (!ids || ids.includes(v.Id)) &&
-        tests.every(([f, want]) => {
-          const is = flags[f] ? flags[f](v) : v[f];
-          return typeof want === "boolean"
-            ? !!is === want
-            : String(is ?? "").toLowerCase() === want.toLowerCase();
-        }),
-    ),
-    found = all.slice(from - 1, Number(from) - 1 + Number(most));
+    (v) =>
+      (v.Active !== false || tests.some(([f]) => f === "Active")) &&
+      (!ids || ids.includes(v.Id)) &&
+      times.every(([f, how, t]) => {
+        const is = Math.floor(Date.parse(v.MetaData[f]) / 1000) * 1000;
+        return (
+          (how.includes("=") && is === t) ||
+          (how.includes(">") && is > t) ||
+          (how.includes("<") && is < t)
+        );
+      }) &&
+      tests.every(([f, want]) => {
+        const is = flags[f] ? flags[f](v) : v[f];
+        return typeof want === "boolean"
+          ? !!is === want
+          : String(is ?? "").toLowerCase() === want.toLowerCase();
+      }),
+  );
+  if (ordered)
+    all.sort(
+      (a, b) =>
+        (Date.parse(a.MetaData[ordered.slice(9)]) -
+          Date.parse(b.MetaData[ordered.slice(9)])) *
+        (newest ? -1 : 1),
+    );
+  // The name of a customer is told beside their number.
+  const found = all.slice(from - 1, Number(from) - 1 + Number(most)).map((v) =>
+    v.CustomerRef
+      ? {
+          ...v,
+          CustomerRef: {
+            ...v.CustomerRef,
+            name: c.list.Customer.get(String(v.CustomerRef.value))?.DisplayName,
+          },
+        }
+      : v,
+  );
   return {
     QueryResponse: found.length
       ? {
@@ -739,7 +804,7 @@ async function books(req, res, url, body) {
   }
   if (url.searchParams.get("minorversion") !== "75")
     c.wrong.push("minorversion " + url.searchParams.get("minorversion"));
-  if (mode.mode === "down") return end(503, faultBody("10000"));
+  if (mode.mode === "down" && !spared()) return end(503, faultBody("10000"));
   if (mode.mode === "429") {
     spend();
     entry.status = 429;
@@ -838,6 +903,26 @@ const tools = {
       for (const c of companies.values()) for (const g of c.grants) g.until = 0;
     // Intuit remembers request ids for a while, nobody knows how long.
     if (b.forget) for (const c of companies.values()) c.memory.clear();
+    // Time goes by: everything was made and changed so many days earlier.
+    if (b.days)
+      for (const c of companies.values()) {
+        const made = [
+          ...[
+            "Customer",
+            "Item",
+            "Invoice",
+            "Payment",
+            "RefundReceipt",
+          ].flatMap((k) => [...c.list[k].values()]),
+          ...[...c.memory.values()].flatMap(([, v]) => Object.values(v)),
+        ];
+        // Once each, also where a list and the memory hold the same one.
+        for (const meta of new Set(made.map((v) => v?.MetaData)))
+          for (const k in meta)
+            meta[k] = new Date(
+              Date.parse(meta[k]) - b.days * 86400000,
+            ).toISOString();
+      }
     return mode;
   },
   "/__prefs": ({ realm, name, country, rate, ...prefs }) => {
@@ -856,11 +941,23 @@ const tools = {
     else if (old)
       c.list[entity].set(id, {
         ...old,
+        MetaData: {
+          ...old.MetaData,
+          LastUpdatedTime: new Date().toISOString(),
+        },
         ...set,
         SyncToken: String(Number(old.SyncToken) + 1),
       });
     else return put(c, entity, { Active: true, ...set });
-    return c.list[entity].get(id) || {};
+    const now = c.list[entity].get(id);
+    // A payment that goes or moves leaves its invoice open.
+    if (entity === "Payment")
+      for (const l of [old, now].flatMap((v) => v?.Line || [])) {
+        const invoice = c.list.Invoice.get(l.LinkedTxn?.[0]?.TxnId);
+        if (invoice)
+          invoice.Balance = round(invoice.TotalAmt - paidOn(c, invoice.Id));
+      }
+    return now || {};
   },
   "/__code": ({ realm, redirect }) => {
     const code = key("code");

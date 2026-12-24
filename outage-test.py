@@ -385,6 +385,25 @@ lock.wait()
 check("twenty who book there wait their turn, and all get it", [c for _, c, _ in out] == [200] * 20, [(round(t, 1), c, o if c != 200 else "") for t, c, o in out])
 check("and leave room for the other stores", fine(seen["others"]), seen["others"])
 
+# ... also where each change has 5,000 orders to think of, and while the worker goes over the stores.
+big = prefix + "big"
+sql(f"""insert into spaces select n.* from spaces s,jsonb_populate_record(null::spaces,to_jsonb(s)||jsonb_build_object('id',gen_random_uuid(),'slug','{big}','stripe',null,'subscription',null,
+        'data',core_load(s.id,s.data)||jsonb_build_object('people',(select jsonb_agg(jsonb_build_object('id',n,'name','Past '||n,'email','past'||n||'@example.com')) from generate_series(1,3000) n),
+          'orders',(select jsonb_agg(jsonb_build_object('id',5001-n,'c',1+n%3000,'status','Returned','start',current_date-9-n%900,'end',current_date-8-n%900,'paid',9000,'tax',0,'deposit',0,
+            'payments',jsonb_build_array(jsonb_build_object('amount',9000,'method','Cash','date',current_date-9-n%900)),
+            'lines',(select jsonb_agg(jsonb_build_object('id',{item['id']},'qty',1,'name','Tent no. '||l,'rate',3000,'basis','Day')) from generate_series(1,3) l))) from generate_series(1,5000) n)))) n
+      where s.id='{space}'""")
+clear()
+rounds = threading.Thread(target=round_)
+rounds.start()
+joins = lambda n: ask(new(), "POST", shop(big), dict(op="request", lines=[dict(item, qty=1)], start=str(start + datetime.timedelta(days=100 + n * 3)), end=str(start + datetime.timedelta(days=101 + n * 3)), name="Crowd", email=f"crowd{n}@example.com"))
+out, seen = meanwhile(joins, 40, [others])
+rounds.join()
+check("forty who book at once in a store with 5,000 orders all get it", [c for _, c, _ in out] == [200] * 40, [(round(t, 1), c, o if c != 200 else "") for t, c, o in out])
+check("and leave room for the other stores too", fine(seen["others"]), seen["others"])
+kept = json.loads(sql(f"select json_build_object('orders',count(distinct id),'days',count(distinct f_start) filter (where f_status='Requested')) from orders where space=(select id from spaces where slug='{big}')"))
+check("each has a booking of their own", kept["orders"] == 5040 and kept["days"] == 40 and len({o["receipt"] for _, _, o in out}) == 40, kept)
+
 lock = holding(store_row)
 
 
