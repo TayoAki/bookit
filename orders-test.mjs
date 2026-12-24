@@ -685,6 +685,17 @@ for (const each of [700, 8000]) {
   await count(1, each);
   assert.deepEqual(sums(), [32000, 37000, -5000]);
 }
+// A deposit goes toward what is missing, also what was counted while a part of it was on its way
+// back to the customer and Stripe could not refund that after all.
+secured(10000);
+await out();
+await pay(22000);
+await keeps(10000, 10000);
+await back(9000);
+await to("Returned", { missing: missing(3) });
+assert.deepEqual(sums(), [28000, 23000, 5000]);
+await fails();
+assert.deepEqual(sums(), [32000, 32000, 0]);
 // What went back without a word is given away, for all QuickBooks knows. That is no more tax than
 // nobody paid, also when a part had been paid too much and another part for a missing piece.
 shop();

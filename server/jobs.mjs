@@ -2,7 +2,14 @@
 // balance, final invoices, notices to the owners, and letting unpaid holds go.
 import { mail, audit } from "./db.mjs";
 import { saveStore } from "./lists.mjs";
-import { billRows, cover, firstDue, settleBack, total } from "../app/lib.js";
+import {
+  billRows,
+  cover,
+  firstDue,
+  missingCharge,
+  settleBack,
+  total,
+} from "../app/lib.js";
 import { noLinks } from "../app/emails.js";
 import { papers } from "../app/papers.js";
 import {
@@ -44,7 +51,10 @@ export function refundRow(w, o, { id, pi, amount, deposit, pending }) {
     o.kept -= amount;
     // What it had paid of missing pieces is left to pay again.
     cover(o, 0);
-    o.payments.at(-1).uncovered = had - o.covered;
+    Object.assign(o.payments.at(-1), {
+      uncovered: had - o.covered,
+      missing: missingCharge(o),
+    });
   }
 }
 // What is due now: the balance or, before anything is paid, the booking deposit that holds

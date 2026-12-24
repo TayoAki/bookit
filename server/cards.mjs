@@ -48,6 +48,7 @@ import {
   cover,
   firstDue,
   fullDay,
+  missingCharge,
   spanText,
   total,
   noteOver,
@@ -1345,8 +1346,10 @@ export async function webhook(req) {
           });
           if (sourcePayment(o, done.pi)?.deposit) {
             o.kept -= done.amount;
-            // What it had paid of missing pieces is paid again, as far as nobody else did.
-            cover(o, done.uncovered ?? -done.amount);
+            // What it had paid of missing pieces is paid again, and what was missed since, as
+            // far as nobody else did. Refunds from before do not say what was missing then.
+            const { uncovered = -done.amount, missing = Infinity } = done;
+            cover(o, uncovered + Math.max(0, missingCharge(o) - missing));
           }
           noteOver(o);
           await refundFailed(c, w, o, done.pi, -done.amount);
