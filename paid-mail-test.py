@@ -32,7 +32,8 @@ def post_round():
         inbox.setdefault(m["to"][0], []).append(m)
 
 
-who = lambda name: name + "@example.com"
+# Other addresses in every run: the worker still writes about the bookings of an earlier one.
+who = lambda name: f"{name}.{prefix}@example.com"
 got = lambda name: [m["subject"] for m in inbox.get(who(name), [])]
 text = lambda name, n=-1: (inbox.get(who(name)) or [{"text": ""}])[n]["text"]
 html = lambda name, n=-1: (inbox.get(who(name)) or [{"html": ""}])[n]["html"]
