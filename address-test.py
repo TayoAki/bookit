@@ -316,5 +316,60 @@ check("and only who has its number can take a cart away", row(theirs))
 send(guest, "cartDrop", "/list", slug=prefix, id=theirs)
 check("which works", not row(theirs))
 
+# ------------------------------------------------------------------ What the store agreed with somebody
+people = lambda who: [p for p in get(a, "/api")["people"] if p["email"].lower() == who]
+add = lambda who, name, **kw: owner("customer", **{**dict(name=name, email=who, phone="727 555 0140", discount=0), **kw})
+me = lambda s: s.get(url + path).json()["profile"]
+owner("coupons", name="SIXTY", limit=0, once=False, **{**code, "kind": "Fixed amount", "value": 6000, "stack": True})
+
+
+def costs(s, who, **kw):
+    """What the booking of somebody signed in comes to: its discount, tax and deposit."""
+    r = book(who, s, first=60, **kw)
+    assert r.ok, r.text
+    return tuple(order(r.json()["receipt"])[k] for k in ("discount", "tax", "deposit"))
+
+
+settings(verify=True, taxRate="10")
+AGREED = "agreed" + email
+add(AGREED, "Ann Agreed (PTA)", discount=1000, address="1 Bay St")
+guest_ = booked(AGREED, first=50)
+check("a guest with the address of somebody who has a discount pays the full price", (order(guest_)["discount"], len(people(AGREED))) == (0, 2), order(guest_))
+ann = login(AGREED)
+got = me(ann)
+check("the account they open has it", got["discount"] == 1000, got)
+check("on the record they had, without another one", len(people(AGREED)) == 2 and got["id"] == people(AGREED)[0]["id"] and (got["name"], got["address"]) == ("Ann Agreed (PTA)", "1 Bay St"), (got, people(AGREED)))
+check("where the store finds the account", [c["cid"] for c in get(a, "/api")["clients"] if c["email"] == AGREED] == [got["id"]], get(a, "/api")["clients"])
+check("with the booking they made as a guest", guest_ in [o["id"] for o in got["orders"]], got["orders"])
+r = send(ann, "estimate", lines=[line("Chair", 10)], start=day(60), end=day(61), code="SIXTY", email=AGREED)
+check("and what they book there costs 10% less, also beside a coupon", costs(ann, AGREED)[0] == 200 and r.ok and r.json() == {"discount": 2000}, r.text)
+owner("customer", id=got["id"], name="Ann Agreed (PTA)", email=AGREED, phone="1", discount=2000)
+check("a change of it counts at once", me(ann)["discount"] == 2000 and costs(ann, AGREED)[0] == 400, me(ann))
+for who, name, own, want in (
+    ("school", "a tax rate of their own, also none", dict(customerTax=0), (0, 0, 0)),
+    ("firm2", "a deposit of their own", dict(depositPolicy="Fixed amount", customerAmount=50), (0, 10, 5000)),
+):
+    add(who + email, who, **own)
+    s = login(who + email)
+    check("so does " + name, costs(s, who + email) == want and len(people(who + email)) == 1, (costs(s, who + email), people(who + email)))
+for k in (1000, 500):
+    add("twice" + email, f"Twice {k}", discount=k)
+booked("twice" + email, first=50)
+check("of two records with a discount the newer one counts", me(login("twice" + email))["discount"] == 500, people("twice" + email))
+add("plain" + email, "Plain")
+s = login("plain" + email)
+check("somebody without any of it gets a record of their own, as before", len(people("plain" + email)) == 2 and (me(s)["name"], me(s)["phone"]) == ("Kim Known", ""), me(s))
+# A colleague has the company's record already, and then the company's own address joins in.
+r = send(c, "signin", email=COLLEAGUE, password=pw)
+owner("customer", id=firm, name="Firm", email="firm" + email, phone="1", discount=700)
+s = login("firm" + email)
+check("two logins can share the record of a company", me(s)["id"] == me(c)["id"] == firm and me(s)["discount"] == me(c)["discount"] == 700, (me(s), me(c)))
+# Without the code nobody has shown that the address is theirs.
+settings()
+add("unshown" + email, "Una Unshown", discount=1000)
+s = new()
+assert send(s, "register", email="unshown" + email, name="Pat", password=pw, consent="on").ok
+check("whoever only typed the address gets none of it, and does not learn of it", (me(s)["discount"], me(s)["name"], costs(s, "unshown" + email)[0]) == (0, "Pat", 0) and "Una" not in s.get(url + path).text, me(s))
+
 print(f"{sum(results)} passed, {len(results) - sum(results)} failed")
 sys.exit(0 if all(results) else 1)

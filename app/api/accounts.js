@@ -58,6 +58,12 @@ export const ownRecords = (d, { user, login }) => [
         .map((p) => p.id)
     : []),
 ];
+// Whether the store agreed on something with this customer: a discount, a tax rate or a deposit
+// of their own.
+const agreed = (p) =>
+  p.discount > 0 ||
+  p.customerTax != null ||
+  !["Default", undefined].includes(p.depositPolicy);
 // Whether the address of what a visitor sends in is theirs for sure. Whoever only typed it,
 // or never opened a link we sent there, is told nothing that the store knows about it, and
 // changes nothing that belongs to it.
@@ -467,16 +473,25 @@ export async function accounts(db, d, req, slug) {
       const name = trim(b.name) || m.label;
       if (m.kind === "Registration") {
         check(s.registration, "Registration is by invitation only.");
-        id = 1 + Math.max(0, ...d.people.map((p) => p.id));
-        d.people.push({
-          id,
-          email,
-          name,
-          phone: "",
-          address: "",
-          discount: 0,
-          tags: "",
-        });
+        // The code shows that the address is theirs. So what the store agreed with them counts
+        // for the account too: it opens the record that says so, as an invitation does. A
+        // second record would leave them without it, and the store with two to look after.
+        const known = d.people
+          .filter((p) => same(p.email) === email && agreed(p))
+          .map((p) => p.id);
+        if (known.length) id = Math.max(...known);
+        else {
+          id = 1 + Math.max(0, ...d.people.map((p) => p.id));
+          d.people.push({
+            id,
+            email,
+            name,
+            phone: "",
+            address: "",
+            discount: 0,
+            tags: "",
+          });
+        }
       }
       check(
         !account && person(id),
