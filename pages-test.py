@@ -93,6 +93,15 @@ for k, change in (("split", dict(status="Out")), ("split", dict(status="Returned
     assert r.ok, (k, change, r.text)
 # Somebody who is there twice, as a guest is after two bookings.
 write(a, "customer", name="Bo José", email="bo-" + prefix + "@example.com")
+# Somebody whose account is on the first of two records, which has a discount.
+moe = "moe-" + prefix + "@example.com"
+write(a, "customer", name="Moe First", email=moe, discount=1000)
+shopper = new()
+for change in (dict(op="register", name="Moe"), dict(op="redeem")):
+    code = change["op"] == "redeem" and next(m["code"] for m in get(a, "/api")["outbox"] if m["email"] == moe)
+    r = shopper.post(url + path, json=dict(change, email=moe, password=pw, consent="on", code=code))
+    assert r.ok, (change, r.text)
+write(a, "customer", name="Moe Second", email=moe)
 subprocess.run(["psql", "-XAtqc", "update spaces set config=config||'{\"address\":\"1 Harbor Way, Tampa\",\"phone\":\"555 0100\"}' "
                 f"where id='{space}'"], check=True)
 clerk = "clerk-" + prefix + "@example.com"
@@ -204,6 +213,9 @@ for name, sheet in (v.get("sheets") or {"none": ""}).items():
     if "slip" not in name:
         check(f"and each item once, with what was paid and what is left: {name}", text.count("Piece 07") == 1 and "Cash" in text and "Left to pay" in text and "$35" in text, text[-400:])
 check("an invoice says that it is emailed before it is, and what is left after", "bo-" + prefix in v.get("says", "") and "Finalized" in v["status"] and "$35 left to pay" in v["status"], (v.get("says"), v.get("status"), why("paper")[:300] if isinstance(why("paper"), str) else ""))
+v = see("twoRecords")
+check("the form of a customer says which of their records has the account, and opens it", v == {"note": "Their account is on another record, “Moe First”. In your store the discount, tax rate and deposit of that record count, not the ones here.",
+                                                                                               "name": "Moe First", "discount": "10", "after": 0}, why("twoRecords"))
 v = see("files")
 table = lambda text: list(csv.DictReader(io.StringIO(text.lstrip("\ufeff"))))
 check("a file that is saved opens in Excel with its accents", all(t.startswith("\ufeff") for t in (v.get("customers", ""), v.get("payments", [""])[0], v.get("balances", [""])[0])) and "Bo José" in v["customers"], why("files"))

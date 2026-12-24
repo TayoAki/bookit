@@ -740,6 +740,25 @@ await step("sums", async () => {
     ends = dialog.getByRole("button", { name: /draft|^Final/ });
   return { saved, invoice, report, old, ends: await ends.allInnerTexts() };
 });
+await step("twoRecords", async () => {
+  await open("Customers");
+  await page.getByRole("button", { name: "Moe Second" }).click();
+  const note = dialog.getByRole("status").filter({ hasText: "account" }),
+    field = (name) => dialog.locator(`[name=${name}]`).inputValue(),
+    said = await note.locator("span").innerText();
+  await press("Open that record");
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll("dialog[open] [name=name]")].at(-1)
+        ?.value === "Moe First",
+  );
+  return {
+    note: said,
+    name: await field("name"),
+    discount: await field("discount"),
+    after: await note.count(),
+  };
+});
 await step("files", async () => {
   // As a spreadsheet gets them.
   const saved = async (name) => {
