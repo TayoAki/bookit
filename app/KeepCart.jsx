@@ -3,6 +3,7 @@
 // store keeps is in server/carts.mjs.
 import { useEffect, useRef, useState } from "react";
 import { cartText, validEmail } from "./emails";
+import { fromTab } from "./tab";
 const typed = (cart) => (cart.email || "").trim();
 
 // Keeps the cart in the store up to date while the box is ticked, also after the checkout is
@@ -77,6 +78,13 @@ export function useKeptCart(slug, cart, change) {
       tell({ how: "stuck" });
     }
   }
+  // After a reload the page still knows of a cart that it sent before.
+  useEffect(() => {
+    const was = slug && fromTab(slug).cart;
+    if (!was?.keep) return;
+    id.current = was.cartId;
+    sent.current = true;
+  }, [slug]);
   useEffect(() => {
     if (sent.current && (!cart.keep || !full)) {
       drop();

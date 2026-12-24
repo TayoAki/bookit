@@ -2,6 +2,7 @@ import { answered, refused, valid } from "./commercial.mjs";
 import Stripe from "stripe";
 import {
   need,
+  needStaff,
   one,
   tx,
   session,
@@ -25,6 +26,7 @@ import {
   facts,
   longDay,
   money,
+  nextStep,
   owed,
   payButton,
   payLink,
@@ -43,11 +45,16 @@ import {
   billRows,
   cover,
   firstDue,
+  fullDay,
+  spanText,
   total,
+  unwaive,
+  waive,
 } from "../app/lib.js";
 import { emailSetup } from "../app/emails.js";
+import { codeGone } from "../app/ops.js";
 import { answersOf } from "../app/questions.js";
-import { quoteState } from "../app/quotes.js";
+import { quoteState, waiting } from "../app/quotes.js";
 import { words } from "../app/words.js";
 export function gateway() {
   const key = process.env.STRIPE_SECRET_KEY;
@@ -93,19 +100,36 @@ const change = (space, id, fn) =>
       );
     }),
   );
-async function tell(c, w, o, kind, amount) {
+// `reason` is what a deposit was kept for, and `again` that a refund is left to pay again.
+async function tell(c, w, o, kind, amount, { reason, again } = {}) {
   const what =
-    {
-      kept: "Security deposit kept",
-      paid: "Payment received",
-      refund: "Refund issued",
-    }[kind] +
-    ": " +
-    money(w, amount);
+      {
+        kept: "Security deposit kept",
+        paid: "Payment received",
+        refund: "Refund issued",
+      }[kind] +
+      ": " +
+      money(w, amount),
+    rest = kind === "kept" && o.deposit - amount,
+    // Whoever paid may still have the agreement to sign.
+    { sign, button } = kind === "paid" ? nextStep(w, o) : {};
   await send(c, w, kind, {
     o,
     values: { update: what },
-    lines: [what, kind === "paid" && owed(w, o)],
+    lines: [
+      what,
+      reason && "What for: " + reason,
+      rest > 0 &&
+        "The other " +
+          money(w, rest) +
+          " is let go. Your card is not charged for it.",
+      (kind === "paid" || again) && owed(w, o),
+      sign,
+    ],
+    button: again ? payButton(w, o) : sign && button,
+    after:
+      kind === "refund" &&
+      "Card refunds usually take a few business days to arrive.",
   });
 }
 // The card payment that a refund was taken from.
@@ -138,22 +162,21 @@ async function lapse(c, w, o) {
       " security-deposit hold for booking #" +
       o.id +
       " (" +
-      o.start +
-      " – " +
-      o.end +
+      spanText(o) +
       `). The ${words(w.data.settings).whose("person")} card is no longer held. Authorize the deposit again from the order if you still need it.`,
   );
 }
 // Stripe took this much of the deposit on hold; the rest of the hold is gone.
-async function keepDeposit(c, w, o, amount) {
+async function keepDeposit(c, w, o, amount, reason) {
   o.kept = (o.kept || 0) + amount;
   ledger(w, o, {
     amount,
     pi: o.authorization,
     remaining: amount,
     deposit: true,
+    ...(reason ? { reason } : {}),
   });
-  await tell(c, w, o, "kept", amount);
+  await tell(c, w, o, "kept", amount, { reason });
   // It pays for missing or broken pieces first, if any were charged.
   cover(o);
   letGo(o);
@@ -205,9 +228,7 @@ async function settle(c, w, o, session, state, intent) {
             " for booking #" +
             o.id +
             " (" +
-            o.start +
-            " – " +
-            o.end +
+            spanText(o) +
             "), but Relay could not reserve it: " +
             problem +
             " Open the order to confirm it or refund the payment.",
@@ -361,9 +382,15 @@ export async function offerLink(
   hold,
   { quiet = false, lines, after } = {},
 ) {
-  o.checkout = { id: session.id, url: session.url, amount, hold };
+  o.checkout = {
+    id: session.id,
+    url: session.url,
+    amount,
+    hold,
+    ...(session.expires_at && { until: session.expires_at * 1000 }),
+  };
   if (quiet) return;
-  await send(c, w, "link", {
+  await send(c, w, hold ? "hold" : "link", {
     o,
     lines: lines || [
       hold
@@ -382,6 +409,7 @@ export async function offerLink(
 const depositAsked = (w, o) =>
   o.holdAsked &&
   !o.held &&
+  !o.kept &&
   !o.authorization &&
   active(o) &&
   o.deposit >= 50 &&
@@ -434,6 +462,8 @@ function linked(w, o) {
     paid: o.paid,
     options: valid(w) && w.prefs.ready ? payOptions(w, o) : [],
     hold: (valid(w) && w.prefs.ready && depositAsked(w, o)) || undefined,
+    // Whether their card is still held: they may come back to this page later.
+    held: !!o.authorization,
     // The rental agreement can be signed from the same page (agreements.mjs).
     sign:
       valid(w) &&
@@ -499,25 +529,13 @@ async function acceptQuote(req, b) {
     const name = String(b.name || "").trim();
     need(name.length >= 2 && name.length <= 100, "Type your full name.", 400);
     need(b.accepted === true, "Tick the box to accept the quote.", 400);
-    const now = q.now,
-      our = words(w.data.settings),
+    const our = words(w.data.settings),
       problem = await bookQuoted(
         c,
         w,
         o,
         { quoted: { total: q.total, deposit: q.deposit || 0 } },
-        {
-          lines: [
-            now && now < q.total && !o.paid
-              ? "Booking deposit due now: " +
-                money(w, now) +
-                " of " +
-                money(w, q.total) +
-                `. The rest is due before the ${our.booking}.`
-              : owed(w, o),
-          ],
-          button: payButton(w, o),
-        },
+        { button: payButton(w, o) },
       );
     Object.assign(o.quote, {
       status: "accepted",
@@ -557,7 +575,8 @@ const refreshOrder = "Refresh this order.",
 async function opened(c, req, b) {
   const online = b.op === "online",
     s = online ? { email: "Store" } : await session(c, req);
-  need(online || (s && s.space === b.space && s.kind === "Owner"));
+  needStaff(s);
+  need(online || (s.space === b.space && s.kind === "Owner"));
   const w = online
       ? await one(c, "select * from spaces where slug=$1 for update", b.slug)
       : await one(c, "select * from spaces where id=$1 for update", s.space),
@@ -587,9 +606,9 @@ async function current(c, req, b) {
     );
     return v;
   }
+  need(!o || w.data.rev === b.rev, refreshOrder, 409, { changed: true });
   need(
     o &&
-      w.data.rev === b.rev &&
       // A canceled booking may still hold a kept payment or a rain check to refund.
       (b.op === "refund"
         ? o.status !== "Draft"
@@ -647,6 +666,17 @@ async function connect(req, b) {
     await save(c, w, null, "Checked Stripe connection", s.email);
   });
   return Response.json(result);
+}
+// Whether a request is still as the tab it was sent from says: nothing booked, nothing paid
+// and no quote yet. The email about it can be what it was paid or accepted from.
+function stillWaits(w, b) {
+  const o = w?.data.orders.find((v) => v.id === Number(b.id));
+  return (
+    !!o?.tabKey &&
+    o.tabKey === hash(String(b.key)) &&
+    (waiting(o, clock(w).today) ||
+      (o.status === "Requested" && !o.paid && !(o.until <= Date.now())))
+  );
 }
 // What a customer may do with their card: the deposit the store asked for, or an amount for
 // the booking.
@@ -727,12 +757,21 @@ async function payOnline(req, b) {
           o.cardKey === hash(String(b.key)) &&
           !o.paid &&
           mayPay(w, o, b),
+        "This request cannot be paid here any more. It may be paid already, or its time ran out. Look for our emails about it.",
       );
     need(
       !o.awaiting,
       "The payments of this booking are being updated. Try again in a few minutes.",
       409,
     );
+    const other = !b.hold && codeGone(w.data, o),
+      { settings: s } = w.data;
+    if (other)
+      need(
+        false,
+        `Your ${words(s).booking} #${other.id} already has the code ${o.code}, which works once. Write to ${s.email || s.name} to go on with this one.`,
+        409,
+      );
     return { w, o };
   };
   let { w, o } = await begin(req, b, look);
@@ -775,7 +814,7 @@ async function ownerLink(req, b) {
       "Card holds expire about " +
       HOLD_DAYS +
       ` days after the ${our.person} authorizes them. This ${our.booking} ends on ` +
-      o.end +
+      fullDay(o.end) +
       ", so the hold may lapse before the return. Relay emails you if it does.";
   return Response.json(result);
 }
@@ -841,9 +880,19 @@ const stillWaiting = (w, o) =>
   "Relay asked Stripe to " +
   awaited(o, (v) => money(w, v)) +
   " and has no answer yet. Try again in a few minutes.";
-async function mark(c, w, o, { op, amount }, pi) {
+async function mark(c, w, o, { op, amount, reason, owed }, pi) {
   const id = token();
-  o.awaiting = { op, id, at: Date.now(), pi, amount };
+  o.awaiting = {
+    op,
+    id,
+    at: Date.now(),
+    pi,
+    amount,
+    ...(op === "capture" ? { reason } : {}),
+    // Whether the customer has to pay again what they get back, if the store said so.
+    ...(op === "refund" && owed === false ? { waive: true } : {}),
+    ...(op === "refund" && owed === true ? { owed: true } : {}),
+  };
   w.data.rev++;
   await c.query("update spaces set data=$1 where id=$2", [w.data, w.id]);
   return o.awaiting;
@@ -915,7 +964,9 @@ async function refunded(c, w, o, refund, ask, actor) {
     pending = status !== "succeeded";
   if (p) p.remaining = Math.max(0, p.remaining - amount);
   refundRow(w, o, { id, pi, amount, deposit: p?.deposit, pending });
-  if (!pending) await tell(c, w, o, "refund", amount);
+  if (asked?.waive) waive(o, o.payments.at(-1));
+  if (asked?.owed) o.payments.at(-1).owed = true;
+  if (!pending) await tell(c, w, o, "refund", amount, { again: asked?.owed });
   return pending ? "pending" : "refunded";
 }
 // So does what became of a hold. One that Relay did not let go of has lapsed. What was asked
@@ -927,7 +978,13 @@ async function decided(c, w, o, intent, asked) {
   if (about.includes(o.awaiting)) delete o.awaiting;
   if (o.authorization !== intent.id) return "";
   if (intent.status === "succeeded") {
-    await keepDeposit(c, w, o, intent.amount_received);
+    await keepDeposit(
+      c,
+      w,
+      o,
+      intent.amount_received,
+      about.find((a) => a.op === "capture")?.reason,
+    );
     return "kept";
   }
   if (about.some((a) => a.op === "release")) {
@@ -980,6 +1037,9 @@ const notDone = (c, w, o, asked, unknown) =>
 async function moveMoney(req, b) {
   const { op, amount } = b,
     whole = Number.isSafeInteger(amount) && amount > 0;
+  b.reason = String(b.reason || "")
+    .trim()
+    .slice(0, 150);
   let { s, w, o, asked } = await begin(req, b, async (c) => {
     const v = await current(c, req, b),
       { w, o } = v;
@@ -987,6 +1047,11 @@ async function moveMoney(req, b) {
     if (op !== "refund") {
       need(o.authorization, "No deposit is on hold.", 409);
       need(op !== "capture" || (whole && amount <= o.deposit));
+      need(
+        op !== "capture" || b.reason,
+        `Say what you keep the deposit for. The ${words(w.data.settings).person} reads it.`,
+        400,
+      );
       // A kept deposit can pay for missing pieces, and an open link still asks for the
       // amount from before that.
       need(
@@ -1136,7 +1201,7 @@ export async function pay(req) {
   try {
     b = await req.json();
     await guard(req, b, {
-      shop: ["balance", "online", "accept"].includes(b.op),
+      shop: ["balance", "online", "accept", "waiting"].includes(b.op),
     });
     if (b.op === "accept") return await acceptQuote(req, b);
     // The pay page (app/balance) asks what its link is for.
@@ -1144,6 +1209,11 @@ export async function pay(req) {
       return await tx(async (c) => {
         const w = await one(c, "select * from spaces where slug=$1", b.slug);
         return Response.json(linked(w, linkedOrder(w, b)));
+      });
+    if (b.op === "waiting")
+      return await tx(async (c) => {
+        const w = await one(c, "select * from spaces where slug=$1", b.slug);
+        return Response.json({ waiting: stillWaits(w, b) });
       });
     if (b.op === "connect") return await connect(req, b);
     if (b.op === "online") return await payOnline(req, b);
@@ -1228,10 +1298,11 @@ export async function webhook(req) {
         const done = o.payments?.find((p) => p.refund === v.id && !p.reversed);
         if (done?.pending && v.status === "succeeded") {
           delete done.pending;
-          await tell(c, w, o, "refund", -done.amount);
+          await tell(c, w, o, "refund", -done.amount, { again: done.owed });
         } else if (done && ["failed", "canceled"].includes(v.status)) {
           // One that succeeded can still fail later. Either way, put the money back.
           delete done.pending;
+          unwaive(o, done);
           done.reversed = true;
           ledger(w, o, {
             amount: -done.amount,

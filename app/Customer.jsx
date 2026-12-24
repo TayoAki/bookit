@@ -1,12 +1,15 @@
 import { useEffect, useState } from "react";
 import countries from "./countries.json";
 import { postal, twoCodes, typedCode } from "./areas";
-import { useWords } from "./useWords";
-function Country(props) {
+import { useSign, useWords } from "./useWords";
+// `home` is the store's own country, or "" when Relay does not know it: most of its customers
+// live there.
+function Country({ home, ...props }) {
   return (
     <label>
       Country
       <select {...props}>
+        {!home && <option value="">Not said</option>}
         {countries.map((n) => (
           <option key={n}>{n}</option>
         ))}
@@ -14,14 +17,15 @@ function Country(props) {
     </label>
   );
 }
-export function AddressBook({ person }) {
+export function AddressBook({ person, home = "" }) {
   const [list, update] = useState(person.addresses || []);
   return (
     <>
       <b>Main address</b>
       <Country
         name="country"
-        defaultValue={person.country || "United States"}
+        home={home}
+        defaultValue={person.country || home}
       />
       <div className="two">
         <label>
@@ -54,7 +58,8 @@ export function AddressBook({ person }) {
               />
             </label>
             <Country
-              value={a.country || "United States"}
+              home={home}
+              value={a.country || ""}
               onChange={(e) => change({ country: e.target.value })}
             />
             <div className="two">
@@ -93,7 +98,9 @@ export function AddressBook({ person }) {
       {list.length < 15 && (
         <button
           type="button"
-          onClick={() => update([...list, { label: "", address: "" }])}
+          onClick={() =>
+            update([...list, { label: "", address: "", country: home }])
+          }
         >
           Add address
         </button>
@@ -101,8 +108,9 @@ export function AddressBook({ person }) {
     </>
   );
 }
-export function CustomerTerms({ person }) {
+export function CustomerTerms({ person, home }) {
   const our = useWords(),
+    sign = useSign(),
     [policy, set] = useState(person.depositPolicy || "Default");
   return (
     <>
@@ -116,7 +124,7 @@ export function CustomerTerms({ person }) {
           <option>Company</option>
         </select>
       </label>
-      <AddressBook person={person} />
+      <AddressBook {...{ person, home }} />
       <details>
         <summary>{our.Person} tax and security deposit</summary>
         <label>
@@ -154,7 +162,7 @@ export function CustomerTerms({ person }) {
         ) && (
           <label>
             {policy === "Fixed amount"
-              ? `${our.Person} deposit ($)`
+              ? `${our.Person} deposit (${sign})`
               : `${our.Person} deposit (%)`}
             <input
               key={policy}
@@ -180,9 +188,11 @@ export function CustomerTerms({ person }) {
 }
 // Where a storefront order goes. When the store prices delivery by area, the postal code
 // is asked for too, and filled in from the address when it ends with one.
-export function Destination({ profile, zip, setZip }) {
-  const [address, set] = useState(profile?.address || "");
+// `typed` is what they wrote there before, and `keep` is given what they write now.
+export function Destination({ profile, typed: was, keep, zip, setZip }) {
+  const [address, set] = useState(was ?? profile?.address ?? "");
   useEffect(() => {
+    keep(address);
     const found = typedCode(address);
     if (setZip && found && found !== zip) setZip(found);
     // Only a new address changes the code; a code typed by hand stays.

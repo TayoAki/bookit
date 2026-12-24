@@ -117,8 +117,21 @@ const change = (text, { was, now }) => {
   );
 };
 const asMeant = (text) => changed.reduce(change, text);
-const today = rendered(root);
-for (const [name, text] of Object.entries(copy.written)) {
+// Lines of emails that are new or say more now, which are not compared: {line, why} in
+// wording/mail.mjs.
+const added = parts.mail.added.map((v) =>
+    RegExp("^" + pieces(v.line).join(".*?") + "$"),
+  ),
+  before = (text) =>
+    text
+      ?.split("\n")
+      .filter((line) => !added.some((v) => v.test(line)))
+      .join("\n");
+const today = Object.fromEntries(
+  Object.entries(rendered(root)).map(([k, text]) => [k, before(text)]),
+);
+for (const [name, saved] of Object.entries(copy.written)) {
+  const text = before(saved);
   if (today[name] === asMeant(text) || today[name] === text) continue;
   const a = asMeant(text).split("\n"),
     b = (today[name] ?? "").split("\n"),
@@ -135,10 +148,10 @@ for (const v of changed) {
     wrong(`A change in wording/${part}.mjs needs was, now and why:`, was || to);
     continue;
   }
-  const before =
+  const said =
     Object.values(copy.files).some((list) => list.includes(was)) ||
     Object.values(copy.written).some((text) => change(text, v) !== text);
-  if (!before)
+  if (!said)
     wrong(
       `wording/${part}.mjs has a change of a sentence that is not in the saved copy:`,
       was,

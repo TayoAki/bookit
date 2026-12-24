@@ -8,6 +8,9 @@ ALTER TABLE roles ADD CONSTRAINT roles_kind_check CHECK(kind in ('Owner','Manage
 -- A Crew sign-in tied to one crew sees only that crew's jobs. Empty: every crew's.
 ALTER TABLE roles ADD COLUMN IF NOT EXISTS crew text;
 CREATE TABLE IF NOT EXISTS sessions(token text primary key,who uuid references staff,space uuid references spaces,expires timestamptz not null default now()+interval '7 days');
+-- When somebody typed their password. Using Relay moves the end of a session, but never
+-- further than 90 days from here (server/db.mjs).
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS started timestamptz not null default now();
 CREATE TABLE IF NOT EXISTS tickets(token text primary key,email text not null,purpose text not null,space uuid references spaces,role text,details jsonb,expires timestamptz default now()+interval '1 hour');
 CREATE TABLE IF NOT EXISTS audit(id bigserial primary key,space uuid references spaces,actor text,action text,at timestamptz default now());
 CREATE TABLE IF NOT EXISTS jobs(id text primary key,space uuid references spaces,recipient text,subject text,body text,tries int default 0,due timestamptz default now(),sent timestamptz);

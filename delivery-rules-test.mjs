@@ -171,12 +171,21 @@ assert.deepEqual(waitsFor(d, four[3]), []);
 four[1].status = "Canceled";
 assert.deepEqual(waitsFor(d, four[2]), [], "one was in the store");
 assert.deepEqual(waitsFor(d, four[3]), [1]);
-// Out and back on one day, and it ends before the other comes in: it cannot wait for itself.
+// Out and back on one day: it cannot wait for itself.
 d = world([
-  order(1, { start: "2027-05-14", end: day, timed: true, toTime: "20:00" }),
-  order(2, { end: day, timed: true, fromTime: "08:00", toTime: "10:00" }),
+  order(2, { end: day }),
+  order(1, { start: "2027-05-14", end: day }),
 ]);
 d.products[0].stock = 1;
+assert.deepEqual(waitsFor(d, d.orders[0]), [1]);
+// One that ends after the other starts cannot help it. That one is short of stock.
+d = world([
+  order(1, { start: "2027-05-14", end: day, timed: true, toTime: "18:00" }),
+  order(2, { end: day, timed: true, fromTime: "16:00", toTime: "20:00" }),
+]);
+d.products[0].stock = 1;
+assert.deepEqual(waitsFor(d, d.orders[1]), []);
+d.orders[0].toTime = "16:00";
 assert.deepEqual(waitsFor(d, d.orders[1]), [1]);
 // It is planned after that collection, also when the way there passes its door.
 d = world(

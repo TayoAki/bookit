@@ -2,7 +2,17 @@
 // stands, the store's contracts for that kind of document (or its plain terms when it has
 // none), and a signature box whose position is returned so the envelope's signature field
 // lands on it. The same order and contracts give the same bytes every time (pdf-writer.mjs).
-import { addedRows, lineText, lineTotal, tax, total } from "../app/lib.js";
+import {
+  addedRows,
+  adjustment,
+  adjustText,
+  fullDay,
+  lineText,
+  lineTotal,
+  spanText,
+  tax,
+  total,
+} from "../app/lib.js";
 import { place } from "../app/areas.js";
 import { contractsFor } from "../app/contract.js";
 import { words } from "../app/words.js";
@@ -52,10 +62,7 @@ export async function agreementPdf(
       [customer.name, customer.email].filter(Boolean).join(" · "),
   );
   write(
-    "Dates: " +
-      [o.start, o.fromTime].filter(Boolean).join(" ") +
-      " to " +
-      [o.end, o.toTime].filter(Boolean).join(" "),
+    "Dates: " + spanText({ ...o, timed: !!o.fromTime }),
     10,
     ink,
     place(o) ? 4 : 12,
@@ -67,6 +74,7 @@ export async function agreementPdf(
       row(l.qty + " × " + (l.name ?? ""), money(l.qty * l.amount));
   if (o.fee) row(o.feeName || "Fee", money(o.fee));
   if (o.discount) row("Discount", "−" + money(o.discount));
+  if (adjustment(o)) row(adjustText, money(adjustment(o)));
   row("Tax", money(tax(o)));
   for (const r of addedRows(o)) row(r.text, money(r.amount));
   row("Total", money(total(o)), 12);
@@ -107,7 +115,7 @@ export async function agreementPdf(
       ? "This quote is valid for " +
           quote.days +
           " days from " +
-          (quote.from || "the date it was sent") +
+          (quote.from ? fullDay(quote.from) : "the date it was sent") +
           `. By signing, the ${our.person} accepts it and books the ${our.booking} on the terms above.`
       : `By signing, the ${our.person} agrees to the booking and terms above.`,
     10,

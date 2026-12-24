@@ -13,6 +13,7 @@ import {
   guard,
   hash,
   need,
+  needStaff,
   one,
   pool,
   session,
@@ -236,7 +237,7 @@ async function view(space, role, find = {}) {
 const staff = async (c, req) => {
   need(ready(), "This is not available here.", 404);
   const s = await session(c, req);
-  need(s, "Staff access required", 401);
+  needStaff(s);
   need(desk.includes(s.kind), "Your role cannot open this.");
   return s;
 };

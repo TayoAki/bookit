@@ -12,7 +12,7 @@ export const changed = [
   },
   {
     was: "Closed for the selected rental period.",
-    now: "Closed on these dates.",
+    now: "Closed from […], open again on […].",
     why: "“event period” and “party period” mean something else.",
   },
   ...["day", "days"].flatMap((days) =>

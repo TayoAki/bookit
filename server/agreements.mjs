@@ -9,13 +9,14 @@
 // reads the order, makes the call, then locks the row and applies the result only if the
 // agreement is still the one it started from.
 import { valid } from "./commercial.mjs";
-import { active, firstDue, total } from "../app/lib.js";
+import { active, firstDue, spanText, total } from "../app/lib.js";
 import { noLinks } from "../app/emails.js";
 import { QUOTE_DAYS } from "../app/quotes.js";
 import { words } from "../app/words.js";
 import { checkoutSession, offerLink } from "./cards.mjs";
 import {
   need,
+  needStaff,
   one,
   tx,
   pool,
@@ -94,7 +95,7 @@ async function create(w, o, delivery, kind = "agreement") {
     need(!priced.problem, priced.problem, 409);
     need(
       total(priced) === total(o) && (priced.deposit || 0) === (o.deposit || 0),
-      "Prices, tax or discounts changed since this draft was saved. Edit and save the draft, then send the quote.",
+      "Prices, tax or discounts changed since this draft was saved. Press “Edit order” and “Use today’s prices”, save the draft and send the quote.",
       409,
     );
   }
@@ -243,9 +244,7 @@ async function apply(c, w, o, env) {
         " for booking #" +
         o.id +
         " (" +
-        o.start +
-        " – " +
-        o.end +
+        spanText(o) +
         ") was " +
         word +
         (a.reason ? ": " + a.reason : "") +
@@ -363,7 +362,9 @@ export async function agreement(req) {
         409,
       );
       if (["send", "quote", "void"].includes(b.op))
-        need(w.data.rev === b.rev, "Refresh this order.", 409);
+        need(w.data.rev === b.rev, "Refresh this order.", 409, {
+          changed: true,
+        });
     }
     const before = o.agreement ? { ...o.agreement } : null;
     let a = o.agreement;
@@ -680,7 +681,8 @@ export async function download(req) {
     need(["signed", "certificate"].includes(which), "Choose a file.", 400);
     const a = await tx(async (c) => {
       const s = await session(c, req);
-      need(s && staffKinds.includes(s.kind), "Staff access required", 401);
+      needStaff(s);
+      need(staffKinds.includes(s.kind), "Staff access required", 401);
       const w = await one(c, "select * from spaces where id=$1", s.space);
       const o = w.data.orders.find((v) => String(v.id) === q.get("id"));
       // The current document, or an earlier signed one it replaced.

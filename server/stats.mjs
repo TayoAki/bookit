@@ -7,6 +7,7 @@ import {
   hash,
   hits,
   need,
+  needStaff,
   one,
   originOk,
   pool,
@@ -370,7 +371,7 @@ export async function visitorsGet(req) {
       days = [7, 30, 90].includes(asked) ? asked : 30;
     const { w, r } = await tx(async (c) => {
       const s = await session(c, req);
-      need(s, "Staff access required", 401);
+      needStaff(s);
       need(
         ["Owner", "Manager"].includes(s.kind),
         "Your role cannot open this.",

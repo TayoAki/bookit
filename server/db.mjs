@@ -62,8 +62,9 @@ export async function one(c, sql, ...args) {
 // in data and the number of its items. Never write such a store back.
 export const brief =
   "s.id,s.slug,s.plan,s.state,s.trial,s.grace,s.suspended,s.domain,s.config,s.prefs,s.emails,jsonb_build_object('settings',s.data->'settings') as data,(select count(*)::int from products p where p.space=s.id) as items";
-export function need(ok, message = "Access denied", status = 403) {
-  if (!ok) throw Object.assign(Error(message), { status });
+// `more` goes to the page with the reason.
+export function need(ok, message = "Access denied", status = 403, more) {
+  if (!ok) throw Object.assign(Error(message), { status, more });
 }
 // heartbeat rows: when the worker last ran, Resend's latest verdicts on email, and when
 // the worker last looked for files, and for addresses and emails, nothing needs any more.
@@ -102,17 +103,49 @@ export async function password(value, known) {
   }
   return salt + "." + raw.toString("hex");
 }
+// Whoever uses Relay stays signed in: for 7 days from their last visit, but no longer than 90
+// days after they typed their password. The cookie lasts as long as the longest.
+const until = "least(now()+interval '7 days',started+interval '90 days')";
+export const staffCookie = (key) =>
+  "relay=" +
+  key +
+  "; HttpOnly; Path=/; SameSite=Lax; Max-Age=" +
+  (key ? 90 * 86400 : 0) +
+  (local() ? "" : "; Secure");
 // Who is signed in, in which store and as what. `crew` is there only for a Crew login that
 // belongs to one crew: these fields are sent to the browser as they are.
 export async function session(c, r) {
   const s = await one(
     c,
-    "select s.who,s.space,f.email,r.kind,r.crew from sessions s join staff f on f.id=s.who join roles r using(space,who) join spaces w on w.id=s.space where token=$1 and expires>now() and (r.kind='Owner' or (not w.suspended and (select count(*) from roles rr where rr.space=s.space and (rr.kind='Owner' or rr.who<=s.who))<=case w.plan when 'Starter' then 2 when 'Growth' then 5 else 15 end)) for share of s,r",
+    "select s.who,s.space,f.email,r.kind,r.crew,s.expires<least(now()+interval '167 hours',s.started+interval '90 days') as stale from sessions s join staff f on f.id=s.who join roles r using(space,who) join spaces w on w.id=s.space where token=$1 and expires>now() and (r.kind='Owner' or (not w.suspended and (select count(*) from roles rr where rr.space=s.space and (rr.kind='Owner' or rr.who<=s.who))<=case w.plan when 'Starter' then 2 when 'Growth' then 5 else 15 end)) for share of s,r",
     hash(r.cookies.get("relay")?.value || ""),
   );
-  if (s && !s.crew) delete s.crew;
+  if (!s) return s;
+  // Once an hour is enough. Opening a page asks here outside a transaction, so nothing ever
+  // waits for this.
+  if (s.stale && c === pool)
+    await c.query(
+      `update sessions set expires=${until} where token=(select token from sessions where token=$1 for update skip locked)`,
+      [hash(r.cookies.get("relay").value)],
+    );
+  delete s.stale;
+  if (!s.crew) delete s.crew;
   return s;
 }
+// Other pages than the main one show this beside what was typed, which stays there.
+export const needStaff = (s) =>
+  need(
+    s,
+    "You are signed out. Sign in to Relay in another tab, then try this again.",
+    401,
+  );
+// A new cookie, and perhaps another store, for somebody who is signed in: their session goes
+// on. Both keys as hash() makes them.
+export const moveSession = (c, from, to, space = null) =>
+  c.query(
+    `update sessions set token=$2,space=coalesce($3,space),expires=${until} where token=$1`,
+    [from, to, space],
+  );
 // Whoever belongs to no business any more has nothing left to sign in to, so Relay forgets
 // their email and password. `ids` are the people who may be such.
 export async function forgetStaff(c, ids) {

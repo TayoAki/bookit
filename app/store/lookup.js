@@ -2,7 +2,6 @@ import { cache } from "react";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { brief, one, pool } from "../../server/db.mjs";
-import { valid } from "../../server/commercial.mjs";
 import { storeByHost } from "../../server/domains.mjs";
 import { hostName, ours } from "../../server/host.mjs";
 // The store a public page is for: the one whose own address the page was opened on, or the
@@ -22,7 +21,8 @@ const find = cache(async (slug) => {
 });
 export async function lookup(slug, path, query = {}) {
   const w = await find(slug);
-  if (!w || w.config.published === false || !valid(w)) notFound();
+  // One whose plan ended still says who to ask (closed in app/api/route.js).
+  if (!w || w.suspended || w.config.published === false) notFound();
   if (w.own && w.plan === "Starter")
     redirect(process.env.RELAY_ORIGIN + "/?store=" + w.slug);
   if (w.own && w.here !== w.at) {

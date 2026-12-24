@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as I from "lucide-react";
 import { comesBack, date, days, lineText, total } from "./lib";
+import { stillLines } from "./lib";
+import { shortages, shortLine } from "./ops";
 import { place } from "./areas";
 import { dayText } from "./limit";
 import {
@@ -71,7 +73,7 @@ function Waits({ d, v, place: at, order }) {
 }
 function Stop({ d, v, at, order, moving, act }) {
   const our = useWords(),
-    { money, send, busy, show, detail, who, office, viewer } = act,
+    { money, send, busy, show, detail, who, office, viewer, short } = act,
     { o, kind, done, ready, by } = v,
     c = who(o) || {},
     out = v.leg === "out",
@@ -79,6 +81,12 @@ function Stop({ d, v, at, order, moving, act }) {
     first = crews.some((x) => x.first),
     // A crew is only sent what is left to collect (app/api/crew.js).
     due = o.due ?? total(o) - o.paid,
+    // Nobody marked the delivery, and here they stand to collect it.
+    unmarked =
+      !out &&
+      o.status === "Reserved" &&
+      o.end <= date() &&
+      !order.includes("out" + o.id),
     phone = (c.phone || "").replace(/[^\d+]/g, "");
   const when = v.overdue
     ? ["Was due back " + dayText(o.end)]
@@ -129,8 +137,10 @@ function Stop({ d, v, at, order, moving, act }) {
         )}
         {!moving && (
           <p>
-            {o.lines
-              .filter((l) => out || comesBack(l))
+            {(out || done
+              ? o.lines.filter((l) => out || comesBack(l))
+              : stillLines(o)
+            )
               .map(lineText)
               .join(", ")}
           </p>
@@ -144,9 +154,23 @@ function Stop({ d, v, at, order, moving, act }) {
             {place(o)}
           </a>
         )}
+        {c.phone && <p className="printOnly">Phone: {c.phone}</p>}
         {!moving && <AnswerList list={answersOf(o, d.settings)} />}
         {!moving && o.note && <p>Note: {o.note}</p>}
         {!done && <Waits {...{ d, v, order }} place={at} />}
+        {out &&
+          !done &&
+          short(o).map((v) => (
+            <p className="danger" key={v.line.id}>
+              Not enough for this stop. {shortLine(v)}
+            </p>
+          ))}
+        {unmarked && (
+          <p className="danger">
+            Nobody marked this as delivered. If it is there, mark it delivered
+            now, then count it back in.
+          </p>
+        )}
         {v.late > 0 && !done && (
           <p className="danger">
             The crew would get here about {aboutTime(v.late, Math.ceil)} late.
@@ -231,22 +255,24 @@ function Stop({ d, v, at, order, moving, act }) {
               {due > 0 && !viewer && (
                 <button onClick={() => show("Payment", o)}>Add payment</button>
               )}
-              {!done && !viewer && o.status === (out ? "Reserved" : "Out") && (
-                <button
-                  className="primary"
-                  disabled={busy}
-                  onClick={() =>
-                    out
-                      ? send(
-                          { op: "status", id: o.id, status: "Out" },
-                          "Marked delivered",
-                        )
-                      : show("Count back in #" + o.id, o)
-                  }
-                >
-                  {out ? "Mark delivered" : "Count and collect"}
-                </button>
-              )}
+              {!done &&
+                !viewer &&
+                (unmarked || o.status === (out ? "Reserved" : "Out")) && (
+                  <button
+                    className="primary"
+                    disabled={busy}
+                    onClick={() =>
+                      show(
+                        (out || unmarked
+                          ? "Mark delivered #"
+                          : "Count back in #") + o.id,
+                        o,
+                      )
+                    }
+                  >
+                    {out || unmarked ? "Mark delivered" : "Count and collect"}
+                  </button>
+                )}
             </>
           )}
         </div>
@@ -415,8 +441,17 @@ export default function Run(props) {
     [splitting, split] = useState(false),
     crews = crewsOf(d.settings),
     { kind, crew: tie } = d.workspace,
+    // A crew is told by the server, as it does not see the other orders.
+    missing = useMemo(() => (kind === "Crew" ? [] : shortages(d)), [d]),
     act = {
       ...props,
+      short: (o) =>
+        o.short
+          ? o.short.map(({ id, have }) => ({
+              line: o.lines.find((l) => l.id === id),
+              have,
+            }))
+          : missing.filter((v) => v.o === o),
       office: ["Owner", "Manager", "Clerk"].includes(kind),
       viewer: kind === "Viewer",
     },

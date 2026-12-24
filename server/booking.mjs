@@ -5,7 +5,7 @@ import { contractKinds } from "../app/contract.js";
 import { total } from "../app/lib.js";
 import { words } from "../app/words.js";
 import { mailInvoices, sweep } from "./jobs.mjs";
-import { clock, depositDue, money, owed, send } from "./letters.mjs";
+import { clock, depositDue, money, nextStep, owed, send } from "./letters.mjs";
 import { credit } from "./results.mjs";
 import { booked as stopAsking } from "./carts.mjs";
 import { confirmText } from "./texts.mjs";
@@ -39,7 +39,11 @@ function attempt(w, o, act) {
   if (w.plan === "Starter")
     Object.defineProperty(trial, "automationsDisabled", { value: true });
   Object.defineProperty(trial, "ownContracts", { value: contractKinds(w) });
-  Object.defineProperty(trial, "today", { value: clock(w).today });
+  const { today, now } = clock(w);
+  Object.defineProperties(trial, {
+    today: { value: today },
+    now: { value: now },
+  });
   try {
     act(trial, booked);
   } catch (e) {
@@ -73,11 +77,14 @@ export async function reserve(c, w, o, extra = {}) {
     await stopAsking(c, w, d.people.find((p) => p.id === o.c)?.email);
   }
   // A payment or an accepted quote brought us here, and its own email has the pay button.
+  // Whoever has not signed yet can do both from this one.
+  const { sign, button } = nextStep(w, o);
   await send(c, w, "reserved", {
     o,
     values: { update: "Booking confirmed" },
-    lines: [owed(w, o), depositDue(w, o)],
     ...extra,
+    lines: [...(extra.lines || [owed(w, o), depositDue(w, o)]), sign],
+    button: sign ? button : extra.button,
   });
   await onReserved(c, w, d, o, { before });
   await mailInvoices(c, w, d, final);
@@ -116,7 +123,7 @@ export async function bookQuoted(c, w, o, { quoted, outdated }, extra) {
       money(w, total(priced)) +
       " and " +
       money(w, deposit) +
-      ". Save the draft and send an updated quote."
+      ". Press “Edit order” to choose which of the two it gets and reserve it there, or send an updated quote."
     );
   return reserve(c, w, o, extra);
 }

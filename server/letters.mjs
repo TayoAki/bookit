@@ -10,6 +10,7 @@ import {
   readable,
   returnable,
   asks,
+  firstDue,
   spanText,
   total,
 } from "../app/lib.js";
@@ -30,6 +31,8 @@ import {
 } from "../app/emails.js";
 import { words } from "../app/words.js";
 import { ensureContact } from "./contacts.mjs";
+import { valid } from "./commercial.mjs";
+import { signing } from "./sign.mjs";
 
 const LETTERS =
   "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
@@ -87,6 +90,23 @@ export function facts(w, o, back) {
     .filter(Boolean)
     .join("\n");
 }
+// What the customer's own emails say of a booking: also what they answered, unless it has a
+// price and is among the charges, and the total. An estimate and a quote have a line of
+// their own for that.
+export const sheet = (w, o, back) =>
+  [
+    facts(w, o, back),
+    ...(back
+      ? []
+      : answersOf(o, w.data.settings)
+          .filter((a) => a.text && !o.extras?.some((l) => l.answer === a.q))
+          .map((a) => noLinks(a.ask + " " + a.text).replace(/\s+/g, " "))),
+    !back &&
+      !["Draft", "Canceled"].includes(o.status) &&
+      "Total: " + money(w, total(o)),
+  ]
+    .filter(Boolean)
+    .join("\n");
 const where = (s, o) =>
   o.delivery
     ? place(o) && "Delivery to " + noLinks(place(o))
@@ -112,13 +132,26 @@ export function payLink(w, o, { short } = {}) {
     key
   );
 }
+// The booking deposit, while it is what holds the date.
+export const partDue = (w, first, all) =>
+  "Booking deposit due now: " +
+  money(w, first) +
+  " of " +
+  money(w, all) +
+  `. The rest is due before the ${words(w.data.settings).booking}.`;
 // What is left to pay on a booking, for emails about something else, and a button for it.
-export const owed = (w, o) =>
-  asks(o) ? "Left to pay: " + money(w, total(o) - o.paid) : "";
+// `whole` is for the days before it begins, when all of it is due.
+export function owed(w, o, whole) {
+  if (!asks(o)) return "";
+  const all = total(o) - o.paid,
+    first = whole ? all : firstDue(w.data.settings, o) || all;
+  return first < all ? partDue(w, first, all) : "Left to pay: " + money(w, all);
+}
 // The security deposit that comes on top of that, until the store has it.
 export const depositDue = (w, o) =>
   o.deposit > 0 &&
   !o.held &&
+  !o.kept &&
   "Refundable security deposit, on top of the total: " + money(w, o.deposit);
 // The link is made when the email is written, so one that is switched off makes none.
 export const payTo = (w, o, label) => {
@@ -130,18 +163,63 @@ export const payTo = (w, o, label) => {
     },
   };
 };
+// Whether customers can pay by card right now. The page of a pay link takes no money once
+// the store's trial or plan is over, so no email may send anybody there for it.
+export const takesCards = (w) => !!w.prefs.ready && valid(w);
 export const payButton = (w, o) =>
-  w.prefs.ready &&
+  takesCards(w) &&
   asks(o) &&
   total(o) - o.paid >= 50 &&
   payTo(w, o, "Pay by card");
+// The rental agreement can still be signed from a link: nobody has started one, or it is
+// open in the store. One that went out by email is reminded about in agreements.mjs.
+export const canSign = (w, o) =>
+  !!w.prefs.agreements &&
+  valid(w) &&
+  signing() &&
+  ["Requested", "Reserved"].includes(o.status) &&
+  (!o.agreement ||
+    (o.agreement.delivery === "embedded" &&
+      ["sent", "viewed"].includes(o.agreement.status)));
+// What a customer has yet to do for a booking, for emails about something else: a line about
+// the agreement (`sign`) and one button, as the page of a pay link does both.
+export function nextStep(w, o) {
+  const agreement = words(w.data.settings).booking + " agreement",
+    pay = payButton(w, o);
+  return canSign(w, o)
+    ? {
+        sign: `Your ${agreement} is not signed yet.`,
+        button: payTo(w, o, pay ? BOTH : `Read and sign the ${agreement}`),
+      }
+    : { button: pay };
+}
+const BOTH = "Sign and pay by card";
+// The buttons of a letter that waited, as its booking is now: none to pay with once nothing is
+// left to pay or the store takes no cards any more.
+export function rebutton(w, o, { body, html }) {
+  if (payButton(w, o)) return { body, html };
+  const agreement = words(w.data.settings).booking + " agreement";
+  for (const [was, now] of [
+    ["Pay by card"],
+    [BOTH, canSign(w, o) && `Read and sign the ${agreement}`],
+  ]) {
+    body = now
+      ? body?.replace(`\n\n${was}: `, `\n\n${now}: `)
+      : body?.replace(new RegExp(`\\n\\n${was}: \\S+`), "");
+    html = now
+      ? html?.replace(`>${was}</a>`, `>${now}</a>`)
+      : html?.replace(new RegExp(`\\n${BUTTON}.*>${was}</a>.*`), "");
+  }
+  return { body, html };
+}
 // Where a store's own pages are, for links that carry no key: its own address while that
 // works (domains.mjs sets and clears spaces.domain), or Relay's.
 export const own = (w) => !!w.domain && w.plan !== "Starter";
 export const home = (w) =>
   own(w) ? "https://" + w.domain : process.env.RELAY_ORIGIN;
-// Whether customers can open the store: a button that leads there is no use while it is offline.
-export const online = (w) => w.config.published !== false;
+// Whether customers can book in the store: a button that leads there is no use while it is
+// offline, or while it takes no bookings because its trial or plan is over.
+export const online = (w) => w.config.published !== false && valid(w);
 export const storeLink = (w) => home(w) + (own(w) ? "/" : "/?store=" + w.slug);
 // Opens the store with these items in the cart. `via` is the email it stands in.
 export const cartLink = (w, cart, via) => storeLink(w) + cartHash(cart, via);
@@ -220,6 +298,8 @@ export function emailValues(w, o, person = {}) {
   };
 }
 
+const BUTTON =
+  '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:4px 0 20px">';
 // One email, as text and as a page. `lines` are what this email is about (an amount, a
 // time), `list` a few points under a title, `details` replaces the booking's details, and
 // `leave` is the unsubscribe link.
@@ -246,7 +326,7 @@ export function letter(
     known = kindsFor(our)[kind],
     { subject, body } = wording || emailSetup(w, kind),
     fill = { ...emailValues(w, o, person), ...values },
-    about = (details ?? (o ? facts(w, o, back) : "")) || "",
+    about = (details ?? (o ? sheet(w, o, back) : "")) || "",
     said = lines.filter(Boolean).flatMap((v) => v.split("\n")),
     title = plain(subject, fill).replace(/\s+/g, " ").slice(0, 200),
     questions = s.email
@@ -290,7 +370,7 @@ ${emailHtml(body, fill)}
 ${note ? `<p style="margin:0 0 16px">${links(note)}</p>` : ""}
 ${said.length ? `<p style="margin:0 0 16px;font-weight:700">${rows(said)}</p>` : ""}
 ${list?.rows.length ? `<p style="margin:0 0 6px;font-weight:700">${esc(list.title)}</p><ul style="margin:0 0 18px;padding-left:22px">${list.rows.map((v) => `<li style="margin:0 0 6px">${esc(v)}</li>`).join("")}</ul>` : ""}
-${button ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:4px 0 20px"><tr><td style="background:${accent};border-radius:8px"><a href="${esc(button.url)}" style="display:inline-block;padding:13px 22px;${font}font-size:16px;font-weight:700;color:#ffffff;text-decoration:none">${esc(button.label)}</a></td></tr></table>` : ""}
+${button ? `${BUTTON}<tr><td style="background:${accent};border-radius:8px"><a href="${esc(button.url)}" style="display:inline-block;padding:13px 22px;${font}font-size:16px;font-weight:700;color:#ffffff;text-decoration:none">${esc(button.label)}</a></td></tr></table>` : ""}
 ${after ? `<p style="margin:0 0 16px;font-size:14px;color:#51607a">${links(after)}</p>` : ""}
 ${about ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px;background:#f7f9fb;border:1px solid #e3e8ee;border-radius:8px"><tr><td style="padding:14px 16px;${font}font-size:15px;line-height:1.6;color:#17202e">${rows(about.split("\n")).replace(/^(.*?)(<br>|$)/, "<strong>$1</strong>$2")}</td></tr></table>` : ""}
 </td></tr>

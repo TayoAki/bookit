@@ -8,10 +8,21 @@ import {
   cartHash,
   cartHint,
   cleanCart,
+  firstDates,
   workday,
 } from "./app/cart.js";
-import { date, dayText, restriction } from "./app/lib.js";
-import { limitView } from "./app/limit.js";
+import {
+  closure,
+  date,
+  dayText,
+  freeAt,
+  joined,
+  left,
+  nowIn,
+  openDays,
+  restriction,
+} from "./app/lib.js";
+import { limitView, nearTimes, nextOpen } from "./app/limit.js";
 import { words } from "./app/words.js";
 const day = (n) => date(n),
   item = (id, more = {}) => ({
@@ -196,8 +207,8 @@ r = ask(store(), {
 assert.deepEqual([r.lines.map((l) => l.qty), r.problem], [[6, 4], ""]);
 assert.equal(ask(store({ open: false })).problem, "Bookings are paused.");
 assert.equal(
-  ask(store({ away: true, closed: day(20), reopen: day(40) })).problem,
-  "Closed on these dates.",
+  ask(store({ closed: day(20), reopen: day(40) })).problem,
+  `Closed from ${dayText(day(20))}, open again on ${dayText(day(40))}.`,
 );
 const taken = {
   id: 9,
@@ -243,6 +254,183 @@ assert.deepEqual(workday({}, { fromTime: "09:00" }), {
   toTime: "16:00",
 });
 assert.equal(ask(store({ clock: true })).problem, "");
+
+// ---------------------------------------------------------------- Open days and hours
+// Monday, December 28, 2026, half past three in the afternoon at the store.
+{
+  const now = "2026-12-28T15:32",
+    week = [1, 2, 3, 4, 5, 6],
+    says = (s, start, end, times, at = now) =>
+      restriction(
+        s,
+        start,
+        end,
+        times ? { timed: true, fromTime: times[0], toTime: times[1] } : {},
+        at,
+      ),
+    today = (from, to, s = {}, at) =>
+      says(s, "2026-12-28", "2026-12-28", [from, to], at);
+  // The store's own clock, wherever the page is open.
+  const at = Date.parse("2026-12-28T20:32:00Z");
+  assert.equal(nowIn("America/New_York", at), now);
+  assert.equal(nowIn("Europe/Amsterdam", at), "2026-12-28T21:32");
+  // Hours of today that are over cannot be booked, and the rest of today can.
+  assert.equal(
+    today("10:00", "16:00"),
+    "It is already 3:32 PM at the store. Choose a later time.",
+  );
+  assert.equal(today("15:45", "17:00"), "");
+  assert.equal(today("10:00", "16:00", {}, "2026-12-28"), "");
+  assert.equal(says({}, "2026-12-29", "2026-12-29", ["08:00", "09:00"]), "");
+  // By the day, today is open until the store closes.
+  const hours = { opens: "08:00", closes: "18:00" };
+  assert.equal(says(hours, "2026-12-28", "2026-12-29"), "");
+  assert.equal(
+    says(hours, "2026-12-28", "2026-12-29", null, "2026-12-28T18:00"),
+    "The first day you can book is Tue, Dec 29.",
+  );
+  // A day of the week it is closed: which day, and which it is open.
+  assert.deepEqual(
+    [
+      week,
+      [1, 2, 3, 4, 5],
+      [5, 6, 0],
+      [1, 2, 4, 6, 0],
+      [3],
+      [0, 1, 2, 3, 4, 5, 6],
+      undefined,
+    ].map((week) => openDays({ week })),
+    [
+      "Mon to Sat",
+      "Mon to Fri",
+      "Fri to Sun",
+      "Mon, Tue, Thu, Sat and Sun",
+      "Wed",
+      "",
+      "",
+    ],
+  );
+  assert.equal(
+    says({ week }, "2026-12-31", "2027-01-03"),
+    "Closed on Sun, Jan 3. Open Mon to Sat.",
+  );
+  assert.equal(says({ week }, "2027-01-02", "2027-01-04"), "");
+  // Closed for a while: from when, and the first day after it that the store is open.
+  const away = { closed: "2026-12-30", reopen: "2027-01-03" };
+  assert.equal(
+    closure({ ...away, week }, "2026-12-28"),
+    "Closed from Wed, Dec 30, open again on Mon, Jan 4",
+  );
+  assert.equal(closure(away, "2027-01-03"), "");
+  // One date alone, as older stores may have, is no closure.
+  assert.equal(closure({ closed: away.closed }, "2026-12-28"), "");
+  assert.equal(closure({ reopen: away.reopen }, "2026-12-28"), "");
+  const shut = "Closed from Wed, Dec 30, open again on Sun, Jan 3.";
+  assert.equal(says(away, "2026-12-31", "2027-01-02"), shut);
+  // Nobody is there to take it back on the first closed day either.
+  assert.equal(says(away, "2026-12-29", "2026-12-30"), shut);
+  assert.equal(says(away, "2026-12-28", "2026-12-29"), "");
+  assert.equal(says(away, "2027-01-03", "2027-01-05"), "");
+  assert.equal(joined(["a", "b", "c"]), "a, b and c");
+
+  // The first dates of an empty cart are ones the store takes.
+  const first = (s, at = now) => {
+    const r = firstDates(s, at);
+    assert.equal(restriction(s, r.start, r.end, r, at), "");
+    return [r.start.slice(5), r.fromTime, r.end.slice(5), r.toTime]
+      .filter(Boolean)
+      .join(" ");
+  };
+  assert.equal(first({}), "12-28 12-29");
+  assert.equal(first({ lead: 2, minimum: 3 }), "12-30 01-02");
+  assert.equal(first({ clock: true }), "12-28 15:45 12-28 23:45");
+  assert.equal(first({ clock: true, ...hours }), "12-28 15:45 12-28 18:00");
+  assert.equal(
+    first({ clock: true, ...hours }, "2026-12-28T17:10"),
+    "12-29 10:00 12-29 16:00",
+  );
+  assert.equal(
+    first({ clock: true, ...hours }, "2026-12-28T07:10"),
+    "12-28 10:00 12-28 16:00",
+  );
+  assert.equal(first({ ...hours }, "2026-12-28T18:30"), "12-29 12-30");
+  assert.equal(first({ week }, "2027-01-02T09:00"), "01-04 01-05");
+  assert.equal(first({ ...away, week }, "2026-12-30T09:00"), "01-04 01-05");
+  // So are those of a link whose own are over.
+  const link = cartFrom("#cart=1x1", store({ week }), "2027-01-02T09:00");
+  assert.deepEqual([link.dated, link.cart.start], [false, "2027-01-04"]);
+  // And a cart somebody is written about is not one for hours that are over.
+  const late = {
+    ...cart({ timed: true, fromTime: "10:00", toTime: "16:00" }),
+    start: "2026-12-28",
+    end: "2026-12-28",
+  };
+  assert.match(bookable(store(), late, null, now).problem, /^It is already/);
+
+  // Other times and days that are offered are not over either.
+  const p = item(1, { stock: 1 }),
+    out = {
+      id: 9,
+      status: "Reserved",
+      start: "2026-12-28",
+      end: "2026-12-28",
+      timed: true,
+      fromTime: "10:00",
+      toTime: "11:00",
+      lines: [{ id: 1, qty: 1 }],
+    },
+    d = store(hours, { products: [p], orders: [out], today: "2026-12-28" }),
+    r = {
+      start: "2026-12-28",
+      end: "2026-12-28",
+      timed: true,
+      fromTime: "09:30",
+      toTime: "10:30",
+      lines: [{ id: 1, qty: 1 }],
+    };
+  assert.equal(freeAt(d, p, r, "2026-12-28T07:00"), "11:00");
+  assert.equal(freeAt(d, p, r, now), "15:45");
+  // What should be back by now is away until the store's tomorrow is over, whatever day it is
+  // where the visitor is: the store page knows the store's time and has no d.now.
+  const there = "2099-05-11T12:30",
+    [mon, tue, wed] = ["2099-05-11", "2099-05-12", "2099-05-13"],
+    held = store(hours, {
+      products: [p],
+      orders: [{ ...out, start: mon, end: mon, status: "Out", late: true }],
+    }),
+    on = (start) => ({
+      ...r,
+      start,
+      end: start,
+      fromTime: "13:00",
+      toTime: "14:00",
+    }),
+    free = (start) => left(held, p, start, start, null, on(start), there);
+  assert.deepEqual([free(mon), free(tue), free(wed)], [0, 0, 1]);
+  assert.equal(freeAt(held, p, on(mon), there), "");
+  const view = {
+      counts: "Bookings",
+      full: [],
+      closed: [],
+      // From three until half past four.
+      busy: { "2026-12-28": [[900, 990]] },
+    },
+    asked = { ...r, fromTime: "15:45", toTime: "16:15" },
+    offered = (now) =>
+      nearTimes(hours, view, asked, new Map(), now).map((v) => v.fromTime);
+  assert.deepEqual(offered("2026-12-28T07:00"), ["15:00", "16:30"]);
+  assert.deepEqual(offered(now), ["16:30"]);
+  assert.equal(
+    nextOpen(
+      { week },
+      null,
+      { ...r, start: "2027-01-02", end: "2027-01-02" },
+      new Map([[1, p]]),
+      now,
+    ).start,
+    "2027-01-04",
+  );
+}
 
 console.log(
   "Cart links hold what an email says, and only days a store would take",

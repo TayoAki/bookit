@@ -175,10 +175,10 @@ if order(oid)["status"] == "Requested":
 held(oid)
 check("a deposit is on hold", order(oid).get("authorization") and order(oid)["held"], order(oid))
 world(STRIPE, mode="lost", only="capture")
-_, code, out = owner("capture", oid, amount=8000)
+_, code, out = owner("capture", oid, amount=8000, reason="A torn panel")
 check("keeping some of it without an answer says so", code == 503 and "Stripe" in out["error"], (code, out))
 world(STRIPE)
-owner("capture", oid, amount=8000)
+owner("capture", oid, amount=8000, reason="A torn panel")
 now = order(oid)
 check("pressed again, it was kept once and Relay knows it", [v[1] for v in stripe()["captures"]] == [8000] and now.get("kept") == 8000 and not now.get("authorization") and not now.get("awaiting"), (stripe()["captures"], now))
 

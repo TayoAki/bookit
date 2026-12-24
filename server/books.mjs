@@ -153,8 +153,9 @@ export function bookOf(
           split: had || now,
           row: r,
           // Given away: later than the last payment, and the booking is still what it was.
-          // Otherwise the customer owes it again.
+          // Otherwise the customer owes it again, and also where the store said so.
           given:
+            !list[r.i]?.owed &&
             rows.indexOf(r) > rows.indexOf(came.at(-1)) &&
             (!had || had.every((n, k) => n === now[k])),
         };

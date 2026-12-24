@@ -10,6 +10,7 @@ import {
   inStock,
   isLate,
   returnable,
+  stillQty,
 } from "./lib.js";
 const at = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
 // A copy of a list with `n` entries at `i` replaced.
@@ -56,8 +57,9 @@ export const onDay = (o, leg, day, today = date()) =>
   o[leg === "out" ? "start" : "end"] === day ||
   (leg === "back" && day === today && isLate(o, today));
 // For each order that goes out on a day: the orders whose collection has to come first,
-// because it uses the same pieces. All of a day at once: the server asks for every day that
-// has a delivery, while other people wait to save.
+// because it uses the same pieces. One that ends after this one starts cannot help it: then
+// it is short of stock (shortages in ops.js). All of a day at once: the server asks for every
+// day that has a delivery, while other people wait to save.
 export function waitsOn(d, day) {
   const items = new Map(),
     after = new Map(),
@@ -65,11 +67,15 @@ export function waitsOn(d, day) {
     // Late already, so it can be fetched first thing.
     when = (x, key) =>
       x.timed && !(key === "toTime" && x.end < day) ? x[key] : "",
+    inTime = (from, o) =>
+      !when(o, "fromTime") || when(from, "toTime") <= when(o, "fromTime"),
     // Collected already today or not, the plan for the day stays the same.
     counts = (x) => active(x) || (x.status === "Returned" && x.end === day);
   for (const o of d.orders) {
     if (o.start > day || (o.end < day && !comes(o)) || !counts(o)) continue;
-    for (const { id, qty } of o.lines.filter(comesBack)) {
+    for (const l of o.lines.filter(comesBack)) {
+      const { id } = l,
+        qty = stillQty(l);
       if (!items.has(id)) items.set(id, { away: 0, back: [], out: [] });
       const item = items.get(id);
       if (o.start < day) item.away += qty;
@@ -92,12 +98,15 @@ export function waitsOn(d, day) {
       for (let i = 0; need > 0; i++) {
         if (i === pool.length) {
           // Its own pieces come back only after it has had them.
-          const next = back.findIndex(([from]) => from !== o);
+          const next = back.findIndex(
+            ([from]) => from !== o && inTime(from, o),
+          );
           if (next < 0) break;
           pool.push(...back.splice(next, 1));
         }
-        const [from, n] = pool[i],
-          used = Math.min(need, n);
+        const [from, n] = pool[i];
+        if (from && !inTime(from, o)) continue;
+        const used = Math.min(need, n);
         pool[i][1] -= used;
         need -= used;
         if (used && from?.delivery)

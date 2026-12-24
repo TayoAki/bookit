@@ -24,6 +24,14 @@
   flex-wrap: wrap;
   justify-content: space-between;
 }
+/* What the launch review says has a line of its own. */
+.bRow > [role="status"] {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
 .biz a {
   font-weight: 600;
   text-decoration: none;

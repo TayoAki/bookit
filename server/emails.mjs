@@ -3,11 +3,11 @@
 // each email has a fixed key and goes out once, inside the hours the store chose.
 import { hash } from "./db.mjs";
 import { valid } from "./commercial.mjs";
-import { signing } from "./sign.mjs";
 import { standings } from "./contacts.mjs";
 import { balanceEmail, dueLine } from "./jobs.mjs";
 import { textsDue } from "./texts.mjs";
 import {
+  canSign,
   cartLink,
   clock,
   eventDay,
@@ -16,9 +16,12 @@ import {
   money,
   opening,
   owed,
+  partDue,
   payButton,
   payLink,
+  rebutton,
   send,
+  takesCards,
   online,
   storeLink,
 } from "./letters.mjs";
@@ -30,6 +33,7 @@ import {
   date,
   firstDue,
   lineText,
+  markedLate,
   rainCheck,
   returnable,
   spanText,
@@ -124,15 +128,6 @@ export async function welcome(c, w, person) {
   });
 }
 
-// The rental agreement can still be signed from a link: nobody has started one, or it is
-// open in the store. One that went out by email is reminded about in agreements.mjs.
-const canSign = (w, o) =>
-  !!w.prefs.agreements &&
-  signing() &&
-  (!o.agreement ||
-    (o.agreement.delivery === "embedded" &&
-      ["sent", "viewed"].includes(o.agreement.status)));
-
 // Whether to remind about an unpaid hold now: `hours` before it ends, though not before
 // half of it has passed. If that moment falls outside the store's hours, it waits for them
 // to begin, or, when the hold would be over by then, goes in the last hour before they end.
@@ -164,7 +159,7 @@ function due(w, o, { today, tomorrow }, setup) {
     add = (kind, id, make) => setup(kind).on && list.push([kind, id, make]),
     our = words(w.data.settings);
   const timing = (kind) => setup(kind).timing,
-    pay = () => ({ lines: [owed(w, o)], button: payButton(w, o) });
+    pay = () => ({ lines: [owed(w, o, true)], button: payButton(w, o) });
 
   // A quote Relay emailed itself. One that went out through SignuDoc is in followUp().
   const q = o.quote;
@@ -173,7 +168,9 @@ function due(w, o, { today, tomorrow }, setup) {
     q?.status === "sent" &&
     !q.outdated &&
     q.sentAt < today &&
-    today < q.until
+    today < q.until &&
+    // Nobody can accept one, or change it, once the store's trial or plan is over.
+    valid(w)
   ) {
     const { after, before } = timing("quote"),
       which =
@@ -191,7 +188,7 @@ function due(w, o, { today, tomorrow }, setup) {
   if (o.status === "Requested" && o.until && !o.paid) {
     const now = firstDue(w.data.settings, o) || total(o);
     if (
-      w.prefs.ready &&
+      takesCards(w) &&
       now >= 50 &&
       !o.checkout &&
       !o.authorization &&
@@ -212,8 +209,9 @@ function due(w, o, { today, tomorrow }, setup) {
               .format(o.until)
               .replace(/\s/g, " ") +
             ".",
-          (now < total(o) ? "Booking deposit due now: " : "Due now: ") +
-            money(w, now),
+          now < total(o)
+            ? partDue(w, now, total(o))
+            : "Due now: " + money(w, now),
         ],
         button: { label: "Pay by card to keep it", url: payLink(w, o) },
       }));
@@ -223,7 +221,10 @@ function due(w, o, { today, tomorrow }, setup) {
     const update = o.delivery ? "Delivery tomorrow" : "Pickup tomorrow";
     add("tomorrow", key(update, today), () => ({
       values: { update },
-      lines: [o.timed && "Starts at " + clockText(o.fromTime), owed(w, o)],
+      lines: [
+        o.timed && "Starts at " + clockText(o.fromTime),
+        owed(w, o, true),
+      ],
       button: payButton(w, o),
     }));
   }
@@ -263,8 +264,15 @@ function due(w, o, { today, tomorrow }, setup) {
       back: true,
     }));
   }
-  // The store collects what it delivered, so only a pickup order can be late.
-  if (o.status === "Out" && o.end < today && !o.delivery)
+  // The store collects what it delivered, so only a pickup order can be late. A store whose
+  // trial or plan is over cannot say that it came back.
+  if (
+    o.status === "Out" &&
+    o.end < today &&
+    !o.delivery &&
+    !markedLate(o) &&
+    valid(w)
+  )
     add("overdue", key("Return overdue", today), () => ({ back: true }));
 
   if (
@@ -345,7 +353,10 @@ export function stale(m, w, o) {
         (says("/balance?store=") &&
           asks(o) &&
           says(money(w, firstDue(w.data.settings, o)))),
+      hold: () =>
+        active(o) && o.holdAsked && !o.held && says(money(w, o.deposit)),
       out: () => o.status === "Out" || !returnable(o),
+      extended: () => o.status === "Out",
       missing: () => true,
       canceled: () => o.status === "Canceled",
       lapsed: () => o.status === "Canceled",
@@ -377,22 +388,27 @@ export function stale(m, w, o) {
     ? "It could not go out on its day."
     : "The booking changed first.";
 }
-// Its text and page with what is left to pay now.
+// Its text and page with the total and what is left to pay as of now.
 export function fresh(m, w, o) {
-  const left =
-      (o.status !== "Canceled" && owed(w, o)) || "Nothing is left to pay.",
+  const left = (whole) =>
+      (o.status !== "Canceled" && owed(w, o, whole)) ||
+      "Nothing is left to pay.",
     [first] = dueLine(w, o).split(". "),
     now = (v) =>
       v
-        ?.replace(/Left to pay: [A-Z]{3} \d+\.\d\d/g, () => left)
+        ?.replace(/Left to pay: [A-Z]{3} \d+\.\d\d/g, () => left(true))
         .replace(
           /Booking deposit due now: [A-Z]{3} \d+\.\d\d of [^\n<]*/g,
-          (was) => (was.startsWith(first + ". ") ? was : left),
+          (was) => (was.startsWith(first + ". ") ? was : left()),
         )
         .replace(/Balance due: [A-Z]{3} \d+\.\d\d( \([^)<]*\))?/g, (was) =>
           m.kind === "balance" ? dueLine(w, o, true) : was,
+        )
+        .replace(
+          /Total( now)?: [A-Z]{3} \d+\.\d\d/g,
+          (_, now = "") => "Total" + now + ": " + money(w, total(o)),
         );
-  return { body: now(m.body), html: now(m.html) };
+  return rebutton(w, o, { body: now(m.body), html: now(m.html) });
 }
 
 // ---- Book again: last year's bookings whose day comes around in `weeks` weeks. The same
@@ -480,7 +496,7 @@ function bookAgain(w, o, known) {
       known.data(),
       cart,
       known.view(),
-      clock(w).today,
+      clock(w).now,
     );
   if (problem || !lines.length) return null;
   const whole =
@@ -531,7 +547,7 @@ async function unfinished(c, w, { on, timing }, known) {
       known.data(),
       cart,
       known.view(),
-      clock(w).today,
+      clock(w).now,
     );
     if (problem || !lines.length || !online(w)) continue;
     // Whoever unsubscribed, or cannot be reached, gets nothing: the tick was for one email,

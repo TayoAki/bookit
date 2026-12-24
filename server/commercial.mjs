@@ -171,6 +171,8 @@ export async function subscribe(c, w, s, b) {
       "update spaces set state=$2,plan=coalesce($3,plan),grace=case when $2='past_due' then coalesce(grace,now()+interval '7 days') end where id=$1",
       [w.id, state, b.op === "plan" ? plan : null],
     );
+    // Saved with the rest of the config (app/business/route.js).
+    w.config.planEnds = state === "canceled" ? new Date() : undefined;
     if (state === "active")
       await c.query(
         "insert into invoices(id,space,amount,status) values(gen_random_uuid()::text,$1,$2,'Simulated')",

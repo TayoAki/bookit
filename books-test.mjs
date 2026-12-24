@@ -203,6 +203,20 @@ assert.deepEqual(
   ).invoice,
   [14800, 1096, "2026-06-06", "rental 10000 taxed", "refunds 3704 taxed"],
 );
+// The same as soon as the store says that they pay it again: $40.00 of it is open.
+assert.deepEqual(
+  short(
+    look(
+      order(
+        paid(
+          ["2026-05-02", 10800],
+          ["2026-05-21", -4000, "Cash", { owed: true }],
+        ),
+      ),
+    ),
+  ).invoice,
+  [14800, 1096, "2026-06-06", "rental 10000 taxed", "refunds 3704 taxed"],
+);
 // Canceled, half kept: no sale any more. The tax in what was kept is not income.
 {
   const o = order({

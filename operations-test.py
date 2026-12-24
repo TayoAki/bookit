@@ -126,7 +126,8 @@ check("moving it checks the new lengths", code == 400, (code, body.get("error"))
 code, body = call(a, "product", id=castle["id"], name="Castle", rate=25000, stock=1, visible=True, times={"setup": 30, "clean": 4320})
 check("an item's own times can be changed while it is booked", code == 200, (code, body.get("error")))
 code, body = call(a, "product", id=castle["id"], name="Castle", rate=25000, stock=0, visible=True)
-check("its stock still cannot drop below its bookings", code == 400, (code, body))
+check("its stock only drops below its bookings once somebody says so", code == 409 and len(body["clash"]) >= 3
+      and next(p for p in get(guest, path)["products"] if p["name"] == "Castle")["stock"] == 1, (code, body))
 code, body = call(a, "blocks", name="Patch seam", product=castle["id"], start=day(1), end=day(2), qty=1)
 check("repairs can be planned during cleaning time", code == 200, (code, body.get("error")))
 
@@ -165,7 +166,7 @@ expected = f"{due.year + months // 12}-{months % 12 + 1:02d}"
 check("it can become a rain check with an expiry", code == 200 and o["status"] == "Canceled" and o["paid"] == 7500 and o["raincheck"][:7] in
       (expected, str(datetime.date.fromisoformat(expected + "-28") + datetime.timedelta(days=10))[:7]), (code, body.get("error"), o.get("raincheck")))
 mail = sql(f"select body from jobs where space='{space}' and recipient='second@example.com' and body like '%rain check%'")
-check("the customer is told the amount and the date", "USD 75.00" in mail and o["raincheck"] in mail, mail)
+check("the customer is told the amount and the date", "USD 75.00" in mail and f"{datetime.date.fromisoformat(o['raincheck']):%B %-d, %Y}" in mail and o["raincheck"] not in mail, mail)
 code, body = ask(castle, slot(40, "10:00", "12:00"), who="other@example.com", delivery=False)
 other = body["receipt"]
 code, body = call(a, "credit", id=other, **{"from": second})
@@ -213,11 +214,15 @@ code, body = ask(lift, dict(start=on(0), end=on(1)), who="early@example.com")
 check("a guest cannot book for today what is still out since yesterday", code == 400 and "unavailable" in body["error"], (code, body))
 page = [v for v in get(guest, path)["orders"] if v["end"] == on(-1)]
 check("the store page gets what it needs to show that, and no more", [set(v) for v in page] == [
-    {"start", "end", "timed", "fromTime", "toTime", "delivery", "status", "lines"}] and page[0]["status"] == "Out", page)
+    {"start", "end", "timed", "fromTime", "toTime", "delivery", "status", "late", "lines"}] and page[0]["status"] == "Out", page)
 code, body = call(a, "order", c=-1, name="Walk-in", lines=line, start=on(0), end=on(1))
 check("staff are told which order still has it", code == 400 and f"still out on order #{late}" in body["error"], (code, body))
 code, body = ask(lift, dict(start=on(1), end=on(2)), who="tomorrow@example.com", delivery=False)
-check("from tomorrow on it can be booked", code == 200, (code, body.get("error")))
+check("nor for tomorrow, when it may not be back in the morning", code == 400 and "unavailable" in body["error"], (code, body))
+code, body = call(a, "order", c=-1, name="Walk-in", lines=line, start=on(1), end=on(2))
+check("and staff hear why there too", code == 400 and f"still out on order #{late}" in body["error"], (code, body))
+code, body = ask(lift, dict(start=on(2), end=on(3)), who="tomorrow@example.com", delivery=False)
+check("from the day after tomorrow on it can be booked", code == 200, (code, body.get("error")))
 code, body = call(a, "order", c=-1, name="Walk-in", lines=line, start=on(0), end=on(1), rush=True)
 check("staff who have it back can still give it out", code == 200, (code, body.get("error")))
 call(a, "status", id=body["orders"][0]["id"], status="Canceled")
@@ -247,6 +252,135 @@ check("without money it can still be one", code == 200 and order(drew["id"])["st
 wrote = lambda who: sql(f"select count(*) from jobs where space='{space}' and recipient='{who}' and subject ilike '%cancel%'")
 call(a, "status", id=drew["id"], status="Canceled")
 check("nobody is told that a draft they never heard of is canceled", wrote("drew@example.com") == "0", wrote("drew@example.com"))
+
+# ------------------------------------------------------------------ Saving only what was changed
+code, body = settings(delivery=True, areas=json.dumps(AREAS), setupTime=60, taxRate="7.125", headline="Bounce houses", rainMonths=6, upfront="Percentage", upfrontAmount=2500,
+                      manual=True, subject0="Yours is ready", body0="Hello {name}: {link}", subject1="", body1="", subject2="", body2="", subject3="", body3="", subject4="", body4="")
+check("(settings of all kinds are saved)", code == 200 and body["mail"], (code, body.get("error")))
+kim = new()
+code, body = call(kim, "register", path, email="kim-" + email, name="Kim", password=pw, consent="on")
+known = lambda: bool(get(kim, path).get("profile"))
+check("(a customer is signed in)", code == 200 and known(), (code, body))
+before = get(a, "/api")
+code, body = call(a, "settings", only=True, headline="Castles", day3=False)
+after = get(a, "/api")
+same = {k: v for k, v in after["settings"].items() if before["settings"].get(k) != v}
+check("what somebody changed in the settings is saved, and nothing else", code == 200 and same == {"headline": "Castles", "week": [0, 1, 2, 4, 5, 6]}, (code, body.get("error"), same))
+check("nor what the emails say, or who is signed in", after["mail"] == before["mail"] and known(), after["mail"])
+code, body = call(a, "settings", only=True, name=" ")
+check("and it is still checked", code == 400 and get(a, "/api")["settings"]["name"] == "Bounce Co", (code, body))
+settings()
+code, body = call(a, "customer", name="Two Places", addressBook=json.dumps([{"label": "", "address": "1 Elm St"}]))
+check("an address without a label is refused with the reason", code == 400 and "a label and address" in body["error"], (code, body))
+
+# ------------------------------------------------------------------ Closed for a while
+gone = lambda **kw: ask(slide, dict(start=on(40), end=on(41)), who="closed@example.com", delivery=False, **kw)
+code, body = call(a, "settings", only=True, closed=on(39), reopen=on(45))
+code, body = gone()
+check("both closure dates are enough to keep the store closed on them", code == 400 and body["error"].startswith("Closed from ") and ", open again on " in body["error"], (code, body))
+code, body = call(a, "trialOrder", start=on(40), end=on(41))
+check("a test booking says so too", code == 400 and body["error"].startswith("Closed from ") and ", open again on " in body["error"], (code, body))
+for bad in (dict(reopen=""), dict(reopen=on(39)), dict(closed="", reopen=on(45)), dict(closed="soon")):
+    code, body = call(a, "settings", only=True, **bad)
+    check(f"one date is not, or two that cannot be: {bad}", code == 400 and "both dates" in body["error"], (code, body))
+sql(f"update spaces set data=jsonb_set(data,'{{settings,closed}}','\"\"') where id='{space}'")
+code, body = call(a, "settings", only=True, headline="Open")
+check("a date that was left alone in older settings keeps nobody from saving", code == 200, (code, body.get("error")))
+code, body = gone()
+check("and closes nothing", code == 200, (code, body))
+settings(closed=on(-30), reopen=on(-20))
+code, body = ask(slide, dict(start=on(50), end=on(51)), who="closed@example.com", delivery=False)
+check("a closure that is over does nothing", code == 200, (code, body))
+settings()
+
+# ------------------------------------------------------------------ Priced by the hour
+total = lambda o: int(subprocess.check_output(["node", "--input-type=module", "-e", "import {total} from './app/lib.js'; console.log(total(JSON.parse(process.argv[1])))", json.dumps(o)], text=True, stderr=subprocess.DEVNULL))
+write(a, "product", name="Saw", rate=1500, stock=5, visible=True)
+saw = lambda: next(p for p in get(a, "/api")["products"] if p["name"] == "Saw")
+line = [{"id": saw()["id"], "qty": 1}]
+write(a, "order", c=drew["c"], start=on(60), end=on(62), lines=line)
+old = get(a, "/api")["orders"][0]
+write(a, "product", **{**saw(), "basis": "Hourly"})
+shown = next(p for p in get(guest, path)["products"] if p["name"] == "Saw")
+code, body = ask(shown, dict(start=on(70), end=on(71)), delivery=False)
+check("a store that offers something by the hour asks for times", code == 400 and "start and end times" in body["error"], (code, body))
+code, body = ask(shown, dict(start=on(70), end=on(70), timed=True, fromTime="09:00", toTime="13:00"), delivery=False)
+check("and charges the hours that were chosen", code == 200 and total(order(body["receipt"])) == 6000, (code, body))
+code, body = call(a, "order", c=drew["c"], start=on(72), end=on(73), lines=line)
+check("staff cannot book it by the day either", code == 400 and body["error"].startswith("Saw is charged by the hour. Set the start and end times"), (code, body))
+code, body = call(a, "order", **{k: old[k] for k in ("id", "c", "start", "end", "lines")}, note="Gate code 5")
+check("one that was booked by the day before stays as it was", code == 200 and total(order(old["id"])) == 3000 and order(old["id"])["note"] == "Gate code 5", (code, body.get("error"), order(old["id"])))
+code, body = call(a, "trialOrder", start=on(80), end=on(81))
+check("the test booking brings times by itself", code == 200, (code, body.get("error")))
+write(a, "product", **{**saw(), "visible": False})
+code, body = ask(slide, dict(start=on(75), end=on(76)), delivery=False)
+check("with nothing by the hour in the store, days are enough again", code == 200, (code, body))
+
+# ------------------------------------------------------------------ Longer than the last tier
+tiers = [{"count": 1, "unit": "Days", "amount": 2000, "label": "1 day"}, {"count": 1, "unit": "Weeks", "amount": 8000, "label": "1 week"}]
+tiered = lambda **extra: call(a, "product", **{**saw(), "basis": "Tiered", "rate": 2000, "visible": True, "plan": {"tiers": tiers, "extra": {"count": 1, "unit": "Days", "amount": 0, **extra}}})
+code, body = tiered()
+check("tiers that end say what a longer rental costs", code == 400 and "longer than the last tier" in body["error"], (code, body))
+
+
+def cost(days):
+    made = call(a, "order", c=drew["c"], start=on(100), end=on(100 + days), lines=line)[1]["orders"][0]
+    call(a, "status", id=made["id"], status="Canceled")
+    return total(made)
+
+
+tiered(amount=1000)
+check("so that three weeks cost more than one", cost(21) == 8000 + 14 * 1000, cost(21))
+code, body = tiered(free=True)
+check("or that it is meant to cost nothing more", code == 200 and saw()["plan"]["extra"]["free"] and cost(21) == 8000, (code, body.get("error")))
+check("then the launch review leaves it alone", run("preflight")["endless"] == [])
+sql(f"update products set record=record#-'{{plan,extra,free}}' where space='{space}' and record->>'name'='Saw'")
+check("and names one that was saved before Relay asked", run("preflight")["endless"] == ["Saw"], run("preflight"))
+
+# ------------------------------------------------------------------ The trial ends
+def trial(hours):
+    sql(f"update spaces set state='trialing',trial=now()+interval '{hours} hours' where id='{space}'")
+    end = datetime.datetime.now(zoneinfo.ZoneInfo("America/New_York")) + datetime.timedelta(hours=hours)
+    return f"{end:%B} {end.day}, {end.year}"
+
+
+def told():
+    subprocess.run(["node", "server/worker.mjs", "--once"], capture_output=True, timeout=300, env={**os.environ, "RELAY_RUNTIME": "1"})
+    return sql(f"select string_agg(subject,'|' order by created) from jobs where space='{space}' and recipient='{email}' and subject like '%free trial%'").split("|")
+
+
+ends = trial(20 * 24)
+v = get(a, "/api")["workspace"]["standing"]
+check("the owner reads when the trial ends all along", v["title"] == "Your free trial ends on " + ends and not v["over"] and not v["soon"], v)
+check("and gets no email about it yet", told() == [""], told())
+week = trial(6 * 24)
+told()
+check("a week ahead there is one email", told() == ["Bounce Co · Your free trial ends on " + week], told())
+tomorrow = trial(20)
+told()
+check("and one a day ahead", told()[1:] == ["Bounce Co · Your free trial ends on " + tomorrow], told())
+ended = trial(-1)
+told()
+check("and one when it is over", told()[2:] == ["Bounce Co · Your free trial ended on " + ended], told())
+d, b = get(a, "/api"), get(a, "/business")
+check("then Relay says so, and does not call the store live", d["workspace"]["standing"]["over"] and b["standing"]["title"] == "Your free trial ended on " + ended and not b["valid"], (d["workspace"]["standing"], b["standing"]))
+code, body = call(a, "customer", name="Too Late")
+check("whoever saves something reads why it cannot be saved, and what to do", code == 402 and ended in body["error"] and "choose a plan" in body["error"], (code, body))
+r = guest.get(url + path)
+check("visitors read that the store takes no bookings, and who to ask", r.status_code == 404 and r.json()["closed"] == {"name": "Bounce Co", "email": email, "phone": ""} and "Bounce Co is not taking bookings" in r.json()["error"], r.text[:300])
+check("on a page that is there", guest.get(url + "/store?shop=" + prefix).ok and guest.get(url + "/policies?store=" + prefix).ok)
+sql(f"update spaces set config=jsonb_set(config,'{{published}}','false') where id='{space}'")
+r = guest.get(url + path)
+check("a store that is not published says nothing about itself", "closed" not in r.json() and guest.get(url + "/store?shop=" + prefix).status_code == 404, r.text[:300])
+sql(f"update spaces set config=jsonb_set(config,'{{published}}','true') where id='{space}'")
+trial(-10 * 24)
+sql(f"delete from jobs where space='{space}' and subject like '%free trial%'")
+check("a trial that was over long ago is no news", told() == [""], told())
+run("plan", plan="Growth")
+check("with a plan all of it is gone", get(a, "/api")["workspace"]["standing"] is None and guest.get(url + path).ok, get(a, "/api")["workspace"]["standing"])
+run("cancelPlan")
+check("a canceled plan says when it ended", get(a, "/business")["standing"]["title"].startswith("Your Relay plan ended on "), get(a, "/business")["standing"])
+run("plan", plan="Growth")
 
 passed = sum(results)
 print(f"{passed}/{len(results)} setup time, delivery and cancellation checks passed")

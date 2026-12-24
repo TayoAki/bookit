@@ -15,6 +15,8 @@ import {
   byCustomer,
   counted,
   customerValues,
+  itemFigures,
+  moneyByDay,
   moneyParts,
   newAndRepeat,
   period,
@@ -386,6 +388,9 @@ const paid = (o, ...rows) => ({
   assert.deepEqual(after.groups, before.groups);
   assert.equal(after.all.bookings, 1);
   assert.equal(taxReport(d, april).lines.tax, -800);
+  // The page can say where that minus comes from.
+  assert.equal(taxReport(d, april).lines.moved, -10800);
+  assert.equal(after.lines.moved, 0);
   assert.deepEqual(taxReport(d, april).outside, {
     missing: 0,
     deposits: 0,
@@ -583,6 +588,20 @@ assert.equal(
   "dana@example.com",
 );
 assert.equal(personKey({ id: 4, email: "" }), "#4");
+{
+  // Money counts on the day it came or went, also from before payments had days.
+  const d = {
+    orders: [
+      paid(base, ["2026-04-01", 10000], ["2026-04-03", -4000]),
+      { ...paid(base, ["2026-04-03", 500]), paid: 700, created: "2026-03-30" },
+    ],
+  };
+  assert.deepEqual([...moneyByDay(d)].sort(), [
+    ["2026-03-30", 200],
+    ["2026-04-01", 10000],
+    ["2026-04-03", -3500],
+  ]);
+}
 assert.equal(personKey({ id: 4, email: "", same: 2 }), "#2");
 assert.equal(
   personKey({ id: 4, email: "a@example.com", same: 2 }),
@@ -916,14 +935,15 @@ assert.deepEqual(
   ),
   [{ name: "Chair", category: "Seats", rate: 250, stock: 40 }],
 );
+// The columns may stand in any order: each is found by its name.
+assert.deepEqual(
+  read([
+    ["Email", "Tags", "Name", "Phone"],
+    ["ann@example.com", "VIP", "Ann", ""],
+  ]),
+  [{ name: "Ann", email: "ann@example.com", phone: "", tags: "VIP" }],
+);
 for (const [rows, words] of [
-  [
-    [
-      ["Email", "Name", "Phone", "Tags"],
-      ["a", "b", "c", "d"],
-    ],
-    /column names/,
-  ],
   [
     [
       ["Name", "Email", "Phone"],
@@ -943,4 +963,36 @@ for (const [rows, words] of [
 ])
   assert.throws(() => read(rows), words);
 assert.throws(() => parseCSV('Name,Email,Phone,Tags\n"Ann,,,', people), /quot/);
+// ---- What each item brought in: after discounts and what came off the price later
+{
+  const made = (more) => ({
+      id: 1,
+      c: 1,
+      start: "2027-05-01",
+      end: "2027-05-02",
+      status: "Returned",
+      tax: 10,
+      paid: 0,
+      lines: [
+        { id: 1, name: "Tent", qty: 1, rate: 10000, basis: "Rental" },
+        { id: 2, name: "Chair", qty: 10, rate: 500, basis: "Rental" },
+      ],
+      extras: [{ name: "Stairs", qty: 1, amount: 5000 }],
+      ...more,
+    }),
+    of = (o) =>
+      [...itemFigures([o])].map(([id, v]) => [id, v.orders, v.charged]);
+  assert.deepEqual(of(made()), [
+    [1, 1, 10000],
+    [2, 1, 5000],
+  ]);
+  assert.deepEqual(of(made({ discount: 3000 })), [
+    [1, 1, 8500],
+    [2, 1, 4250],
+  ]);
+  // A longer return at the old price: the days are charged, and taken off again.
+  const longer = made({ adjust: -11000 }),
+    [tent, chair] = of(longer).map((v) => v[2]);
+  assert.ok(tent < 10000 && chair < 5000, of(longer).join(" "));
+}
 console.log("figures: all assertions passed");

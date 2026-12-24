@@ -9,15 +9,18 @@ const month = (v) =>
     year: "numeric",
   });
 const inside = "Sales tax inside money kept from canceled bookings";
-const Lines = ({ rows }) => (
-  <dl>
-    {rows.filter(Boolean).map(([name, value, look]) => (
-      <div key={name} className={look}>
-        <dt>{name}</dt>
-        <dd>{value}</dd>
-      </div>
-    ))}
-  </dl>
+const Lines = ({ rows, after }) => (
+  <>
+    <dl>
+      {rows.filter(Boolean).map(([name, value, look]) => (
+        <div key={name} className={look}>
+          <dt>{name}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+    {after}
+  </>
 );
 export default function SalesTax({
   d,
@@ -215,7 +218,21 @@ export default function SalesTax({
                             // Not "-$0".
                             money(-lines.refunds || 0),
                           ],
+                          !!lines.moved && [
+                            "Canceled bookings, included above",
+                            money(lines.moved),
+                          ],
                         ]}
+                        after={
+                          !!lines.moved && (
+                            <small>
+                              Money you kept from a booking that was canceled in
+                              this period is no sale any more. It left the sales
+                              and the tax above, and stands under “Kept from
+                              canceled bookings”. That can make a line negative.
+                            </small>
+                          )
+                        }
                       />
                     ) : (
                       <>
@@ -288,9 +305,9 @@ export default function SalesTax({
                   </div>
                 </div>
                 <small>
-                  Your accountant or your state's tax office can tell you which
-                  way to count. A booking changed later can change past figures.
-                  Export the report when you file.
+                  Your accountant or your tax office can tell you which way to
+                  count. A booking changed later can change past figures. Export
+                  the report when you file.
                 </small>
               </>
             )}

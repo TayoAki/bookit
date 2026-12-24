@@ -4,6 +4,7 @@
 import { brief, one, pool } from "./db.mjs";
 import { valid, validStore } from "./commercial.mjs";
 import {
+  balanceNow,
   consentOf,
   datesOf,
   known,
@@ -52,9 +53,11 @@ export function stale(t, o, person, w, at = Date.now()) {
       ? ""
       : "The balance was paid first.";
   if (t.kind === "overdue")
-    return o.status === "Out" && o.end < now.today
-      ? ""
-      : `The ${our.things} came back first.`;
+    return o.status !== "Out"
+      ? `The ${our.things} came back first.`
+      : o.end < now.today
+        ? ""
+        : "The return changed first.";
   if (o.status !== "Reserved")
     return o.status === "Out"
       ? `The ${our.person} already had the ${our.things}.`
@@ -113,6 +116,15 @@ export async function sendOne(id, { signal } = {}) {
       if (why) return await settled(t, { state: "skipped", detail: why });
       const next = !atOnce(t) && textOpening(w);
       if (next || !valid(w)) return await hold(next);
+      // One that waited names what is left to pay now.
+      if (t.kind === "balance" && t.about && t.about !== balanceNow(w, o)) {
+        t.body = t.body.replace(t.about, () => balanceNow(w, o));
+        await pool.query("update texts set body=$2,about=$3 where id=$1", [
+          t.id,
+          t.body,
+          balanceNow(w, o),
+        ]);
+      }
     }
     try {
       ({ a, r } = await account(pool, t.space));

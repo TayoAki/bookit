@@ -6,7 +6,16 @@
 // The owner writes them. Managers, who can send agreements, can preview and print.
 import { randomUUID } from "node:crypto";
 import { valid } from "./commercial.mjs";
-import { need, one, tx, session, guard, failure, audit } from "./db.mjs";
+import {
+  need,
+  needStaff,
+  one,
+  tx,
+  session,
+  guard,
+  failure,
+  audit,
+} from "./db.mjs";
 import {
   CONTRACT_LIMITS,
   blanks,
@@ -24,10 +33,10 @@ const load = (c, id, lock = "") =>
   one(c, "select * from spaces where id=$1" + lock, id);
 async function staff(c, req) {
   const s = await session(c, req);
+  needStaff(s);
   need(
-    s && ["Owner", "Manager"].includes(s.kind),
+    ["Owner", "Manager"].includes(s.kind),
     "Only the owner or a manager can open contracts.",
-    s ? 403 : 401,
   );
   return s;
 }

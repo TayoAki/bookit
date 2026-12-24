@@ -5,24 +5,26 @@
 // wording-test.mjs fails.
 const parts = {
   store: `
-    app/AgreeTexts.jsx app/Art.jsx app/Fields.jsx app/KeepCart.jsx app/Modal.jsx
-    app/Portal.jsx app/Questions.jsx app/Quotes.jsx app/Sign.jsx app/Signup.jsx
+    app/AgreeTexts.jsx app/Art.jsx app/Coupon.jsx app/Fields.jsx app/KeepCart.jsx
+    app/Modal.jsx app/Portal.jsx app/Questions.jsx app/Quotes.jsx app/Sign.jsx app/Signup.jsx
     app/balance/page.jsx app/cart.js app/here.js app/layout.jsx app/lib.js app/limit.js
     app/phone.js app/policies/Choice.jsx app/policies/page.jsx app/pricing.js
     app/questions.js app/quotes.js app/store/lookup.js app/store/not-found.jsx
-    app/store/page.jsx app/track.js app/unsubscribe/page.jsx app/useDistance.js
+    app/store/page.jsx app/tab.js app/track.js app/unsubscribe/page.jsx app/useDistance.js
     app/useWords.js app/words.js`,
   staff: `
+    app/Between.jsx app/Pick.jsx app/draft.js app/find.js app/same.js
     app/Advanced.jsx app/Announcements.jsx app/Connections.jsx app/ContractEditor.jsx
     app/Count.jsx app/Crew.jsx app/Crews.jsx app/Customer.jsx app/Customers.jsx
     app/DnsRecord.jsx app/EmailDomain.jsx app/EmailEditor.jsx app/Emails.jsx app/Fold.jsx
     app/ItemType.jsx app/Limit.jsx app/Modules.jsx app/OnWay.jsx app/Operations.jsx
+    app/OrderLife.jsx
     app/Photos.jsx app/photos.js app/Plans.jsx app/Returns.jsx app/Run.jsx app/SalesTax.jsx app/Split.jsx
-    app/Stock.jsx app/TextHistory.jsx app/Todo.jsx app/Visitors.jsx app/Words.jsx
+    app/Paper.jsx app/Standing.jsx app/Stock.jsx app/TextHistory.jsx app/Todo.jsx app/Unsaved.jsx app/Visitors.jsx app/Words.jsx
     app/Workspace.jsx app/api/crew.js app/api/delivery.js app/areas.js app/business/route.js
     app/connections/domain.jsx app/connections/quickbooks.jsx app/connections/route.js
     app/connections/texts.jsx app/connections/visitors.jsx app/console/page.jsx app/csv.js
-    app/domain-ask/route.js app/domain-check/route.js app/editor.jsx app/figures.js
+    app/domain-ask/route.js app/domain-check/route.js app/editor.jsx app/currencies.js app/figures.js app/papers.js
     app/files/route.js app/health/route.js app/ops.js app/plans-hook/route.js
     app/quickbooks/return/route.js app/quickbooks/route.js app/recover/page.jsx
     app/recovery/route.js app/stops.js app/team/route.js app/visit/route.js
@@ -30,10 +32,10 @@ const parts = {
     server/connections.mjs server/db.mjs server/domains.mjs server/hooks.mjs server/host.mjs
     server/import.mjs server/intuit.mjs server/media.mjs server/migrate-secrets.mjs
     server/object.mjs server/places.mjs server/quickbooks-page.mjs server/quickbooks.mjs
-    server/recovery.mjs server/secrets.mjs server/sending.mjs server/shelf.mjs server/stats.mjs
+    server/recovery.mjs server/secrets.mjs server/sending.mjs server/shelf.mjs server/standing.mjs server/stats.mjs
     server/text-account.mjs server/text-card.mjs server/umami.mjs`,
   mail: `
-    app/agreement/route.js app/api/accounts.js app/api/book.js app/api/route.js
+    app/agreement/route.js app/api/accounts.js app/api/book.js app/api/route.js app/api/settings.js
     app/contract.js app/contract/route.js app/emails.js app/emails/route.js
     app/hooks/route.js app/list/route.js app/mail-hook/route.js app/pay/route.js
     app/sign-hook/route.js app/templates.js app/text-hook/route.js app/texts.js

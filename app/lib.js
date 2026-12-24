@@ -7,6 +7,20 @@ export function date(n = 0, base) {
     String(d.getDate()).padStart(2, 0),
   ].join("-");
 }
+// The date and time where somebody is, as "2026-12-28T15:32".
+export const nowIn = (zone, at = Date.now()) =>
+  new Intl.DateTimeFormat("sv-SE", {
+    timeZone: zone,
+    dateStyle: "short",
+    timeStyle: "short",
+  })
+    .format(at)
+    .replace(" ", "T");
+// "a, b and c".
+export const joined = (list) =>
+  list.length < 2
+    ? list.join("")
+    : list.slice(0, -1).join(", ") + " and " + list.at(-1);
 // "Sat, Jun 6".
 export const dayText = (day) =>
   new Date(day + "T12:00:00Z").toLocaleDateString("en-US", {
@@ -15,6 +29,24 @@ export const dayText = (day) =>
     day: "numeric",
     timeZone: "UTC",
   });
+// Any other date people read: "Dec 26, 2026", so that nobody has to guess which number is
+// the month. `v` is a day or a moment.
+export const fullDay = (v) =>
+  new Date(
+    /^\d{4}-\d\d-\d\d$/.test(v) ? v + "T12:00:00" : v,
+  ).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+export const fullTime = (v) =>
+  fullDay(v) +
+  (String(v).length === 10
+    ? ""
+    : ", " +
+      new Date(v)
+        .toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
+        .replace(/\s/g, " "));
 export const days = (a, b) =>
   Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
 export const active = (o) =>
@@ -29,6 +61,9 @@ const OWNERS = ["settings", "access", "invite", "cancelInvite"],
     "payment",
     "credit",
     "count",
+    "charge",
+    "extend",
+    "waive",
     "assign",
     "sequence",
     "distance",
@@ -39,12 +74,67 @@ export const mayDo = (role, op) =>
   role === "Owner" ||
   (role === "Manager" && !OWNERS.includes(op)) ||
   (role === "Clerk" && CLERKS.includes(op));
-// Handed over, and not back although its last day is over. `today` is the store's.
-export const isLate = (o, today = date()) =>
-  o.status === "Out" && o.end < today;
+// The day and time here, written like the store's own that the server goes by (d.now), and
+// the same for another moment.
+export const nowStamp = (at) =>
+  at
+    ? new Date(at).toLocaleDateString("sv-SE") +
+      "T" +
+      new Date(at).toTimeString().slice(0, 5)
+    : date() + "T" + new Date().toTimeString().slice(0, 5);
+// Whether the time of an order is over: from the minute it was due or, without a time, from
+// the day after. `now` is the store's clock.
+export const ended = (o, now = nowStamp()) =>
+  o.timed && clock(o.toTime) && now.length > 10
+    ? stamp(o.end, o.toTime) <= now
+    : o.end < now.slice(0, 10);
+// Handed over, and not back in time. A page of the store is only told that it is (`late`):
+// the visitor's clock may be another one.
+export const isLate = (o, now) =>
+  o.status === "Out" && (!!o.late || ended(o, now));
+// Booked, and nobody marked it as handed over on the day it was due to go out.
+export const notHanded = (o, now = nowStamp()) =>
+  o.status === "Reserved" && o.start < now.slice(0, 10);
+// How long after it was due something came back, "2 days", or "" when it was in time.
+export function lateBy(o, at) {
+  const exact = o.timed && clock(o.toTime),
+    m = exact
+      ? (Date.parse(at + "Z") - Date.parse(stamp(o.end, o.toTime) + "Z")) /
+        60000
+      : days(o.end, at.slice(0, 10)) * 1440,
+    n = (v, word) => v > 0 && v + " " + word + (v === 1 ? "" : "s");
+  if (!(m > 0)) return "";
+  return [
+    n(Math.floor(m / 1440), "day"),
+    n(Math.floor((m % 1440) / 60), "hour"),
+    m < 1440 && n(m % 60, "minute"),
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+// Somebody marked the hand-over when the order was over already (setStatus in ops.js). It may
+// well be back, so its customer is not told that it is late.
+export const markedLate = (o) =>
+  !!o.handoffs?.findLast((h) => h.status === "Out")?.late;
+// When an order went out and when it came back, as Relay was told. One that was filed away and
+// taken out again came back the first time.
+export function handedOver(o) {
+  const at = (o.handoffs || []).findLastIndex((h) => h.status === "Out");
+  return {
+    out: o.handoffs?.[at]?.at,
+    back: o.handoffs?.slice(at + 1).find((h) => h.status === "Returned")?.at,
+  };
+}
 // Services never come back, and neither does what the customer keeps, such as balloons.
 export const comesBack = (l) => !l.service && !l.keep;
 export const returnable = (o) => o.lines.some(comesBack);
+// How many pieces of a line are with the customer. An order that came back in part stays out
+// with what is still missing (l.still).
+export const stillQty = (l) => l.still ?? l.qty;
+export const stillLines = (o) =>
+  o.lines
+    .filter((l) => comesBack(l) && stillQty(l))
+    .map((l) => ({ ...l, qty: stillQty(l) }));
 // What an amount is counted in: "1 foot", "12 feet". Short forms ("ft") stay as they are.
 const plurals = { foot: "feet", person: "people", child: "children" };
 export const unitText = (n, unit) =>
@@ -84,10 +174,7 @@ export const duration = (o) =>
 export const billDays = (o) => Math.ceil(duration(o) / 1440);
 export const spanEnd = (o) =>
   o.timed && minute(o.toTime) > 0 ? date(1, o.end) : o.end;
-export function inStock(
-  p,
-  at = date() + "T" + new Date().toTimeString().slice(0, 5),
-) {
+export function inStock(p, at = nowStamp()) {
   return (p.lots || []).reduce(
     (q, l) =>
       q + ((!l.start || l.start <= at) && (!l.end || at < l.end) ? l.qty : 0),
@@ -115,32 +202,47 @@ export const shiftStamp = (at, minutes) =>
         .toISOString()
         .slice(0, 16)
     : at;
-// The stretch an item is unavailable for a rental, setup to cleaning, as stamps. What
-// did not come back on time is not in the store today either, so it counts as away until
-// the day is over, and tomorrow again if it is still out then.
-export function busy(d, p, o, today = d.today) {
-  const { before, after } = around(d, p, o),
-    until = shiftStamp(stamp(o.end, o.timed && o.toTime), after),
-    tomorrow = isLate(o, today) ? stamp(date(1, today || date())) : "";
+// The first day that can be booked while something is late: not today, and not tomorrow, when
+// it may not be back by the morning. It moves on for as long as it is out, and later days stay
+// free, or a hand-over that nobody marked would close the store.
+export const lateFree = (now) => date(2, now.slice(0, 10));
+function awayUntil(o, until, now = nowStamp()) {
+  const back = isLate(o, now) ? stamp(lateFree(now)) : "";
+  return until > back ? until : back;
+}
+// The stretch an item is unavailable for a rental, setup to cleaning, as stamps.
+export function busy(d, p, o, now = d.now) {
+  const { before, after } = around(d, p, o);
   return {
     from: shiftStamp(stamp(o.start, o.timed && o.fromTime), -before),
-    until: until > tomorrow ? until : tomorrow,
+    until: awayUntil(
+      o,
+      shiftStamp(stamp(o.end, o.timed && o.toTime), after),
+      now,
+    ),
   };
 }
-// The orders that should have brought `p` back before today and still have it.
-export const stillOut = (d, p, today = d.today) =>
-  d.orders.filter(
-    (o) =>
-      isLate(o, today) &&
-      o.lines.some((l) => l.id === p.id && comesBack(l) && !l.gone),
-  );
+// Whether the refundable deposit still stands beside the bill of an order: until the order is
+// over, and for as long as the store has it. What it kept of it is on the bill.
+export const depositStands = (o) =>
+  o.deposit > 0 &&
+  !o.kept &&
+  o.status !== "Canceled" &&
+  (!!o.held || !["Returned", "Archived"].includes(o.status));
+// The lines with which an order keeps `p` from others: what was counted back in, or handed
+// over for good, is not with it any more.
+export const holding = (o, p) =>
+  o.lines.filter((l) => l.id === p.id && !l.gone && stillQty(l));
+// The orders that should have brought `p` back by now and still have it.
+export const stillOut = (d, p, now = d.now) =>
+  d.orders.filter((o) => isLate(o, now) && holding(o, p).some(comesBack));
 // The longest setup-to-cleaning stretch of any item on an order, or null without one. A
 // late order has none: how long it keeps its items is not up to the settings.
 export function blocked(d, o) {
-  if (isLate(o, d.today)) return null;
+  if (isLate(o, d.now)) return null;
   const spans = o.lines
     .map((l) => d.products.find((p) => p.id === l.id))
-    .filter((p) => p && comesBack(p))
+    .filter((p) => p && comesBack(p) && holding(o, p).length)
     .map((p) => busy(d, p, o));
   if (!spans.length) return null;
   const from = spans.map((v) => v.from).sort()[0],
@@ -163,6 +265,9 @@ export const currencyAmount = (v, currency) =>
     currency,
     minimumFractionDigits: v % 100 ? 2 : 0,
   })).format(v / 100);
+// What stands before an amount in that currency: "$", "£" or "CA$".
+export const currencySign = (currency) =>
+  currencyAmount(0, currency).replace(/[\d\s]/g, "");
 export const clockText = (time) =>
   time
     ? new Date("2000-01-01T" + time + "Z")
@@ -174,6 +279,22 @@ export const clockText = (time) =>
         // Some versions put a narrow space before AM, which emails show as a box.
         .replace(/\s/g, " ")
     : "";
+// How long a rental is, as people count: "5 hours", "3 days 8 hours", "12 weeks".
+export function howLong(o) {
+  const all = o.timed ? duration(o) : billDays(o) * 1440;
+  return (
+    all >= 20160 && !(all % 10080)
+      ? [[all / 10080, "week"]]
+      : [
+          [Math.floor(all / 1440), "day"],
+          [Math.floor((all % 1440) / 60), "hour"],
+          [all % 60, "minute"],
+        ]
+  )
+    .filter(([n]) => n)
+    .map(([n, unit]) => n + " " + unit + (n === 1 ? "" : "s"))
+    .join(" ");
+}
 // A rental period for people: "Sat, Dec 26, 2026, 10:00 AM to 4:00 PM".
 export function spanText(o) {
   const day = (v) =>
@@ -193,16 +314,15 @@ export function spanText(o) {
 }
 // Units of `p` free for a whole rental period. `slot` is the rental being checked (its
 // times and whether it is delivered); slot.rush leaves setup, travel and cleaning out of
-// the count, and a late return too, for staff who know a tighter turnaround works. An item
-// the customer keeps is used up from the day it goes out, so it is counted against every
-// later rental too. `today` is the store's, also for what is late.
-export function left(d, p, start, end, omit, slot = {}, today = d.today) {
-  const wanted = { ...slot, start, end };
-  if (
-    stamp(start, slot.timed && slot.fromTime) >=
-    stamp(end, slot.timed && slot.toTime)
-  )
-    return 0;
+// the count, and a late return too, for staff who know a tighter turnaround works; with
+// slot.late as well, what is late still counts as away. slot.onTop is for time added to a
+// rental that is out: nothing has to be set up before it. An item the customer keeps is used
+// up from the day it goes out, so it is counted against every later rental too. `now` is the
+// store's clock, for what is late.
+export function left(d, p, start, end, omit, slot = {}, now = d.now) {
+  const wanted = { ...slot, start, end },
+    begin = stamp(start, slot.timed && slot.fromTime);
+  if (begin >= stamp(end, slot.timed && slot.toTime)) return 0;
   if (p.service) return 9999;
   const span = (o) =>
     p.keep && !o.downtime
@@ -213,10 +333,13 @@ export function left(d, p, start, end, omit, slot = {}, today = d.today) {
       : slot.rush || o.downtime
         ? {
             from: stamp(o.start, o.timed && o.fromTime),
-            until: stamp(o.end, o.timed && o.toTime),
+            until: slot.late
+              ? awayUntil(o, stamp(o.end, o.timed && o.toTime), now)
+              : stamp(o.end, o.timed && o.toTime),
           }
-        : busy(d, p, o, today);
+        : busy(d, p, o, now);
   ({ from: start, until: end } = span(wanted));
+  if (slot.onTop) start = begin;
   const events = new Map();
   function shift(t, q) {
     if (t < end) {
@@ -235,20 +358,19 @@ export function left(d, p, start, end, omit, slot = {}, today = d.today) {
     ...(d.holds || []).filter((h) => h.until > Date.now()),
     ...(d.blocks || []).map((v) => ({
       ...v,
+      end: freeFrom(v),
       id: "block" + v.id,
       status: "Reserved",
       downtime: true,
     })),
   ]) {
     if ((omit != null && o.id === omit) || !active(o)) continue;
-    for (const l of o.lines)
-      // What was handed over for good (l.gone) has already left the stock.
-      if (l.id === p.id && !l.gone) {
-        const { from, until } = span(o);
-        if (until <= start || from >= end) continue;
-        shift(from, l.qty);
-        shift(until, -l.qty);
-      }
+    for (const l of holding(o, p)) {
+      const { from, until } = span(o);
+      if (until <= start || from >= end) continue;
+      shift(from, stillQty(l));
+      shift(until, -stillQty(l));
+    }
   }
   let peak = events.get(start) || 0,
     n = peak;
@@ -256,6 +378,9 @@ export function left(d, p, start, end, omit, slot = {}, today = d.today) {
     if (t !== start) peak = Math.max(peak, (n += v));
   return p.stock - peak;
 }
+// The first day an item is back from downtime. Its last day is included (v.whole). What was
+// saved before that was so ended on the morning of its last day, and still does.
+export const freeFrom = (v) => (v.whole ? date(1, v.end) : v.end);
 import { charge } from "./pricing.js";
 export const terms = (p) => ({
   plan: p.plan || null,
@@ -267,17 +392,33 @@ export const terms = (p) => ({
   unit: p.unit || "",
   keep: !!p.keep,
 });
+// What an item of an order is charged by: the terms it was booked with, or today's when it
+// is new on the order. `was` is the order as it was saved, if it keeps its prices.
+export const asBooked = (p, was) =>
+  (was && was.lines.find((l) => l.id === p.id)) || p;
 // What a price is for: " / day", or with a unit " / foot" and " / chair / day".
 export const period = (p) =>
   (p.unit ? " / " + p.unit : "") +
   {
     Tiered: " · tiered",
-    Fixed: p.unit ? "" : p.keep ? " each" : " / order",
+    Fixed: p.unit ? "" : " each",
     Hourly: " / hour",
     Weekly: " / week",
     Free: "",
     Daily: " / day",
   }[p.basis || "Daily"];
+// Whether days alone cannot tell what `p` costs: it is charged by the hour, or it has a
+// price for a part of a day.
+export const byHour = (p) =>
+  p.basis === "Hourly" ||
+  (p.basis === "Tiered" &&
+    [...(p.plan?.tiers || []), p.plan?.extra].some(
+      (v) => v?.amount && v.unit === "Hours" && v.count % 24,
+    ));
+// Whether customers choose a start and an end time: the store wants them, or offers
+// something that needs them.
+export const asksTimes = (d) =>
+  !!d.settings.clock || d.products.some((p) => p.visible && byHour(p));
 export const units = (l, o) =>
   l.basis === "Hourly"
     ? Math.ceil(duration(o) / 60)
@@ -299,10 +440,17 @@ export const missingCharge = (o) =>
 // Money owed on top of the rental, outside discounts and tax: missing pieces, and o.kept, a
 // security deposit the owner kept (captured), which was paid the moment it was captured.
 // The part of that deposit that pays for missing pieces (o.covered) counts once.
-const added = (o) => (o.kept || 0) + missingCharge(o) - (o.covered || 0);
-// What of that charge nobody paid yet: as much as a held deposit is there to pay for.
+const broken = (o) => missingCharge(o) - (o.covered || 0),
+  added = (o) => (o.kept || 0) + broken(o) - spared(o);
+// What came off the price for good after a refund (waive below). The rest of o.adjust is what
+// an order kept of its price at another end (o.stay, carryPrice in ops.js).
+export const waived = (o) => Math.max(0, (o.stay?.by || 0) - (o.adjust || 0));
+// What of that came off the missing pieces. Money pays the rental first and them last, so it
+// goes back the other way round, and the tax, which they do not carry, stays.
+export const spared = (o) => Math.min(waived(o), broken(o));
+// What of the charge for them nobody paid yet: as much as a held deposit is there to pay for.
 export const missingDue = (o) =>
-  Math.max(0, Math.min(missingCharge(o) - (o.covered || 0), total(o) - o.paid));
+  Math.max(0, Math.min(broken(o) - spared(o), total(o) - o.paid));
 // Puts a kept deposit toward the charge for missing pieces, as far as that is unpaid.
 // Called whenever either of them changes.
 export function cover(o) {
@@ -311,11 +459,12 @@ export function cover(o) {
   o.covered += Math.max(0, Math.min(total(o) - o.paid, most - o.covered));
 }
 // What the store gave back since the last payment came in. A refund that failed later
-// changed nothing.
+// changed nothing, one that was waived lowered the price, and of one with `owed` the store
+// said that the customer pays it again.
 export const givenBack = (o) =>
   (o.payments || []).reduce(
     (n, p) =>
-      p.reversed || p.note === "Refund failed"
+      p.reversed || p.waived || p.owed || p.note === "Refund failed"
         ? n
         : p.amount > 0
           ? 0
@@ -323,13 +472,46 @@ export const givenBack = (o) =>
     0,
   );
 // Whether Relay may ask the customer for the balance by itself. A refund leaves the price as
-// it was, so what was given back is open again on every screen. But it may be a gift, or the
-// store is about to lower the price or to cancel: then only the store asks for it.
+// it was, so what was given back is open again on every screen. But unless the store said
+// that it is owed again, it may be a gift, or the store is about to lower the price or to
+// cancel: then only the store asks for it.
 export const asks = (o) => total(o) - o.paid > givenBack(o);
+// The most that can come off the price of an order: what is left to pay, without a deposit
+// that was kept.
+export const mostOff = (o) =>
+  Math.max(0, Math.min(openBalance(o), total(o) - (o.kept || 0)));
+// The customer does not have to pay again what a refund (a row of o.payments) gave back: the
+// price comes down by it, and the tax in it too. Of a kept deposit nothing is owed again
+// anyway, and neither of what was paid too much, or on an order that is off. unwaive() is for
+// a refund that failed: a lower price since then stays, if this refund was what it took.
+export function waive(o, p) {
+  const most = Math.min(-p.amount, mostOff(o));
+  if (
+    !(most > 0) ||
+    p.waived ||
+    p.reversed ||
+    (p.pi && o.payments.some((v) => v.deposit && v.pi === p.pi))
+  )
+    return;
+  delete p.owed;
+  p.waived = most;
+  o.adjust = (o.adjust || 0) - most;
+}
+export function unwaive(o, p) {
+  if (!p.waived) return;
+  o.adjust = Math.min(o.stay?.by || 0, o.adjust + p.waived);
+  delete p.waived;
+}
 // What is left to pay on a booking, or null where nothing is owed: on a draft and on a
 // canceled one.
 export const openBalance = (o) =>
   ["Draft", "Canceled"].includes(o.status) ? null : total(o) - o.paid;
+// What the store said it kept a security deposit for.
+export const keptFor = (o) =>
+  (o.payments || [])
+    .filter((p) => p.deposit && p.amount > 0 && p.reason)
+    .map((p) => p.reason)
+    .join("; ");
 // What an order comes to, line by line; the lines add up to total(o).
 export const addedRows = (o) =>
   [
@@ -338,10 +520,11 @@ export const addedRows = (o) =>
       amount: m.qty * (m.amount || 0),
     })),
     {
-      text: "Security deposit kept",
+      text: ["Security deposit kept", keptFor(o)].filter(Boolean).join(": "),
       amount: (o.kept || 0) - (o.covered || 0),
     },
   ].filter((r) => r.amount);
+export const adjustText = "Price adjustment";
 export const billRows = (o) => [
   ...o.lines.map((l) => ({ text: lineText(l), amount: lineTotal(l, o) })),
   ...[
@@ -353,6 +536,7 @@ export const billRows = (o) => [
       })),
     { text: o.feeName || "Delivery", amount: Number(o.fee || 0) },
     { text: "Discount", amount: -(o.discount || 0) },
+    { text: adjustText, amount: adjustment(o) },
     { text: "Tax", amount: tax(o) },
   ].filter((r) => r.amount),
   ...addedRows(o),
@@ -374,21 +558,38 @@ export const isDelivery = (o) =>
 // Whether a store leaves that charge out of sales tax. An order keeps the answer it was
 // priced with (o.feeExempt); without one its delivery is taxed.
 export const untaxedFee = (s, o) => s.taxDelivery === false && isDelivery(o);
-export const total = (o) => {
+// What an order costs without anything added after it was over: before tax, the tax, and what
+// o.adjust changes in the two together. That is what the store took off later (waive) or left
+// on it when the dates changed (carryPrice in ops.js). A price that was made smaller than what
+// is off it comes to nothing, and never to less.
+function priced(o) {
   const gross = subtotal(o),
     net = gross - (o.discount || 0),
     exempt = o.lines.reduce(
       (a, l) => a + (l.exempt ? lineTotal(l, o) : 0),
       o.feeExempt ? Number(o.fee || 0) : 0,
     );
-  return (
-    net +
-    Math.round((net * (gross ? 1 - exempt / gross : 0) * o.tax) / 100) +
-    added(o)
+  const tax = Math.round(
+    (net * (gross ? 1 - exempt / gross : 0) * o.tax) / 100,
   );
+  return [net, tax, Math.max((o.adjust || 0) + spared(o), -(net + tax))];
+}
+export const total = (o) => {
+  const [net, tax, adjust] = priced(o);
+  return net + tax + adjust + added(o);
 };
 // The tax on an order, as included in total().
-export const tax = (o) => total(o) - added(o) - subtotal(o) + (o.discount || 0);
+export const tax = (o) => {
+  const [net, tax, adjust] = priced(o);
+  return adjust && net + tax
+    ? tax + Math.round((adjust * tax) / (net + tax))
+    : tax;
+};
+// What is charged before tax, without missing pieces and a deposit that was kept.
+export const sales = (o) => total(o) - added(o) - tax(o);
+// What of o.adjust is not tax.
+export const adjustment = (o) =>
+  o.adjust ? sales(o) - subtotal(o) + (o.discount || 0) - spared(o) : 0;
 // What a rain check would be worth: what is paid, without a security deposit the store kept.
 export const savable = (o) => Math.max(0, o.paid - (o.kept || 0));
 // What the store asked Stripe to do with the money of an order while there is no answer yet
@@ -413,9 +614,9 @@ export function afterCancel(o, money, today) {
       kept > 0 && "Kept " + money(kept),
       o.raincheck &&
         (left
-          ? "Rain check " + money(left) + " until " + o.raincheck
+          ? "Rain check " + money(left) + " until " + fullDay(o.raincheck)
           : savable(o)
-            ? "Rain check expired " + o.raincheck
+            ? "Rain check expired " + fullDay(o.raincheck)
             : o.payments?.some((p) => /^Moved to #/.test(p.method)) &&
               "Rain check used"),
     ]
@@ -423,6 +624,13 @@ export function afterCancel(o, money, today) {
       .join(" · ") || "Nothing paid"
   );
 }
+// How money changes hands outside Relay.
+export const methods = [
+  "Cash",
+  "Check",
+  "Bank transfer",
+  "External card terminal",
+];
 // What a new booking pays to hold its date (the "booking deposit", which counts toward
 // the total, unlike the refundable security deposit). Card payments need at least 50
 // cents, so a part that would leave less than that on either side becomes the full amount.
@@ -482,12 +690,45 @@ export function deposit(s, o, products, customer) {
     ? Math.round((base * s.amount) / 10000)
     : base;
 }
-// `today` is the store's own date where the server asks: in the evening in America it is
-// already tomorrow on the server's clock.
-export function restriction(s, start, end, slot = {}, today = date()) {
-  const r = { ...slot, start, end };
+const NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+  opensOn = (s, day) =>
+    !s.week || s.week.includes(new Date(day + "T12:00:00").getDay());
+// The days of the week a store is open, "Mon to Fri and Sun", or "" when it is on all of them.
+export function openDays(s) {
+  if (!s.week || s.week.length > 6) return "";
+  const runs = [];
+  for (const n of [1, 2, 3, 4, 5, 6, 0].filter((n) => s.week.includes(n)))
+    if (runs.length && (runs.at(-1).at(-1) + 1) % 7 === n) runs.at(-1).push(n);
+    else runs.push([n]);
+  return joined(
+    runs.flatMap((r) =>
+      r.length > 2
+        ? NAMES[r[0]] + " to " + NAMES[r.at(-1)]
+        : r.map((n) => NAMES[n]),
+    ),
+  );
+}
+// A store is closed from one day until it opens again. A single date from before says nothing.
+const closes = (s) => !!s.closed && s.closed < s.reopen;
+// A closure that is not over yet, in words, or "". The store opens again on a day of the week
+// it is open.
+export function closure(s, today = date()) {
+  if (!closes(s) || s.reopen <= today) return "";
+  let back = s.reopen;
+  for (let n = 0; n < 7 && !opensOn(s, back); n++) back = date(1, back);
+  return (
+    "Closed from " + dayText(s.closed) + ", open again on " + dayText(back)
+  );
+}
+// Why a store does not take these dates, or "". `now` is its own date where the server asks:
+// in the evening in America it is already tomorrow on the server's clock. With the time too
+// (nowIn), today's hours that are over cannot be booked.
+export function restriction(s, start, end, slot = {}, now = date()) {
+  const r = { ...slot, start, end },
+    [today, time = ""] = now.split("T");
   if (!start || !end || !(duration(r) > 0)) return "Choose valid dates.";
-  const first = date(s.lead || 0, today);
+  const over = !!s.closes && time >= s.closes,
+    first = date(Math.max(s.lead || 0, over ? 1 : 0), today);
   if (start < first)
     return "The first day you can book is " + dayText(first) + ".";
   if (billDays(r) < (s.minimum || 1))
@@ -499,19 +740,28 @@ export function restriction(s, start, end, slot = {}, today = date()) {
     [slot.fromTime, slot.toTime].some((v) => v < s.opens || v > s.closes)
   )
     return `Choose times between ${clockText(s.opens)} and ${clockText(s.closes)}.`;
-  if (s.away && start < s.reopen && spanEnd(r) > s.closed)
-    return "Closed on these dates.";
-  if (
-    s.week &&
-    [start, end].some(
-      (a) => !s.week.includes(new Date(a + "T12:00:00").getDay()),
-    )
-  )
-    return "Choose an open pickup and return day.";
+  const closed = closure(s, today);
+  if (closed && start < s.reopen && end >= s.closed) return closed + ".";
+  const shut = [start, end].find((day) => !opensOn(s, day));
+  if (shut) return `Closed on ${dayText(shut)}. Open ${openDays(s)}.`;
+  // Last, so that its time is the only thing left to change.
+  if (slot.timed && start + "T" + slot.fromTime < now)
+    return `It is already ${clockText(time)} at the store. Choose a later time.`;
   return "";
 }
+// Whether nobody is there that day: it is in the store's closure, or a day it never opens.
+export const closedOn = (s, day) =>
+  (closes(s) && day >= s.closed && day < s.reopen) || !opensOn(s, day);
+// Why nobody is there to take something back then, in words for the store, or "".
+export const shutAt = (s, day, time) =>
+  closedOn(s, day)
+    ? `You are closed on ${dayText(day)}.`
+    : time && s.opens && s.closes && (time < s.opens || time > s.closes)
+      ? `You are open from ${clockText(s.opens)} to ${clockText(s.closes)}.`
+      : "";
 // The next start that day, in steps of 15 minutes, from which `p` is free for as long as
-// `r` lasts, or "" when there is none. `open` keeps to the store's days and hours.
+// `r` lasts, or "" when there is none. `open`, the store's date and time, keeps to its days
+// and hours.
 export function freeAt(d, p, r, open) {
   if (!r.timed || p.keep || !r.start || !(duration(r) > 0)) return "";
   // Buffers reach 30 days at most, so older and later orders cannot matter.
@@ -541,8 +791,9 @@ export function freeAt(d, p, r, open) {
         fromTime: from.slice(11),
         toTime: to.slice(11),
       };
-    if (open && restriction(d.settings, slot.start, slot.end, slot)) continue;
-    if (left(small, p, slot.start, slot.end, r.id, slot, d.today) > 0)
+    if (open && restriction(d.settings, slot.start, slot.end, slot, open))
+      continue;
+    if (left(small, p, slot.start, slot.end, r.id, slot, d.now || open) > 0)
       return slot.fromTime;
   }
   return "";

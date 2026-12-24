@@ -216,7 +216,7 @@ owner("coupons", name="TENOFF", kind="Percentage", value=1000, minimum=9000, sco
 coupon = lambda zip: call(guest, "estimate", path, lines=[dict(next(p for p in shop()["products"] if p["name"] == "Arch"), qty=1)], start=day(80), end=day(81),
                           delivery=True, zip=zip, email="guest@example.com", code="TENOFF")
 check("a coupon's minimum counts the delivery by distance", coupon("33602") == (200, {"discount": 500}), coupon("33602"))
-refused("and is not reached nearby", "Minimum spend not reached", coupon("33701"))
+refused("and is not reached nearby", "TENOFF needs at least $90 before tax.", coupon("33701"))
 write(a, "trialOrder", start=day(3), end=day(4))
 check("the rehearsal order works with a price by distance", not run("preflight")["preflight"])
 

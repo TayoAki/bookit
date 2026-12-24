@@ -1,17 +1,19 @@
 // A phone field and, once there is a number in it, the box to agree to texts about bookings.
 // `texts` is what stands beside the box: nothing when the store sends none. `mine` is what
 // somebody signed in said before about the number in `value`, with the store's own number as
-// `start` once they said yes. Never ticked beforehand.
+// `start` once they said yes. Never ticked beforehand. `typed` is a number they typed in this
+// form before.
 import { Fragment, useId, useState } from "react";
 export default function PhoneAndTexts({
   value,
+  typed,
   texts,
   mine,
   slug,
   booking,
   ...input
 }) {
-  const [phone, set] = useState(value || ""),
+  const [phone, set] = useState(typed || value || ""),
     id = useId(),
     same = phone.trim() === (value || "").trim(),
     stopped = same && mine?.stopped,

@@ -2,8 +2,17 @@ import { useState } from "react";
 import * as I from "lucide-react";
 import { unitText } from "./lib";
 // How many of something: typed, or stepped with − and +. A typed amount above `max` becomes
-// `max`. 0 only counts once the field is left, because in a cart it takes the item away.
-export default function Count({ name, label, unit, value, max = 9999, set }) {
+// `max`, and why (`there` are only so many) is said until the amount or `max` changes. 0 only
+// counts once the field is left, because in a cart it takes the item away.
+export default function Count({
+  name,
+  label,
+  unit,
+  value,
+  max = 9999,
+  there = "available",
+  set,
+}) {
   const [text, type] = useState(null), // what is being typed, or null
     [capped, cap] = useState(false);
   function typed(v) {
@@ -37,7 +46,6 @@ export default function Count({ name, label, unit, value, max = 9999, set }) {
         onBlur={() => {
           if (text && !Number(text)) set(0);
           type(null);
-          cap(false);
         }}
         onKeyDown={(e) => {
           // Enter finishes the number. It does not send the form around it.
@@ -55,7 +63,11 @@ export default function Count({ name, label, unit, value, max = 9999, set }) {
       >
         <I.Plus />
       </button>
-      {capped && <small role="status">Only {max} available</small>}
+      {capped && value === max && (
+        <small role="status">
+          Only {max} {there}
+        </small>
+      )}
     </div>
   );
 }

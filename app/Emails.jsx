@@ -526,8 +526,8 @@ function Automatic({ v, act, busy, write, go, d, money }) {
         <small>
           An offer is an email that asks for business. Offers start switched
           off, carry an unsubscribe link, and nobody gets more than one a week
-          from you. The unfinished booking email is the exception, because they
-          asked for it.
+          from you. The Welcome email and the unfinished booking email are the
+          exceptions, because they asked for them.
           {v.stop && " " + v.stop} Payment links and invoices always go out. The
           sign-in and password emails for {our.people} are under Settings.
         </small>

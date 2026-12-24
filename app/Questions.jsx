@@ -13,7 +13,8 @@ import {
   questionsOf,
   readAnswers,
 } from "./questions";
-import { useWords } from "./useWords";
+import { useNewer } from "./Unsaved";
+import { useSign, useWords } from "./useWords";
 
 const newId = () => crypto.randomUUID().slice(0, 8);
 const dollars = (charge) => (charge ? String(charge.amount / 100) : "");
@@ -55,35 +56,13 @@ const sent = (q) => {
   };
 };
 
-// The same whatever the order of the fields, and whether a number was typed or saved.
-const alike = (v) =>
-  JSON.stringify(v ?? null, (k, x) =>
-    typeof x === "number"
-      ? String(x)
-      : x && typeof x === "object" && !Array.isArray(x)
-        ? Object.fromEntries(Object.entries(x).sort())
-        : x,
-  );
-// Settings saved from somewhere else while this form is open: it shows them, unless
-// something was typed here. Otherwise saving anything on the page would put the old ones back.
-export function useNewer(saved, value, load, set) {
-  const at = alike(saved),
-    seen = useRef({ at, value: alike(value) });
-  useEffect(() => {
-    if (seen.current.at === at) return;
-    const untouched = alike(value) === seen.current.value,
-      next = load();
-    seen.current = { at, value: alike(next) };
-    if (untouched) set(next);
-  }, [at]);
-}
-
 export function QuestionSettings({ s, products }) {
   const load = () => questionsOf(s).map(typed),
     [rows, set] = useState(load),
     [fresh, start] = useState(""),
     add = useRef(),
-    our = useWords();
+    our = useWords(),
+    sign = useSign();
   useNewer(questionsOf(s), rows, load, set);
   const change = (id, more) =>
       set(rows.map((q) => (q.id === id ? { ...q, ...more } : q))),
@@ -204,7 +183,7 @@ export function QuestionSettings({ s, products }) {
                       }
                     />
                   </label>
-                  {amount("Extra charge ($)", c.amount, (v) =>
+                  {amount(`Extra charge (${sign})`, c.amount, (v) =>
                     choice(q, c.id, { amount: v }),
                   )}
                   <button
@@ -236,8 +215,8 @@ export function QuestionSettings({ s, products }) {
           {["Yes or no", "Number"].includes(q.kind) &&
             amount(
               q.kind === "Number"
-                ? "Extra charge for each one ($)"
-                : "Extra charge for Yes ($)",
+                ? `Extra charge for each one (${sign})`
+                : `Extra charge for Yes (${sign})`,
               q.amount,
               (v) => change(q.id, { amount: v }),
             )}
@@ -460,6 +439,7 @@ export function staffAnswers(s, x) {
 // The same questions on an order staff make or change: none has to be answered, and each
 // charge can be changed for this order.
 export function StaffAnswers({ s, x, patch, money, products }) {
+  const sign = useSign();
   const asked = questionsOf(s).filter(
       (q) => q.kind !== "Photo" && applies(q, x),
     ),
@@ -479,7 +459,7 @@ export function StaffAnswers({ s, x, patch, money, products }) {
     )[0];
     return (
       <label className="answerCharge">
-        Charge ($)
+        Charge ({sign})
         <input
           key={a.value}
           type="number"

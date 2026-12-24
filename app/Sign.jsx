@@ -7,6 +7,11 @@ import { useWords } from "./useWords";
 // SignuDoc only lets a page on Relay's address frame it, so a store that is itself shown
 // inside another site emails it instead. On a store's own domain Relay does that by itself
 // (agreements.mjs).
+// Paying by card leads away from the store and back. What a guest still has to sign is
+// remembered in this browser tab until they did.
+const kept = (slug) => "sign-" + slug;
+export const unsigned = (slug) =>
+  JSON.parse(sessionStorage.getItem(kept(slug)) || "null");
 export default function SignAgreement({ sign }) {
   const our = useWords(),
     sentence = `Sign the ${our.booking} agreement`;
@@ -24,6 +29,9 @@ export default function SignAgreement({ sign }) {
     return result;
   };
   useEffect(() => {
+    sessionStorage.setItem(kept(sign.slug), JSON.stringify(sign));
+  }, []);
+  useEffect(() => {
     if (!url) return;
     const from = new URL(url).origin;
     const listen = async (event) => {
@@ -37,6 +45,7 @@ export default function SignAgreement({ sign }) {
           if (i) await new Promise((done) => setTimeout(done, 1500));
           r = await post("signed").catch(() => ({}));
         }
+        sessionStorage.removeItem(kept(sign.slug));
         finish(
           r.status === "signed"
             ? "Agreement signed. A copy is on its way by email."
@@ -44,6 +53,7 @@ export default function SignAgreement({ sign }) {
         );
       } else if (type === "signudoc:declined") {
         show("");
+        sessionStorage.removeItem(kept(sign.slug));
         finish("You declined the agreement. The store will be in touch.");
       } else if (type === "signudoc:error") {
         show("");

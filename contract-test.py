@@ -200,7 +200,7 @@ code, r = call("preview", kind="agreement", order=firm, body=doc(para("A\u2003la
 check("spaces pasted from a word processor print as spaces",
       "A late fee of 30 % a day now" in words(base64.b64decode(r["pdf"])).replace("\u00a0", " ") and not any("“?”" in n for n in r["notes"]), r["notes"])
 # The store's own day, which is not always the one of a server on UTC.
-stamp = str(datetime.datetime.now(ZoneInfo("America/New_York")).date())
+stamp = f"{datetime.datetime.now(ZoneInfo('America/New_York')):%b %-d, %Y}"
 check("a quote printed for signing on paper names its date; a preview of the one sent does not",
       f"14 days from {stamp}" in printed(draft, "quote") and "from the date it was sent" in sheet(para("x"), kind="quote"))
 

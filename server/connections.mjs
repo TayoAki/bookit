@@ -7,6 +7,7 @@ import {
   guard,
   hits,
   need,
+  needStaff,
   one,
   session,
   tx,
@@ -157,7 +158,7 @@ export async function attention(c, space, role) {
 
 const staff = async (c, req) => {
   const s = await session(c, req);
-  need(s, "Staff access required", 401);
+  needStaff(s);
   need(desk.includes(s.kind), "Your role cannot open this.");
   return s;
 };

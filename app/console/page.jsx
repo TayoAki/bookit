@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   CheckCircle2,
@@ -14,8 +14,10 @@ import {
 } from "lucide-react";
 import "./console.css";
 import { cash } from "../areas";
-import { clockText } from "../lib";
+import { clockText, fullDay, fullTime } from "../lib";
+import { currencies, currencyIn } from "../currencies";
 import { LIBRARY, shrink, upload } from "../photos";
+import { mayLeave, useAsking } from "../Unsaved";
 const title = [
   "Setup",
   "Storefront",
@@ -35,12 +37,12 @@ const money = (n) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(
     n / 100,
   );
-function Field({ label, k, value, opts, area, ...rest }) {
+function Field({ label, k, value, opts, area, note, ...rest }) {
   return (
     <label>
       {label}
       {opts ? (
-        <select name={k} defaultValue={value}>
+        <select name={k} defaultValue={value} {...rest}>
           {opts.map((x) => (
             <option key={x}>{x}</option>
           ))}
@@ -50,7 +52,46 @@ function Field({ label, k, value, opts, area, ...rest }) {
       ) : (
         <input name={k} defaultValue={value} {...rest} />
       )}
+      {note && <small>{note}</small>}
     </label>
+  );
+}
+// Where a store is suggests its currency until the profile was saved once. The currency can
+// change for as long as nothing has a price in it.
+function ZoneAndMoney({ d }) {
+  const [zone, move] = useState(
+      d.zone || Intl.DateTimeFormat().resolvedOptions().timeZone,
+    ),
+    [money, pick] = useState(
+      d.config.setup || d.count || d.orders ? d.settings.currency || "USD" : "",
+    );
+  return (
+    <>
+      <Field
+        k="zone"
+        label="Time zone"
+        opts={Intl.supportedValuesOf("timeZone")}
+        value={zone}
+        onChange={(e) => move(e.target.value)}
+      />
+      <Field
+        // Another zone starts it again, with what was chosen by hand if anything was.
+        key={currencyIn(zone)}
+        k="currency"
+        label="Rental currency"
+        opts={currencies}
+        value={money || currencyIn(zone)}
+        disabled={!!(d.count || d.orders)}
+        onChange={(e) => pick(e.target.value)}
+        note={
+          d.orders
+            ? "This cannot change any more, because you have orders in it."
+            : d.count
+              ? "This cannot change while you have items, because their prices are in it. To change it, delete the items first."
+              : "You can change this until you add your first item. After that it is fixed."
+        }
+      />
+    </>
   );
 }
 export default function Console() {
@@ -60,6 +101,10 @@ export default function Console() {
     [busy, wait] = useState(false),
     [images, img] = useState({}),
     [step, select] = useState(0);
+  // What was typed in the profile or the storefront and not saved.
+  const typed = useRef({}),
+    edits = useRef({ changed: () => typed.current });
+  useAsking(edits);
   async function act(op, args = {}) {
     wait(true);
     msg("");
@@ -96,6 +141,7 @@ export default function Console() {
         return;
       }
       set(v);
+      if (typed.current[op]) typed.current = {};
       if (!op) {
         const n = title.indexOf(decodeURIComponent(location.hash.slice(1)));
         show(
@@ -115,7 +161,9 @@ export default function Console() {
           op === "prepare"
             ? "Scan the QR code and confirm within ten minutes."
             : op === "preflight"
-              ? "Launch review complete"
+              ? v.preflight.length
+                ? ""
+                : "Launch review complete"
               : op === "revokeOthers"
                 ? "Other sessions signed out"
                 : "Saved",
@@ -148,6 +196,9 @@ export default function Console() {
   const form = (op, children, label, extra = {}) => (
     <form
       key={op}
+      onChange={() => {
+        if (["business", "site"].includes(op)) typed.current = { [op]: true };
+      }}
       onSubmit={(e) => {
         e.preventDefault();
         act(op, {
@@ -175,7 +226,14 @@ export default function Console() {
       </button>
     </form>
   );
+  // False when somebody rather saves first what they typed.
+  const left = () => {
+    if (!mayLeave(edits.current)) return false;
+    typed.current = {};
+    return true;
+  };
   const go = (i) => {
+    if (i !== tab && !left()) return;
     if (d.codes || d.qr || d.handoff)
       set({
         ...d,
@@ -194,12 +252,27 @@ export default function Console() {
     </button>
   );
   const move = (i) => {
+    if (i !== step && !left()) return;
     localStorage.setItem("setup-" + d.space, String(i));
     select(i);
     if (innerWidth < 741)
       requestAnimationFrame(() =>
         document.getElementById("step")?.scrollIntoView({ behavior: "smooth" }),
       );
+  };
+  // Where to do what the launch review misses. The rest is under Subscription.
+  const finish = (name) => {
+    const at = {
+      "Business profile": 0,
+      "Operating days": 1,
+      "Listed product": 2,
+      "Payment method": 3,
+      "Storefront draft": 4,
+      "Test booking": 5,
+    }[name];
+    if (at === undefined) return go(2);
+    go(0);
+    move(at);
   };
   const steps = [
     "Business profile",
@@ -217,7 +290,7 @@ export default function Console() {
     d.connected || c.offline,
     c.draft,
     c.test,
-    c.published,
+    c.published && d.valid,
   ];
   const security = (
     <>
@@ -290,8 +363,8 @@ export default function Console() {
       />
       {c.test && (
         <p>
-          {c.test.item} · {cash(s, c.test.rate)} · {c.test.start} to{" "}
-          {c.test.end}
+          {c.test.item} · {cash(s, c.test.rate)} · {fullDay(c.test.start)} to{" "}
+          {fullDay(c.test.end)}
           {c.test.parts?.length > 1 && (
             <small>
               {c.test.parts
@@ -309,9 +382,11 @@ export default function Console() {
   const launch = (
     <>
       <p>
-        {c.published
-          ? "The saved design is live on this server."
-          : "Preview is read only. Check your setup before opening for bookings."}
+        {d.standing?.over
+          ? d.standing.title + ". " + d.standing.text
+          : c.published
+            ? "The saved design is live on this server."
+            : "Preview is read only. Check your setup before opening for bookings."}
       </p>
       <div className="bRow">
         <a href={link + "&preview"} target="_blank">
@@ -319,14 +394,26 @@ export default function Console() {
         </a>
         {btn("preflight", "Check launch readiness")}
         {d.preflight && (
-          <p role="status">
+          <div role="status">
             {d.preflight.length
-              ? "Still needed · " + d.preflight.join(", ")
+              ? "Still needed. Press one to go there:"
               : "All checks passed. " +
                 (c.published
                   ? "No changes made."
                   : "Your store is still private.")}
-          </p>
+            {d.preflight.map((name) => (
+              <button key={name} onClick={() => finish(name)}>
+                {name}
+              </button>
+            ))}
+            {d.endless.length > 0 && (
+              <p>
+                Look at the price of {d.endless.join(", ")}: longer than the
+                last tier costs nothing more. <a href="/#Inventory">Open</a> it
+                and say what it costs, or tick that this is right.
+              </p>
+            )}
+          </div>
         )}
         {d.preflight?.length === 0 &&
           form(
@@ -345,7 +432,7 @@ export default function Console() {
             c.published ? "Publish saved changes" : "Publish saved design",
             { rev: d.rev, version: d.version },
           )}
-        {c.published && (
+        {c.published && d.valid && (
           <a href={"/store?shop=" + d.slug} target="_blank" rel="noreferrer">
             Open live store ↗
           </a>
@@ -463,15 +550,20 @@ export default function Console() {
           ]}
           value={c.industry}
         />
-        <Field k="address" label="Address" value={c.address} />
-        <Field k="country" label="Country" value={c.country} />
-        <Field k="phone" label="Business phone" value={c.phone} />
         <Field
-          k="zone"
-          label="Time zone"
-          opts={Intl.supportedValuesOf("timeZone")}
-          value={d.zone || Intl.DateTimeFormat().resolvedOptions().timeZone}
+          k="address"
+          label="Address"
+          value={c.address}
+          note="Printed on your invoices and packing slips."
         />
+        <Field k="country" label="Country" value={c.country} />
+        <Field
+          k="phone"
+          label="Business phone"
+          value={c.phone}
+          note="Printed there too. If your plan ends, visitors of your store read it and your email."
+        />
+        <ZoneAndMoney d={d} />
         <Field
           k="tax"
           label="Sales tax (%)"
@@ -481,13 +573,6 @@ export default function Console() {
           step=".001"
           value={s.tax}
           required
-        />
-        <Field
-          k="currency"
-          label="Rental currency"
-          opts={["USD", "CAD", "AUD", "EUR", "GBP"]}
-          value={s.currency || "USD"}
-          disabled={!!(d.count || d.orders)}
         />
         <div className="bGrid">
           <Field k="opens" label="Open from" type="time" value={s.opens} />
@@ -560,7 +645,7 @@ export default function Console() {
           <div className="bRow">
             <h1>{title[tab]}</h1>
             <span>
-              {d.plan} · {d.state}
+              {d.plan} · {d.standing?.title || d.state}
             </span>
           </div>
           {message && (
@@ -622,14 +707,12 @@ export default function Console() {
                   Photos and files: {size(d.used)} of {d.plans[d.plan]?.[3]} GB
                   used
                 </p>
-                {d.state === "trialing" && (
-                  <p>Trial ends {new Date(d.trial).toLocaleDateString()}</p>
-                )}
-                {d.grace && (
+                {d.standing && (
                   <p>
-                    Grace period ends {new Date(d.grace).toLocaleDateString()}
+                    {d.standing.title}. {d.standing.text}
                   </p>
                 )}
+                {d.grace && <p>Grace period ends {fullDay(d.grace)}</p>}
                 <div className="bGrid">
                   {Object.entries(d.plans).map(
                     ([plan, [price, count, seats, room]]) => (
@@ -666,8 +749,8 @@ export default function Console() {
                 <h3>Billing history</h3>
                 {d.history.map((h) => (
                   <p key={h.id}>
-                    {new Date(h.at).toLocaleDateString()} · {money(h.amount)} ·{" "}
-                    {h.status} {h.url && <a href={h.url}>Invoice</a>}
+                    {fullDay(h.at)} · {money(h.amount)} · {h.status}{" "}
+                    {h.url && <a href={h.url}>Invoice</a>}
                   </p>
                 ))}
               </article>
@@ -826,7 +909,7 @@ export default function Console() {
                 <p>{d.hooks.length} recent webhook failures</p>
                 {d.hooks.map((h, i) => (
                   <small key={i}>
-                    {h.kind} · {new Date(h.at).toLocaleString()}
+                    {h.kind} · {fullTime(h.at)}
                   </small>
                 ))}
                 {d.report && <pre>{JSON.stringify(d.report, null, 2)}</pre>}
@@ -859,8 +942,7 @@ export default function Console() {
                       {k.email} · {k.stage}
                     </summary>
                     <p>
-                      Case {k.id} · Expires{" "}
-                      {new Date(k.expires).toLocaleString()}
+                      Case {k.id} · Expires {fullTime(k.expires)}
                     </p>
                     {k.stage === "review" &&
                       form(

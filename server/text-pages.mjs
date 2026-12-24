@@ -8,6 +8,7 @@ import {
   hash,
   hits,
   need,
+  needStaff,
   one,
   pool,
   session,
@@ -45,7 +46,7 @@ const desk = ["Owner", "Manager", "Clerk"],
   legs = ["out", "back"];
 const staff = async (c, req, kinds) => {
   const s = await session(c, req);
-  need(s, "Staff access required", 401);
+  needStaff(s);
   need(kinds.includes(s.kind), "Your role cannot open this.");
   return s;
 };

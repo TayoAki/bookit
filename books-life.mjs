@@ -1,5 +1,6 @@
 // Random bookings for the QuickBooks tests, lived through one event at a time: priced,
-// changed, paid in parts, paid back, canceled, moved to another booking as a rain check.
+// changed, paid in parts, paid back, extended, charged for later, canceled, moved to another
+// booking as a rain check.
 // Each event does what the app does at that point and is refused when the app refuses it.
 import assert from "node:assert/strict";
 import { moneyParts, taxParts } from "./app/figures.js";
@@ -10,7 +11,10 @@ import {
   missingCharge,
   tax,
   total,
+  unwaive,
+  waive,
 } from "./app/lib.js";
+import { carryPrice, countBack, operate } from "./app/ops.js";
 const sum = (list, of = (v) => v) => list.reduce((n, v) => n + of(v), 0);
 
 // The same numbers for the same seed.
@@ -29,7 +33,7 @@ function priced({ chance, int, pick }, o) {
     qty: int(1, 9),
     rate: pick([0, int(1, 40000), int(1, 40000)]),
     exempt: chance() < 0.25,
-    basis: "Fixed",
+    basis: pick(["Fixed", "Day"]),
   }));
   o.extras = Array.from({ length: int(0, 2) }, () =>
     chance() < 0.3
@@ -70,6 +74,14 @@ const pay = (o, day, amount, method, more) => {
   o.payments.push({ date: day, method, amount, ...more });
   o.paid += amount;
 };
+// The store as an operation sees it: of each item there is enough.
+const store = (o) => ({
+  settings: {},
+  people: [],
+  products: o.lines.map(({ id }) => ({ id, stock: 99, service: true })),
+  coupons: [],
+  orders: [o],
+});
 let refunds = 0;
 // One random event on `day`. Returns its name, or "" when the app would have refused it.
 // `others` are the bookings of the same store, for rain checks.
@@ -83,6 +95,7 @@ export function happen(d, o, day, others = []) {
       ...["pay", "pay", "pay", "card", "card", "all", "refund", "back"],
       ...["edit", "edit", "move", "taxed", "typo", "keep"],
       ...["count", "cancel", "return", "less"],
+      ...["charge", "longer", "longer", "drop", "lower"],
       ...(canceled ? ["credit", "credit", "credit"] : []),
       ...(back ? ["fails", "fails", "fails"] : []),
     ]);
@@ -95,12 +108,26 @@ export function happen(d, o, day, others = []) {
   } else if (what === "refund") {
     if (free <= 0) return "";
     pay(o, day, -int(1, free), pick(["Cash", "Check"]));
+    // Not owed again: the price comes down by it. Or the store says that it is, or nothing.
+    const says = chance();
+    if (says < 0.4) {
+      waive(o, o.payments.at(-1));
+      return "waived";
+    }
+    if (says < 0.6) {
+      o.payments.at(-1).owed = true;
+      return "again";
+    }
   } else if (what === "back") {
     if (free <= 0) return "";
     pay(o, day, -(chance() < 0.4 ? free : int(1, free)), "Stripe", {
       refund: "re_" + ++refunds,
     });
+    const says = chance();
+    if (says < 0.4) waive(o, o.payments.at(-1));
+    else if (says < 0.6) o.payments.at(-1).owed = true;
   } else if (what === "fails") {
+    unwaive(o, back);
     back.reversed = true;
     pay(o, day, -back.amount, "Stripe", { note: "Refund failed" });
   } else if (what === "edit" || what === "taxed" || what === "less") {
@@ -110,17 +137,61 @@ export function happen(d, o, day, others = []) {
     else if (what === "taxed") o.tax = o.tax ? 0 : 8.875;
     // Something dropped, and the difference given back at once.
     else o.lines = o.lines.slice(0, -1);
+    if (o.lines.length) carryPrice(was, o);
     if (what === "less" && o.lines.length) {
       o.discount = 0;
-      const over = o.paid - total(o);
+      const over = o.paid - Math.max(0, total(o));
       if (over > 0) pay(o, day, -over, "Stripe", { refund: "re_" + ++refunds });
     }
     if (!o.lines.length || total(o) < o.paid)
       return (Object.assign(o, was), "");
   } else if (what === "move") {
     if (o.status !== "Reserved") return "";
-    o.start = date(int(-20, 40), o.start);
-    o.end = date(1, o.start);
+    const by = int(-20, 40);
+    o.start = date(by, o.start);
+    o.end = date(by, o.end);
+  } else if (what === "charge") {
+    if (canceled) return "";
+    o.extras.push({
+      name: "Late return",
+      qty: 1,
+      amount: int(100, 9000),
+      after: true,
+    });
+  } else if (what === "longer") {
+    // Another end, at the new price or at the old one.
+    if (o.status !== "Reserved") return "";
+    try {
+      o.status = "Out";
+      operate(store(o), {
+        op: "extend",
+        id: o.id,
+        end: date(int(1, 9), o.start),
+        keep: chance() < 0.4,
+      });
+    } catch {
+      return "";
+    } finally {
+      o.status = "Reserved";
+    }
+  } else if (what === "drop" || what === "lower") {
+    // A charge taken back, or something that is left to pay let go of.
+    const status = o.status,
+      was = structuredClone(o),
+      at = o.extras.findIndex((l) => l.after);
+    if (canceled || (what === "drop" && at < 0)) return "";
+    try {
+      o.status = "Out";
+      operate(
+        store(o),
+        what === "drop"
+          ? { op: "charge", id: o.id, drop: at }
+          : { op: "waive", id: o.id, amount: int(1, Math.max(due, 1)) },
+      );
+      o.status = status;
+    } catch {
+      return (Object.assign(o, was), "");
+    }
   } else if (what === "typo") {
     if (canceled || due <= 0) return "";
     const amount = int(1, due);
@@ -134,19 +205,16 @@ export function happen(d, o, day, others = []) {
   } else if (what === "count") {
     if (o.status !== "Returned") return "";
     const was = structuredClone(o);
-    o.missing =
-      chance() < 0.3
-        ? []
-        : [
-            {
-              id: 1,
-              name: o.lines[0].name,
-              qty: int(1, 3),
-              amount: pick([null, int(100, 5000)]),
-            },
-          ];
-    cover(o);
-    if (total(o) < o.paid) return (Object.assign(o, was), "");
+    try {
+      countBack(
+        store(o),
+        o,
+        chance() < 0.3 ? [] : [{ id: 1, qty: 1, amount: int(100, 9000) }],
+        chance() < 0.7,
+      );
+    } catch {
+      return (Object.assign(o, was), "");
+    }
   } else if (what === "return") {
     if (o.status !== "Reserved" || missingCharge(o)) return "";
     o.status = "Returned";

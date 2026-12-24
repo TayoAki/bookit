@@ -1,0 +1,375 @@
+// The part of pages-walk.mjs about typing, saving, signing in, finding and importing. It gets
+// that file's helpers and leaves what was there after every step, as the rest does.
+export default async function desk(tools) {
+  const { step, page, context, dialog, open, press, load, save } = tools,
+    { people, orders, staff, password, me } = tools,
+    asked = [],
+    // What the next questions of the browser are answered with.
+    answer = async (yes, work) => {
+      const on = (v) => {
+        asked.push(v.message());
+        return yes ? v.accept() : v.dismiss();
+      };
+      page.on("dialog", on);
+      await work();
+      await page.waitForTimeout(400);
+      page.off("dialog", on);
+      return page.locator("dialog[open]").count();
+    },
+    button = (name, exact) =>
+      page.locator("main").getByRole("button", { name, exact }).first(),
+    choose = async (name) => {
+      await dialog.getByRole("combobox", { name: "Customer" }).fill(name);
+      await page.keyboard.press("Enter");
+    },
+    alerts = () => dialog.getByRole("alert").allInnerTexts(),
+    escape = () => page.keyboard.press("Escape"),
+    // A bundle, a collection and the rest: their page, and the form of a new one.
+    fresh = async (tab, one) => {
+      await open(["Coupons", "Automations"].includes(tab) ? tab : "Inventory");
+      if (page.url().endsWith("Inventory")) await button(tab, true).click();
+      await button("New " + one).click();
+      await dialog.locator("[name=name]").waitFor();
+    },
+    somebody = () => save({ op: "customer", name: "Somebody else" }),
+    // The next save goes through, or not, and its answer never comes.
+    lose = async (arrives) => {
+      let once = true;
+      await page.unroute("**/api");
+      await page.route("**/api", async (route) => {
+        if (route.request().method() !== "POST" || !once)
+          return route.continue();
+        once = false;
+        if (arrives) await route.fetch();
+        await route.abort();
+      });
+    };
+
+  await step("typed", async () => {
+    await open("Orders");
+    await button("New order").click();
+    await dialog.getByLabel("Notes").waitFor();
+    // Nothing typed: nothing to ask about, and Back stays on the page.
+    const free = await answer(false, () => page.goBack()),
+      where = page.url().split("/").pop(),
+      none = asked.length;
+    await button("New order").click();
+    await dialog.getByLabel("Notes").fill("Chairs near the lake");
+    const kept = [
+      await answer(false, escape),
+      await answer(false, () => page.mouse.click(5, 450)),
+      await answer(false, () => page.goBack()),
+      await answer(false, () => press("Close")),
+    ];
+    await page.reload();
+    await dialog.getByLabel("Notes").waitFor();
+    const again = [
+      await dialog.getByLabel("Notes").inputValue(),
+      await dialog.getByRole("status").first().innerText(),
+    ];
+    const left = await answer(true, () => page.goBack()),
+      now = page.url().split("/").pop();
+    await page.reload();
+    await button("New order").waitFor();
+    return {
+      free,
+      where,
+      none,
+      kept,
+      asked: asked.splice(0),
+      again,
+      left,
+      now,
+      gone: await page.locator("dialog[open]").count(),
+    };
+  });
+
+  await step("meanwhile", async () => {
+    // Something else was saved: this goes through by itself.
+    await fresh("Coupons", "coupon");
+    await dialog.locator("[name=name]").fill("LAKE");
+    await dialog.locator("[name=value]").fill("5");
+    await somebody();
+    await press("Save coupon");
+    await dialog.waitFor({ state: "detached" });
+    // The same item was changed: it asks, keeps both, and goes through the second time.
+    const item = (await load()).products[0];
+    await open("Inventory");
+    await button(item.name).click();
+    await dialog.locator("[name=name]").fill("Oak chair");
+    await dialog.locator("[name=stock]").fill("21");
+    await save({ ...item, op: "product", stock: 30, barcode: "X1" });
+    await press("Save item");
+    await dialog.getByText("Somebody else changed").waitFor();
+    const told = await alerts(),
+      form = await Promise.all(
+        ["name", "stock", "barcode"].map((k) =>
+          dialog.locator(`[name=${k}]`).inputValue(),
+        ),
+      );
+    await press("Save item");
+    await dialog.waitFor({ state: "detached" });
+    const { name, stock, barcode } = (await load()).products.find(
+      (p) => p.id === item.id,
+    );
+    await save({ ...item, op: "product" });
+    return {
+      coupon: (await load()).coupons.map((v) => v.name),
+      told,
+      form,
+      saved: [name, stock, barcode],
+    };
+  });
+
+  await step("refresh", async () => {
+    const seen = {};
+    for (const [tab, one] of [
+      ["Downtime", "downtime"],
+      ["Coupons", "coupon"],
+      ["Bundles", "bundle"],
+      ["Collections", "collection"],
+      ["Automations", "automation"],
+    ]) {
+      await fresh(tab, one);
+      await dialog.locator("[name=name]").fill("Half typed");
+      for (const box of await dialog.locator("[name=value]").all())
+        await box.fill("5");
+      for (const box of await dialog.getByLabel("Task", { exact: true }).all())
+        await box.fill("Call");
+      if (["Bundles", "Collections"].includes(tab))
+        await dialog.getByRole("checkbox", { name: /chair/i }).first().check();
+      await lose(false);
+      await press("Save " + one);
+      await somebody();
+      await press("Refresh");
+      await dialog
+        .getByRole("button", { name: "Refresh" })
+        .waitFor({ state: "detached" });
+      seen[tab] = await dialog.locator("[name=name]").inputValue();
+      await answer(true, escape);
+    }
+    await page.unroute("**/api");
+    return seen;
+  });
+
+  await step("lost", async () => {
+    // Saved, but the answer never came. Pressing again makes no second one.
+    const said = [];
+    await fresh("Coupons", "coupon");
+    await dialog.locator("[name=name]").fill("ONCE");
+    await dialog.locator("[name=value]").fill("5");
+    await lose(true);
+    await press("Save coupon");
+    await dialog.getByText("Connection interrupted").waitFor();
+    await press("Save coupon");
+    await dialog.waitFor({ state: "detached" });
+    said.push(await page.locator(".toast").innerText());
+    const before = (await load()).orders.length;
+    await open("Orders");
+    await button("New order").click();
+    await choose("Ann");
+    await press("Add Chair");
+    await lose(true);
+    await press("Reserve order");
+    await dialog.getByText("Connection interrupted").waitFor();
+    await press("Refresh");
+    await dialog.waitFor({ state: "detached" });
+    said.push(await page.locator(".toast").innerText());
+    // The same with a reload of the page, which brings back what was not saved.
+    await button("New order").click();
+    await choose("Ann");
+    await press("Add Chair");
+    await press("Add Chair");
+    await lose(true);
+    await press("Reserve order");
+    await dialog.getByText("Connection interrupted").waitFor();
+    await page.reload();
+    await page.locator(".toast").waitFor();
+    said.push(await page.locator(".toast").innerText());
+    const over = await page.locator("dialog[open]").count();
+    await page.unroute("**/api");
+    const d = await load();
+    return {
+      said,
+      coupons: d.coupons.filter((v) => v.name === "ONCE").length,
+      orders: d.orders.length - before,
+      ids: d.orders.slice(0, 2).map((o) => o.id),
+      over,
+    };
+  });
+
+  await step("signed", async () => {
+    await open("Orders");
+    await button("New order").click();
+    await choose("Dev");
+    await press("Add Chair");
+    await dialog.getByLabel("Notes").fill("Typed before");
+    await context.clearCookies();
+    await press("Save draft");
+    await dialog.getByText("You have been signed out").waitFor();
+    const over = await page.locator("dialog[open]").count();
+    await dialog.getByLabel("Work email").fill(me);
+    await dialog.getByLabel("Password").fill(password);
+    await press("Sign in");
+    await dialog.getByLabel("Notes").waitFor();
+    const note = await dialog.getByLabel("Notes").inputValue();
+    await press("Save draft");
+    await dialog.waitFor({ state: "detached" });
+    // Nothing is open: the sign-in page says why it is there, and it goes on where it was.
+    await context.clearCookies();
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    const why = page.getByText("You have been signed out");
+    await why.waitFor();
+    await page.getByLabel("Work email").fill(me);
+    await page.getByLabel("Password").fill(password);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await page.getByRole("heading", { name: "Orders", level: 1 }).waitFor();
+    return { over, note, saved: (await load()).orders[0].note };
+  });
+
+  await step("find", async () => {
+    const d = await load(),
+      ann = d.people.find((p) => p.id === people.ann);
+    await save({ ...ann, op: "customer", phone: "(813) 555-0142" });
+    await open("Orders");
+    const rows = () =>
+        page
+          .locator("main tbody tr")
+          .evaluateAll((all) => all.map((r) => r.innerText.split(/\s/)[0])),
+      ask = async (q) => {
+        await page.getByRole("searchbox", { name: "Filter" }).fill(q);
+        return (await rows()).includes("#" + orders.open)
+          ? (await rows()).length
+          : 0;
+      },
+      found = {
+        number: await ask("#" + orders.open),
+        phone: await ask("8135550142"),
+        spaced: await ask("+1 813 555 0142"),
+        street: await ask("12 oak st"),
+        zip: await ask("33602"),
+        email: await ask(ann.email),
+        nobody: await ask("9995550142"),
+      };
+    await ask("");
+    await button("Upcoming").click();
+    const days = await page
+      .locator("main tbody tr td:nth-child(3)")
+      .allInnerTexts();
+    await button("All", true).click();
+    const labels = await page
+      .locator("main .dates label")
+      .evaluateAll((all) => all.map((e) => e.innerText.trim()));
+    await page.keyboard.press("Control+k");
+    await dialog.getByRole("textbox").fill("#" + orders.open);
+    const quick = await dialog.locator(".result").allInnerTexts();
+    await answer(true, escape);
+    return { found, days, labels, quick: quick.map((t) => t.split(/\s/)[0]) };
+  });
+
+  await step("pick", async () => {
+    await save({ op: "customer", name: "Ann", email: "other@example.com" });
+    await open("Orders");
+    await button("New order").click();
+    const box = dialog.getByRole("combobox", { name: "Customer" }),
+      list = dialog.getByRole("listbox", { name: "Customer" });
+    const focused = await box.evaluate((e) => e === document.activeElement);
+    await page.keyboard.type("ann");
+    const shown = await list.getByRole("option").allInnerTexts();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    const chosen = await box.inputValue();
+    // Escape closes the list and not the form.
+    await page.keyboard.press("ArrowDown");
+    const still = await answer(false, escape);
+    await box.fill("Zed Nobody");
+    await press("Save draft");
+    const refused = await box.evaluate((e) => e.validationMessage);
+    // The list is there again, and has only a new customer.
+    await box.press("Enter");
+    await box.press("Enter");
+    const name = await dialog.getByLabel("Full name").inputValue();
+    await answer(true, escape);
+    return { focused, shown, chosen, still, refused, name };
+  });
+
+  await step("lists", async () => {
+    const file = dialog.locator("input[type=file]"),
+      give = async (name, text, kind = "utf8") => {
+        await file.setInputFiles({
+          name,
+          mimeType: "text/csv",
+          buffer: Buffer.from(text, kind),
+        });
+        await page.waitForTimeout(200);
+      };
+    await open("Customers");
+    await button("Import CSV").click();
+    // Excel on Windows writes one byte for an accent.
+    await give(
+      "list.csv",
+      "Name,Email,Phone,Tags\nJos\xe9 N\xfa\xf1ez,,,\n",
+      "latin1",
+    );
+    const accents = await dialog.locator("tbody td").first().innerText(),
+      warned = await dialog.getByRole("status").allInnerTexts();
+    await give("list.csv", "Name,Email,Phone,Tags\nJos\uFFFD,,,\n");
+    const lost = await alerts(),
+      none = await dialog.locator("tbody tr").count();
+    await press("Close");
+    await open("Inventory");
+    await button("Import CSV").click();
+    await give("items.csv", "Name,Category,Stock,Rate\nBench,Seats,4,2.50\n");
+    const missing = await alerts();
+    // Choosing it again under the same name only counts when the field was emptied.
+    const [chooser] = await Promise.all([
+        page.waitForEvent("filechooser"),
+        file.click(),
+      ]),
+      emptied = await file.inputValue();
+    await chooser.setFiles({
+      name: "items.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(
+        "Name,Category,Stock,Rate,Barcode\nBench,Seats,4,2.50,\n",
+      ),
+    });
+    await dialog
+      .getByRole("heading", { name: "1 record in items.csv" })
+      .waitFor();
+    const after = await alerts();
+    await press("Import records");
+    await dialog.waitFor({ state: "detached" });
+    return {
+      accents,
+      warned,
+      lost,
+      none,
+      missing,
+      emptied,
+      after,
+      bench: (await load()).products.find((p) => p.name === "Bench")?.rate,
+    };
+  });
+
+  await step("staff", async () => {
+    await open("Settings");
+    await page.getByRole("button", { name: "Workspace and staff" }).click();
+    const row = dialog.locator("article", { hasText: staff });
+    await row.waitFor();
+    asked.length = 0;
+    await answer(false, () =>
+      row.getByRole("combobox").first().selectOption("Viewer"),
+    );
+    const role = await row.getByRole("combobox").first().inputValue();
+    await answer(false, () =>
+      row.getByRole("button", { name: "Remove" }).click(),
+    );
+    const kept = await row.count();
+    await answer(true, () =>
+      row.getByRole("button", { name: "Remove" }).click(),
+    );
+    await row.waitFor({ state: "detached" });
+    return { asked: asked.splice(0), role, kept, gone: await row.count() };
+  });
+}

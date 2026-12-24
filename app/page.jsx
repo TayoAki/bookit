@@ -2,7 +2,7 @@
 import { Cards, Agreement, Workspace, SignIn, endpoint } from "./Workspace";
 import Stock from "./Stock";
 import dynamic from "next/dynamic";
-import { inStock } from "./lib";
+import { adjustment, adjustText, inStock } from "./lib";
 import { CustomerTerms, Destination } from "./Customer";
 import {
   CustomerList,
@@ -11,42 +11,62 @@ import {
   OrderHistory,
   others,
 } from "./Customers";
-import { counted, customerValues } from "./figures";
+import { counted, customerValues, moneyByDay } from "./figures";
 import { Fields, PrintedFields } from "./Fields";
-import { useState as state, useEffect } from "react";
+import { useState as state, useEffect, useRef } from "react";
 import * as I from "lucide-react";
-import { Modules, ModuleForm, OrderTools } from "./Modules";
+import { Modules, ModuleForm, moduleForm, OrderTools } from "./Modules";
 import { Portal, Access, AccountSettings } from "./Portal";
 import { RuleLibrary, Templates, Plans, Variants, Family } from "./Plans";
-import { priceOrder, rainChecks } from "./ops";
+import { priceForm, priceOrder, rainChecks, shortages, shortLine } from "./ops";
+import { withoutCharge } from "./ops";
 import { Reports, CsvImport, download } from "./Advanced";
 import { Options } from "./Advanced";
 import { deposit, restriction, tax, untaxedFee } from "./lib";
 import Art from "./Art";
 import { Gallery, ItemPhotos, OrderFiles, PhotosAndFiles } from "./Photos";
 import { filesOfCustomer, pictures } from "./photos";
-import { duration, billDays, spanEnd } from "./lib";
+import { asksTimes, byHour, duration, howLong, spanEnd } from "./lib";
 import { terms, period, lineTotal } from "./lib";
 import { date, days, left, total, subtotal, active } from "./lib";
 import { blocked, busy as tiedUp, dueNow, freeAt, rainCheck } from "./lib";
 import { afterCancel, asks, firstDue, givenBack, openBalance } from "./lib";
-import { savable } from "./lib";
+import { depositStands, holding, mostOff } from "./lib";
+import { asBooked, savable } from "./lib";
 import { clockText, currencyAmount, readable, spanText } from "./lib";
+import { currencySign } from "./lib";
+import { closure, fullDay, fullTime, nowIn, openDays } from "./lib";
 import { comesBack, lineText, returnable, unitText } from "./lib";
-import { isLate, mayDo, stillOut } from "./lib";
-import { Children, cloneElement } from "react";
+import { isLate, lateFree, mayDo, stillOut } from "./lib";
+import { freeFrom, handedOver, lateBy, markedLate, notHanded } from "./lib";
+import { nowStamp } from "./lib";
+import { Children, cloneElement, useMemo } from "react";
 import { byPlace, deliveryQuote, farText, place, placeNote } from "./areas";
 import { canGive, crewOf, crewsOf } from "./stops";
+import { everybody, findPeople, has, searchOrders } from "./find";
+import Pick from "./Pick";
 import { useDistance } from "./useDistance";
 import { ItemTimes, OrderDelivery } from "./Operations";
 import { OrderCrews } from "./Crews";
 import Run from "./Run";
-import Modal from "./Modal";
+import Modal, { mayClose, saved as savedIn } from "./Modal";
+import { madeBy, meanwhile, post, typedOrder } from "./same";
+import { dropOrder, keepOrder, keptOrder } from "./draft";
 import Crew from "./Crew";
 import Count from "./Count";
 import CountBack from "./Returns";
+import {
+  AddCharge,
+  ChangeReturn,
+  LowerPrice,
+  ClashList,
+  HandOver,
+  Money,
+  NotHandedOver,
+  RecordDeposit,
+} from "./OrderLife";
 import ItemType, { KeptStock } from "./ItemType";
-import SignAgreement, { Secure } from "./Sign";
+import SignAgreement, { Secure, unsigned } from "./Sign";
 import Emails, { EmailHistory, OrderMessages } from "./Emails";
 import TextHistory from "./TextHistory";
 import PhoneAndTexts from "./AgreeTexts";
@@ -54,7 +74,7 @@ import Connections from "./Connections";
 import Visitors from "./Visitors";
 import Todo from "./Todo";
 import Fold from "./Fold";
-import { here, storeSlug } from "./here";
+import { here, keepStep, onStep, storeSlug } from "./here";
 import { track } from "./track";
 import {
   answerCharge,
@@ -78,13 +98,19 @@ import { quoteText, waiting } from "./quotes";
 import { land, QuotePanel, QuoteReceipt } from "./Quotes";
 import { cartFull, DayLoad, JobsNote, LimitNote } from "./Limit";
 import { countsBy, dayText } from "./limit";
-import { cartFrom, cartHint, workday } from "./cart";
+import { cartFrom, cartHint, firstDates, workday } from "./cart";
+import Coupon, { noCoupon, toCoupon, useCoupon } from "./Coupon";
+import { fromTab, toTab } from "./tab";
 import KeepCart, { useKeptCart } from "./KeepCart";
 import { SignupForm, SignupPopup } from "./Signup";
-import { offersText } from "./emails";
+import { offersText, validEmail } from "./emails";
 import { heading, ownHeading, words, worded } from "./words";
-import { Words } from "./useWords";
+import { Currency, Words } from "./useWords";
 import WordSettings from "./Words";
+import Standing, { Closed } from "./Standing";
+import { CustomerPaper, PaperHead, Printed } from "./Paper";
+import { stillDue } from "./papers";
+import Unsaved, { mayLeave } from "./Unsaved";
 // Only the owner opens this, so its editor is not part of the page everyone loads.
 const ContractEditor = dynamic(() => import("./ContractEditor"), {
   ssr: false,
@@ -163,6 +189,21 @@ const labels = {
   Archived: "Archived",
 };
 // An order with nothing to bring back is done once it is handed over.
+// Where an order has to be for each dialog that changes it. After that there is nothing left
+// to save in it.
+const during = {
+  "Edit order": ["Draft", "Requested", "Reserved"],
+  "Cancel order": ["Draft", "Requested", "Reserved"],
+  "Check out": ["Reserved"],
+  "Mark delivered": ["Reserved"],
+  "Not handed over": ["Out", "Returned"],
+  "Change the return": ["Out"],
+  "Count back in": ["Out", "Returned"],
+  "Add a charge": ["Out", "Returned"],
+  "Lower the price": ["Out", "Returned"],
+};
+const tooLate = (dialog, o) =>
+  !(during[dialog.split(" #")[0]] || [o.status]).includes(o.status);
 const statusText = (o) =>
   o.status === "Returned" && !returnable(o)
     ? "Done"
@@ -174,8 +215,6 @@ const quoteFilters = {
   "Quote requests": (o) => waiting(o),
   "Quotes sent": (o) => /^Quote (sent|out of date|accepted)/.test(quoteText(o)),
 };
-const match = (q, ...v) =>
-  v.join(" ").toLowerCase().includes(q.trim().toLowerCase());
 const initials = (n) =>
   n
     ?.split(" ")
@@ -204,13 +243,13 @@ function Status({ o }) {
       className={
         "status " +
         // The store has something to do here.
-        (waiting(o) || /accepted|out of date/.test(quoteText(o))
+        (waiting(o) || notHanded(o) || /accepted|out of date/.test(quoteText(o))
           ? "Requested"
           : o.status)
       }
     >
       <i />
-      {statusText(o)}
+      {notHanded(o) ? "Hand-over not marked" : statusText(o)}
       {isLate(o) ? " · Late" : ""}
     </span>
   );
@@ -285,12 +324,28 @@ export default function App({ shop: own }) {
     [notice, tell] = state(""),
     [drawer, toggle] = state(false),
     [locked, lock] = state(false),
+    [closed, shut] = state(null),
+    // The sign-in ended while something was open, which waits behind a new one.
+    [ended, end] = state(false),
+    // What `form` needs to show a dialog again with what was typed in it (see `rebase`).
+    [redo, again] = state({}),
     [writing, write] = state(false),
     [handoff, switchHandoff] = state("Today"),
-    [chosen, basket] = state({ lines: [], start: date(), end: date(1) }),
+    // Without dates until the store says which are the first it takes.
+    [chosen, basket] = state({ lines: [], start: "", end: "" }),
     [view, look] = state("Equipment"),
-    [receipt, confirm] = state(null);
-  const money = (v) => currencyAmount(v, d?.settings?.currency || "USD");
+    [receipt, confirm] = state(null),
+    [moved, gone] = state(0), // the request that this tab showed until something became of it
+    // The other fields of the checkout, for the next time it opens (tab.js).
+    typed = useRef({});
+  const edits = useRef(null);
+  const money = (v) => currencyAmount(v, d?.settings?.currency || "USD"),
+    sign = currencySign(d?.settings?.currency || "USD");
+  // What orders need and the store will not have.
+  const short = useMemo(
+    () => (!d || shop || d.workspace?.kind === "Crew" ? [] : shortages(d)),
+    [d],
+  );
   // Pages that not everyone has: the server says who.
   const hidden = (n) =>
       ({
@@ -306,7 +361,7 @@ export default function App({ shop: own }) {
   // What the store asks of every rental (clock times, delivery) applies to the cart too.
   const cart = {
     ...chosen,
-    ...(shop && d?.settings.clock
+    ...(shop && d && asksTimes(d)
       ? { timed: true, ...workday(d.settings, chosen) }
       : {}),
     ...(shop && d?.settings.deliveryOnly ? { delivery: true } : {}),
@@ -325,7 +380,71 @@ export default function App({ shop: own }) {
       ? deliveryQuote(d.settings, cart.zip, cart, away.far)
       : quoted;
   const inCart = (v) => basket((old) => ({ ...old, ...v })),
-    kept = useKeptCart(shop ? storeSlug() : "", cart, inCart);
+    kept = useKeptCart(shop ? storeSlug() : "", cart, inCart),
+    // The page cannot work out a coupon by itself. This is all its answer depends on.
+    checking = useCoupon(
+      shop && endpoint(true),
+      shop && d && cart.tried && cart.lines.length && duration(cart) > 0
+        ? {
+            code: cart.tried,
+            lines: cart.lines.map(({ id, qty }) => ({ id, qty })),
+            ...Object.fromEntries(
+              "start end timed fromTime toTime delivery zip"
+                .split(" ")
+                .map((k) => [k, cart[k]]),
+            ),
+            answers: answerRows(cart.answers).filter(({ q }) =>
+              questionsOf(d.settings).some((v) => v.id === q && costs(v)),
+            ),
+            email: d.profile?.email || (validEmail(cart.email) && cart.email),
+            tries: cart.tries,
+          }
+        : null,
+      inCart,
+    ),
+    remember = (v) => {
+      Object.assign(typed.current, v);
+      toTab(storeSlug(), {
+        cart: chosen,
+        typed: typed.current,
+        receipt,
+        open: m,
+      });
+    };
+  // A reload, or Back from the card page, finds all of it again.
+  useEffect(() => {
+    if (shop && d) remember();
+  }, [shop, d, chosen, receipt, m]);
+  // The request a tab shows may be paid, accepted or canceled from an email meanwhile. So it
+  // asks when it opens and when somebody comes back to it.
+  const mine = shop && receipt?.mine;
+  useEffect(() => {
+    if (!mine?.key) return;
+    const look = async () => {
+      if (document.visibilityState !== "visible") return;
+      const r = await fetch("/pay", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            op: "waiting",
+            key: mine.key,
+            slug: mine.slug,
+            id: mine.id,
+          }),
+        }).catch(() => null),
+        v = r?.ok && (await r.json().catch(() => null));
+      if (v?.waiting !== false) return;
+      confirm(null);
+      gone(mine.id);
+      load(true);
+    };
+    look();
+    const back = ["focus", "pageshow", "visibilitychange"];
+    for (const k of back) window.addEventListener(k, look);
+    return () => {
+      for (const k of back) window.removeEventListener(k, look);
+    };
+  }, [mine?.key]);
   const patch = (p) => edit((old) => ({ ...old, ...p })),
     close = () => {
       if (!busy) {
@@ -333,12 +452,22 @@ export default function App({ shop: own }) {
         error("");
       }
     },
-    show = (n, r = {}) => {
+    show = (n, r = {}, typed = {}) => {
+      if (!mayClose()) return;
+      lost.current = null;
       error("");
+      again(typed);
+      begun.current = n.endsWith(" order") && typedOrder(r);
       edit(r);
       modal(n);
       toggle(false);
     };
+  const opened = useRef(false), // whether this page showed a store since it was loaded
+    lost = useRef(null), // the save that got no answer, and the store it was sent to
+    looking = useRef(""), // what to look for on the page that opens next
+    begun = useRef(""), // the form of an order before anything was typed in it
+    // The form of the dialog, and what its fields held at first.
+    typing = useRef({});
   async function load(pub = shop) {
     try {
       error("");
@@ -346,12 +475,18 @@ export default function App({ shop: own }) {
         cache: "no-store",
       });
       if (res.status === 401) {
+        end(opened.current);
+        // What is open may have something typed in it.
+        if (opened.current && document.querySelector("dialog, .pad form"))
+          return;
         lock(true);
         set(null);
         return;
       }
-      if (!res.ok) throw Error((await res.json()).error);
       const data = await res.json();
+      if (data.closed) return shut(data.closed);
+      if (!res.ok) throw Error(data.error);
+      opened.current = !pub;
       if (pub)
         document.title = data.settings.siteDesign?.title || data.settings.name;
       if (pub && data.settings.siteDesign?.icon) {
@@ -388,26 +523,29 @@ export default function App({ shop: own }) {
               },
         );
       }
-      if (pub && data.settings.minimum && data.settings.lead !== undefined)
+      const now = pub && nowIn(data.zone);
+      // Dates they chose stay, also when the store is loaded again. Those of an empty cart
+      // that are over do not.
+      if (pub)
         basket((prev) =>
-          prev.lines.length
+          prev.start && (prev.lines.length || prev.start >= now.slice(0, 10))
             ? prev
             : {
                 ...prev,
-                start: date(data.settings.lead),
-                end: date(
-                  data.settings.lead +
-                    data.settings.minimum -
-                    // With clock times, a one-day rental ends the same day.
-                    (data.settings.clock ? 1 : 0),
-                ),
+                ...firstDates(data.settings, now, asksTimes(data)),
               },
         );
       if (pub && location.hash.startsWith("#code=")) {
         const link = Object.fromEntries(
-          new URLSearchParams(location.hash.slice(1)),
-        );
-        show("Store account", { link });
+            new URLSearchParams(location.hash.slice(1)),
+          ),
+          // A mail app opens another tab than the one they filled their cart in.
+          left = cartFrom(location.hash, data, now);
+        if (left)
+          basket((prev) =>
+            prev.lines.length ? prev : { ...prev, ...left.cart },
+          );
+        show("Store account", { link, back: !!left });
         history.replaceState(null, "", location.pathname + location.search);
       }
       // A cart from an email. Before a sign-in that hides the store, the link stays for the
@@ -417,9 +555,9 @@ export default function App({ shop: own }) {
         location.hash.startsWith("#cart=") &&
         (data.settings.accounts !== "Browse" || data.profile)
       ) {
-        const link = cartFrom(location.hash, data);
+        const link = cartFrom(location.hash, data, now);
         if (data.settings.open) {
-          if (link) inCart({ ...link.cart, discount: 0, applied: "" });
+          if (link) inCart(link.cart);
           show("Your rental", { hint: cartHint(link, words(data.settings)) });
         }
         history.replaceState(null, "", location.pathname + location.search);
@@ -443,46 +581,65 @@ export default function App({ shop: own }) {
     // What the save before this one said.
     tell("");
     if (shop && b.op === "request") track(d.visits, "checkout_started");
+    let made;
     try {
-      let res = await fetch(b.op === "logout" ? "/team" : endpoint(shop), {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            ...b,
-            workspace: d?.workspace?.space,
-            rev: d?.rev,
-          }),
-        }),
-        data = await res.json();
+      const { res, data, now } = await post(
+        b.op === "logout" ? "/team" : endpoint(shop),
+        b,
+        d,
+        async () => {
+          const now = await load();
+          const { op, id } = lost.current?.b || {};
+          made = op === b.op && id === b.id && arrived(now);
+          return made ? null : now;
+        },
+      );
+      if (made) return done(b, made);
       if (res.status === 401) {
+        if (!shop) return end(true);
         lock(true);
         set(null);
         modal("");
         return;
       }
+      if (now && b.op !== "settings") return behind(now);
       if (!res.ok) {
         // The answer had the distance this page could not get, or a newer one.
         if (data.distance !== undefined) away.learn(data.distance);
         // The store's prices, tax or rules as they are now, and what the coupon takes off.
         if (data.price) {
           await load();
-          inCart(data.price);
+          inCart({ ...noCoupon, ...data.price, tried: data.price.applied });
         }
-        return error(data.error);
-      }
-      if (b.op === "estimate") {
-        basket((old) => ({ ...old, discount: data.discount, applied: b.code }));
-        return;
+        if (data.coupon) {
+          inCart({ ...noCoupon, tried: b.code, refused: data.error });
+          return toCoupon();
+        }
+        // They can still save it, now that they know which bookings it gets in the way of.
+        if (data.clash)
+          return error({
+            text: data.error,
+            list: data.clash,
+            anyway: () => send({ ...b, anyway: true }, message, stay),
+          });
+        return error(
+          now
+            ? "This is not saved yet: somebody else changed the same meanwhile. Check it and save again."
+            : data.error,
+        );
       }
       if (b.op === "login") await load(false);
       else if (b.op === "logout") {
         lock(true);
         set(null);
       } else {
+        if (["settings", "words"].includes(b.op)) edits.current?.done();
         set(data);
         if (data.receipt) {
           track(d.visits, data.asked ? "quote_requested" : "booking_requested");
-          confirm(data.receipt);
+          const { receipt: id, asked, mailed, mine, card, owes, sign } = data;
+          confirm({ id, asked, mailed, mine, card, owes, sign });
+          typed.current = {};
           // The shorter page would open below its heading.
           window.scrollTo(0, 0);
           basket({
@@ -496,10 +653,15 @@ export default function App({ shop: own }) {
           });
         }
       }
-      if (!stay) modal("");
+      lost.current = null;
+      if (data.clash || !stay) savedIn();
+      if (data.clash) show("Look at these orders", { clash: data.clash });
+      else if (!stay) modal("");
       tell(message || "");
       return data;
     } catch {
+      lost.current = { b, was: d };
+      if (m.endsWith(" order")) keep();
       error(
         b.op === "request"
           ? "Connection interrupted. We may have your request already: look for our email before you send it again."
@@ -512,7 +674,7 @@ export default function App({ shop: own }) {
   async function payCard(amount) {
     wait(true);
     try {
-      const { key, slug, id } = d.card;
+      const { key, slug, id } = receipt.card;
       const r = await fetch("/pay", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -524,8 +686,10 @@ export default function App({ shop: own }) {
       // in one, so the whole tab goes to Stripe.
       if (result.url) window.top.location.href = result.url;
       else {
+        // It is paid already.
         alert(result.message);
-        location.reload();
+        confirm(null);
+        await load();
       }
     } catch (e) {
       alert(e.message);
@@ -533,7 +697,8 @@ export default function App({ shop: own }) {
       wait(false);
     }
   }
-  function go(n) {
+  // `q` is what to look for there.
+  function go(n, q = "") {
     if (n === "Storefront") {
       window.open(
         "/?store=" +
@@ -545,11 +710,14 @@ export default function App({ shop: own }) {
       toggle(false);
       return;
     }
+    if (n !== wanted && !mayLeave(edits.current)) return;
     inv("Products");
     page(n);
     location.hash = n;
     toggle(false);
-    search("");
+    search(q);
+    // Unless this is the page already, `route` starts it once more.
+    if (n !== tab) looking.current = q;
     choose("All");
     error("");
     modal("");
@@ -562,6 +730,14 @@ export default function App({ shop: own }) {
     if (!pub && location.search.includes("welcome="))
       tell("Welcome to Relay. Open Business to continue setup.");
     if (window.innerWidth < 720) shift(0);
+    if (pub) {
+      const was = fromTab(storeSlug()),
+        paid = /[?&]card=(received|held)/.test(location.search);
+      if (was.cart) basket(was.cart);
+      typed.current = was.typed || {};
+      if (!paid && !(was.receipt?.owes?.until < Date.now()))
+        confirm(was.receipt || null);
+    }
     if (!pub && location.hash.startsWith("#key=")) {
       lock(true);
       return;
@@ -577,12 +753,28 @@ export default function App({ shop: own }) {
         return;
       }
       let s = location.hash.slice(1);
-      page(names.includes(s) ? s : "Overview");
-      search("");
+      if (!names.includes(s)) s = "Overview";
+      // Back in the browser, with something typed in the settings.
+      if (e && s !== "Settings" && !mayLeave(edits.current)) {
+        location.hash = "Settings";
+        return;
+      }
+      page(s);
+      search(looking.current);
+      looking.current = "";
       choose("All");
       modal("");
+      if (e) error("");
     };
     route();
+    // The dialog that was open opens again, on the step it has in the browser's history.
+    if (pub && onStep) {
+      const { open } = fromTab(storeSlug());
+      if (open) {
+        keepStep();
+        modal(open);
+      } else history.back();
+    }
     const key = (e) => {
       if (!pub && (e.ctrlKey || e.metaKey) && e.key === "k") {
         e.preventDefault();
@@ -625,63 +817,192 @@ export default function App({ shop: own }) {
   useEffect(() => {
     if (shop && d && m === "Store account") track(d.visits, "account");
   }, [m, !d]);
-  // The same whatever order its fields come in: what a save answers has them in another one
-  // than what is read later.
-  const written = (r) =>
-    JSON.stringify(r, (_, v) =>
-      v && typeof v === "object" && !Array.isArray(v)
-        ? Object.fromEntries(Object.entries(v).sort())
-        : v,
-    );
+  const our = words(d?.settings);
+  // The form of an order begins as this.
+  const orderForm = (o) => ({
+    ...o,
+    news: undefined,
+    // The charges of the answers come from the answers.
+    extras: o.extras
+      ?.filter((l) => !l.answer)
+      .map((l) => ({ ...l, key: crypto.randomUUID() })),
+  });
   // The dialogs people type in or count in, and the list that has what they change.
   const typedIn =
-    /^(New|Edit) order$|^(Payment|Refund)$|^(Count back in|Cancel order) #/.test(
+    /^(New|Edit) order$|^(Payment|Refund)$|^(Count back in|Cancel order|Check out|Mark delivered|Not handed over|Add a charge|Lower the price|Change the return|Record deposit) #/.test(
       m,
     )
       ? "orders"
       : { "New item": "products", "Edit item": "products", Customer: "people" }[
           m
-        ];
-  // Somebody else saved something. What was typed in a dialog or in a message stays, unless
-  // it is that same order, item or customer they changed.
-  async function renew() {
-    const list = typedIn || "orders",
-      record = (v) => v[list].find((r) => r.id === x.id),
-      was = x.id && record(d),
-      data = await load();
-    if (!data) return;
-    const now = x.id && record(data);
-    if (x.id && !now) modal("");
-    else if (typedIn && written(now) !== written(was)) {
-      if (list !== "orders") {
+        ] ||
+        (Array.isArray(d?.[x.op]) && x.op);
+  // An order in a form, with the prices, the customers and the items there are now.
+  const fitting = (v, r) => ({
+    ...r,
+    c: r.c === -1 || v.people.some((p) => p.id === r.c) ? r.c : "",
+    lines: r.lines.flatMap((l) => {
+      const p = v.products.find((p) => p.id === l.id);
+      return p ? [{ ...l, ...terms(p), name: p.name }] : [];
+    }),
+  });
+  // What a dialog does cannot be done to this order any more: its page says so.
+  function passed(record) {
+    savedIn();
+    again({});
+    edit({
+      ...record,
+      news: `Somebody else changed order #${record.id} meanwhile, and it is now: ${statusText(record)}. What you were changing was not saved. This is how the order is now.`,
+    });
+    modal("Order #" + record.id);
+  }
+  // Somebody else saved something, and `now` is the store since then. What was typed in the
+  // dialog stays, on top of their change. Returns whether they changed the same record.
+  function rebase(now, was = x.id && d[typedIn].find((r) => r.id === x.id)) {
+    const record = x.id && now[typedIn].find((r) => r.id === x.id),
+      { el, before = {} } = typing.current,
+      f = el ? Object.fromEntries(new FormData(el)) : {},
+      typed = Object.keys({ ...before, ...f }).filter(
+        (k) => f[k] !== before[k],
+      ),
+      mine = Object.fromEntries(typed.map((k) => [k, f[k]])),
+      goOn = (form, news) => {
+        // Two parts of a customer keep to themselves what is typed in them.
+        if (mine.addressBook) form.addresses = JSON.parse(mine.addressBook);
+        if (mine.depositPolicy) form.depositPolicy = mine.depositPolicy;
+        edit(m.endsWith(" order") ? fitting(now, form) : form);
+        again({ n: (redo.n || 0) + 1, mine, news, unsaved: true });
+        return !!news;
+      };
+    if (!x.id) return goOn(x, "");
+    if (!record) {
+      if (["orders", "people"].includes(typedIn)) {
+        savedIn();
         modal("");
-        return error(
-          "Somebody else changed this meanwhile. Open it again and make your change.",
-        );
+        error(`This ${our.person} was removed meanwhile.`);
+        return true;
       }
-      show("Order #" + x.id, {
-        ...now,
-        news: "Somebody else changed this order. This is how it is now. Make your change again.",
-      });
-    } else if (typedIn) list === "orders" && patch({ tax: data.settings.tax });
-    else if (now)
-      edit(
-        now.status === was.status
-          ? now
-          : {
-              ...now,
-              news: "Somebody else changed this order. This is how it is now.",
-            },
+      modal(m.replace("Edit", "New"));
+      return goOn(
+        { ...x, id: undefined },
+        "Somebody else deleted “" +
+          was.name +
+          "” meanwhile. What you typed is still here, and saving it adds a new one.",
       );
+    }
+    if (tooLate(m, record)) {
+      passed(record);
+      return true;
+    }
+    const { form, news } = meanwhile(our, {
+      was,
+      now: record,
+      begin:
+        { "Edit order": orderForm }[m] ||
+        (x.op && ((r) => moduleForm(x.op, r))),
+      mine: x,
+      typed,
+      lost: lost.current?.b.id === x.id,
+    });
+    return goOn(
+      form,
+      news &&
+        news +
+          (typedIn !== "orders"
+            ? ""
+            : (record.status !== was.status
+                ? ` The order is now: ${statusText(record)}.`
+                : "") +
+              (record.paid !== was.paid
+                ? ` ${money(record.paid)} of ${money(total(record))} is paid.`
+                : "")) +
+          " Check it and save again.",
+    );
+  }
+  // A change was refused because somebody else changed what it rests on.
+  function behind(now) {
+    if (typedIn)
+      return (
+        rebase(now) ||
+        again((v) => ({
+          ...v,
+          news: "Prices or settings changed meanwhile. What you typed is still here. Check the total and save again.",
+        }))
+      );
+    seeNow(now);
+    error(
+      "Somebody else changed this meanwhile. You see it as it is now. Check it and try again.",
+    );
+  }
+  // The order or document that is open, as it is in `now`.
+  function seeNow(now) {
+    if (!x.id) return;
+    const list = x.op === "document" ? "documents" : "orders",
+      was = d[list].find((r) => r.id === x.id),
+      record = now[list].find((r) => r.id === x.id);
+    if (!record) return modal("");
+    edit({
+      ...record,
+      ...(x.op ? { op: x.op } : {}),
+      ...(x.leg ? { leg: x.leg } : {}),
+      ...(record.status !== was?.status
+        ? {
+            news: "Somebody else changed this order. This is how it is now.",
+          }
+        : {}),
+    });
+  }
+  // What the save before made, when only its answer got lost.
+  const arrived = (now) =>
+    now && lost.current && madeBy(lost.current.was, now, lost.current.b);
+  function done(b, made) {
+    lost.current = null;
+    savedIn();
+    modal("");
+    tell(
+      b.op === "order"
+        ? `Order #${made.id} was saved already`
+        : b.op === "issue"
+          ? `${made.kind} #${made.id} was created already`
+          : b.op === "import"
+            ? "This file was imported already"
+            : `“${made.name}” was saved already`,
+    );
+    return d;
+  }
+  // The button Refresh. What was typed in a dialog or in a message stays.
+  async function renew() {
+    const now = await load();
+    if (!now) return;
+    const made = arrived(now);
+    if (made) return done(lost.current.b, made);
+    if (typedIn) rebase(now);
+    else seeNow(now);
   }
   const warn = (refresh) =>
       err && (
         <div role="alert" ref={reveal}>
-          {err}{" "}
-          {!locked && (
-            <button type="button" onClick={refresh}>
-              Refresh
-            </button>
+          {err.text || err}{" "}
+          {err.list ? (
+            <>
+              <ul>
+                {err.list.map((v) => (
+                  <li key={v.id + v.text}>{v.text}</li>
+                ))}
+              </ul>
+              <button type="button" disabled={busy} onClick={err.anyway}>
+                Save anyway
+              </button>
+              <small>
+                They then show as short of stock until you sort them out.
+              </small>
+            </>
+          ) : (
+            !locked && (
+              <button type="button" onClick={refresh}>
+                Refresh
+              </button>
+            )
           )}
         </div>
       ),
@@ -690,26 +1011,126 @@ export default function App({ shop: own }) {
       if (!shop) modal("");
       load();
     });
-  const our = words(d?.settings),
-    titled = (name) => titlesFor(our)[name] || name,
-    inWords = (page) => <Words value={our}>{page}</Words>;
+  const keep = () =>
+    keepOrder(
+      d,
+      m,
+      x,
+      x.id && d.orders.find((o) => o.id === x.id),
+      lost.current,
+    );
+  // A reload brings an order back that was being typed (draft.js).
+  useEffect(() => {
+    if (!d || shop || m) return;
+    const kept = keptOrder(d),
+      record = kept?.x.id && d.orders.find((o) => o.id === kept.x.id);
+    dropOrder();
+    if (!kept || (kept.x.id && !record)) return;
+    const { b, last } = kept.sent || {},
+      before = { orders: d.orders.filter((o) => o.id <= last) },
+      made = b && madeBy(before, d, b);
+    if (made) {
+      done(b, made);
+      return;
+    }
+    if (record && tooLate(kept.m, record)) {
+      passed(record);
+      return;
+    }
+    const { form, news } = record
+      ? meanwhile(our, {
+          was: kept.was,
+          now: record,
+          begin: orderForm,
+          mine: kept.x,
+          typed: [],
+          lost: !!b,
+        })
+      : { form: kept.x, news: "" };
+    show(kept.m, fitting(d, form), {
+      unsaved: true,
+      kept:
+        "This order is not saved yet. " + (news || "It is as you typed it."),
+    });
+  }, [!d]);
+  useEffect(() => {
+    if (!d || shop) return;
+    if (
+      m.endsWith(" order") &&
+      (redo.unsaved || typedOrder(x) !== begun.current)
+    )
+      keep();
+    else dropOrder();
+  }, [m, x]);
+  // Whoever signed in again goes on with what is open, if it is the same person. A sign-in
+  // opens their first store, which may be another one.
+  async function signedIn() {
+    const { space, email } = d.workspace,
+      read = async () =>
+        (await (await fetch(endpoint(), { cache: "no-store" })).json())
+          .workspace,
+      same = (w) => w?.email === email && w.space === space;
+    let w = await read();
+    if (w?.email === email && !same(w)) {
+      await fetch("/team", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ op: "switch", space }),
+      });
+      w = await read();
+    }
+    if (same(w)) end(false);
+    else location.replace("/");
+  }
+  const titled = (name) => titlesFor(our)[name] || name,
+    inWords = (page) => (
+      <Words value={our}>
+        <Currency value={d?.settings?.currency || "USD"}>{page}</Currency>
+        {ended && (
+          <Modal
+            title="Sign in to go on"
+            className="signedOut"
+            close={() => location.reload()}
+          >
+            <p>
+              You have been signed out. Sign in as {d.workspace.email} and go on
+              where you were: what you typed is still here, but not saved yet.
+            </p>
+            <SignIn email={d.workspace.email} done={signedIn} />
+          </Modal>
+        )}
+      </Words>
+    );
   if (!d)
     return (
       <main className="entry">
         <article>
           {!own && <Logo />}
-          {locked ? <SignIn /> : !err && <p role="status">Loading…</p>}
+          {closed ? (
+            <Closed {...closed} />
+          ) : (
+            <>
+              {locked && ended && (
+                <p role="status">You have been signed out. Sign in to go on.</p>
+              )}
+              {locked ? <SignIn /> : !err && <p role="status">Loading…</p>}
+            </>
+          )}
           {warning}
         </article>
       </main>
     );
   // Where Stripe sends a customer back to: received, held (a deposit) or canceled.
   const returned =
-    shop && new URLSearchParams(location.search).get("card")
-      ? new URLSearchParams(location.search).get("card")
-      : "";
+      shop && new URLSearchParams(location.search).get("card")
+        ? new URLSearchParams(location.search).get("card")
+        : "",
+    // Paying took them away from the button to sign with.
+    toSign = returned === "received" && unsigned(storeSlug());
   const { settings: s, products, orders, people } = d,
-    today = date(),
+    // The date and time at the store, on its page: the visitor may be anywhere.
+    storeNow = shop ? nowIn(d.zone) : undefined,
+    today = shop ? storeNow.slice(0, 10) : date(),
     who = (o) => people.find((p) => p.id === o.c),
     prod = (id) => products.find((p) => p.id === id),
     activeOrders = orders.filter(active),
@@ -726,10 +1147,15 @@ export default function App({ shop: own }) {
     c,
     lines: [],
     start,
-    end: s.clock ? start : date(1, start),
-    ...(s.clock ? { timed: true, ...workday(s) } : {}),
+    end: asksTimes(d) ? start : date(1, start),
+    ...(asksTimes(d) ? { timed: true, ...workday(s) } : {}),
     delivery: !!s.deliveryOnly,
-    tax: s.tax,
+  });
+  // Somebody in a list to choose from. Two with one name are told apart by the rest.
+  const named = (p) => ({
+    id: p.id,
+    name: p.name,
+    note: [p.email, p.phone].filter(Boolean).join(" · ") || "No email or phone",
   });
   const order = (c) => show("New order", blank(today, c || "")),
     detail = (o) => show("Order #" + o.id, o),
@@ -742,8 +1168,6 @@ export default function App({ shop: own }) {
       had = r.lines.some((l) => l.id === p.id);
     return {
       ...r,
-      discount: 0,
-      applied: "",
       lines: !qty
         ? r.lines.filter((l) => l.id !== p.id)
         : had
@@ -769,7 +1193,7 @@ export default function App({ shop: own }) {
       .join(", ");
   // How many of an item an order has, how many it could have, and when the next is free.
   function room(r, p) {
-    const max = Math.max(0, left(d, p, r.start, r.end, r.id, r)),
+    const max = Math.max(0, left(d, p, r.start, r.end, r.id, r, storeNow)),
       // Free apart from another booking's setup, travel or cleaning time, or from what
       // should have come back by now.
       tight =
@@ -781,8 +1205,8 @@ export default function App({ shop: own }) {
       qty: r.lines.find((l) => l.id === p.id)?.qty || 0,
       max,
       tight,
-      late: (tight && r.start <= today && stillOut(d, p)[0]) || null,
-      free: !max && !p.service && freeAt(d, p, r, shop),
+      late: (tight && r.start < lateFree(today) && stillOut(d, p)[0]) || null,
+      free: !max && !p.service && freeAt(d, p, r, storeNow),
     };
   }
   const priced = (r, p) =>
@@ -802,7 +1226,7 @@ export default function App({ shop: own }) {
       set={(n) => change(add(r, p, n))}
     />
   );
-  function line(r, p, change) {
+  function line(r, p, change, terms = p) {
     const at = room(r, p),
       { qty, max, tight, late, free } = at;
     return (
@@ -811,7 +1235,7 @@ export default function App({ shop: own }) {
         <div className="grow">
           <b>{p.name}</b>
           <small className={qty > max && !asking ? "danger" : ""}>
-            {priced(r, p)}
+            {priced(r, terms)}
             {p.keep && shop && " · yours to keep"}
             {!p.service &&
               " · " +
@@ -941,7 +1365,7 @@ export default function App({ shop: own }) {
             />
           </label>
         </div>
-        {!(shop && s.clock) && (
+        {!(shop && asksTimes(d)) && (
           <label className="check">
             <input
               type="checkbox"
@@ -995,20 +1419,12 @@ export default function App({ shop: own }) {
   const price = (r, after, listed) => {
     if (!(duration(r) > 0)) return <p>Select a valid period</p>;
     const count = pieces(r),
-      minus = (v) => "−" + money(v);
+      minus = (v) => "−" + money(v),
+      since = adjustment(r);
     return (
       <div className="sum">
         <small>
-          {r.timed
-            ? [
-                [Math.floor(duration(r) / 60), "hour"],
-                [duration(r) % 60, "minute"],
-              ]
-                .filter(([n]) => n)
-                .map(([n, unit]) => n + " " + unit + (n === 1 ? "" : "s"))
-                .join(" ")
-            : billDays(r) + (billDays(r) === 1 ? " day" : " days")}{" "}
-          · {our.count(count, "thing")}
+          {howLong(r)} · {our.count(count, "thing")}
         </small>
         <dl>
           {[
@@ -1036,6 +1452,7 @@ export default function App({ shop: own }) {
               money(r.fee),
             ],
             r.discount && ["Discount", minus(r.discount)],
+            since && [adjustText, since < 0 ? minus(-since) : money(since)],
             ["Tax", money(tax(r))],
             ...(r.missing || []).map((l) => [
               "Missing or broken: " + lineText(l),
@@ -1060,14 +1477,21 @@ export default function App({ shop: own }) {
           <h2>{money(total(r))}</h2>
         </div>
         {after}
-        {!!r.deposit && r.status !== "Canceled" && (
+        {depositStands(r) && (
           <small>
             Plus a refundable deposit of {money(r.deposit)}
             {/* On an order's own page also what became of it. */}
             {listed && r.held && (
-              <span className="screenOnly">: you hold it</span>
+              <span className="screenOnly">
+                {r.holding
+                  ? ": you hold " +
+                    [money(r.holding.amount), r.holding.method]
+                      .filter(Boolean)
+                      .join(", ")
+                  : ": you hold it"}
+              </span>
             )}
-            {listed && !r.held && active(r) && (
+            {listed && !r.held && !r.kept && active(r) && (
               <b className="screenOnly danger">
                 {r.holdAsked
                   ? ": you asked for it, it is not there yet"
@@ -1099,6 +1523,7 @@ export default function App({ shop: own }) {
         autoComplete={shop ? "tel" : "off"}
         required={!!shop && s.requirePhone}
         value={shop ? d.profile?.phone : x.phone}
+        typed={shop && typed.current.phone}
         booking={!!shop}
         texts={
           shop
@@ -1114,11 +1539,12 @@ export default function App({ shop: own }) {
       <label>
         Full name
         <input
-          data-focus
+          // In the store the cart comes first: on a phone its items would be out of sight.
+          data-focus={shop ? undefined : true}
           required
           name="name"
           autoComplete={shop ? "name" : "off"}
-          defaultValue={shop ? d.profile?.name : x.name}
+          defaultValue={shop ? d.profile?.name || typed.current.name : x.name}
           readOnly={shop && !!d.profile}
         />
       </label>
@@ -1139,12 +1565,13 @@ export default function App({ shop: own }) {
     </>
   );
   // What the server would refuse this role is not offered (mayDo).
-  const may = (op) => mayDo(d.workspace.kind, op);
+  const { standing } = d.workspace || {},
+    may = (op) => !standing?.over && mayDo(d.workspace.kind, op);
   const submit = (label, off, op) =>
     op && !may(op) ? (
       <p>
-        {op === "settings"
-          ? "Only the owner can change the settings."
+        {standing?.over
+          ? standing.title + ". " + standing.text
           : "You can look at this. Your role cannot change it."}
       </p>
     ) : (
@@ -1154,6 +1581,21 @@ export default function App({ shop: own }) {
     );
   const form = (fn, body) => (
     <form
+      key={redo.n || 0}
+      // How the fields began, and once more what was typed in them (`rebase`).
+      ref={(el) => {
+        if (!el?.closest("dialog")) return;
+        if (typing.current.el === el) return;
+        typing.current = {
+          el,
+          before: Object.fromEntries(new FormData(el)),
+        };
+        for (const [k, v] of Object.entries(redo.mine || {})) {
+          const field = el.elements[k];
+          if (field?.type === "checkbox") field.checked = v !== undefined;
+          else if (field && typeof v === "string") field.value = v;
+        }
+      }}
       onSubmit={(e) => {
         e.preventDefault();
         fn(Object.fromEntries(new FormData(e.currentTarget)));
@@ -1169,7 +1611,17 @@ export default function App({ shop: own }) {
           fold.open = true;
       }}
     >
+      {redo.kept && (
+        <p role="status" className="payNote">
+          {redo.kept}
+        </p>
+      )}
       {body}
+      {redo.news && (
+        <p role="alert" ref={reveal}>
+          {redo.news}
+        </p>
+      )}
       {warning}
     </form>
   );
@@ -1205,6 +1657,8 @@ export default function App({ shop: own }) {
       priceOrder({ ...d, people: [d.profile] }, temp);
       r.discount = temp.discount;
     }
+    // Until the store has answered about the coupon of a cart that got smaller.
+    r.discount = Math.min(r.discount || 0, subtotal(r));
     r.deposit = deposit(s, r, products, d.profile);
     const now = dueNow(s, r),
       all = total(r),
@@ -1221,16 +1675,21 @@ export default function App({ shop: own }) {
     const { r, now, all, open } = bill(),
       // A quote can be for a place the store has no delivery price for.
       unpriced = asking && !!trip?.ask,
-      wrong = restriction(s, cart.start, cart.end, cart),
+      wrong = restriction(s, cart.start, cart.end, cart, storeNow),
       // What is wrong with the dates, next to both pairs of date fields.
       shut = wrong ? (
         <p role="alert">{wrong}</p>
       ) : (
-        <LimitNote
-          {...{ d, cart, asking }}
-          set={(v) => basket({ ...v, discount: 0, applied: "" })}
-        />
+        <LimitNote {...{ d, cart, asking }} now={storeNow} set={basket} />
       ),
+      hours = [
+        openDays(s),
+        s.opens &&
+          s.closes &&
+          clockText(s.opens) + " to " + clockText(s.closes),
+      ]
+        .filter(Boolean)
+        .join(", "),
       quoteNote = (
         <p role="status">
           Nothing is booked or charged. {s.name} checks your dates and sends you
@@ -1252,12 +1711,14 @@ export default function App({ shop: own }) {
           fontFamily:
             s.siteDesign?.font === "Editorial" ? "Georgia,serif" : undefined,
         }}
-        // That they fill in the form counts, not what they write.
-        onInput={(e) =>
-          m === "Your rental" &&
-          ["name", "email", "phone"].includes(e.target.name) &&
-          track(d.visits, "checkout_started")
-        }
+        onInput={({ target: { name, value } }) => {
+          if (m !== "Your rental") return;
+          if (["name", "phone", "note"].includes(name))
+            remember({ [name]: value });
+          // That they fill in the form counts, not what they write.
+          if (["name", "email", "phone"].includes(name))
+            track(d.visits, "checkout_started");
+        }}
       >
         <header>
           {s.siteDesign?.logo && (
@@ -1301,18 +1762,29 @@ export default function App({ shop: own }) {
             <Portal
               link={x.link}
               {...{ d, money }}
-              // Signing in may have opened the cart from an email.
-              close={() => modal((v) => (v === "Store account" ? "" : v))}
-              reload={async () => {
-                basket((v) => ({ ...v, discount: 0, applied: "", code: "" }));
-                confirm(null);
+              start={{ name: typed.current.name, email: cart.email }}
+              cart={cart}
+              // Signing in may have opened the cart from an email, or was asked for in it.
+              close={() =>
+                x.back
+                  ? show("Your rental")
+                  : modal((v) => (v === "Store account" ? "" : v))
+              }
+              reload={async (out) => {
+                // Whoever comes to this screen next reads nothing about them.
+                if (out) {
+                  typed.current = {};
+                  basket(({ lines, start, end, timed, fromTime, toTime }) => ({
+                    ...{ lines, start, end, timed, fromTime, toTime },
+                  }));
+                  confirm(null);
+                }
                 await load(true);
               }}
               again={(o) => {
                 confirm(null);
                 basket({
-                  start: date(s.lead || 0),
-                  end: date((s.lead || 0) + (s.minimum || 1)),
+                  ...firstDates(s, storeNow, asksTimes(d)),
                   lines: o.lines.map((l) => ({
                     ...l,
                     ...terms(prod(l.id)),
@@ -1339,35 +1811,45 @@ export default function App({ shop: own }) {
                 <h2>Bookings are paused</h2>
                 <p>Contact {s.email}.</p>
               </article>
-            ) : receipt && d.asked ? (
-              <QuoteReceipt {...{ d, receipt }} done={() => confirm(null)} />
+            ) : receipt?.asked ? (
+              <QuoteReceipt
+                name={s.name}
+                receipt={receipt}
+                done={() => confirm(null)}
+              />
             ) : receipt ? (
               <article className="receipt">
                 <I.CircleCheck />
                 <h1 ref={land} tabIndex={-1}>
-                  Request #{receipt} received.
+                  Request #{receipt.id} received.
                 </h1>
+                {returned === "canceled" && receipt.card && (
+                  <p role="status" className="payNote">
+                    Your payment was not finished. We are still holding your
+                    request for now.
+                  </p>
+                )}
                 <p>
-                  {d.card
-                    ? d.card.full
+                  {receipt.card
+                    ? receipt.card.full
                       ? "Pay the booking deposit of " +
-                        money(d.card.amount) +
+                        money(receipt.card.amount) +
                         " to hold your date. The other " +
-                        money(d.card.full - d.card.amount) +
+                        money(receipt.card.full - receipt.card.amount) +
                         ` is due before your ${our.booking}.`
                       : "Pay now to hold your date."
                     : "Contact " +
                       s.email +
-                      (d.owes?.now && d.owes.now < d.owes.all
+                      (receipt.owes?.now && receipt.owes.now < receipt.owes.all
                         ? " to pay the booking deposit of " +
-                          money(d.owes.now) +
+                          money(receipt.owes.now) +
                           " and confirm."
                         : " to confirm" + (s.deliveryOnly ? "." : " pickup."))}
                 </p>
-                {d.sign && <SignAgreement sign={d.sign} />}
-                {d.card && (
+                {receipt.sign && <SignAgreement sign={receipt.sign} />}
+                {receipt.card && (
                   <div className="row payRow">
-                    {[d.card.amount, d.card.full]
+                    {[receipt.card.amount, receipt.card.full]
                       .filter(Boolean)
                       .map((amount, i) => (
                         <button
@@ -1380,13 +1862,13 @@ export default function App({ shop: own }) {
                             ? "Pay all " + money(amount) + " now"
                             : "Pay " +
                               money(amount) +
-                              (d.card.full ? " deposit" : "") +
+                              (receipt.card.full ? " deposit" : "") +
                               " by card"}
                         </button>
                       ))}
                   </div>
                 )}
-                {d.card && <Secure store={s.name} />}
+                {receipt.card && <Secure store={s.name} />}
                 <button onClick={() => confirm(null)}>
                   Browse {our.things}
                 </button>
@@ -1394,21 +1876,25 @@ export default function App({ shop: own }) {
             ) : (
               <>
                 <section className="when">
-                  {returned && (
+                  {(moved || returned) && (
                     <p role="status" className="payNote">
-                      {returned === "received"
-                        ? "Thank you. Your payment is in, and a confirmation email is on its way."
-                        : returned === "held"
-                          ? "Thank you. Your security deposit is held on your card. You were not charged."
-                          : "Your payment was not finished. We are still holding your request for now: use the payment link we emailed you to pay."}
+                      {moved
+                        ? `Request #${moved} has changed since. Our emails to you say how it stands.`
+                        : returned === "received"
+                          ? "Thank you. Your payment is in, and a confirmation email is on its way."
+                          : returned === "held"
+                            ? "Thank you. Your security deposit is held on your card. You were not charged."
+                            : "Your payment was not finished. We are still holding your request for now: use the payment link we emailed you to pay."}
                     </p>
                   )}
+                  {toSign && (
+                    <div className="payNote row between actions">
+                      <p>One thing is left: your {our.booking} agreement.</p>
+                      <SignAgreement sign={toSign} />
+                    </div>
+                  )}
                   <h2>Choose your date</h2>
-                  <div className="whenFields">
-                    {dates(cart, (v) =>
-                      basket({ ...v, discount: 0, applied: "" }),
-                    )}
-                  </div>
+                  <div className="whenFields">{dates(cart, basket)}</div>
                   {shut}
                   <ul className="facts">
                     {[
@@ -1427,6 +1913,8 @@ export default function App({ shop: own }) {
                               : money(s.upfrontAmount)) +
                               " deposit holds your date",
                       s.minimum > 1 && "Minimum " + s.minimum + " days",
+                      hours && "Open " + hours,
+                      closure(s, today),
                       s.lead > 0 &&
                         "Book at least " +
                           s.lead +
@@ -1494,7 +1982,9 @@ export default function App({ shop: own }) {
                             ? "Sign in to ask for a quote."
                             : "Sign in to complete your booking."}
                         </p>
-                        <button onClick={() => show("Store account")}>
+                        <button
+                          onClick={() => show("Store account", { back: true })}
+                        >
                           Open account
                         </button>
                       </>
@@ -1525,9 +2015,7 @@ export default function App({ shop: own }) {
                           {cart.lines.length > 0 && (
                             <>
                               {s.quotes === "Instead" && quoteNote}
-                              {dates(cart, (v) =>
-                                basket({ ...v, discount: 0, applied: "" }),
-                              )}
+                              {dates(cart, basket)}
                               {shut}
                             </>
                           )}
@@ -1576,6 +2064,7 @@ export default function App({ shop: own }) {
                                           cart.end,
                                           null,
                                           cart,
+                                          storeNow,
                                         ) < 1
                                       }
                                       onClick={() => basket(add(cart, p, 1))}
@@ -1599,6 +2088,7 @@ export default function App({ shop: own }) {
                                             cart.end,
                                             null,
                                             cart,
+                                            storeNow,
                                           ) < (k.counts?.[id] || 1),
                                       )}
                                       onClick={() => basket(addKit(cart, k))}
@@ -1615,7 +2105,9 @@ export default function App({ shop: own }) {
                               {s.accounts === "Optional" && !d.profile && (
                                 <button
                                   type="button"
-                                  onClick={() => show("Store account")}
+                                  onClick={() =>
+                                    show("Store account", { back: true })
+                                  }
                                 >
                                   Sign in or create account
                                 </button>
@@ -1632,8 +2124,6 @@ export default function App({ shop: own }) {
                                           basket({
                                             ...cart,
                                             delivery: e.target.checked,
-                                            discount: 0,
-                                            applied: "",
                                           })
                                         }
                                       />
@@ -1653,16 +2143,12 @@ export default function App({ shop: own }) {
                                   {cart.delivery && (
                                     <Destination
                                       profile={d.profile}
+                                      typed={typed.current.address}
+                                      keep={(address) => remember({ address })}
                                       zip={cart.zip}
                                       setZip={
                                         byPlace(s)
-                                          ? (zip) =>
-                                              basket((v) => ({
-                                                ...v,
-                                                zip,
-                                                discount: 0,
-                                                applied: "",
-                                              }))
+                                          ? (zip) => inCart({ zip })
                                           : null
                                       }
                                     />
@@ -1730,15 +2216,16 @@ export default function App({ shop: own }) {
                                   basket((v) => ({
                                     ...v,
                                     answers: { ...v.answers, [q.id]: value },
-                                    ...(costs(q)
-                                      ? { discount: 0, applied: "" }
-                                      : {}),
                                   }))
                                 }
                               />
                               <label>
                                 {our.Booking} notes
-                                <textarea name="note" maxLength={1500} />
+                                <textarea
+                                  name="note"
+                                  maxLength={1500}
+                                  defaultValue={typed.current.note}
+                                />
                               </label>
                               {/* Nobody sees it. A robot that fills in every field
                                   gives itself away. */}
@@ -1750,37 +2237,11 @@ export default function App({ shop: own }) {
                                 aria-hidden="true"
                               />
                               {!s.noCodes && (
-                                <div className="two">
-                                  <label>
-                                    Coupon code
-                                    <input
-                                      value={cart.code || ""}
-                                      onChange={(e) =>
-                                        basket({
-                                          ...cart,
-                                          code: e.target.value,
-                                          applied: "",
-                                          discount: 0,
-                                        })
-                                      }
-                                    />
-                                  </label>
-                                  <button
-                                    type="button"
-                                    disabled={!cart.code || busy}
-                                    onClick={(e) =>
-                                      send({
-                                        ...cart,
-                                        answers: answerRows(cart.answers),
-                                        email:
-                                          e.target.form.elements.email.value,
-                                        op: "estimate",
-                                      })
-                                    }
-                                  >
-                                    {cart.applied ? "Applied" : "Apply coupon"}
-                                  </button>
-                                </div>
+                                <Coupon
+                                  cart={cart}
+                                  change={inCart}
+                                  busy={checking}
+                                />
                               )}
                               {price(
                                 r,
@@ -1888,6 +2349,7 @@ export default function App({ shop: own }) {
                                     ? "Send quote request"
                                     : "Request booking",
                                   !!full ||
+                                    checking ||
                                     (!!trip &&
                                       (trip.waiting
                                         ? !away.failed
@@ -2001,11 +2463,14 @@ export default function App({ shop: own }) {
       o.status !== "Requested" &&
       (o.status === "Out" ? o.end <= today : o.start === today),
   );
-  // Money kept, or owed as a rain check, on a canceled booking was still received.
-  const recent = orders.filter(
-    (o) => o.paid > 0 && o.start >= date(-29) && o.start <= today,
-  );
-  const collected = recent.reduce((v, o) => v + o.paid, 0);
+  // Money that came in on these days, whatever its bookings are for and became.
+  let income;
+  const cameIn = (from, days) => {
+    income ??= moneyByDay(d);
+    let sum = 0;
+    for (let i = 0; i < days; i++) sum += income.get(date(i, from)) || 0;
+    return sum;
+  };
   const inUse = activeOrders.filter((o) => o.status === "Out");
 
   // A store that delivers everything has no pickups or returns.
@@ -2014,7 +2479,7 @@ export default function App({ shop: own }) {
     : ["Pickups", "Returns"];
   function stats() {
     let metrics = [
-      ["Revenue", money(collected), I.Wallet, "Last 30 days"],
+      ["Revenue", money(cameIn(date(-29), 30)), I.Wallet, "Paid, last 30 days"],
       ["Out", inUse.length, I.Box, "Active orders"],
       [
         handing[0],
@@ -2043,24 +2508,16 @@ export default function App({ shop: own }) {
               color="#1d4fd7"
               values={Array.from({ length: 14 }, (_, j) => {
                 let a = date(j - 13);
-                return orders
-                  .filter((o) => !i || counted(o))
-                  .reduce(
-                    (n, o) =>
-                      n +
-                      (!i
+                if (!i) return Math.max(0, cameIn(a, 1));
+                return orders.filter(
+                  (o) =>
+                    counted(o) &&
+                    (i === 1
+                      ? o.start <= a && spanEnd(o) > a
+                      : i === 2
                         ? o.start === a
-                          ? o.paid
-                          : 0
-                        : Number(
-                            i === 1
-                              ? o.start <= a && spanEnd(o) > a
-                              : i === 2
-                                ? o.start === a
-                                : o.end === a,
-                          )),
-                    0,
-                  );
+                        : o.end === a),
+                ).length;
               })}
             />
           </div>
@@ -2074,7 +2531,7 @@ export default function App({ shop: own }) {
       week = Array.from({ length: 7 }, (_, i) => date(i, start)),
       jobs = countsBy(d, { since: start }),
       shown = products
-        .filter((p) => match(q, p.name, p.category, p.barcode, p.sku))
+        .filter((p) => has(q, p.name, p.category, p.barcode, p.sku))
         .slice(0, full ? undefined : 5);
     return (
       <article className="schedule">
@@ -2117,11 +2574,12 @@ export default function App({ shop: own }) {
                   ...activeOrders,
                   ...d.blocks.map((b) => ({
                     ...b,
+                    end: freeFrom(b),
                     status: "Downtime",
                     id: "d" + b.id,
                   })),
                 ]
-                  .filter((o) => o.lines.some((l) => l.id === p.id && !l.gone))
+                  .filter((o) => holding(o, p).length)
                   .map((o) => {
                     // The days the item is tied up, setup and cleaning included.
                     const b =
@@ -2402,41 +2860,34 @@ export default function App({ shop: own }) {
     </label>
   );
   const gear = products.filter((p) =>
-      match(q, p.name, p.category, p.barcode, p.sku),
+      has(q, p.name, p.category, p.barcode, p.sku),
     ),
-    clients = people.filter((p) => match(q, p.name, p.email, p.phone, p.tags));
-  const list = orders.filter(
-    (o) =>
-      (filter === "All" ||
-        (quoteFilters[filter]?.(o) ?? o.status === filter)) &&
-      match(
-        q,
-        who(o).name,
-        o.tags,
-        o.code,
-        o.id,
-        ...o.lines.map((l) => l.name),
-      ),
+    clients = people.filter(findPeople(q));
+  const list = searchOrders(
+    d,
+    orders.filter(
+      (o) =>
+        filter === "All" || (quoteFilters[filter]?.(o) ?? o.status === filter),
+    ),
+    q,
   );
   const settingsForm = form(
-    (f) =>
-      send(
-        {
-          ...f,
-          amount: Math.round(f.amount * 100),
-          deliveryFee: Math.round(f.deliveryFee * 100),
-          upfrontAmount: Math.round((f.upfrontAmount || 0) * 100),
-          upfrontMinimum: Math.round((f.upfrontMinimum || 0) * 100),
-          op: "settings",
-          tax: Math.round(+f.tax * 100),
-          taxRate: +f.tax,
-          open: !!f.open,
-        },
-        "Settings saved",
-      ),
+    () => {
+      // Only what they changed. The server knows the rest (wholeForm in api/settings.js).
+      const { tax, ...f } = edits.current.changed();
+      for (const k of [
+        "amount",
+        "deliveryFee",
+        "upfrontAmount",
+        "upfrontMinimum",
+      ])
+        if (k in f) f[k] = Math.round(f[k] * 100);
+      if (tax !== undefined) f.taxRate = +tax;
+      send({ ...f, only: true, op: "settings" }, "Settings saved");
+    },
     <>
       <h2>{our.Booking} business</h2>
-      <button type="button" onClick={() => show("Workspace")}>
+      <button type="button" data-free onClick={() => show("Workspace")}>
         Workspace and staff
       </button>
       <label>
@@ -2464,15 +2915,17 @@ export default function App({ shop: own }) {
         <select
           name="taxDelivery"
           defaultValue={s.taxDelivery === false ? "no" : "yes"}
+          data-saved={s.taxDelivery === false ? "no" : "yes"}
         >
           <option value="yes">Charge it</option>
           <option value="no">Do not charge it</option>
         </select>
       </label>
       <small>
-        Some states tax delivery and some do not. Ask your state's tax office if
-        you are not sure. This applies to new bookings, and to open ones the
-        next time you save them.
+        Some places tax delivery and some do not. Ask your tax office or your
+        accountant if you are not sure. A changed rate or answer is for new
+        bookings. The ones you have keep theirs, unless you press “Use today’s
+        prices” in Edit order.
       </small>
       <label className="check">
         <input type="checkbox" name="open" defaultChecked={s.open} />
@@ -2521,12 +2974,16 @@ export default function App({ shop: own }) {
         </div>
       )}
       <WordSettings {...{ d, send, busy }} />
-      <RuleLibrary key={"rules" + d.rev} d={d} money={money} />
-      <Templates key={d.rev} d={d} money={money} />
+      <RuleLibrary d={d} money={money} />
+      <Templates d={d} money={money} />
       <AccountSettings d={d} />
       <Options {...{ s, d, products }} />
-      {submit("Save settings", false, "settings")}
-      <button type="button" onClick={() => send({ op: "logout" })}>
+      {may("settings") && submit("Save settings")}
+      <button
+        type="button"
+        data-free
+        onClick={() => mayLeave(edits.current) && send({ op: "logout" })}
+      >
         Sign out
       </button>
     </>,
@@ -2601,6 +3058,36 @@ export default function App({ shop: own }) {
                   fmt(o.start).replace(" ", "\u00a0"),
                 open: () => detail(o),
               })),
+              // What nobody will be able to hand over, and what nobody marked.
+              ...[...new Set(short.map((v) => v.o))]
+                .filter((o) => !notHanded(o))
+                .map((o) => ({
+                  rank: 2,
+                  text:
+                    "Order #" +
+                    o.id +
+                    " is short of stock · " +
+                    who(o).name +
+                    " · " +
+                    fmt(o.start).replace(" ", "\u00a0"),
+                  open: () => detail(o),
+                })),
+              ...activeOrders
+                .filter((o) => notHanded(o))
+                .sort((a, b) => b.start.localeCompare(a.start))
+                .map((o) => ({
+                  rank: 3,
+                  text:
+                    "Order #" +
+                    o.id +
+                    " was never marked as " +
+                    (o.delivery ? "delivered" : "picked up") +
+                    " · " +
+                    who(o).name +
+                    " · " +
+                    fmt(o.start).replace(" ", "\u00a0"),
+                  open: () => detail(o),
+                })),
               ...(d.expiring || []).map(({ order, expires }) => ({
                 rank: 3,
                 text: `Certificate for #${order} runs out ${fmt(expires)}, before the ${our.booking} ends. Add a new one.`,
@@ -2637,17 +3124,12 @@ export default function App({ shop: own }) {
             <article className="trend">
               <div className="row between">
                 <h2>{our.Booking} revenue</h2>
-                <small>Last 30 days · by start date</small>
+                <small>Last 30 days · by the day it was paid</small>
               </div>
               <div className="bars">
                 {Array.from({ length: 10 }, (_, i) => {
                   const day = date(-29 + i * 3);
-                  return {
-                    day,
-                    value: recent
-                      .filter((o) => o.start >= day && o.start <= date(2, day))
-                      .reduce((n, o) => n + o.paid, 0),
-                  };
+                  return { day, value: cameIn(day, 3) };
                 }).map(({ day, value }, i, all) => (
                   <div key={day} title={fmt(day) + " · " + money(value)}>
                     <i
@@ -2664,7 +3146,7 @@ export default function App({ shop: own }) {
                   </div>
                 ))}
               </div>
-              {!collected && <p>No revenue in this period</p>}
+              {!cameIn(date(-29), 30) && <p>Nothing was paid in this time.</p>}
             </article>
             <article>
               <h2>Order activity</h2>
@@ -2721,7 +3203,19 @@ export default function App({ shop: own }) {
     if (tab === "Settings")
       return (
         <article className="pad">
-          {settingsForm}
+          <Unsaved
+            edits={edits}
+            saved={d}
+            locked={
+              !may("settings") &&
+              (standing?.over
+                ? "You can read the settings here, and change them once there is a plan again."
+                : "Only the owner can change the settings. You can read them here" +
+                  (may("words") ? ", and choose your words below." : "."))
+            }
+          >
+            {settingsForm}
+          </Unsaved>
           {writing && (
             <ContractEditor
               d={d}
@@ -2811,7 +3305,7 @@ export default function App({ shop: own }) {
           )}
         </div>
         {tab === "Orders" ? (
-          <OrderTools {...{ list, orderTable, d, money }} />
+          <OrderTools {...{ list, orderTable, d, money, short }} />
         ) : tab === "Inventory" ? (
           table(
             [our.Things, "Category", "Rate", "Stock", "Free today", "Store"],
@@ -2856,7 +3350,7 @@ export default function App({ shop: own }) {
       return (
         <CsvImport
           inventory={tab === "Inventory"}
-          {...{ send, busy, warning, error }}
+          {...{ send, busy, warning }}
         />
       );
     if (x.packing) {
@@ -2869,10 +3363,10 @@ export default function App({ shop: own }) {
           .filter(([, name]) => name)
           .map((v) => v.join(": "))
           .join(" · ");
-      return (
+      const slip = (
         <>
           <h3>{who(x).name}</h3>
-          <p>{who(x).address}</p>
+          <p className="asTyped">{who(x).address}</p>
           <PrintedFields order={x} kind="Packing slip" />
           <p>{spanText(x)}</p>
           {x.delivery && <p>Deliver to {place(x) || "no address yet"}</p>}
@@ -2887,10 +3381,37 @@ export default function App({ shop: own }) {
               </span>
             </label>
           ))}
+        </>
+      );
+      return (
+        <>
+          {slip}
+          <Printed>
+            <PaperHead
+              d={d}
+              title={"Packing slip · Order #" + x.id}
+              day={today}
+            />
+            {slip}
+          </Printed>
           <button onClick={() => window.print()}>Print / PDF</button>
         </>
       );
     }
+    if (x.clash)
+      return (
+        <>
+          <p>
+            Your change is saved. These {our.bookings} were made before it, and
+            nothing about them changed. Agree another time with the {our.person}
+            , or keep them as they are.
+          </p>
+          <ClashList
+            list={x.clash}
+            open={(id) => detail(orders.find((o) => o.id === id))}
+          />
+        </>
+      );
     if (x.op)
       return (
         <ModuleForm
@@ -2913,19 +3434,39 @@ export default function App({ shop: own }) {
         </button>
       );
     if (m === "Search") {
-      let hit = (...a) => match(x.q, ...a);
-      let results = [
-        ...orders
-          .filter((o) => hit(o.id, who(o).name))
-          .slice(0, 4)
-          .map((o) => ["#" + o.id + " · " + who(o).name, () => detail(o)]),
+      const some = 6,
+        found = searchOrders(d, orders, x.q),
+        clients = everybody(d).filter(findPeople(x.q));
+      const results = [
+        ...found
+          .slice(0, some)
+          .map((o) => [
+            `#${o.id} · ${who(o).name}`,
+            `${spanText(o)} · ${statusText(o)}`,
+            () => detail(o),
+          ]),
+        found.length > some && [
+          `All ${found.length} orders`,
+          "",
+          () => go("Orders", x.q),
+        ],
         ...products
-          .filter((p) => hit(p.name))
-          .map((p) => [p.name, () => item(p)]),
-        ...people
-          .filter((p) => hit(p.name, p.email))
-          .map((p) => [p.name, () => person(p)]),
-      ];
+          .filter((p) => has(x.q, p.name, p.barcode, p.sku))
+          .slice(0, some)
+          .map((p) => [p.name, p.category, () => item(p)]),
+        ...clients
+          .slice(0, some)
+          .map((p) => [
+            p.name,
+            [p.email, p.phone].filter(Boolean).join(" · "),
+            () => person(p),
+          ]),
+        clients.length > some && [
+          `All ${our.count(clients.length, "person")}`,
+          "",
+          () => go("Customers", x.q),
+        ],
+      ].filter(Boolean);
       return (
         <>
           <input
@@ -2936,9 +3477,10 @@ export default function App({ shop: own }) {
             onChange={(e) => patch({ q: e.target.value })}
           />
           {results.length ? (
-            results.map(([label, on], i) => (
+            results.map(([label, note, on], i) => (
               <button key={i} className="result" onClick={on}>
                 {label}
+                {note && <small>{note}</small>}
               </button>
             ))
           ) : (
@@ -2997,7 +3539,7 @@ export default function App({ shop: own }) {
         <>
           {worth && <CustomerValue v={worth} money={money} />}
           {customerFields}
-          <CustomerTerms person={x} />
+          <CustomerTerms person={x} home={d.workspace.country} />
           <label>
             {our.Person} discount (%)
             <input
@@ -3172,10 +3714,16 @@ export default function App({ shop: own }) {
               </select>
             </label>
           </div>
+          {byHour(x) && (
+            <small>
+              Charged by the hour, so your store asks {our.people} for a start
+              and an end time.
+            </small>
+          )}
           {x.keep && <KeptStock {...{ x, patch }} />}
           <div className="two">
             <label>
-              {(x.template ? "Base" : x.basis || "Daily") + " rate ($)"}
+              {`${x.template ? "Base" : x.basis || "Daily"} rate (${sign})`}
               <input
                 type="number"
                 min="0"
@@ -3347,7 +3895,7 @@ export default function App({ shop: own }) {
               <input name="barcode" defaultValue={x.barcode} />
             </label>
             <label>
-              Deposit per unit ($)
+              Deposit per unit ({sign})
               <input
                 type="number"
                 name="deposit"
@@ -3359,7 +3907,7 @@ export default function App({ shop: own }) {
           </div>
           {!x.service && !x.keep && (
             <label>
-              Charge if one is lost or broken ($)
+              Charge if one is lost or broken ({sign})
               <input
                 type="number"
                 name="replace"
@@ -3454,11 +4002,7 @@ export default function App({ shop: own }) {
                     >
                       #{o.id} · {who(o).name} ·{" "}
                       {status === "Out" ? "Picked up" : "Returned"} × {qty}
-                      <small>
-                        {at
-                          ? new Date(at).toLocaleString()
-                          : "Time unavailable"}
-                      </small>
+                      <small>{at ? fullTime(at) : "Time unavailable"}</small>
                     </button>
                   ))
                 ) : (
@@ -3497,23 +4041,39 @@ export default function App({ shop: own }) {
       return form(
         () => save(drafting),
         <>
-          <label>
-            {our.Person}
-            <select
-              required
-              data-focus
-              value={x.c}
-              onChange={(e) => patch({ c: +e.target.value })}
-            >
-              <option value="">Select {our.person}</option>
-              <option value="-1">+ New {our.person}</option>
-              {people.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Pick
+            label={our.Person}
+            hint="Type a name, phone or email"
+            wrong={`Choose ${our.a("person")} from the list, or add a new one.`}
+            find={(text) => everybody(d).filter(findPeople(text)).map(named)}
+            chosen={
+              x.c === -1
+                ? { id: -1, name: `New ${our.person}` }
+                : x.c
+                  ? named(who(x))
+                  : null
+            }
+            choose={(c, text) =>
+              patch({
+                c,
+                // Whom nobody found is typed already.
+                ...(c === -1 && text.trim()
+                  ? {
+                      [text.includes("@")
+                        ? "email"
+                        : /^[\d\s()+./-]+$/.test(text)
+                          ? "phone"
+                          : "name"]: text.trim(),
+                    }
+                  : {}),
+              })
+            }
+            extra={(text) => ({
+              id: -1,
+              name: `+ New ${our.person}`,
+              note: text.trim(),
+            })}
+          />
           {x.c === -1 && (
             <div className="two">
               <label>
@@ -3568,7 +4128,7 @@ export default function App({ shop: own }) {
             products.some((p) => p.times) ||
             x.rush ||
             // Pieces that may be back without anybody having counted them.
-            (x.start <= today && orders.some((o) => isLate(o)))) && (
+            (x.start < lateFree(today) && orders.some((o) => isLate(o)))) && (
             <label className="check">
               <input
                 type="checkbox"
@@ -3579,6 +4139,7 @@ export default function App({ shop: own }) {
             </label>
           )}
           <input
+            data-find
             placeholder={`Find ${our.things} or scan barcode`}
             aria-label={`Find ${our.things}`}
             value={x.find || ""}
@@ -3602,7 +4163,7 @@ export default function App({ shop: own }) {
             }}
           />
           {d.kits.length > 0 && (
-            <div className="bundleRow">
+            <div className="bundleRow" data-find>
               <input
                 type="number"
                 aria-label="How many bundles"
@@ -3637,7 +4198,7 @@ export default function App({ shop: own }) {
               </select>
             </div>
           )}
-          <div className="two">
+          <div className="two" data-find>
             <select
               aria-label="Product filter"
               value={x.filter || ""}
@@ -3661,7 +4222,7 @@ export default function App({ shop: own }) {
               ))}
             </select>
           </div>
-          <div className="picker">
+          <div className="picker" data-find>
             {products
               .filter(
                 (p) =>
@@ -3675,9 +4236,9 @@ export default function App({ shop: own }) {
                       ?.ids.includes(p.id)),
               )
               .filter((p) =>
-                match(x.find || "", p.name, p.category, p.barcode, p.sku),
+                has(x.find || "", p.name, p.category, p.barcode, p.sku),
               )
-              .map((p) => line(x, p, edit))}
+              .map((p) => line(x, p, edit, asBooked(p, !x.today && saved)))}
           </div>
           <div className="two">
             <label>
@@ -3688,7 +4249,7 @@ export default function App({ shop: own }) {
               />
             </label>
             <label>
-              {x.fixedMode ? "Discount ($)" : "Discount (%)"}
+              Discount ({x.fixedMode ? sign : "%"})
               <input
                 key={String(x.fixedMode)}
                 type="number"
@@ -3735,7 +4296,7 @@ export default function App({ shop: own }) {
                 />
               </label>
               <label>
-                Amount ($)
+                Amount ({sign})
                 <input
                   type="number"
                   min="0"
@@ -3763,17 +4324,41 @@ export default function App({ shop: own }) {
             />
           </label>
           {(() => {
-            const preview = {
-              ...x,
-              discount: 0,
-              extras: [
-                ...answerLines(staffAnswers(s, x), x.lines),
-                ...(x.extras || []),
-              ],
-            };
+            const extras = [
+              ...answerLines(staffAnswers(s, x), x.lines),
+              ...(x.extras || []),
+            ];
             try {
-              priceOrder(d, preview);
-              return price(preview);
+              const { now, other } = priceForm(d, { ...x, extras }, saved);
+              return (
+                <>
+                  {other && (
+                    <div className="payNote warnNote">
+                      <span>
+                        {x.today
+                          ? "These are today’s prices and tax. With the ones it was saved with, this order comes to "
+                          : "This order keeps the prices and tax it was saved with. With today’s it comes to "}
+                        {money(total(other))}
+                        {other.deposit !== now.deposit &&
+                          (other.deposit
+                            ? " with a security deposit of " +
+                              money(other.deposit)
+                            : " without a security deposit")}
+                        .
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => patch({ today: !x.today })}
+                      >
+                        {x.today
+                          ? "Keep the saved prices"
+                          : "Use today’s prices"}
+                      </button>
+                    </div>
+                  )}
+                  {price(now)}
+                </>
+              );
             } catch (e) {
               return <p className="danger">{e.message}</p>;
             }
@@ -3805,47 +4390,26 @@ export default function App({ shop: own }) {
         </>,
       );
     }
-    // What came by card goes back to the card (Stripe payments).
-    const mostBack = x.paid - (x.cardPaid || 0);
-    if (m === "Payment" || m === "Refund")
-      return form(
-        (f) =>
-          send(
-            {
-              op: "payment",
-              id: x.id,
-              amount: Math.round(f.amount * 100),
-              method: f.method,
-              refund: m === "Refund",
-            },
-            m + " recorded",
-          ),
-        <>
-          <label>
-            Amount ($)
-            <input
-              data-focus
-              type="number"
-              required
-              min=".01"
-              step=".01"
-              name="amount"
-              defaultValue={
-                (m === "Payment" ? total(x) - x.paid : mostBack) / 100
-              }
-            />
-          </label>
-          <label>
-            Method
-            <select name="method">
-              <option>Cash</option>
-              <option>Bank transfer</option>
-              <option>External card terminal</option>
-            </select>
-          </label>
-          <p>Record an offline transaction. No funds will move.</p>
-          {submit("Record " + m.toLowerCase())}
-        </>,
+    const Ask = {
+      Payment: Money,
+      Refund: Money,
+      "Check out": HandOver,
+      "Mark delivered": HandOver,
+      "Not handed over": NotHandedOver,
+      "Add a charge": AddCharge,
+      "Lower the price": LowerPrice,
+      "Change the return": ChangeReturn,
+      "Record deposit": RecordDeposit,
+    }[m.split(" #")[0]];
+    if (Ask)
+      return (
+        <Ask
+          {...{ d, form, submit, money, send }}
+          o={x}
+          title={m}
+          refund={m === "Refund"}
+          person={who(x)}
+        />
       );
     if (m.startsWith("Cancel order")) {
       const until = new Date(today + "T12:00:00");
@@ -3892,8 +4456,7 @@ export default function App({ shop: own }) {
                 defaultChecked
                 data-focus
               />
-              Give a rain check for {money(rain)}, good until{" "}
-              {until.toLocaleDateString("en-US")}
+              Give a rain check for {money(rain)}, good until {fullDay(until)}
               {x.kept > 0 &&
                 ". The deposit of " + money(x.kept) + " stays with you."}
             </label>
@@ -3922,10 +4485,14 @@ export default function App({ shop: own }) {
     const owner = d.workspace.kind === "Owner",
       byCard = x.cardPaid || 0,
       stuck = x.checkout
-        ? "A card payment link is open. This order cannot change until it is paid or ends" +
+        ? "A card payment link is open. " +
+          (x.checkout.until > Date.now()
+            ? `It ends by itself ${when(nowStamp(x.checkout.until))}. `
+            : "It ends by itself. ") +
+          `Until then ${our.things} can go out and come back, and nothing else about this order can change. ` +
           (owner
-            ? ", or you end it under Stripe payments."
-            : ". The owner can end it.")
+            ? "To end it now, press “Expire link” under Stripe payments."
+            : "The owner can end it now.")
         : x.authorization
           ? `The deposit is held on the ${our.whose("person")} card. Before this order can be edited or canceled, ` +
             (owner ? "release or keep it." : "the owner has to release it.")
@@ -3943,6 +4510,23 @@ export default function App({ shop: own }) {
           {label}
         </button>
       );
+    const { out: wentOut, back: cameBack } = handedOver(x),
+      tookLong = cameBack && !markedLate(x) && lateBy(x, nowStamp(cameBack)),
+      missing = short.filter((v) => v.o.id === x.id),
+      // Nothing of it was counted back in yet.
+      untouched =
+        (x.status === "Out" ||
+          (x.status === "Returned" && !returnable(x) && wentOut)) &&
+        !x.missing?.length &&
+        !x.lines.some((l) => l.still !== undefined),
+      ask = (label, primary, title = label) => (
+        <button
+          className={primary ? "primary" : ""}
+          onClick={() => show(title + " #" + x.id, x)}
+        >
+          {label}
+        </button>
+      );
     const act = (status, label, plain) => (
       <button
         disabled={busy}
@@ -3954,14 +4538,17 @@ export default function App({ shop: own }) {
     );
     return (
       <>
-        <div className="printOnly">
-          <h1>{s.name}</h1>
-          <p>{s.email}</p>
-          <h2>Invoice #{x.id}</h2>
-          <p>
-            {who(x).name} · {who(x).email}
-          </p>
-        </div>
+        <Printed>
+          <CustomerPaper
+            {...{ d, price, money }}
+            kind="Invoice"
+            title={"Invoice · Order #" + x.id}
+            day={today}
+            order={x}
+            paid={x.paid}
+            due={stillDue(x)}
+          />
+        </Printed>
         {x.news && (
           <p role="alert" ref={reveal}>
             {x.news}
@@ -3983,7 +4570,36 @@ export default function App({ shop: own }) {
         )}
         {isLate(x) && (
           <small>
-            Still out. Nobody else can book it until you count it back in.
+            Still out, {lateBy(x, nowStamp())} late. Until you count it back in,
+            nobody can book it for today or tomorrow. Later days stay open.
+          </small>
+        )}
+        {notHanded(x) && (
+          <div className="payNote warnNote screenOnly">
+            <b>
+              Nobody marked this as {x.delivery ? "delivered" : "picked up"}.
+            </b>
+            <span>
+              If it was handed over, press{" "}
+              {x.delivery ? "Mark delivered" : "Check out"} now, also when it is
+              back already. If not, call the {our.person} or cancel the order.
+            </span>
+          </div>
+        )}
+        {missing.length > 0 && (
+          <div className="payNote warnNote screenOnly">
+            <b>You do not have enough for this order.</b>
+            {missing.map((v) => (
+              <span key={v.line.id}>{shortLine(v)}</span>
+            ))}
+          </div>
+        )}
+        {wentOut && (
+          <small className="screenOnly">
+            Marked as handed over {when(nowStamp(wentOut))}.
+            {cameBack &&
+              returnable(x) &&
+              ` Back ${when(nowStamp(cameBack))}${tookLong ? ", " + tookLong + " late" : ""}.`}
           </small>
         )}
         {active(x) && blocked(d, x) && (
@@ -4004,6 +4620,13 @@ export default function App({ shop: own }) {
               <span className="grow">
                 {lineText(l)}
                 {l.keep && <small>Stays with the {our.person}</small>}
+                {l.still !== undefined && (
+                  <small>
+                    <span className={l.still ? "danger" : ""}>
+                      {l.still ? l.still + " still out" : "None still out"}
+                    </span>
+                  </small>
+                )}
               </span>
               {money(lineTotal(l, x))}
             </div>
@@ -4021,9 +4644,6 @@ export default function App({ shop: own }) {
         <AnswerList list={answersOf(x, s)} />
         <div className="screenFields">
           <PrintedFields order={x} />
-        </div>
-        <div className="printOnly">
-          <PrintedFields order={x} kind="Invoice" />
         </div>
         {x.tags && <p>Tags · {x.tags}</p>}
         {x.note && <p>{x.note}</p>}
@@ -4069,10 +4689,13 @@ export default function App({ shop: own }) {
         {x.payments?.map((p, i) => (
           <small key={i}>
             {[
-              p.date,
+              fullDay(p.date),
               p.method,
               money(p.amount),
               p.note,
+              p.deposit && p.amount > 0 && "Deposit kept",
+              p.reason,
+              p.waived && "Not owed again",
               p.pending && "Stripe has not finished it yet",
             ]
               .filter(Boolean)
@@ -4083,10 +4706,65 @@ export default function App({ shop: own }) {
           <small className="screenOnly">
             You refunded {money(givenBack(x))}, so that much is open again.
             Relay does not remind the {our.person} of it.
-            {["Requested", "Reserved"].includes(x.status) &&
-              " If they do not owe it, lower the price with Edit order."}
           </small>
         )}
+        {openBalance(x) > 0 && !asks(x) && may("waive") && (
+          <button
+            className="screenOnly"
+            disabled={busy}
+            onClick={() =>
+              send({ op: "waive", id: x.id }, "The price came down", true).then(
+                (v) => v && edit(v.orders.find((o) => o.id === x.id)),
+              )
+            }
+          >
+            They do not owe that any more
+          </button>
+        )}
+        {/* Before that, Edit order changes the price. */}
+        {["Out", "Returned"].includes(x.status) &&
+          mostOff(x) > 0 &&
+          asks(x) &&
+          may("waive") && (
+            <button
+              className="screenOnly"
+              onClick={() => show("Lower the price #" + x.id, x)}
+            >
+              They do not owe all of that
+            </button>
+          )}
+        {["Out", "Returned"].includes(x.status) &&
+          may("charge") &&
+          (x.extras || []).map(
+            (l, i) =>
+              l.after &&
+              total(withoutCharge(x, i)) >= x.paid && (
+                <div className="row between screenOnly" key={i}>
+                  <span className="grow">
+                    {l.name} · {money(l.amount)}{" "}
+                    <small>Added {fmt(l.after)}</small>
+                  </span>
+                  <button
+                    disabled={busy}
+                    aria-label={"Take back the charge for " + l.name}
+                    onClick={() =>
+                      window.confirm(
+                        `Take back the charge for ${l.name}?` +
+                          (who(x).email
+                            ? ` ${who(x).name} gets an email about it, unless the one about the charge has not left yet.`
+                            : ""),
+                      ) &&
+                      send(
+                        { op: "charge", id: x.id, drop: i },
+                        "Charge removed",
+                      )
+                    }
+                  >
+                    Take back
+                  </button>
+                </div>
+              ),
+          )}
         {(x.status === "Canceled"
           ? x.payments?.some((p) => p.remaining > 0)
           : x.status !== "Draft") && <Cards d={d} o={x} total={total} />}
@@ -4101,15 +4779,27 @@ export default function App({ shop: own }) {
           <div className="row actions">
             {["Requested", "Draft"].includes(x.status) &&
               act("Reserved", "Confirm reservation", x.status === "Draft")}
-            {x.status === "Reserved" && act("Out", "Check out")}
+            {x.status === "Reserved" &&
+              ask(x.delivery ? "Mark delivered" : "Check out", true)}
             {x.status === "Out" && (
               <button
                 className="primary"
                 onClick={() => show("Count back in #" + x.id, x)}
               >
-                Return {our.things}
+                {x.lines.some((l) => l.still !== undefined)
+                  ? "Count the rest"
+                  : "Return " + our.things}
               </button>
             )}
+            {x.status === "Out" && undecided && (
+              <button onClick={() => show("Count back in #" + x.id, x)}>
+                Set the charge
+              </button>
+            )}
+            {x.status === "Out" && ask("Change the return")}
+            {["Out", "Returned"].includes(x.status) && ask("Add a charge")}
+            {untouched &&
+              ask("Not handed over after all", false, "Not handed over")}
             {x.status === "Returned" && returnable(x) && (
               <button
                 className={undecided ? "primary" : ""}
@@ -4146,20 +4836,7 @@ export default function App({ shop: own }) {
               <>
                 <button
                   disabled={!!stuck}
-                  onClick={() =>
-                    show("Edit order", {
-                      ...x,
-                      news: undefined,
-                      // The charges of the answers come from the answers.
-                      extras: x.extras
-                        ?.filter((l) => !l.answer)
-                        .map((l) => ({
-                          ...l,
-                          key: crypto.randomUUID(),
-                        })),
-                      tax: s.tax,
-                    })
-                  }
+                  onClick={() => show("Edit order", orderForm(x))}
                 >
                   Edit order
                 </button>
@@ -4181,14 +4858,15 @@ export default function App({ shop: own }) {
             {!!x.deposit &&
               x.status !== "Canceled" &&
               !x.authorization &&
+              // The store kept it, or a part of it, and the rest is let go.
+              !(x.kept && !x.held) &&
               may("deposit") && (
                 <button
                   disabled={busy}
                   onClick={() =>
-                    send(
-                      { op: "deposit", id: x.id },
-                      x.held ? "Deposit released" : "Deposit recorded",
-                    )
+                    x.held
+                      ? send({ op: "deposit", id: x.id }, "Deposit released")
+                      : show("Record deposit #" + x.id, x)
                   }
                 >
                   {x.held ? "Release deposit" : "Record deposit"}
@@ -4348,6 +5026,7 @@ export default function App({ shop: own }) {
           </button>
         </header>
         <div className="body">
+          {(standing?.over || tab === "Overview") && <Standing d={d} />}
           <div className="row title between">
             <div>
               <h1>{titled(tab)}</h1>
@@ -4437,7 +5116,20 @@ export default function App({ shop: own }) {
         </button>
       </div>
       {m && m !== "Workspace" && (
-        <Modal key={m + "-" + x.id} title={titled(m)} close={close}>
+        <Modal
+          key={m + "-" + x.id}
+          title={titled(m)}
+          close={close}
+          typed={
+            m.endsWith(" order")
+              ? typedOrder(x)
+              : typedIn || x.op === "issue"
+                ? x
+                : undefined
+          }
+          unsaved={redo.unsaved}
+          kept={m.endsWith(" order")}
+        >
           {dialog()}
         </Modal>
       )}
@@ -4514,7 +5206,7 @@ function ExtraLines({ rows, update }) {
                   />
                 </label>
                 <label>
-                  Unit amount ($)
+                  Unit amount ({sign})
                   <input
                     key={i + "-" + rows.length + "-" + (r.key || "")}
                     type="number"

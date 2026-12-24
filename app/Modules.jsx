@@ -1,11 +1,15 @@
-import { PrintedFields } from "./Fields";
+import { CustomerPaper, Printed } from "./Paper";
+import { papers } from "./papers";
 import { Rules, actionsFor, download } from "./Advanced";
 import { useState } from "react";
-import { spanEnd, spanText } from "./lib";
-import { lineTotal, lineText, date, total, left, active } from "./lib";
-import { isLate, mayDo, openBalance } from "./lib";
+import { fullDay, spanText, stamp } from "./lib";
+import { lineText, date, total, left } from "./lib";
+import { ended, freeFrom, isLate, mayDo, notHanded, openBalance } from "./lib";
+import { byId, findDocuments, has, searchOrders } from "./find";
+import Pick from "./Pick";
+import Between from "./Between";
 import { Plus } from "lucide-react";
-import { useWords } from "./useWords";
+import { useSign, useWords } from "./useWords";
 const sections = {
   Coupons: "coupons",
   Bundles: "kits",
@@ -32,6 +36,20 @@ const initial = {
   start: "",
   end: "",
 };
+// The last day of downtime, which is included.
+const lastDay = (v) => date(-1, freeFrom(v));
+const inStore = (our) =>
+  `Staff add a bundle under New order. Your store does not list it by itself: open ${our.a("thing")}, tick the bundle under Cross-sell, and the cart suggests it with that ${our.thing}. That needs “Enable cross-selling” under Settings.`;
+// The form of a coupon, a bundle and the others in `sections`, for a new one or for `r`.
+export const moduleForm = (key, r) => ({
+  ...initial,
+  ...(key === "blocks" ? { start: date(), end: date(), qty: 1 } : {}),
+  ...r,
+  ...(key === "blocks" && r ? { end: lastDay(r) } : {}),
+  product: r?.lines?.[0].id,
+  qty: r?.lines?.[0].qty || 1,
+  op: key,
+});
 export function Modules({ tab, d, money, send, show, detail, table, who }) {
   const our = useWords();
   const [final, finalize] = useState("All"),
@@ -43,17 +61,11 @@ export function Modules({ tab, d, money, send, show, detail, table, who }) {
   const key = sections[tab],
     doc = tab === "Documents",
     records = d[key || "documents"],
-    match = (s) => s.toLowerCase().includes(q.toLowerCase()),
+    paper = papers(d),
+    asked = doc ? findDocuments(q) : (v) => has(q, v.name),
     may = (op) => mayDo(d.workspace.kind, op);
   const open = (r) =>
-    show((r ? "Edit " : "New ") + singular[key], {
-      ...initial,
-      ...(key === "blocks" ? { start: date(), end: date(1), qty: 1 } : {}),
-      ...r,
-      product: r?.lines?.[0].id,
-      qty: r?.lines?.[0].qty || 1,
-      op: key,
-    });
+    show((r ? "Edit " : "New ") + singular[key], moduleForm(key, r));
   const data = records.filter(
     (v) =>
       (!doc ||
@@ -61,12 +73,9 @@ export function Modules({ tab, d, money, send, show, detail, table, who }) {
           (!to || v.created <= to) &&
           (final === "All" || v.final === (final === "Finalized")) &&
           (payment === "All" ||
-            (payment === "Paid"
-              ? v.order.paid >= total(v.order)
-              : v.order.paid < total(v.order))))) &&
-      match(
-        doc ? v.name + " " + v.kind + " " + v.id + " " + v.order.id : v.name,
-      ) &&
+            (!paper(v).by &&
+              (payment === "Paid" ? !paper(v).due : paper(v).due > 0))))) &&
+      asked(v) &&
       (filter === "All" ||
         (doc
           ? v.kind === filter
@@ -90,7 +99,7 @@ export function Modules({ tab, d, money, send, show, detail, table, who }) {
             </button>
           </td>
           <td>{v.name}</td>
-          <td>{v.created}</td>
+          <td>{fullDay(v.created)}</td>
           <td>
             <button
               onClick={() => detail(d.orders.find((o) => o.id === v.order.id))}
@@ -99,19 +108,33 @@ export function Modules({ tab, d, money, send, show, detail, table, who }) {
             </button>
           </td>
           <td>{money(total(v.order))}</td>
-          <td>{v.final ? "Finalized" : "Draft"}</td>
+          <td>{state(v)}</td>
         </tr>
       )),
     );
+  const stage = (v) =>
+      paper(v).by ? "Replaced" : v.final ? "Finalized" : "Draft",
+    state = (v) => {
+      const { by, due, counts } = paper(v);
+      return by
+        ? "Replaced by #" + by
+        : stage(v) +
+            (counts
+              ? " · " + (due ? money(due) + " left to pay" : "paid")
+              : "");
+    },
+    // One invoice for each order. What a quote or a contract says is the same money.
+    invoices = doc ? data.map(paper).filter((v) => v.counts) : [],
+    sum = (k) => money(invoices.reduce((n, v) => n + v[k], 0));
   const description = (r) =>
     key === "blocks"
       ? d.products.find((p) => p.id === r.lines[0].id)?.name +
         " × " +
         r.lines[0].qty +
         " · " +
-        r.start +
-        " → " +
-        r.end
+        (lastDay(r) > r.start
+          ? spanText({ start: r.start, end: lastDay(r) })
+          : fullDay(r.start))
       : key === "coupons"
         ? (r.kind === "Percentage" ? r.value / 100 + "%" : money(r.value)) +
           " · " +
@@ -168,7 +191,7 @@ export function Modules({ tab, d, money, send, show, detail, table, who }) {
                 value={final}
                 onChange={(e) => finalize(e.target.value)}
               >
-                <option>All</option>
+                <option value="All">All statuses</option>
                 <option>Finalized</option>
                 <option>Draft</option>
               </select>
@@ -177,22 +200,13 @@ export function Modules({ tab, d, money, send, show, detail, table, who }) {
                 value={payment}
                 onChange={(e) => pay(e.target.value)}
               >
-                <option>All</option>
+                <option value="All">All payments</option>
                 <option>Paid</option>
                 <option>Payment due</option>
               </select>
-              <input
-                aria-label="From"
-                type="date"
-                value={since}
-                onChange={(e) => from(e.target.value)}
-              />
-              <input
-                aria-label="Until"
-                type="date"
-                value={to}
-                onChange={(e) => until(e.target.value)}
-              />
+              <Between {...{ from, until }} start={since} end={to}>
+                Created from
+              </Between>
               <button
                 onClick={() =>
                   download(
@@ -205,6 +219,8 @@ export function Modules({ tab, d, money, send, show, detail, table, who }) {
                       "Date",
                       "Status",
                       "Total",
+                      "Paid",
+                      "Left to pay",
                     ],
                     data.map((v) => [
                       v.kind,
@@ -212,8 +228,12 @@ export function Modules({ tab, d, money, send, show, detail, table, who }) {
                       v.name,
                       v.order.id,
                       v.created,
-                      v.final ? "Finalized" : "Draft",
+                      stage(v),
                       total(v.order) / 100,
+                      // Once for each order, so that a sum is right.
+                      ...(paper(v).counts
+                        ? [paper(v).paid / 100, paper(v).due / 100]
+                        : ["", ""]),
                     ]),
                   )
                 }
@@ -224,11 +244,9 @@ export function Modules({ tab, d, money, send, show, detail, table, who }) {
             <div className="stats summary">
               {Object.entries({
                 Documents: data.length,
-                Total: money(data.reduce((n, v) => n + total(v.order), 0)),
-                Paid: money(data.reduce((n, v) => n + v.order.paid, 0)),
-                Due: money(
-                  data.reduce((n, v) => n + total(v.order) - v.order.paid, 0),
-                ),
+                Invoices: sum("total"),
+                Paid: sum("paid"),
+                "Left to pay": sum("due"),
               }).map(([k, v]) => (
                 <div key={k}>
                   <small>{k}</small>
@@ -238,6 +256,7 @@ export function Modules({ tab, d, money, send, show, detail, table, who }) {
             </div>
           </>
         )}
+        {key === "kits" && <p className="head">{inStore(our)}</p>}
         {doc
           ? documents()
           : table(
@@ -252,7 +271,7 @@ export function Modules({ tab, d, money, send, show, detail, table, who }) {
                   <td className="wrap">{description(v)}</td>
                   <td>
                     {key === "blocks"
-                      ? v.end <= date()
+                      ? lastDay(v) < date()
                         ? "Ended"
                         : v.start <= date()
                           ? "In progress"
@@ -354,32 +373,59 @@ export function ModuleForm({
   price,
 }) {
   const our = useWords(),
+    sign = useSign(),
     k = x.op;
-  if (k === "document")
+  if (k === "document") {
+    const { o, paid, due, less, by, now } = papers(d)(x),
+      email = d.people.find((p) => p.id === o.c)?.email,
+      invoice = x.kind === "Invoice",
+      mails = invoice && !!email,
+      changed = invoice && now !== null,
+      page = (
+        <CustomerPaper
+          {...{ d, price, money, paid, due, less }}
+          {...x}
+          title={x.kind + " #" + x.id + " · Order #" + o.id}
+          day={x.created}
+          name={x.business}
+          person={x.name}
+          order={{
+            ...x.order,
+            status: o.status,
+            payments: o.payments,
+            held: o.held,
+            kept: o.kept,
+          }}
+        >
+          {by > 0 && <p role="status">Replaced by invoice #{by}.</p>}
+          {x.own && (
+            <p>
+              This is a record of the booking. The store’s own{" "}
+              {x.kind === "Quote" ? "quote" : "contract"} is the one to sign.
+            </p>
+          )}
+        </CustomerPaper>
+      );
     return (
       <>
-        <h3>{x.business}</h3>
-        {x.billing && <p style={{ whiteSpace: "pre-line" }}>{x.billing}</p>}
-        <b>
-          {x.name} · Order #{x.order.id}
-        </b>
-        <p>{spanText({ ...x.order, timed: !!x.order.fromTime })}</p>
-        {x.order.lines.map((l) => (
-          <div className="line" key={l.id}>
-            {lineText(l)} · {money(lineTotal(l, x.order))}
+        {page}
+        <Printed>{page}</Printed>
+        {!by && changed && (
+          <div className="payNote warnNote">
+            <span>
+              The order was changed since and comes to {money(now)} now.{" "}
+              {x.final
+                ? "Create a new invoice and finalize it. It takes the place of this one."
+                : "Delete this draft and create the invoice again."}
+            </span>
           </div>
-        ))}
-        <PrintedFields order={x.order} kind={x.kind} />
-        {price(x.order)}
-        <p>{x.terms}</p>
-        {x.own && (
-          <p>
-            This is a record of the booking. The store’s own{" "}
-            {x.kind === "Quote" ? "quote" : "contract"} is the one to sign.
-          </p>
         )}
-        {x.kind === "Contract" && !x.own && (
-          <p>Signature ______________________</p>
+        {!x.final && invoice && !changed && (
+          <p>
+            {email
+              ? `Finalizing emails it to ${email}${due ? ", with what is left to pay" : ""}.`
+              : `Without an email address, nobody is sent this invoice.`}
+          </p>
         )}
         <div className="actions row">
           <button onClick={() => window.print()}>Print / PDF</button>
@@ -401,12 +447,19 @@ export function ModuleForm({
           )}
           {!x.final && mayDo(d.workspace.kind, k) && (
             <>
-              <button
-                className="primary"
-                onClick={() => send({ op: k, id: x.id }, "Document finalized")}
-              >
-                Finalize
-              </button>
+              {!changed && (
+                <button
+                  className="primary"
+                  onClick={() =>
+                    send(
+                      { op: k, id: x.id },
+                      mails ? "Finalized and emailed to " + email : "Finalized",
+                    )
+                  }
+                >
+                  {mails ? "Finalize and email" : "Finalize"}
+                </button>
+              )}
               <button
                 className="danger"
                 onClick={() =>
@@ -422,21 +475,24 @@ export function ModuleForm({
         {warning}
       </>
     );
+  }
+  const named = (o) => ({
+    id: o.id,
+    name: `#${o.id} · ${byId(d.people).get(o.c).name}`,
+    note: spanText(o),
+  });
   if (k === "issue")
     return form(
-      (f) => send({ op: k, id: +f.id, kind: f.kind }, "Document created"),
+      (f) => send({ op: k, id: x.order, kind: f.kind }, "Document created"),
       <>
-        <label>
-          Order
-          <select name="id" required>
-            <option value="">Select order</option>
-            {d.orders.map((o) => (
-              <option key={o.id} value={o.id}>
-                #{o.id} · {d.people.find((p) => p.id === o.c).name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Pick
+          label="Order"
+          hint="Type a number, name or phone"
+          wrong="Choose an order from the list."
+          find={(text) => searchOrders(d, d.orders, text).map(named)}
+          chosen={x.order && named(d.orders.find((o) => o.id === x.order))}
+          choose={(order) => patch({ order })}
+        />
         <label>
           Type
           <select name="kind">
@@ -501,7 +557,7 @@ export function ModuleForm({
           <label>
             {x.kind === "Percentage"
               ? "Discount percentage"
-              : "Fixed value ($)"}
+              : `Fixed value (${sign})`}
             <input
               type="number"
               step=".01"
@@ -514,7 +570,7 @@ export function ModuleForm({
           </label>
           <div className="two">
             <label>
-              Minimum spend ($)
+              Minimum spend ({sign})
               <input
                 type="number"
                 name="minimum"
@@ -546,7 +602,15 @@ export function ModuleForm({
         <div className="two">
           {["start", "end"].map((n) => (
             <label key={n}>
-              {n === "start" ? "Start date" : "End date"}
+              {k === "coupons"
+                ? `${n === "start" ? "First" : "Last"} ${our.booking} day`
+                : n === "start"
+                  ? k === "blocks"
+                    ? "First day"
+                    : "Start date"
+                  : k === "blocks"
+                    ? "Last day, included"
+                    : "End date"}
               <input
                 type="date"
                 name={n}
@@ -557,6 +621,13 @@ export function ModuleForm({
           ))}
         </div>
       )}
+      {k === "coupons" && (
+        <small>
+          The coupon works for {our.bookings} that start and end within these
+          days, whenever somebody books. Leave them empty for any day.
+        </small>
+      )}
+      {k === "kits" && <small>{inStore(our)}</small>}
       {(k === "kits" ||
         k === "groups" ||
         (k === "coupons" && x.scope !== "All products")) && (
@@ -613,7 +684,13 @@ export function ModuleForm({
           </label>
           <label>
             Quantity
-            <input name="qty" type="number" min="1" defaultValue={x.qty} />
+            <input
+              name="qty"
+              type="number"
+              min="1"
+              required
+              defaultValue={x.qty}
+            />
           </label>
         </>
       )}
@@ -646,44 +723,65 @@ export function ModuleForm({
     </>,
   );
 }
-export function OrderTools({ list, table, detail, orderTable, d, money }) {
+const starts = (o) => stamp(o.start, o.timed && o.fromTime),
+  ways = {
+    Booked: { name: "Newest first" },
+    Earliest: {
+      name: "Earliest day first",
+      by: (a, b) => starts(a).localeCompare(starts(b)) || a.id - b.id,
+    },
+    Latest: {
+      name: "Latest day first",
+      by: (a, b) => starts(b).localeCompare(starts(a)) || b.id - a.id,
+    },
+  };
+export function OrderTools({ list, orderTable, d, money, short }) {
   const [range, change] = useState("All"),
     [pay, payment] = useState("All payments"),
     [start, from] = useState(""),
     [end, until] = useState(""),
+    [sort, by] = useState(""),
     [metrics, toggle] = useState(true),
     // Phones start with the list; these filters open with a button (style.css).
     [filters, expand] = useState(false);
   const rows = list.filter(
     (o) =>
-      (!start || spanEnd(o) > start) &&
+      // Also what comes back on the first of these days.
+      (!start || o.end >= start) &&
       (!end || o.start <= end) &&
       (range === "All" ||
-        (range === "Late" && isLate(o)) ||
+        (range === "Late" && (isLate(o) || notHanded(o))) ||
         (range === "Upcoming" &&
           o.start >= date() &&
           ["Requested", "Reserved"].includes(o.status)) ||
-        // Drafts that no longer fit, and bookings short since pieces went missing.
+        // Bookings short since pieces went missing or stay out, and drafts that no longer
+        // fit.
         (range === "With shortage" &&
-          (o.status === "Draft" || (active(o) && o.status !== "Out")) &&
-          o.lines.some(
-            (l) =>
-              left(
-                d,
-                d.products.find((p) => p.id === l.id),
-                o.start,
-                o.end,
-                o.id,
-                o.status === "Draft" ? o : { ...o, rush: true },
-              ) < l.qty,
-          ))) &&
+          (o.status === "Draft"
+            ? !ended(o) &&
+              o.lines.some(
+                (l) =>
+                  left(
+                    d,
+                    d.products.find((p) => p.id === l.id),
+                    o.start,
+                    o.end,
+                    o.id,
+                    o,
+                  ) < l.qty,
+              )
+            : short.some((v) => v.o === o)))) &&
       (pay === "All payments" ||
         (pay === "Paid" && total(o) === o.paid) ||
         (pay === "Payment due" && openBalance(o) > 0) ||
         (pay === "Partially paid" && o.paid > 0 && openBalance(o) > 0) ||
         (pay === "Process deposit" && o.held)),
   );
-  const live = rows.filter((o) => openBalance(o) != null);
+  const live = rows.filter((o) => openBalance(o) != null),
+    // What is still to come starts with the next one, until somebody picks another order.
+    way =
+      sort || (["Upcoming", "Late"].includes(range) ? "Earliest" : "Booked");
+  if (ways[way].by) rows.sort(ways[way].by);
   return (
     <>
       <div className={"head row actions filters" + (filters ? " open" : "")}>
@@ -719,25 +817,25 @@ export function OrderTools({ list, table, detail, orderTable, d, money }) {
             <option key={n}>{n}</option>
           ))}
         </select>
-        <input
-          aria-label="From"
-          type="date"
-          value={start}
-          onChange={(e) => from(e.target.value)}
-        />
-        <input
-          type="date"
-          aria-label="Until"
-          value={end}
-          onChange={(e) => until(e.target.value)}
-        />
+        <select
+          aria-label="Sort by"
+          value={way}
+          onChange={(e) => by(e.target.value)}
+        >
+          {Object.entries(ways).map(([k, v]) => (
+            <option key={k} value={k}>
+              {v.name}
+            </option>
+          ))}
+        </select>
+        <Between {...{ start, end, from, until }}>Dates from</Between>
       </div>
       {metrics && (
         <div className="stats summary">
           {Object.entries({
             Orders: rows.length,
             Items: live.flatMap((o) => o.lines).reduce((n, l) => n + l.qty, 0),
-            Revenue: money(rows.reduce((n, o) => n + o.paid, 0)),
+            "Paid so far": money(rows.reduce((n, o) => n + o.paid, 0)),
             Due: money(live.reduce((n, o) => n + openBalance(o), 0)),
           }).map(([k, v]) => (
             <div key={k}>
@@ -747,7 +845,11 @@ export function OrderTools({ list, table, detail, orderTable, d, money }) {
           ))}
         </div>
       )}
-      {orderTable(rows)}
+      {start && end && end < start ? (
+        <p role="alert">Check the date range.</p>
+      ) : (
+        orderTable(rows)
+      )}
     </>
   );
 }

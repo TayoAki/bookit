@@ -68,6 +68,7 @@ def photo(s=guest, store=None, ip=None):
 
 # The store's own today: a store is in New York unless its owner says otherwise.
 day = lambda n: str(datetime.datetime.now(ZoneInfo("America/New_York")).date() + datetime.timedelta(days=n))
+named = lambda n: datetime.date.fromisoformat(day(n)).strftime("%a, %b ") + str(int(day(n)[8:]))
 staff = lambda s=None: get(s or a, "/api")
 order = lambda oid, s=None: next((o for o in staff(s)["orders"] if o["id"] == oid), None)
 item = lambda name: next(p for p in staff()["products"] if p["name"] == name)
@@ -182,7 +183,9 @@ settings(questions=json.dumps(QUESTIONS))
 owner("coupons", name="SPRING", kind="Percentage", value=1000, minimum=6000, scope="All products", ids=[], limit=0, enabled=True)
 lines = [dict(public("Chair"), qty=10)]
 estimate = lambda answers: call(guest, "estimate", path, lines=lines, start=day(20), end=day(21), code="spring", answers=answers, email="x@example.com")
-check("a coupon from 60 dollars counts the charges", estimate(ALL)[1].get("discount") == 200 and "Minimum spend" in estimate([])[1].get("error", ""), (estimate(ALL), estimate([])))
+check("a coupon from 60 dollars counts the charges", estimate(ALL)[1].get("discount") == 200, estimate(ALL))
+short = estimate([])
+check("without them it says the minimum and what is missing, beside the code", short[0] == 400 and short[1]["coupon"] and short[1]["error"] == "SPRING needs at least $60 before tax. This rental comes to $20, so $40 is missing.", short)
 o = order(booked({"Chair": 10}, answers=ALL, charges=4500, code="SPRING"))
 check("and the booking gets the discount that was shown", o["discount"] == 200 and total(o) == 6300, (o["discount"], total(o)))
 # What the page showed goes along with a booking: another price is said first, never booked.
@@ -192,6 +195,8 @@ count = lambda: len(staff()["orders"])
 had, (code, body) = count(), buy()
 check("a coupon that was typed and not applied: the visitor reads the new price, and nothing is booked", code == 400 and body["error"] == "Your booking comes to $63. Press again to accept."
       and body["price"] == {"discount": 200, "applied": "SPRING"} and count() == had, (code, body))
+code, body = buy(answers=[dict(a, value="1") if a["q"] == "setup" else a for a in ALL], charges=3500)
+check("one that does not hold says so when they book, too", code == 400 and body["coupon"] and "so $5 is missing." in body["error"] and count() == had, (code, body))
 code, body = buy(seen=dict(total=6300, now=6300, deposit=0))
 check("pressed again, it is booked at that price", code == 200 and total(order(body["receipt"])) == 6300, (code, body.get("error")))
 settings(questions=json.dumps(QUESTIONS), tax=1000)
@@ -323,8 +328,8 @@ code, body = ask({"Chair": 1}, first=21, draft=True, accepted=True, **{**AN, "ch
 check("a visitor cannot make a draft of a booking", code == 200 and order(body["receipt"])["status"] == "Requested", (code, body.get("error")))
 refused("without the required phone", "phone", ask({"Chair": 1}, quote=True, **{**AN, "phone": ""}))
 refused("without a required answer", "Answer “How many tables", ask({"Chair": 1}, quote=True, **{**AN, "answers": []}))
-settings(quotes="Beside", away=True, closed=day(18), reopen=day(25))
-refused("while the store is closed", "Closed on these dates.", ask({"Chair": 1}, quote=True, **AN))
+settings(quotes="Beside", closed=day(18), reopen=day(25))
+refused("while the store is closed", f"Closed from {named(18)}, open again on {named(25)}.", ask({"Chair": 1}, quote=True, **AN))
 settings(quotes="Beside", questions="[]", areas=json.dumps([dict(name="Downtown", codes="33701", fee=2000, minimum=10000)]), areasOnly=True)
 there = dict(delivery=True, address="1 Main St", quote=True)
 refused("under the smallest order of an area", "starts at $100", ask({"Chair": 1}, zip="33701", **there))
@@ -341,6 +346,12 @@ refused("a store that only quotes takes no booking", "This store prices each ren
 sam = new()
 code, body = call(sam, "register", path, email="sam" + email, name="Sam Doe", password=pw, consent="on")
 assert code == 200, body
+code, body = ask({"Chair": 1}, s=sam, quote=True, first=23, phone="727 555 0142")
+check("what somebody signed in types as their phone is their number from then on", code == 200 and [p["phone"] for p in staff()["people"] if p["name"] == "Sam Doe"] == ["727 555 0142"], (code, body.get("error"), [p for p in staff()["people"] if p["name"] == "Sam Doe"]))
+owner("status", id=body["receipt"], status="Canceled")
+code, body = ask({"Chair": 1}, s=sam, quote=True, first=23, phone="")
+check("and one left empty takes nothing away", code == 200 and [p["phone"] for p in staff()["people"] if p["name"] == "Sam Doe"] == ["727 555 0142"], (code, body.get("error")))
+owner("status", id=body["receipt"], status="Canceled")
 hold = lambda s=sam, first=20, **kw: call(s, "cartHold", path, lines=[dict(id=chair, qty=1)], start=day(first), end=day(first + 1), **kw)
 refused("nor a hold", "This store prices each rental first.", hold())
 wait = [ask({"Chair": 1}, quote=True, email="often@example.com") for _ in range(4)]
@@ -368,6 +379,51 @@ check("the store then gets one email about all the rest", told("New quote reques
 for o in staff()["orders"]:
     if o.get("asked") and o["id"] != q:
         patch_order(o["id"], asked="2020-01-01T10:00:00.000Z")
+
+# ------------------------------------------------------------------ Hours that are over, closed days, one-use codes and emails
+settings()
+# Where it is daytime now, so that midnight is over and an hour before the next one is not.
+zone, hour = next((z, h) for z in ("America/New_York", "Asia/Tokyo") for h in [datetime.datetime.now(ZoneInfo(z)).hour] if 5 < h < 21)
+sql(f"""update spaces set prefs = prefs || '{{"zone": "{zone}"}}' where id='{space}'""")
+its = lambda n: str(datetime.datetime.now(ZoneInfo(zone)).date() + datetime.timedelta(days=n))
+timed = lambda first, start, s="request", **kw: ask({"Chair": 1}, start=its(first), end=its(first + 1), timed=True, fromTime=start, toTime="10:00", **kw)
+had = count()
+refused("a pickup this morning cannot be booked in the afternoon", "at the store. Choose a later time.", timed(0, "00:15"))
+check("and nothing was", count() == had)
+refused("a hold for it neither, with the reason", "at the store. Choose a later time.", call(sam, "cartHold", path, lines=[dict(id=chair, qty=1)], start=its(0), end=its(1), timed=True, fromTime="00:15", toTime="10:00"))
+check("later today still can", timed(0, "23:00")[0] == 200)
+check("so can this morning, by the store itself", call(a, "order", c=person, lines=[dict(id=chair, qty=1)], start=its(0), end=its(1), timed=True, fromTime="00:15", toTime="10:00")[0] == 200)
+check("the page knows the store's clock", shop()["zone"] == zone, shop().get("zone"))
+sql(f"update spaces set prefs = prefs - 'zone' where id='{space}'")
+closed = datetime.date.fromisoformat(day(21)).weekday()
+settings(**{"day" + str((closed + 1) % 7): False})
+code, body = ask({"Chair": 1}, first=20)
+check("a closed day of the week is named, with the ones that are open", code == 400 and body["error"].startswith(f"Closed on {named(21)}. Open ") and named(21)[:3] not in body["error"].split("Open ")[1], (code, body.get("error")))
+
+settings(tax=1000, upfront="Percentage", upfrontAmount=3000)
+owner("coupons", name="FIRST", kind="Percentage", value=1000, minimum=0, scope="All products", ids=[], limit=0, once=True, enabled=True)
+mine = lambda **kw: ask({"Chair": 10}, first=90, email="Once@example.com", code="FIRST", **kw)
+both = [mine()[1] for _ in range(2)]
+first, second = (v.get("receipt") for v in both)
+check("a one-use code nobody has paid with yet can be used again by the same customer", first and second and order(first)["discount"] == order(second)["discount"] == 200, [v.get("error") for v in both])
+owner("status", id=first, status="Reserved")
+refused("once one of them is booked it is used up", "You already used FIRST. It works once for each customer.", mine())
+owner("status", id=first, status="Canceled")
+check("and free again when that is canceled", mine()[0] == 200)
+
+settings(questions=json.dumps(QUESTIONS), tax=1000, upfront="Percentage", upfrontAmount=3000)
+code, body = ask({"Chair": 10}, first=92, answers=ALL, charges=4500)
+oid = body["receipt"]
+check("the answer to a request says how long it is held", body["owes"]["until"] == order(oid)["until"] > datetime.datetime.now().timestamp() * 1000, body.get("owes"))
+tells = lambda text: "What are your colors? Blue\n" in text and "Total: USD 71.50\n" in text and text.count("What is the surface? Concrete") == 1
+check("the email about it has the total and each answer once, with its price or without", tells(mail("requested", oid)), mail("requested", oid))
+owner("status", id=oid, status="Reserved")
+check("so has the confirmation, which asks for the booking deposit and not for all of it", tells(mail("reserved", oid)) and "Booking deposit due now: USD 21.45 of USD 71.50. The rest is due before the rental." in mail("reserved", oid) and "Left to pay" not in mail("reserved", oid), mail("reserved", oid))
+edit(oid, note="Gate 5")
+edit(oid, start=day(94), end=day(95))
+news = sql(f"select body from jobs where space='{space}' and booking='{oid}' and subject like 'Booking updated%'")
+check("and the email about a change", tells(news), news)
+settings(questions="[]")
 
 # ------------------------------------------------------------------ Quotes: sending one
 settings(quotes="Beside", tax=1000, terms="Keep it clean.", upfront="Percentage", upfrontAmount=5000, upfrontMinimum=0)
@@ -425,6 +481,24 @@ oid, link = quote()
 with concurrent.futures.ThreadPoolExecutor(4) as pool:
     codes = list(pool.map(lambda _: accept(link, round=1, total=2200)[0], range(4)))
 check("four taps at the same moment: one booking, one email", codes == [200] * 4 and mails("reserved", oid) == 1 and told(f"Quote accepted · booking #{oid}") == 1, (codes, mails("reserved", oid)))
+
+# ------------------------------------------------------------------ The tab a request was sent from
+waits = lambda b: call(new(), "waiting", "/pay", **b["mine"])[1].get("waiting")
+code, body = ask({"Chair": 10}, first=31, quote=True)
+check("a request that waits for its price still waits", code == 200 and body["mine"]["id"] == body["receipt"] and waits(body) is True, body.get("mine"))
+check("its key opens nothing else, and no other key asks", call(new(), "balance", "/pay", **body["mine"])[0] == 404 and call(new(), "waiting", "/pay", **{**body["mine"], "key": "0" * 64})[1] == {"waiting": False}, body["mine"])
+link = owner("sendQuote", id=body["receipt"])["quoteLink"]
+check("once the store has answered it does not", waits(body) is False)
+accept(link)
+check("nor when it was accepted", waits(body) is False)
+code, body = ask({"Chair": 10}, first=31, accepted=True)
+check("the same for a booking request", code == 200 and waits(body) is True, body.get("error"))
+sql(f"update orders set record=record||'{{\"until\":1}}' where space='{space}' and id={body['receipt']}")
+check("until its time is up", waits(body) is False)
+code, body = ask({"Chair": 10}, first=31, accepted=True)
+owner("payment", id=body["receipt"], amount=1100, method="Cash")
+check("or something was paid", waits(body) is False)
+owner("status", id=body["receipt"], status="Canceled", keep="Keep")
 
 # ------------------------------------------------------------------ Quotes: late, changed, taken back
 oid, link = quote(first=33)
@@ -486,9 +560,9 @@ check("a draft the store reserved by hand meanwhile: the page of the booking", c
 check("they pay first what the quote said", order(oid)["quote"]["now"] == order(oid).get("upfront") == 1100, order(oid))
 oid, link = quote(first=37)
 settings(quotes="Beside", tax=2000, terms="Keep it clean.", upfront="Percentage", upfrontAmount=5000)
-refused("the store cannot reserve it by hand at another price than the customer was sent", "It says $22 and would now be $24. Edit and save the draft, then confirm it.", call(a, "status", id=oid, status="Reserved"))
+refused("the store cannot reserve it by hand at another price than the customer was sent", "It says $22 and would now be $24. Press “Edit order” to choose which of the two it gets, and reserve it there.", call(a, "status", id=oid, status="Reserved"))
 check("and it stays the draft it was", order(oid)["status"] == "Draft" and total(order(oid)) == 2200 and mails("reserved", oid) == 0, order(oid))
-edit(oid, draft=True)
+edit(oid, draft=True, today=True)
 owner("status", id=oid, status="Reserved")
 check("saved at the new price, it can", total(order(oid)) == 2400 and page(link)["total"] == 2400, total(order(oid)))
 settings(quotes="Beside", tax=1000, terms="Keep it clean.", upfront="Percentage", upfrontAmount=5000)
@@ -612,6 +686,15 @@ check("and the days have one booking each", len(days) == len(set(days)) == 10, l
 settings(quotes="Instead", questions=json.dumps([PHOTO, QUESTIONS[3]]), limit=json.dumps({**LIMIT, "day": 1, "dates": [dict(**{"from": day(80), "to": day(80), "most": 0})]}))
 code, body = call(a, "trialOrder", start=day(80), end=day(81))
 check("the rehearsal passes with a photo question, quotes only and a closed day, and prices the answers", code == 200 and body["test"]["rate"] == round((next(p for p in staff()["products"] if p["visible"])["rate"] + 500) * 1), (code, body))
+
+# ------------------------------------------------------------------ Where addresses are typed
+config = lambda **kw: sql(f"update spaces set config=config||'{json.dumps(kw)}' where id='{space}'")
+seen = {}
+for country in ("UK", "Canada", "", "Atlantis"):
+    config(country=country)
+    seen[country] = (shop()["country"], staff()["workspace"]["country"])
+check("an address starts in the store's country, however it is written, in that of its money, or in none",
+      seen == {"UK": ("Britain (UK)",) * 2, "Canada": ("Canada",) * 2, "": ("United States",) * 2, "Atlantis": ("",) * 2}, seen)
 
 shutil.rmtree(folder)
 print(f"{sum(results)}/{len(results)} checkout checks passed")

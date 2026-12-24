@@ -1,8 +1,8 @@
 """Customer value and sales tax through the running app: tax rates with three decimals, the
-store's answer on taxing delivery, old bookings that keep their totals, the day money and
-cancellations count on, importing an exported list, and erasing a person. Runs with the core
-suite (verify.sh). The arithmetic of the reports is in figures-test.mjs, and the days of card
-payments are in payments-test.py."""
+store's answer on taxing delivery, old bookings that keep their totals, one booking through
+everything that can change its price, the day money and cancellations count on, importing an
+exported list, and erasing a person. Runs with the core suite (verify.sh). The arithmetic of
+the reports is in figures-test.mjs, and the days of card payments are in payments-test.py."""
 import json, re, sys
 from zoneinfo import ZoneInfo
 
@@ -36,7 +36,7 @@ def refused(what, words, s, op, **kw):
 def js(code, value=None):
     """Runs app code in node, as the screens do. `v` is `value`; returns what `code` returns."""
     out = subprocess.run(["node", "--no-warnings", "--input-type=module", "-e",
-                          "import * as lib from './app/lib.js'; import * as figures from './app/figures.js'; import fs from 'node:fs';"
+                          "import * as lib from './app/lib.js'; import * as figures from './app/figures.js'; import * as papers from './app/papers.js'; import fs from 'node:fs';"
                           f"const v = JSON.parse(fs.readFileSync(0, 'utf8')); console.log(JSON.stringify(await (async () => {{ {code} }})()))"],
                          input=json.dumps(value), capture_output=True, text=True)
     assert out.returncode == 0, out.stderr
@@ -79,7 +79,9 @@ check("a customer's own rate: three decimals, none at all, or the store's", peop
       and people["First Church"]["customerTax"] == 0 and people["Sam Ortiz"].get("customerTax") is None, people)
 refused("a wrong rate on a customer is refused", "Enter a tax rate from 0 to 100.", a, "customer", name="X", email="x@example.com", customerTax=140)
 
-for p in [dict(name="Chair", rate=200, stock=500), dict(name="Lesson", rate=5000, basis="Fixed", service=True, stock=0, exempt=True)]:
+# Enough chairs for all bookings of a day, also in the evening, when those of a store in another
+# place fall on the same one.
+for p in [dict(name="Chair", rate=200, stock=1000), dict(name="Lesson", rate=5000, basis="Fixed", service=True, stock=0, exempt=True)]:
     owner("product", **{"visible": True, **p})
 item = {p["name"]: p["id"] for p in get(a, "/api")["products"]}
 write(a, "trialOrder", start=day(1), end=day(2))  # catalog edits clear the rehearsal
@@ -96,7 +98,8 @@ def book(*args, **kw):
 
 
 def again(oid, **kw):
-    """Saves an open booking once more, as the owner's form does."""
+    """Saves an open booking once more, as the owner's form does. today=True: with the
+    prices of today, as its button does."""
     o = order(oid)
     owner("order", **{**{k: o.get(k) for k in ("id", "c", "start", "end", "delivery", "address", "zip", "fee", "feeName")},
                       "lines": [{"id": l["id"], "qty": l["qty"]} for l in o["lines"]], **kw})
@@ -114,8 +117,10 @@ check("the store can leave delivery out of sales tax", settings()["taxDelivery"]
 store(minimum=1)
 check("saving other settings keeps that answer", settings()["taxDelivery"] is False)
 check("a booking made before does not change", total(order(first)) == 16331 and order(first).get("feeExempt") is False, order(first))
-o = again(first)
-check("until it is saved again", taxed(o) == 888 and total(o) == 15888 and o.get("feeExempt") is True, (taxed(o), total(o)))
+o = again(first, note="Gate code 12")
+check("nor when it is saved again", taxed(o) == 1331 and total(o) == 16331 and o.get("feeExempt") is False, (taxed(o), total(o)))
+o = again(first, today=True)
+check("until staff ask for the prices of today", taxed(o) == 888 and total(o) == 15888 and o.get("feeExempt") is True, (taxed(o), total(o)))
 invoice = next(v for v in get(a, "/api")["documents"] if v["order"]["id"] == first)
 check("the invoice made before keeps its total", total(invoice["order"]) == 16331)
 owner("issue", id=first, kind="Invoice")
@@ -130,16 +135,16 @@ check("a delivery with more to its name is not", taxed(renamed) == 888, renamed)
 pickup = order(book(delivery=False, address="", zip="", fee=0))
 check("a pickup has nothing to leave out", taxed(pickup) == 888 and pickup.get("feeExempt") is False, pickup)
 
-# Paid in full while delivery was taxed. Saving it now lowers the total by that tax.
+# Paid in full while delivery was taxed. Today's prices lower the total by that tax.
 store(taxDelivery="yes")
 full = book("Sam Ortiz", 2)
 owner("payment", id=full, amount=16331, method="Cash")
 store(taxDelivery="no")
 o = order(full)
-note = dict({k: o.get(k) for k in ("id", "c", "start", "end", "delivery", "address", "zip", "fee", "feeName")}, lines=[{"id": item["Chair"], "qty": 50}], note="Gate code 12")
+note = dict({"today": True}, **{k: o.get(k) for k in ("id", "c", "start", "end", "delivery", "address", "zip", "fee", "feeName")}, lines=[{"id": item["Chair"], "qty": 50}], note="Gate code 12")
 refused("a paid booking that would now cost less says how much to refund", "now comes to $158.88 and $163.31 is paid. Refund $4.43 first", a, "order", **note)
 owner("payment", id=full, amount=443, method="Cash", refund=True)
-o = again(full, note="Gate code 12")
+o = again(full, today=True, note="Gate code 12")
 check("and can be changed after that", total(o) == o["paid"] == 15888 and o["note"] == "Gate code 12", o)
 paid_day = js("return figures.taxReport({ people: [], orders: [v] }, { basis: 'Payment date' })", o)
 check("its refund is no missing piece in the report", paid_day["outside"]["missing"] == 0 and paid_day["lines"]["refunds"] == 443 and paid_day["lines"]["tax"] == taxed(o), paid_day)
@@ -148,14 +153,53 @@ draft = book(draft=True)
 check("a draft is priced the same way", taxed(order(draft)) == 888)
 store(taxDelivery="yes")
 check("the store can tax it again", settings()["taxDelivery"] is True)
-check("a draft waits for its next save too", taxed(order(draft)) == 888)
+check("a draft keeps its price too", taxed(again(draft, draft=True)) == 888)
 quote = """
 const { reprice } = await import('./server/booking.mjs'); const out = [];
 for (const taxDelivery of [true, false]) { const p = reprice({ ...v.d, settings: { ...v.d.settings, taxDelivery } }, v.o); out.push([p.problem || '', lib.total(p)]); }
 return out;"""
 check("a quote is checked against the store's answer of today", js(quote, dict(d=get(a, "/api"), o=order(draft))) == [["", 16331], ["", 15888]])
-owner("status", id=draft, status="Reserved")
-check("reserving a draft prices it again", taxed(order(draft)) == 1331, order(draft))
+refused("reserving a draft at another price than it says is asked first", "changed since this draft was saved. It says $158.88 and would now be $163.31. Press “Edit order”", a, "status", id=draft, status="Reserved")
+again(draft)
+check("the form reserves it at the price it says", order(draft)["status"] == "Reserved" and taxed(order(draft)) == 888, order(draft))
+draft = book(draft=True)
+store(taxDelivery="no")
+again(draft, today=True)
+check("or at the one of today", order(draft)["status"] == "Reserved" and taxed(order(draft)) == 888, order(draft))
+store(taxDelivery="yes")
+
+# ------------------------------------------------------------------ Booked at the prices of then
+owner("product", name="Tent", rate=20000, stock=9, visible=True)
+item["Tent"] = next(p["id"] for p in get(a, "/api")["products"] if p["name"] == "Tent")
+SPRING = dict(name="SPRING", kind="Percentage", value=1000, minimum=5000, scope="All products", ids=[], enabled=True, limit=1)
+owner("coupons", **SPRING)
+coupon = next(v["id"] for v in get(a, "/api")["coupons"] if v["name"] == "SPRING")
+sam = lambda **kw: owner("customer", id=people["Sam Ortiz"]["id"], name="Sam Ortiz", email="sam@example.com", **kw)
+sam(discount=500)
+store(policy="Percentage", amount=2000)
+pickup = dict(delivery=False, address="", zip="", fee=0, feeName="")
+plain, saver = book(first=30, **pickup), book(first=30, who="Pat Rivera", code="SPRING", **pickup)
+was = {n: (total(order(n)), order(n)["deposit"]) for n in (plain, saver)}
+check("booked: a customer's discount, a coupon, tax and a deposit", was == {plain: (10343, 2069), saver: (9551, 1910)}, was)
+owner("product", id=item["Chair"], name="Chair, white", rate=300, stock=1000, visible=True)
+owner("coupons", **{**SPRING, "id": coupon, "value": 500, "enabled": False})
+sam(discount=1000)
+store(taxRate=10, policy="Fixed amount", amount=9900)
+for n in was:
+    o = again(n, note="Ring twice", code=order(n).get("code"))
+    check(f"a note changes nothing else on #{n}, whatever the store changed since", (total(o), o["deposit"]) == was[n] and o["note"] == "Ring twice", (total(o), o["deposit"], was[n]))
+o = again(plain, start=day(33), end=day(35))
+check("two days cost two days at the booked price", total(o) == 20686 and [l["name"] for l in o["lines"]] == ["Chair"], (total(o), o["lines"]))
+o = again(plain, start=day(33), end=day(34), lines=[{"id": item["Chair"], "qty": 50}, {"id": item["Tent"], "qty": 1}])
+check("what is added takes the price of today, at the tax and discount of the booking", [l["rate"] for l in o["lines"]] == [200, 20000] and total(o) == 31029, (total(o), o["lines"]))
+o = again(plain, start=day(33), end=day(34), lines=[{"id": item["Chair"], "qty": 50}], today=True)
+check("asked for, all of it is today's", total(o) == 14850 and o["deposit"] == 9900 and o["lines"][0]["name"] == "Chair, white", (total(o), o["deposit"], o["lines"]))
+refused("a coupon that is over is not in today's prices", "Coupon not active.", a, "order", **{**body("Pat Rivera", 30, **pickup), "id": saver, "code": "SPRING", "today": True})
+o = again(saver, c=people["First Church"]["id"], code="")
+check("another customer brings their own tax rate", taxed(o) == 0 and total(o) == 10000, (taxed(o), total(o)))
+owner("product", id=item["Chair"], name="Chair", rate=200, stock=1000, visible=True)
+sam(discount=0)
+store(taxDelivery="yes")
 
 
 def ask(**kw):
@@ -187,7 +231,7 @@ check("a booking from before keeps its total to the cent", "feeExempt" not in o 
 owner("issue", id=old, kind="Invoice")
 invoice = next(v for v in get(a, "/api")["documents"] if v["order"]["id"] == old)
 check("so does its invoice", total(invoice["order"]) == total(o))
-refused("it can be paid up to that total and no further", "Check outstanding balance", a, "payment", id=old, amount=total(o) + 1, method="Cash")
+refused("it can be paid up to that total and no further", "Record that, and give $0.01 back.", a, "payment", id=old, amount=total(o) + 1, method="Cash")
 owner("payment", id=old, amount=total(o), method="Cash")
 check("and is then paid in full", order(old)["paid"] == total(order(old)) == total(o))
 report = "return figures.taxReport(v.d, v.how)"
@@ -317,6 +361,102 @@ text = sql(f"select body from jobs where space='{space}' and kind='invoice' and 
 listed = [(name, (-1 if minus else 1) * round(float(v) * 100)) for name, minus, v in re.findall(r"^(.+) · (-?)USD ([\d.]+)$", text, re.M)]
 check("the invoice email lists all that makes up its total", [n for n, _ in listed] == ["50 × Chair", "2 × Setup", "Delivery", "Discount", "Tax"] and sum(v for _, v in listed) == total(o)
       and f"Total USD {total(o) / 100:.2f}" in text, (text, total(o)))
+
+# ------------------------------------------------------------------ What an invoice says later
+for r in get(a, "/api")["rules"]:
+    owner("rules", id=r["id"], remove=True)
+PAPERS = "const { o, ...r } = papers.papers(v.d)(v.d.documents.find((x) => x.id === v.id)); return r"
+paper = lambda n: js(PAPERS, dict(d=get(a, "/api"), id=n))
+invoice_mail = lambda oid: sql(f"select body from jobs where space='{space}' and kind='invoice' and booking='{oid}' order by due desc,ctid desc limit 1")
+
+
+def bills(oid):
+    return [v["id"] for v in get(a, "/api")["documents"] if v["order"]["id"] == oid]
+
+
+late = book("Sam Ortiz", 40)
+whole = total(order(late))
+owner("payment", id=late, amount=5000, method="Cash")
+owner("issue", id=late, kind="Invoice")
+one = max(bills(late))
+owner("document", id=one)
+check("the invoice email says what is left and how to pay it", f"Left to pay: USD {(whole - 5000) / 100:.2f}" in invoice_mail(late) and "Paid USD 50.00" in invoice_mail(late)
+      and "Reply to this email to ask how to pay." in invoice_mail(late), invoice_mail(late))
+check("an invoice knows what is left to pay", paper(one) == dict(total=whole, paid=5000, due=whole - 5000, less=0, counts=True, by=0, now=None), paper(one))
+owner("payment", id=late, amount=whole - 5000, method="Cash")
+check("and that it was paid since", (paper(one)["paid"], paper(one)["due"]) == (whole, 0), paper(one))
+owner("issue", id=late, kind="Invoice")
+draft = max(bills(late))
+check("a draft beside it takes nothing away", paper(one)["counts"] and paper(one)["by"] == 0 and not paper(draft)["counts"], (paper(one), paper(draft)))
+again(late, lines=[{"id": item["Chair"], "qty": 60}])
+more = total(order(late))
+check("an invoice from before the order changed says so", paper(one)["now"] == more > whole, paper(one))
+refused("and a draft from before is not sent out any more", "Delete the draft and create the invoice again", a, "document", id=draft)
+owner("document", id=draft, remove=True)
+owner("issue", id=late, kind="Invoice")
+two = max(bills(late))
+owner("document", id=two)
+check("the new one takes its place, and the order counts once", paper(one)["by"] == two and not paper(one)["counts"] and paper(two)["counts"] and paper(two)["due"] == more - whole, (paper(one), paper(two)))
+owner("status", id=late, status="Canceled", keep="Keep")
+check("nothing is left to pay on a canceled order", paper(two)["due"] == 0, paper(two))
+# A draft from before a change is not what an automation finalizes.
+fresh = book("Sam Ortiz", 45)
+owner("issue", id=fresh, kind="Invoice")
+stale = max(bills(fresh))
+again(fresh, lines=[{"id": item["Chair"], "qty": 60}])
+owner("rules", name="Bill it", event="Payment", action="Finalize invoice", enabled=True)
+owner("payment", id=fresh, amount=1000, method="Cash")
+last = max(bills(fresh))
+check("an automation bills the order as it is now", last != stale and paper(last)["now"] is None and paper(last)["total"] == total(order(fresh)) and paper(last)["counts"], (stale, last, paper(last)))
+
+# ------------------------------------------------------------------ One booking through everything
+# By the hour with a coupon, longer while it was out, back in two parts, a charge for being
+# late, paid in two parts and refunded in part. Every place that shows money has the same.
+store(taxRate=7)
+owner("coupons", name="SPRING15", kind="Percentage", value=1500, minimum=0, scope="All products", ids=[], limit=0, enabled=True)
+owner("product", name="Bounce house", rate=4000, basis="Hourly", stock=2, visible=True)
+castle = next(p["id"] for p in get(a, "/api")["products"] if p["name"] == "Bounce house")
+owner("customer", name="Kim Alvarez", email="kim@example.com")
+kim = next(p["id"] for p in get(a, "/api")["people"] if p["name"] == "Kim Alvarez")
+one = owner("order", c=kim, start=day(0), end=day(0), timed=True, fromTime="10:00", toTime="14:00", code="SPRING15",
+            lines=[{"id": castle, "qty": 2}, {"id": item["Chair"], "qty": 20}])["orders"][0]["id"]
+# 2 at $40 for 4 hours and 20 chairs at $2, less 15 percent, and 7 percent tax.
+sums = [total(order(one))]
+owner("payment", id=one, amount=8000, method="Cash")
+owner("status", id=one, status="Out")
+owner("extend", id=one, end=day(0), toTime="17:00")
+sums.append(total(order(one)))
+owner("status", id=one, status="Returned", still=[{"id": castle, "qty": 1}])
+part = order(one)
+owner("status", id=one, status="Returned")
+owner("charge", id=one, name="Late", amount=4000)
+sums.append(total(order(one)))
+owner("payment", id=one, amount=sums[-1] - 8000, method="Check")
+owner("payment", id=one, amount=5350, method="Cash", refund=True, owed=False)
+sums.append(total(order(one)))
+check("longer, charged and refunded, a booking keeps its coupon and its tax", sums == [32742, 54570, 58850, 53500], sums)
+check("in two parts it is out until the last piece is back, and that costs nothing", part["status"] == "Out" and total(part) == sums[1] and order(one)["status"] == "Returned", part)
+owner("issue", id=one, kind="Invoice")
+state = get(a, "/api")
+state["orders"] = [o for o in state["orders"] if o["id"] == one]
+same = js("""const d = v.d, o = d.orders[0], { bookOf } = await import('./server/books.mjs'), sum = (list, k) => list.reduce((n, r) => n + r[k], 0),
+  bill = papers.papers(d)(d.documents.find((x) => x.id === v.bill)),
+  tax = ["Rental date", "Payment date"].map((basis) => figures.taxReport(d, { basis }).all),
+  who = figures.byCustomer(d)[0], book = bookOf(o), back = book.refunds;
+  return { total: [lib.total(o), bill.total, who.average, o.paid, bill.paid, who.revenue, figures.customerValues(d).get(o.c).spent,
+      ...tax.map((r) => r.taxable + r.untaxed + r.tax), [...figures.moneyByDay(d).values()].reduce((n, m) => n + m, 0),
+      sum(book.payments, "cents") - sum(back, "cents"), book.invoice.total - sum(back, "cents")],
+    tax: [lib.tax(o), ...tax.map((r) => r.tax), book.invoice.tax - sum(back, "tax")], due: [bill.due, who.due] }""", dict(d=state, bill=max(bills(one))))
+check("its order, invoice, customer, payments, both tax reports and QuickBooks have the same total", len(set(same["total"])) == 1 and same["total"][0] == 53500, same)
+check("the same tax, and nothing left to pay", set(same["tax"]) == {3500} and same["due"] == [0, 0], same)
+
+# ------------------------------------------------------------------ What a delete that is refused says
+refused("an item that is on orders cannot go, and it says how to stop offering it", "Chair is on orders, so it stays for your records. To stop offering it, turn off “Show in storefront”", a, "product", id=item["Chair"], remove=True)
+
+# ------------------------------------------------------------------ Where money comes from
+state = get(a, "/api")
+came = js("return Object.fromEntries(figures.moneyByDay(v))", state)
+check("the money of each day adds up to all that was paid", sum(came.values()) == sum(o["paid"] for o in state["orders"]) and came[day(0)] > 0, came)
 
 print(f"\n{sum(results)}/{len(results)} customer value and sales tax checks passed")
 sys.exit(0 if all(results) else 1)

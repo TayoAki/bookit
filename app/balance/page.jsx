@@ -223,7 +223,8 @@ export default function Balance() {
       )}
     </p>
   );
-  const inWords = (page) => <Words value={words(d)}>{page}</Words>;
+  const our = words(d),
+    inWords = (page) => <Words value={our}>{page}</Words>;
   return inWords(
     <main className="entry">
       <article className="balance">
@@ -233,10 +234,16 @@ export default function Balance() {
             its way.
           </p>
         )}
-        {back === "held" && (
+        {/* The address stays the same after the store kept it or let it go. */}
+        {back === "held" && (d?.held || !link) && (
           <p role="status" className="payNote">
             Thank you. Your security deposit is held on your card. You were not
             charged.
+          </p>
+        )}
+        {back === "held" && d?.hold > 0 && (
+          <p role="status" className="payNote">
+            Thank you. It can take a minute until your deposit shows here.
           </p>
         )}
         {back === "canceled" && (
@@ -288,6 +295,9 @@ export default function Balance() {
                   </div>
                 )}
               </div>
+            )}
+            {d.sign && back === "received" && (
+              <p>One thing is left: your {our.booking} agreement.</p>
             )}
             {d.sign && (
               <SignAgreement

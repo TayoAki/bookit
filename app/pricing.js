@@ -3,8 +3,11 @@ const minute = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
 const stamp = (day, t) => (Date.parse(day) * 1) / 60000 + minute(t || "00:00");
 const day = (i) => (((i + 4) % 7) + 7) % 7;
 const check = (ok, message) => {
-  if (!ok) throw Error(message);
+  if (!ok) throw Object.assign(Error(message), { status: 400 });
 };
+// Whether staying longer than the last tier costs nothing more and nobody said that it should.
+export const endless = (p) =>
+  p.basis === "Tiered" && !p.plan?.extra?.amount && !p.plan?.extra?.free;
 export function cleanPlan(raw = {}, basis) {
   const amount = (n) => {
     check(
@@ -46,7 +49,20 @@ export function cleanPlan(raw = {}, basis) {
       last = n;
     }
     plan.tiers = tiers;
-    plan.extra = period(raw.extra || { count: 1, unit: "Days", amount: 0 });
+    // Longer for nothing more has to be meant (`free`): left at 0, months cost a week.
+    const { free, ...extra } = raw.extra || {
+      count: 1,
+      unit: "Days",
+      amount: 0,
+    };
+    plan.extra = period(extra);
+    if (!plan.extra.amount) {
+      check(
+        free,
+        "Say what it costs to keep it longer than the last tier, or tick that it costs nothing more.",
+      );
+      plan.extra.free = true;
+    }
   }
   for (const k of ["pickupFull", "pickupFree", "returnFull", "returnFree"])
     if (raw[k]) {

@@ -1,6 +1,8 @@
 import { useState } from "react";
-import { cleanPlan, charge, assignTemplate } from "./pricing";
-import { date } from "./lib";
+import { cleanPlan, charge, assignTemplate, endless } from "./pricing";
+import { byHour, date } from "./lib";
+import { useNewer } from "./Unsaved";
+import { useSign, useWords } from "./useWords";
 const weekdays = "Sun Mon Tue Wed Thu Fri Sat".split(" ");
 function Week({ value = [], change }) {
   return (
@@ -22,13 +24,19 @@ function Week({ value = [], change }) {
     </div>
   );
 }
-const first = { count: 1, unit: "Days", amount: 0 };
+const first = { count: 1, unit: "Days", amount: 0 },
+  // "1 week", "3 days".
+  spanName = (t) =>
+    (t.count || 1) +
+    " " +
+    t.unit.toLowerCase().slice(0, t.count > 1 ? undefined : -1);
 function Tier({ v, set, extra, relative, base, money }) {
+  const sign = useSign();
   return (
     <>
       <div className="two">
         <label>
-          {extra ? "Repeat every" : "Duration"}
+          {extra ? "For each extra" : "Duration"}
           <input
             required
             type="number"
@@ -52,17 +60,19 @@ function Tier({ v, set, extra, relative, base, money }) {
       <label>
         {relative
           ? extra
-            ? "Extra multiplier"
+            ? "It adds, as a multiplier"
             : "Multiply base price by"
           : extra
-            ? "Added amount ($)"
-            : "Tier price ($)"}
+            ? `It adds (${sign})`
+            : `Tier price (${sign})`}
         <input
           type="number"
-          min={extra ? 0 : 0.01}
+          min=".01"
           step=".01"
           required
-          value={v.text ?? v.amount / (relative ? 10000 : 100)}
+          value={
+            v.text ?? (v.amount ? v.amount / (relative ? 10000 : 100) : "")
+          }
           onChange={(e) =>
             set({
               text: e.target.value,
@@ -78,8 +88,11 @@ function Tier({ v, set, extra, relative, base, money }) {
   );
 }
 export function Plans({ x, patch, products, money, relative = false }) {
-  const p = x.plan || {},
+  const our = useWords(),
+    p = x.plan || {},
     update = (v) => patch({ plan: { ...p, ...v } }),
+    // What it costs to keep it longer than the last tier.
+    longer = (v) => update({ extra: { ...first, ...p.extra, ...v } }),
     tiers = p.tiers || [first],
     rules = p.rules || [];
   const [from, setFrom] = useState(date()),
@@ -88,7 +101,8 @@ export function Plans({ x, patch, products, money, relative = false }) {
     [a, setA] = useState("09:00"),
     [b, setB] = useState("17:00");
   const options = products.filter((v) => v.plan && v.id !== x.id),
-    order = { start: from, end: until, timed: hours, fromTime: a, toTime: b };
+    timed = hours || byHour(x),
+    order = { start: from, end: until, timed, fromTime: a, toTime: b };
   return (
     <>
       {options.length > 0 && (
@@ -117,7 +131,7 @@ export function Plans({ x, patch, products, money, relative = false }) {
         </label>
       )}
       {x.basis === "Tiered" && (
-        <article>
+        <article className="fields">
           <h3>Pricing structure</h3>
           {tiers.map((v, i) => {
             const set = (delta) =>
@@ -171,15 +185,33 @@ export function Plans({ x, patch, products, money, relative = false }) {
           >
             Add price tier
           </button>
-          <h3>Automatic increments</h3>
-          <Tier
-            relative={relative}
-            base={x.rate}
-            money={money}
-            extra
-            v={p.extra || first}
-            set={(v) => update({ extra: { ...first, ...p.extra, ...v } })}
-          />
+          <h3>Longer than {spanName(tiers.at(-1))}</h3>
+          {x.id && endless(x) && (
+            <p role="alert">
+              {our.A("booking")} longer than {spanName(tiers.at(-1))} costs
+              nothing more now. Say what it costs, or tick that this is right.
+            </p>
+          )}
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={!!p.extra?.free}
+              onChange={(e) =>
+                longer({ free: e.target.checked, amount: 0, text: "" })
+              }
+            />
+            It costs nothing more
+          </label>
+          {!p.extra?.free && (
+            <Tier
+              relative={relative}
+              base={x.rate}
+              money={money}
+              extra
+              v={p.extra || first}
+              set={longer}
+            />
+          )}
         </article>
       )}
       <details hidden={!!x.ruleset}>
@@ -359,12 +391,13 @@ export function Plans({ x, patch, products, money, relative = false }) {
         <label className="check">
           <input
             type="checkbox"
-            checked={hours}
+            checked={timed}
+            disabled={byHour(x)}
             onChange={(e) => setHours(e.target.checked)}
           />
           Include times
         </label>
-        {hours && (
+        {timed && (
           <div className="two">
             <input
               aria-label="Preview start time"
@@ -415,6 +448,7 @@ export function Plans({ x, patch, products, money, relative = false }) {
   );
 }
 export function Variants({ x, patch, products, open }) {
+  const sign = useSign();
   const [axes, set] = useState([{ name: "Size", values: "" }]),
     [error, warn] = useState("");
   const rows = x.variants || [];
@@ -550,7 +584,7 @@ export function Variants({ x, patch, products, open }) {
                     "Units",
                     "Variation SKU",
                     "Variation barcode",
-                    "Override rate ($)",
+                    `Override rate (${sign})`,
                   ][j]
                 }
                 <input
@@ -612,7 +646,10 @@ export function Family({ items, render }) {
   );
 }
 export function Templates({ d, money }) {
-  const [items, save] = useState(d.templates || []);
+  const sign = useSign();
+  const load = () => d.templates || [],
+    [items, save] = useState(load);
+  useNewer(d.templates, items, load, save);
   return (
     <details>
       <summary>Pricing templates</summary>
@@ -641,7 +678,7 @@ export function Templates({ d, money }) {
                 : "No linked products"}
             </p>
             <label>
-              Example base price ($)
+              Example base price ({sign})
               <input
                 type="number"
                 min=".01"
@@ -683,7 +720,6 @@ export function Templates({ d, money }) {
                 tiers: [
                   { count: 1, unit: "Days", amount: 10000, label: "1 day" },
                 ],
-                extra: first,
               },
             },
           ])
@@ -695,7 +731,9 @@ export function Templates({ d, money }) {
   );
 }
 export function RuleLibrary({ d, money }) {
-  const [items, save] = useState(d.rulesets || []);
+  const load = () => d.rulesets || [],
+    [items, save] = useState(load);
+  useNewer(d.rulesets, items, load, save);
   return (
     <details>
       <summary>Shared pricing rulesets</summary>

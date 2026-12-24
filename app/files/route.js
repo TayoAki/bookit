@@ -7,6 +7,7 @@ import {
   hash,
   hits,
   need,
+  needStaff,
   one,
   originOk,
   session,
@@ -133,7 +134,7 @@ async function open(c, req, id, small) {
 }
 async function list(c, req, q) {
   const s = await session(c, req);
-  need(s, "Sign in first.", 401);
+  needStaff(s);
   need(
     !(await store(c, "id", s.space)).suspended,
     "Workspace suspended. Contact support.",
@@ -239,7 +240,7 @@ const busy = "Too many photos at once. Wait a few minutes and try again.";
 async function allowed(c, req, f, bytes = 0) {
   if (f.purpose === "answer") return visitor(c, req, f.store);
   const s = await session(c, req);
-  need(s, "Sign in first.", 401);
+  needStaff(s);
   need(s.space === f.workspace, "Workspace changed. Refresh first.", 409);
   const w = await store(c, "id", s.space),
     crew = s.kind === "Crew",
@@ -434,7 +435,7 @@ async function change(req, b) {
   await guard(req, b);
   return tx(async (c) => {
     const s = await session(c, req);
-    need(s, "Sign in first.", 401);
+    needStaff(s);
     need(s.space === b.workspace, "Workspace changed. Refresh first.", 409);
     need(
       valid(await store(c, "id", s.space)),

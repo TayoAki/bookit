@@ -63,7 +63,11 @@ export default function Split({
       c.run.stops.filter((v) => v.late > 0 && !v.done).map((v) => [c, v]),
     );
   return (
-    <Modal title="Split the day" close={() => !busy && close()}>
+    <Modal
+      title="Split the day"
+      close={() => !busy && close()}
+      typed={[out, all, own]}
+    >
       <p>
         Relay shares the stops so nobody is late, then evens out the work and
         the driving. Nothing changes until you save.

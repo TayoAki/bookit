@@ -17,7 +17,8 @@ import {
   typedMiles,
 } from "./Crews";
 import { useDistance } from "./useDistance";
-import { useWords } from "./useWords";
+import { useNewer } from "./Unsaved";
+import { useSign, useWords } from "./useWords";
 const units = { minutes: 1, hours: 60, days: 1440 };
 const split = (m) =>
   !m
@@ -75,13 +76,16 @@ function Length({ label, name, value, change }) {
     </label>
   );
 }
-export function TimeSettings({ s }) {
+export function TimeSettings({ s, hourly }) {
   const our = useWords(),
-    [t, set] = useState({ setup: 0, travel: 0, clean: 0, ...s.times });
+    load = () => ({ setup: 0, travel: 0, clean: 0, ...s.times }),
+    [t, set] = useState(load);
+  useNewer(s.times, t, load, set);
   const gap = t.travel + t.clean + t.travel + t.setup,
     next = 14 * 60 + gap,
     field = (key, label, name) => (
       <Length
+        key={key + s.times?.[key]}
         label={label}
         name={name}
         value={t[key]}
@@ -131,6 +135,12 @@ export function TimeSettings({ s }) {
         <input name="clock" type="checkbox" defaultChecked={!!s.clock} />
         {our.People} must choose a start and end time
       </label>
+      {hourly && !s.clock && (
+        <p role="status">
+          Your store asks for times already, because {hourly.name} is charged by
+          the hour.
+        </p>
+      )}
       <small>
         {our.Bookings} booked by day, without times, only use lengths of a day
         or more: 1 day of cleaning keeps the item free the day after.
@@ -182,22 +192,33 @@ export function ItemTimes({ x, patch, s }) {
 }
 export function DeliverySettings({ s, d, unfolded, unfold }) {
   const our = useWords(),
+    sign = useSign(),
     { land, problem } = d.workspace.postal,
-    [price, setPrice] = useState(s.miles ? "miles" : "flat"),
-    [miles, setMiles] = useState(() => typedMiles(s)),
-    [start, moveStart] = useState(() => ({
+    // What the settings say of one part, also after somebody else saved them.
+    useSetting = (saved, load) => {
+      const [value, set] = useState(load);
+      useNewer(saved, value, load, set);
+      return [value, set];
+    },
+    [price, setPrice] = useSetting(!!s.miles, () =>
+      s.miles ? "miles" : "flat",
+    ),
+    [miles, setMiles] = useSetting([s.miles, s.deliveryFee], () =>
+      typedMiles(s),
+    ),
+    [start, moveStart] = useSetting(s.start, () => ({
       address: "",
       zip: "",
       leave: "08:00",
       stop: 15,
       ...s.start,
     })),
-    setStart = (v) => moveStart((old) => ({ ...old, ...v }));
-  const [mode, choose] = useState(
+    setStart = (v) => moveStart((old) => ({ ...old, ...v })),
+    [mode, choose] = useSetting([s.delivery, s.deliveryOnly], () =>
       s.deliveryOnly ? "always" : s.delivery ? "offer" : "",
     ),
-    [only, limit] = useState(!!s.areasOnly),
-    [rows, set] = useState(() =>
+    [only, limit] = useSetting(s.areasOnly, () => !!s.areasOnly),
+    [rows, set] = useSetting(s.areas, () =>
       (s.areas || []).map((a) => ({
         name: a.name,
         codes: a.codes.join(", "),
@@ -223,13 +244,12 @@ export function DeliverySettings({ s, d, unfolded, unfold }) {
             <option value="always">We deliver every order</option>
           </select>
         </label>
-        {mode && (
-          <input
-            type="hidden"
-            name={mode === "always" ? "deliveryOnly" : "delivery"}
-            value="on"
-          />
-        )}
+        <input type="hidden" name="delivery" value={mode && "on"} />
+        <input
+          type="hidden"
+          name="deliveryOnly"
+          value={mode === "always" ? "on" : ""}
+        />
         <div className="fields" hidden={!mode}>
           <p>
             Set a price for each area you deliver to. List postal codes
@@ -260,7 +280,7 @@ export function DeliverySettings({ s, d, unfolded, unfold }) {
               </div>
               <div className="two">
                 <label>
-                  Delivery fee ($, 0 for free)
+                  Delivery fee ({sign}, 0 for free)
                   <input
                     required={!!mode}
                     type="number"
@@ -271,7 +291,7 @@ export function DeliverySettings({ s, d, unfolded, unfold }) {
                   />
                 </label>
                 <label>
-                  Smallest order ($, optional)
+                  Smallest order ({sign}, optional)
                   <input
                     type="number"
                     min="0"
@@ -308,7 +328,7 @@ export function DeliverySettings({ s, d, unfolded, unfold }) {
             {!land && <small>By distance: {problem}</small>}
           </label>
           <label hidden={inside || price === "miles"}>
-            {rows.length ? "Fee everywhere else ($)" : "Delivery charge ($)"}
+            {rows.length ? "Fee everywhere else" : "Delivery charge"} ({sign})
             <input
               type="number"
               name="deliveryFee"
@@ -320,7 +340,6 @@ export function DeliverySettings({ s, d, unfolded, unfold }) {
           {rows.length > 0 && (
             <label className="check">
               <input
-                name="areasOnly"
                 type="checkbox"
                 checked={only}
                 onChange={(e) => limit(e.target.checked)}
@@ -335,6 +354,11 @@ export function DeliverySettings({ s, d, unfolded, unfold }) {
             used={!!mode && !inside && price === "miles"}
           />
         </div>
+        <input
+          type="hidden"
+          name="areasOnly"
+          value={rows.length > 0 && only ? "on" : ""}
+        />
         <input
           type="hidden"
           name="miles"
@@ -361,8 +385,13 @@ export function DeliverySettings({ s, d, unfolded, unfold }) {
 }
 export function DepositSettings({ s }) {
   const our = useWords(),
-    [mode, choose] = useState(s.upfront || "Full amount"),
-    [later, set] = useState(s.balanceDays != null);
+    sign = useSign(),
+    load = () => s.upfront || "Full amount",
+    [mode, choose] = useState(load),
+    asked = () => s.balanceDays != null,
+    [later, set] = useState(asked);
+  useNewer(s.upfront, mode, load, choose);
+  useNewer(s.balanceDays, later, asked, set);
   const percent = mode === "Percentage",
     part = percent || mode === "Fixed amount";
   return (
@@ -393,7 +422,7 @@ export function DepositSettings({ s }) {
         </label>
         {part && (
           <label>
-            {percent ? "Booking deposit (%)" : "Booking deposit ($)"}
+            Booking deposit ({percent ? "%" : sign})
             <input
               key={mode}
               required
@@ -411,7 +440,7 @@ export function DepositSettings({ s }) {
       </div>
       {percent && (
         <label>
-          But at least ($)
+          But at least ({sign})
           <input
             name="upfrontMinimum"
             type="number"
@@ -472,6 +501,7 @@ export function DepositSettings({ s }) {
 // distance and can be changed; an address too far away is a warning here, not a stop. While
 // the distance of a new postal code is on its way (`x.pricing`), the order cannot be saved.
 export function OrderDelivery({ x, edit, d, person }) {
+  const sign = useSign();
   const custom = x.fee && x.feeName && x.feeName !== "Delivery",
     store = { ...d.settings, delivery: true },
     byDistance = (r) =>
@@ -566,7 +596,7 @@ export function OrderDelivery({ x, edit, d, person }) {
             </label>
             {!custom && (
               <label>
-                Delivery fee ($)
+                Delivery fee ({sign})
                 <input
                   key={x.feeKey || 0}
                   type="number"

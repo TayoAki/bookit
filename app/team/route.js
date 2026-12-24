@@ -6,8 +6,11 @@ import {
   one,
   brief,
   need,
+  needStaff,
   password,
   session,
+  staffCookie,
+  moveSession,
   forgetStaff,
   hash,
   token,
@@ -35,12 +38,7 @@ async function handle(req) {
             "Cache-Control": "no-store",
             ...(key !== undefined
               ? {
-                  "Set-Cookie":
-                    "relay=" +
-                    key +
-                    "; HttpOnly; Path=/; SameSite=Lax; Max-Age=" +
-                    (key ? 604800 : 0) +
-                    (local() ? "" : "; Secure"),
+                  "Set-Cookie": staffCookie(key),
                 }
               : {}),
           },
@@ -100,14 +98,18 @@ async function handle(req) {
       const start = async (who, space, onboard = false) => {
         if (op === "login")
           await c.query("delete from limits where bucket=$1", [bucket]);
-        const key = token();
-        await c.query("delete from sessions where token=$1", [
-          hash(req.cookies.get("relay")?.value || ""),
-        ]);
-        await c.query(
-          "insert into sessions(token,who,space) values($1,$2,$3)",
-          [hash(key), who, space],
-        );
+        const key = token(),
+          old = hash(req.cookies.get("relay")?.value || "");
+        // Going to another store is no new sign-in.
+        if (["switch", "create"].includes(op))
+          await moveSession(c, old, hash(key), space);
+        else {
+          await c.query("delete from sessions where token=$1", [old]);
+          await c.query(
+            "insert into sessions(token,who,space) values($1,$2,$3)",
+            [hash(key), who, space],
+          );
+        }
         await audit(c, space, who, "Signed in");
         return reply({ onboard }, key);
       };
@@ -268,7 +270,7 @@ async function handle(req) {
         return start(u.id, t?.space || r.space);
       }
       const s = await session(c, req);
-      need(s, "Sign in again.", 401);
+      needStaff(s);
       const { space, who, kind } = s;
       if (op === "create") return create(who, s.email, b);
       if (op === "switch") {

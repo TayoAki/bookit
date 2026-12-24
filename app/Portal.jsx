@@ -1,6 +1,7 @@
 import { endpoint } from "./Workspace";
+import { accountRules } from "./api/settings";
 import { accountText, defaultsFor } from "./templates";
-import { lineText, spanText } from "./lib";
+import { fullTime, lineText, spanText } from "./lib";
 async function challenge(key) {
   if (!window.grecaptcha)
     await new Promise((resolve, reject) => {
@@ -22,7 +23,7 @@ import PhoneAndTexts from "./AgreeTexts";
 import { storeSlug } from "./here";
 import { useState } from "react";
 import { useWords } from "./useWords";
-import { useNewer } from "./Questions";
+import { useNewer } from "./Unsaved";
 // One email about an account, in today's words until the owner writes their own.
 function AccountEmail({ kind, i, saved }) {
   const load = () => ({ subject: saved[0], body: saved[1] }),
@@ -45,13 +46,18 @@ function AccountEmail({ kind, i, saved }) {
 }
 export function AccountSettings({ d }) {
   const s = d.settings,
+    rules = accountRules(s),
     our = useWords();
   return (
     <details>
       <summary>{our.Person} accounts</summary>
       <label>
         Account access
-        <select name="accounts" defaultValue={s.accounts || "Off"}>
+        <select
+          name="accounts"
+          defaultValue={s.accounts || "Off"}
+          data-saved={s.accounts || "Off"}
+        >
           <option>Off</option>
           <option value="Optional">Optional with guest checkout</option>
           <option value="Checkout">Required to check out</option>
@@ -62,16 +68,12 @@ export function AccountSettings({ d }) {
         <input
           type="checkbox"
           name="registration"
-          defaultChecked={s.registration ?? true}
+          defaultChecked={rules.registration}
         />
         {our.People} can create accounts
       </label>
       <label className="check">
-        <input
-          type="checkbox"
-          name="verify"
-          defaultChecked={s.verify ?? true}
-        />
+        <input type="checkbox" name="verify" defaultChecked={rules.verify} />
         Require a verification code
       </label>
       <label className="check">
@@ -121,7 +123,7 @@ export function AccountSettings({ d }) {
                 />
               </label>
             )}
-            <small>Expires {new Date(v.expires).toLocaleString()}</small>
+            <small>Expires {fullTime(v.expires)}</small>
           </article>
         ))
       ) : (
@@ -139,9 +141,10 @@ function Members({ d, x, send }) {
   const [email, setEmail] = useState(""),
     [label, setLabel] = useState("");
   const members = d.clients.filter((c) => c.cid === x.id),
-    pending = d.outbox.filter((m) => m.kind === "Invitation" && m.cid === x.id);
+    pending = d.outbox.filter((m) => m.kind === "Invitation" && m.cid === x.id),
+    ready = !!email.trim() && !!label.trim();
   const invite = (email, label) =>
-    send({ op: "invite", id: x.id, email, label }, "Invitation queued");
+    send({ op: "invite", id: x.id, email, label }, "Invitation queued", true);
   return (
     <section>
       <h3>Store accounts</h3>
@@ -157,6 +160,7 @@ function Members({ d, x, send }) {
               send(
                 { op: "access", id: x.id, login: c.login, enabled: !c.enabled },
                 "Account access updated",
+                true,
               )
             }
           >
@@ -169,9 +173,7 @@ function Members({ d, x, send }) {
           <b>
             {m.label} · {m.email}
           </b>
-          <p>
-            Invitation pending · Expires {new Date(m.expires).toLocaleString()}
-          </p>
+          <p>Invitation pending · Expires {fullTime(m.expires)}</p>
           <button type="button" onClick={() => invite(m.email, m.label)}>
             Replace invitation
           </button>
@@ -181,6 +183,7 @@ function Members({ d, x, send }) {
               send(
                 { op: "cancelInvite", id: x.id, email: m.email },
                 "Invitation canceled",
+                true,
               )
             }
           >
@@ -194,7 +197,14 @@ function Members({ d, x, send }) {
             Create invitation
           </button>
         )}
-      <details>
+      <details
+        // Enter sends the invitation. It does not save the form around it.
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" || e.target.tagName !== "INPUT") return;
+          e.preventDefault();
+          if (ready) invite(email, label);
+        }}
+      >
         <summary>Invite another person</summary>
         <label>
           Invitee name
@@ -211,8 +221,12 @@ function Members({ d, x, send }) {
         <p>This person can access the shared profile and booking history.</p>
         <button
           type="button"
-          disabled={!email.trim() || !label.trim()}
-          onClick={() => invite(email, label)}
+          disabled={!ready}
+          onClick={async () => {
+            if (!(await invite(email, label))) return;
+            setEmail("");
+            setLabel("");
+          }}
         >
           Send invite
         </button>
@@ -220,14 +234,23 @@ function Members({ d, x, send }) {
     </section>
   );
 }
-export function Portal({ link, d, reload, money, close, again }) {
+// What a link from an email is for, and what its one button does.
+const LINKS = {
+  Registration: ["Confirm your account at ", "Confirm my account"],
+  Invitation: ["Your invitation to ", "Accept invitation"],
+  "Password reset": ["A new password for your account at ", "Save my password"],
+  "Email address updated": ["Confirm your new email at ", "Confirm my email"],
+};
+// `start` is what they typed in the checkout before, {name, email}, and `cart` goes along with
+// the link that confirms a new account.
+export function Portal({ link, d, start, cart, reload, money, close, again }) {
   const u = link ? null : d.profile,
     s = d.settings,
     our = useWords();
   const [mode, set] = useState(u ? "profile" : link ? "redeem" : "signin"),
     [msg, tell] = useState(""),
     [busy, wait] = useState(false),
-    [email, mail] = useState(link?.email || ""),
+    [email, mail] = useState(link?.email || start.email || ""),
     [kind, setKind] = useState(link?.kind || "");
   const labels = {
     signin: "Sign in",
@@ -238,6 +261,8 @@ export function Portal({ link, d, reload, money, close, again }) {
     password: "Change password",
     profile: "Save profile",
   };
+  // With a link there is nothing to choose or to copy, only a password to think of.
+  const [title, confirm] = (mode === "redeem" && LINKS[link?.kind]) || [];
   function go(m) {
     set(m);
     tell("");
@@ -257,10 +282,19 @@ export function Portal({ link, d, reload, money, close, again }) {
       const r = await fetch(endpoint(true), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ...f, op }),
+          body: JSON.stringify({
+            ...f,
+            op,
+            ...(op === "register" && cart.lines.length && { cart }),
+          }),
         }),
         result = await r.json();
       if (!r.ok) return tell(result.error);
+      // The page of a pay link. It does not open inside another site.
+      if (result.url) {
+        window.top.location.href = result.url;
+        return;
+      }
       if (op === "changeEmail") {
         tell(result.message + " Open the link to confirm.");
         return;
@@ -274,7 +308,7 @@ export function Portal({ link, d, reload, money, close, again }) {
         tell(result.message);
         return;
       }
-      await reload();
+      await reload(op === "signout");
       if (op === "profile") {
         tell("Profile saved");
         return;
@@ -288,11 +322,16 @@ export function Portal({ link, d, reload, money, close, again }) {
   }
   return (
     <>
-      {link && (
-        <p>
-          {link.kind} · Choose a new password to continue. This will switch your
-          active account.
-        </p>
+      {title && (
+        <div>
+          <b>{title + s.name}</b>
+          <p>{link.email}</p>
+          {d.profile && d.profile.email !== link.email && (
+            <p>
+              You are signed in as {d.profile.email} now. This changes that.
+            </p>
+          )}
+        </div>
       )}
       {u ? (
         <div className="row">
@@ -302,20 +341,23 @@ export function Portal({ link, d, reload, money, close, again }) {
           <button onClick={() => act("signout")}>Sign out</button>
         </div>
       ) : (
-        <div className="row">
-          {[
-            "signin",
-            ...(s.registration ? ["register"] : []),
-            "redeem",
-            "forgot",
-          ]
-            .filter((k) => k !== mode)
-            .map((k) => (
-              <button key={k} onClick={() => go(k)}>
-                {labels[k]}
-              </button>
-            ))}
-        </div>
+        // Of a link only once it did not work.
+        (!title || msg) && (
+          <div className="row modes">
+            {[
+              "signin",
+              ...(s.registration ? ["register"] : []),
+              "redeem",
+              "forgot",
+            ]
+              .filter((k) => k !== mode)
+              .map((k) => (
+                <button key={k} onClick={() => go(k)}>
+                  {labels[k]}
+                </button>
+              ))}
+          </div>
+        )
       )}
       <form
         key={mode}
@@ -329,18 +371,30 @@ export function Portal({ link, d, reload, money, close, again }) {
           });
         }}
       >
-        {["profile", "register", "redeem"].includes(mode) && (
+        {["profile", "register"].includes(mode) && (
           <label>
             Full name
             <input
               name="name"
-              required={mode !== "redeem"}
-              placeholder={mode === "redeem" ? "Required for registration" : ""}
-              defaultValue={u?.name || link?.name}
+              required
+              autoComplete="name"
+              defaultValue={u?.name || start.name}
             />
           </label>
         )}
-        {!u ? (
+        {title ? (
+          <>
+            {/* For the browser that keeps the password. */}
+            <input
+              hidden
+              readOnly
+              name="email"
+              autoComplete="username"
+              value={email}
+            />
+            <input type="hidden" name="code" value={link.code} />
+          </>
+        ) : !u ? (
           <label>
             Email
             <input
@@ -364,7 +418,7 @@ export function Portal({ link, d, reload, money, close, again }) {
               mine={u.texts}
               slug={storeSlug()}
             />
-            <AddressBook person={u} />
+            <AddressBook person={u} home={d.country} />
             <label className="check">
               <input
                 type="checkbox"
@@ -375,7 +429,7 @@ export function Portal({ link, d, reload, money, close, again }) {
             </label>
           </>
         )}
-        {mode === "redeem" && (
+        {mode === "redeem" && !title && (
           <label>
             One-time code
             <input required name="code" defaultValue={link?.code} />
@@ -390,7 +444,12 @@ export function Portal({ link, d, reload, money, close, again }) {
         {s.terms &&
           (mode === "register" ||
             (mode === "redeem" &&
-              !["Password reset", "Email address updated"].includes(kind))) && (
+              // They accepted them when they registered.
+              ![
+                "Password reset",
+                "Email address updated",
+                "Registration",
+              ].includes(kind))) && (
             <>
               <p>{s.terms}</p>
               <label className="check">
@@ -413,10 +472,15 @@ export function Portal({ link, d, reload, money, close, again }) {
         {!["profile", "forgot", "changeEmail"].includes(mode) &&
           !(mode === "register" && s.verify) && (
             <label>
-              {mode === "signin" ? "Password" : "New password"}
+              {mode === "signin"
+                ? "Password"
+                : link?.kind === "Registration" && title
+                  ? "Choose a password"
+                  : "New password"}
               <input
                 name="password"
                 type="password"
+                data-focus={title ? true : undefined}
                 minLength={10}
                 maxLength={128}
                 autoComplete={
@@ -428,7 +492,7 @@ export function Portal({ link, d, reload, money, close, again }) {
           )}
         {msg && <p role="status">{msg}</p>}
         <button className="primary" disabled={busy}>
-          {labels[mode]}
+          {confirm || labels[mode]}
         </button>
       </form>
       {u && mode === "profile" && (
@@ -451,17 +515,35 @@ export function Portal({ link, d, reload, money, close, again }) {
                   {!o.asking && " · Paid " + money(o.paid)}
                 </p>
               )}
+              {o.sign && <p>Your {our.booking} agreement is not signed yet.</p>}
               <BookingFiles order={o.id} files={o.files} />
-              {(!o.asking || o.asking === "Declined") && (
-                <button
-                  disabled={
-                    !o.lines.every((l) => d.products.some((p) => p.id === l.id))
-                  }
-                  onClick={() => again(o)}
-                >
-                  {our.Verb} again
-                </button>
-              )}
+              <div className="row actions">
+                {(o.sign || o.pay) && (
+                  <button
+                    className="primary"
+                    disabled={busy}
+                    onClick={() => act("payPage", { id: o.id })}
+                  >
+                    {o.sign && o.pay
+                      ? "Sign and pay"
+                      : o.sign
+                        ? `Sign the ${our.booking} agreement`
+                        : "Pay " + money(o.total - o.paid)}
+                  </button>
+                )}
+                {(!o.asking || o.asking === "Declined") && (
+                  <button
+                    disabled={
+                      !o.lines.every((l) =>
+                        d.products.some((p) => p.id === l.id),
+                      )
+                    }
+                    onClick={() => again(o)}
+                  >
+                    {our.Verb} again
+                  </button>
+                )}
+              </div>
             </article>
           ))}
         </>

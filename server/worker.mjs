@@ -7,6 +7,7 @@ import { STRANGE } from "./hooks.mjs";
 import { sweepAgreements } from "./agreements.mjs";
 import { announce } from "./announcements.mjs";
 import { fresh, remind, stale } from "./emails.mjs";
+import { tellStanding } from "./standing.mjs";
 import { contact } from "./contacts.mjs";
 import { lacks, mailStuck, missing, OUTDATED, saySettings } from "./checks.mjs";
 import { checkStoreDomains } from "./domains.mjs";
@@ -162,6 +163,7 @@ async function stores() {
         if (o.awaiting) unsure.push({ space: id, id: o.id });
       await sweep(c, w);
       await remind(c, w);
+      await tellStanding(c, w);
       // An announcement that cannot go on must not undo the reminders before it.
       await c.query("savepoint announcement");
       await announce(c, w).catch(async (e) => {

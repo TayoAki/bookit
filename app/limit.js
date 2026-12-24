@@ -259,12 +259,13 @@ export const placesOf = (d, o, items) =>
   o && !["Draft", "Canceled"].includes(o.status)
     ? places(d.settings.limit, o, items)
     : [];
-// The nearest later days this rental fits, as {start, end}, or null within 90 days.
-export function nextOpen(s, view, r, items) {
+// The nearest later days this rental fits, as {start, end}, or null within 90 days. `now` is
+// the store's date and time, as restriction() takes it.
+export function nextOpen(s, view, r, items, now) {
   for (let n = 1; n <= 90; n++) {
     const next = { ...r, start: date(n, r.start), end: date(n, r.end) };
     if (
-      !restriction(s, next.start, next.end, next) &&
+      !restriction(s, next.start, next.end, next, now) &&
       !limitProblem(view, next, items)
     )
       return { start: next.start, end: next.end };
@@ -273,7 +274,7 @@ export function nextOpen(s, view, r, items) {
 }
 // The nearest free start before and after the chosen time on that day, in steps of 15
 // minutes, each with the end moved along: [{fromTime, end, toTime}].
-export function nearTimes(s, view, r, items) {
+export function nearTimes(s, view, r, items, now) {
   if (!r.timed || !r.fromTime || !r.toTime) return [];
   const shift = (day, time, minutes) =>
       shiftStamp(day + "T" + time, minutes).split("T"),
@@ -284,7 +285,10 @@ export function nearTimes(s, view, r, items) {
       const [start, fromTime] = shift(r.start, r.fromTime, m - from),
         [end, toTime] = shift(r.end, r.toTime, m - from),
         next = { ...r, start, end, fromTime, toTime };
-      if (!restriction(s, start, end, next) && !limitProblem(view, next, items))
+      if (
+        !restriction(s, start, end, next, now) &&
+        !limitProblem(view, next, items)
+      )
         return [{ fromTime, end, toTime }];
     }
     return [];

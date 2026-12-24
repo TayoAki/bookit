@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { kindsFor } from "./emails";
 import { date } from "./lib";
-import { useNewer } from "./Questions";
+import { useNewer } from "./Unsaved";
 import {
   cleanWord,
   cleanWords,
@@ -101,7 +101,7 @@ export default function WordSettings({ d, send, busy }) {
   const save = () =>
     send({ op: "words", words: typed }, "Your words are saved", true);
   return (
-    <details>
+    <details data-free>
       <summary>Your words</summary>
       <p>
         Say it your way in your store, your emails and here. Text you wrote

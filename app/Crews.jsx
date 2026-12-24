@@ -3,7 +3,8 @@ import { cash, farText, postalIn, typedCode } from "./areas";
 import { date } from "./lib";
 import { canGive, crewOf, crewsOf, hasLeg, legs } from "./stops";
 import { useDistance } from "./useDistance";
-import { useWords } from "./useWords";
+import { useNewer } from "./Unsaved";
+import { useSign, useWords } from "./useWords";
 // Who brings an order and who fetches it. A choice is saved at once and the order stays open,
 // so the crew is read from the store's data and not from the copy in the dialog. Not on the
 // invoice, which is this dialog on paper.
@@ -83,6 +84,7 @@ const dollars = (cents) => (cents ? cents / 100 : "");
 // The price by distance in settings: its fields, what it comes to, and a place to try it.
 export function MilesPrice({ d, start, setStart, value, set, used }) {
   const our = useWords(),
+    sign = useSign(),
     { settings: s, workspace } = d,
     { land, unit } = workspace.postal,
     [tried, attempt] = useState(""),
@@ -146,14 +148,14 @@ export function MilesPrice({ d, start, setStart, value, set, used }) {
         )}
       </label>
       <div className="two">
-        {field("base", "Base fee ($)", { step: ".01", required: true })}
+        {field("base", `Base fee (${sign})`, { step: ".01", required: true })}
         {field("free", Word + " the base fee covers", {
           max: 1000,
           required: true,
         })}
       </div>
       <div className="two">
-        {field("each", "Then, for each " + word[0] + " ($)", {
+        {field("each", `Then, for each ${word[0]} (${sign})`, {
           step: ".01",
           required: true,
         })}
@@ -167,7 +169,7 @@ export function MilesPrice({ d, start, setStart, value, set, used }) {
             "Farthest you deliver (" + (unit === "mi" ? "miles" : "km") + ")",
             { max: 1000 },
           )}
-          {field("minimum", "Smallest order ($)", { step: ".01" })}
+          {field("minimum", `Smallest order (${sign})`, { step: ".01" })}
         </div>
       </details>
       <p role="status">
@@ -274,11 +276,17 @@ export const sentMiles = (v) =>
     most: Number(v.most) || 0,
     minimum: Math.round((Number(v.minimum) || 0) * 100),
   });
+// The first number no van has yet.
+const free = (rows, n = 1) =>
+  rows.some((r) => r.name.trim().toLowerCase() === "van " + n)
+    ? free(rows, n + 1)
+    : n;
 // Settings, Crews and route: where the crews start, and who they are.
 export function CrewSettings({ d, start, setStart, hidden, unfolded, unfold }) {
   const { settings: s, workspace } = d,
     old = crewsOf(s),
-    [rows, set] = useState(() => old.map((c) => ({ ...c, key: c.id }))),
+    load = () => old.map((c) => ({ ...c, key: c.id })),
+    [rows, set] = useState(load),
     first = rows.find((c) => c.first),
     code = startCode(s, start),
     { far } = useDistance(
@@ -287,6 +295,7 @@ export function CrewSettings({ d, start, setStart, hidden, unfolded, unfold }) {
       code,
     ),
     named = (c) => c.name.trim() || "this crew";
+  useNewer(s.crews, rows, load, set);
   const choose = (key) =>
     set(rows.map((c) => ({ ...c, first: c.key === key || undefined })));
   // Jobs still to do that a crew on its way out has, and where they go.
@@ -385,8 +394,8 @@ export function CrewSettings({ d, start, setStart, hidden, unfolded, unfold }) {
         <div className="row crewRow" key={c.key}>
           <input
             aria-label={"Crew name " + (i + 1)}
+            required={!hidden}
             maxLength={60}
-            placeholder={"Van " + (i + 1)}
             value={c.name}
             onChange={(e) =>
               set(
@@ -419,7 +428,7 @@ export function CrewSettings({ d, start, setStart, hidden, unfolded, unfold }) {
               ...rows,
               {
                 key: crypto.randomUUID(),
-                name: "",
+                name: "Van " + free(rows),
                 // So that no job is out of sight for a crew's own sign-in.
                 ...(rows.length ? {} : { first: true }),
               },
@@ -438,7 +447,7 @@ export function CrewSettings({ d, start, setStart, hidden, unfolded, unfold }) {
           >
             {rows.map((c, i) => (
               <option key={c.key} value={c.key}>
-                {c.name.trim() || "Van " + (i + 1)}
+                {c.name.trim() || "Crew " + (i + 1)}
               </option>
             ))}
             <option value="">Nobody yet, I will choose</option>

@@ -4,7 +4,7 @@
 // subject and message. Relay always adds the booking details, the button and, on offers,
 // the postal address and the unsubscribe link, so no wording can lose them.
 import { cleanDocument, inline, p } from "./contract.js";
-import { date } from "./lib.js";
+import { date, dayText } from "./lib.js";
 import { words, worded } from "./words.js";
 
 // Blanks Relay fills in.
@@ -208,6 +208,14 @@ export const kindsFor = worded((our, booking = blanks(our)) => ({
       "Your order is with you now. We hope it goes well.",
     ],
   },
+  extended: {
+    name: "Return changed",
+    group: 2,
+    when: `When you change the end of ${our.a("booking")} that is out`,
+    fields: { ...booking, ...happened },
+    subject: "{update}: {end}",
+    body: ["Hi {first_name},", `Your ${our.booking} now ends {end}.`],
+  },
   back: {
     name: "Return or collection tomorrow",
     group: 2,
@@ -248,6 +256,14 @@ export const kindsFor = worded((our, booking = blanks(our)) => ({
       "Hi {first_name},",
       `Here is an update on the ${our.items} you returned.`,
     ],
+  },
+  charge: {
+    name: "Charge added",
+    group: 3,
+    when: "When you add a charge to an order that is out or back, take one back or lower its price",
+    fields: { ...booking, ...happened },
+    subject: "{update}: booking #{booking_number}",
+    body: ["Hi {first_name},", "There is a change to what your booking costs."],
   },
   review: {
     name: "Thank you, please review us",
@@ -346,10 +362,7 @@ export const kindsFor = worded((our, booking = blanks(our)) => ({
     when: "When you refund a payment",
     fields: { ...booking, ...happened },
     subject: "{update}",
-    body: [
-      "Hi {first_name},",
-      "We have refunded you. Card refunds usually take a few business days to arrive.",
-    ],
+    body: ["Hi {first_name},", "We have refunded you."],
   },
   credit: {
     name: "Rain check used",
@@ -396,6 +409,17 @@ export const kindsFor = worded((our, booking = blanks(our)) => ({
     subject: "Payment link for booking #{booking_number}",
     body: ["Hi {first_name},", "You can pay by card with the button below."],
   },
+  hold: {
+    name: "Security deposit request",
+    hidden: true,
+    always: true,
+    fields: booking,
+    subject: "Security deposit for booking #{booking_number}",
+    body: [
+      "Hi {first_name},",
+      "Please allow a hold on your card for the security deposit, with the button below. It is not a payment: nothing is charged now.",
+    ],
+  },
   invoice: {
     name: "Invoice",
     hidden: true,
@@ -412,6 +436,17 @@ export const kindsFor = worded((our, booking = blanks(our)) => ({
     body: [
       "Hi {first_name},",
       "We kept this amount from your security deposit. Reply to this email if you have a question about it.",
+    ],
+  },
+  // Takes back the "Picked up or delivered" email.
+  undone: {
+    name: "Not handed over yet",
+    hidden: true,
+    fields: booking,
+    subject: "Correction: booking #{booking_number}",
+    body: [
+      "Hi {first_name},",
+      "We wrote that your order is with you. That was a mistake, and we are sorry. Your booking stands as it was.",
     ],
   },
   accepted: {
@@ -717,15 +752,25 @@ export function couponText(d, code, today = date()) {
     !v?.enabled ||
     d.settings.noCodes ||
     (v.end && v.end < today) ||
-    (v.limit && d.orders?.filter((o) => o.code === code).length >= v.limit)
+    (v.limit &&
+      d.orders?.filter(
+        (o) => o.code === code && !["Canceled", "Draft"].includes(o.status),
+      ).length >= v.limit)
   )
     return "";
-  return v.kind === "Percentage"
-    ? v.value / 100 + "% off"
-    : (d.settings.currency || "USD") +
-        " " +
-        (v.value / 100).toFixed(v.value % 100 ? 2 : 0) +
-        " off";
+  const sum = (cents) =>
+    (d.settings.currency || "USD") +
+    " " +
+    (cents / 100).toFixed(cents % 100 ? 2 : 0);
+  return [
+    (v.kind === "Percentage" ? v.value / 100 + "%" : sum(v.value)) +
+      " off" +
+      (v.minimum ? " orders from " + sum(v.minimum) : ""),
+    v.scope?.startsWith("Specific") && `on some ${words(d.settings).things}`,
+    v.end && "for dates until " + dayText(v.end),
+  ]
+    .filter(Boolean)
+    .join(", ");
 }
 // What sits beside the box people tick at checkout or on their account.
 export const offersText = (store) =>

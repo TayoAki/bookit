@@ -24,17 +24,16 @@ const dayOf = (at) =>
 
 // The form that was sent is gone: a screen reader reads what became of it.
 export const land = (el) => el?.focus({ preventScroll: true });
-export function QuoteReceipt({ d, receipt, done }) {
-  const { name } = d.settings,
-    our = useWords();
+export function QuoteReceipt({ name, receipt, done }) {
+  const our = useWords();
   return (
     <article className="receipt">
       <I.CircleCheck />
       <h1 ref={land} tabIndex={-1}>
-        Quote request #{receipt} sent.
+        Quote request #{receipt.id} sent.
       </h1>
       <p>
-        {d.mailed && "We emailed a copy to " + d.mailed + ". "}
+        {receipt.mailed && "We emailed a copy to " + receipt.mailed + ". "}
         {name} will write back with a price. Nothing is booked yet.
       </p>
       <button onClick={done}>Browse {our.things}</button>
@@ -219,7 +218,7 @@ export function QuotePanel({ d, x, send, busy, money, warning, error }) {
           </small>
         )}
       {dialog === "send" && (
-        <Modal title="Email quote" close={leave}>
+        <Modal title="Email quote" close={leave} typed="">
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -283,7 +282,7 @@ export function QuotePanel({ d, x, send, busy, money, warning, error }) {
         </Modal>
       )}
       {dialog === "decline" && (
-        <Modal title="Decline request" close={leave}>
+        <Modal title="Decline request" close={leave} typed="">
           <form
             onSubmit={(e) => {
               e.preventDefault();

@@ -4,10 +4,15 @@ import {
   HOLD_DAYS,
   firstDue,
   holdMayLapse,
+  keptFor,
   missingCharge,
   missingDue,
+  fullDay,
+  fullTime,
 } from "./lib";
+import { isOver, StillOwed } from "./OrderLife";
 import { cash } from "./areas";
+import { post } from "./same";
 import { storeSlug } from "./here";
 import { useWords } from "./useWords";
 import { worded } from "./words";
@@ -32,6 +37,25 @@ async function request(data, path = "/team") {
   if (!r.ok) throw Error(result.error);
   return result;
 }
+// Something about an order that is done elsewhere: Stripe or a signature. Whatever others
+// saved meanwhile, it goes through while the order is as the page shows it.
+async function about(path, b, d) {
+  const { res, data } = await post(
+    path,
+    { ...b, space: d.workspace.space },
+    d,
+    async () => {
+      const r = await fetch(endpoint(), { cache: "no-store" });
+      return r.ok && r.json();
+    },
+  );
+  if (res.ok) return data;
+  throw Error(
+    data.changed
+      ? "Somebody else changed this order meanwhile. Load the page again to see how it is now."
+      : data.error,
+  );
+}
 const business = (
   <>
     <label>
@@ -55,7 +79,8 @@ const business = (
     </label>
   </>
 );
-export function SignIn() {
+// With `done` it stands in front of what somebody was doing when their sign-in ended.
+export function SignIn({ email, done }) {
   const [key] = useState(() =>
     new URLSearchParams(location.hash.slice(1)).get("key"),
   );
@@ -81,7 +106,11 @@ export function SignIn() {
             key: mode === "accept" ? key : undefined,
           });
           if (r.message) msg(r.message);
-          else location.replace(r.onboard ? "/console#Setup" : "/");
+          else if (done) await done();
+          else if (r.onboard) location.replace("/console#Setup");
+          // The page they came for, such as #Orders.
+          else if (location.hash && !key) location.reload();
+          else location.replace("/");
         } catch (err) {
           msg(err.message);
         } finally {
@@ -89,12 +118,14 @@ export function SignIn() {
         }
       }}
     >
-      <h1>{mode === "accept" ? "Access your workspace" : names[mode]}</h1>
+      {!done && (
+        <h1>{mode === "accept" ? "Access your workspace" : names[mode]}</h1>
+      )}
       {mode === "signup" && business}
       {mode !== "accept" && (
         <label>
           Work email
-          <input type="email" name="email" required />
+          <input type="email" name="email" defaultValue={email} required />
         </label>
       )}
       {mode === "accept" && (
@@ -109,6 +140,7 @@ export function SignIn() {
           <input
             type="password"
             name="password"
+            data-focus={done && ""}
             required
             minLength={12}
             autoComplete={
@@ -131,10 +163,10 @@ export function SignIn() {
       <button className="primary" disabled={busy}>
         {names[mode]}
       </button>
-      {mode !== "signup" && (
+      {mode !== "signup" && !done && (
         <a href="/recover">Lost your authenticator and recovery codes?</a>
       )}
-      {["login", "signup", "reset"]
+      {(done ? [] : ["login", "signup", "reset"])
         .filter((k) => k !== mode)
         .map((k) => (
           <button
@@ -350,7 +382,9 @@ export function Workspace({ d, go }) {
                         aria-label={"Role for " + t.email}
                         value={t.kind}
                         onChange={(e) =>
-                          act("role", { who: t.who, role: e.target.value })
+                          confirm(
+                            `Make ${t.email} ${e.target.value} instead of ${t.kind}? They are signed out and have to sign in again.`,
+                          ) && act("role", { who: t.who, role: e.target.value })
                         }
                       >
                         {roles}
@@ -367,7 +401,9 @@ export function Workspace({ d, go }) {
                       )}
                       <button
                         onClick={() =>
-                          act("remove", { who: t.who, role: t.kind })
+                          confirm(
+                            `Remove ${t.email} from your staff? They are signed out at once. To come back they need a new invitation.`,
+                          ) && act("remove", { who: t.who, role: t.kind })
                         }
                       >
                         Remove
@@ -388,7 +424,13 @@ export function Workspace({ d, go }) {
                     })}
                     .
                   </p>
-                  <button onClick={() => act("cancel", { email: t.email })}>
+                  <button
+                    onClick={() =>
+                      confirm(
+                        `Cancel the invitation of ${t.email}? The link they got stops working.`,
+                      ) && act("cancel", { email: t.email })
+                    }
+                  >
                     Cancel invite
                   </button>
                 </article>
@@ -434,7 +476,7 @@ export function Workspace({ d, go }) {
                   <p key={i}>
                     {a.action} · {a.actor}
                     <br />
-                    {new Date(a.at).toLocaleString()}
+                    {fullTime(a.at)}
                   </p>
                 ))}
               </details>
@@ -449,13 +491,33 @@ export function Workspace({ d, go }) {
 export function Cards({ d, o, total }) {
   const our = useWords();
   const [message, msg] = useState(""),
-    [busy, wait] = useState(false);
-  // `start` is the amount the prompt offers first; `max` is the most it can be. `note` goes
-  // with the question.
-  const button = (op, label, max, pi, start = max, note = "") => (
+    [busy, wait] = useState(false),
+    // The refund or the deposit that somebody is about to move.
+    [moving, move] = useState(null);
+  // What a press on `op` ends with, and the page as it is then.
+  async function ask(b) {
+    wait(true);
+    try {
+      const result = await about("/pay", { id: o?.id, ...b }, d);
+      if (b.op === "connect" && result.url) location.assign(result.url);
+      else if (result.link) {
+        prompt(result.message, result.link);
+        location.reload();
+      } else {
+        if (result.message) alert(result.message);
+        location.reload();
+      }
+    } catch (e) {
+      msg(e.message);
+    } finally {
+      wait(false);
+    }
+  }
+  // `start` is the amount the prompt offers first; `max` is the most it can be.
+  const button = (op, label, max, start = max) => (
     <button
       type="button"
-      key={op + (pi || "")}
+      key={op}
       disabled={busy}
       onClick={async () => {
         let amount = max;
@@ -468,33 +530,25 @@ export function Cards({ d, o, total }) {
           amount = Math.round(Number(input) * 100);
         }
         if (
-          !confirm(
-            label +
-              (amount ? " · " + cash(d.settings, amount) : "") +
-              "?" +
-              note,
+          confirm(
+            label + (amount ? " · " + cash(d.settings, amount) : "") + "?",
           )
         )
-          return;
-        wait(true);
-        try {
-          const result = await request(
-            { op, space: d.workspace.space, rev: d.rev, id: o?.id, amount, pi },
-            "/pay",
-          );
-          if (op === "connect" && result.url) location.assign(result.url);
-          else if (result.link) {
-            prompt(result.message, result.link);
-            location.reload();
-          } else {
-            if (result.message) alert(result.message);
-            location.reload();
-          }
-        } catch (e) {
-          msg(e.message);
-        } finally {
-          wait(false);
-        }
+          await ask({ op, amount });
+      }}
+    >
+      {label}
+    </button>
+  );
+  // These ask for more than an amount, so they open a form (MoveMoney).
+  const opens = (label, v) => (
+    <button
+      type="button"
+      key={v.op + (v.pi || "")}
+      disabled={busy}
+      onClick={() => {
+        msg("");
+        move(v);
       }}
     >
       {label}
@@ -547,6 +601,12 @@ export function Cards({ d, o, total }) {
           {button("sync", "Check payment status")}
           {button("expire", "Expire link")}
         </>
+      ) : moving ? (
+        <MoveMoney
+          {...{ d, o, busy, ask }}
+          v={moving}
+          close={() => move(null)}
+        />
       ) : (
         <>
           {!canceled && total(o) - o.paid >= 50 && (
@@ -556,32 +616,38 @@ export function Cards({ d, o, total }) {
                 "charge",
                 "Take a card payment now (30 minutes)",
                 total(o) - o.paid,
-                undefined,
                 firstDue(d.settings, o) || undefined,
               )}
             </>
           )}
-          {!canceled && !!o.deposit && !o.held && holdMayLapse(o) && (
-            <p>
-              Card holds last about {HOLD_DAYS} days and this {our.booking} ends{" "}
-              {o.end}, so a hold placed now may lapse before the return.
-            </p>
-          )}
           {!canceled &&
             !!o.deposit &&
             !o.held &&
+            !o.kept &&
+            holdMayLapse(o) && (
+              <p>
+                Card holds last about {HOLD_DAYS} days and this {our.booking}{" "}
+                ends {fullDay(o.end)}, so a hold placed now may lapse before the
+                return.
+              </p>
+            )}
+          {!canceled &&
+            !!o.deposit &&
+            !o.held &&
+            !o.kept &&
             button("hold", "Authorize deposit", o.deposit)}
-          {o.holdAsked && !o.held && (
+          {o.holdAsked && !o.held && !o.kept && (
             <p>
-              You asked for the deposit on {o.holdAsked}. The {our.person} has
-              not authorized it yet. The link in that email keeps working.
+              You asked for the deposit on {fullDay(o.holdAsked)}. The{" "}
+              {our.person} has not authorized it yet. The link in that email
+              keeps working.
             </p>
           )}
           {o.authorization && (
             <>
               {o.heldAt && (
                 <p>
-                  Deposit held since {o.heldAt}. Card holds last about{" "}
+                  Deposit held since {fullDay(o.heldAt)}. Card holds last about{" "}
                   {HOLD_DAYS} days.
                 </p>
               )}
@@ -591,40 +657,42 @@ export function Cards({ d, o, total }) {
                   deposit.
                 </p>
               )}
-              {button(
-                "capture",
-                "Capture deposit",
-                o.deposit,
-                undefined,
+              {opens("Capture deposit", {
+                op: "capture",
+                max: o.deposit,
                 // What is charged for missing pieces and not paid yet, if anything.
-                missingCharge(o)
+                start: missingCharge(o)
                   ? Math.min(o.deposit, missingDue(o))
                   : o.deposit,
-                settled
-                  ? ` The missing or broken ${our.items} are paid already. This comes on top.`
-                  : "",
-              )}
+                note:
+                  settled &&
+                  `The missing or broken ${our.items} are paid already. This comes on top.`,
+              })}
               {button("release", "Release deposit")}
             </>
           )}
           {o.holdLapsed && !o.held && (
             <p role="alert">
-              The deposit hold expired on {o.holdLapsed}. Authorize it again if
-              you still need it.
+              The deposit hold expired on {fullDay(o.holdLapsed)}. Authorize it
+              again if you still need it.
             </p>
           )}
           {o.kept > 0 && (
-            <p>Security deposit kept · {cash(d.settings, o.kept)}</p>
+            <p>
+              Security deposit kept · {cash(d.settings, o.kept)}
+              {keptFor(o) && " · " + keptFor(o)}
+            </p>
           )}
           {o.payments
             ?.filter((p) => p.remaining > 0)
             .map((p) =>
-              button(
-                "refund",
-                "Refund up to " + cash(d.settings, p.remaining),
-                p.remaining,
-                p.pi,
-              ),
+              opens("Refund up to " + cash(d.settings, p.remaining), {
+                op: "refund",
+                max: p.remaining,
+                start: p.remaining,
+                pi: p.pi,
+                deposit: p.deposit,
+              }),
             )}
         </>
       )}
@@ -632,6 +700,77 @@ export function Cards({ d, o, total }) {
   );
 }
 
+// Money that goes back to a card, or a deposit on hold that the store keeps: how much, and
+// what the customer has to know about it. `v` is {op, max, start, pi, note, deposit}.
+function MoveMoney({ d, o, v, busy, ask, close }) {
+  const our = useWords(),
+    [amount, type] = useState(v.start ? (v.start / 100).toFixed(2) : ""),
+    keeps = v.op === "capture",
+    given = Math.round(Number(amount) * 100),
+    sum = given > 0 && cash(d.settings, given);
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        const f = new FormData(e.currentTarget);
+        ask({
+          op: v.op,
+          amount: given,
+          pi: v.pi,
+          ...(keeps ? { reason: f.get("reason") } : {}),
+          ...(f.get("owed") ? { owed: f.get("owed") === "yes" } : {}),
+        });
+      }}
+    >
+      {v.note && <p>{v.note}</p>}
+      <label>
+        Amount in {d.settings.currency || "USD"}
+        <input
+          type="number"
+          autoFocus
+          required
+          min=".01"
+          max={v.max / 100}
+          step=".01"
+          value={amount}
+          onChange={(e) => type(e.target.value)}
+        />
+        <small>Up to {cash(d.settings, v.max)}.</small>
+      </label>
+      {keeps ? (
+        <>
+          <label>
+            What do you keep it for?
+            <input name="reason" required maxLength={150} />
+            <small>
+              The {our.person} reads this in an email and on their payment page.
+            </small>
+          </label>
+          {given < v.max && sum && (
+            <p>
+              The other {cash(d.settings, v.max - given)} is let go. It cannot
+              be taken later.
+            </p>
+          )}
+        </>
+      ) : (
+        !v.deposit && o.status !== "Canceled" && <StillOwed over={isOver(o)} />
+      )}
+      <div className="row actions">
+        <button className="primary" disabled={busy}>
+          {busy
+            ? "Asking Stripe…"
+            : (keeps ? "Keep " : "Refund ") +
+              (sum || "") +
+              (keeps ? "" : " to the card")}
+        </button>
+        <button type="button" onClick={close}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
 // Owner switch: ask guests to sign the rental agreement right after they book.
 export function Agreements({ d }) {
   const our = useWords(),
@@ -717,10 +856,7 @@ export function Agreement({ d, o }) {
         if (question && !confirm(question)) return;
         wait(true);
         try {
-          const r = await request(
-            { op, space: d.workspace.space, rev: d.rev, id: o.id },
-            "/agreement",
-          );
+          const r = await about("/agreement", { op, id: o.id }, d);
           if (r.message) alert(r.message);
           location.reload();
         } catch (e) {
@@ -754,11 +890,11 @@ export function Agreement({ d, o }) {
           : inStore
             ? `Waiting for the ${our.person} to sign in the store`
             : (quote ? quoteText : agreementText)(our)[a.status] +
-              (a.status === "signed" ? " on " + a.signedAt : "") +
+              (a.status === "signed" ? " on " + fullDay(a.signedAt) : "") +
               (a.accepted === "reserved" ? ". The booking is reserved." : "") +
               (a.reason ? ": " + a.reason : "") +
               (open && a.validUntil
-                ? " (valid until " + a.validUntil + ")"
+                ? " (valid until " + fullDay(a.validUntil) + ")"
                 : "")}
       </p>
       {unbooked && (
@@ -823,7 +959,7 @@ export function Agreement({ d, o }) {
             <a href={`/agreement?file=certificate&id=${o.id}&round=${v.round}`}>
               Audit certificate
             </a>
-            {v !== a && " (" + v.signedAt + ", replaced)"}
+            {v !== a && " (" + fullDay(v.signedAt) + ", replaced)"}
           </p>
         ),
       )}

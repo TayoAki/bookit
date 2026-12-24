@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { date, total } from "../lib.js";
+import { date, stillQty, total } from "../lib.js";
+import { shortages } from "../ops.js";
 import { crewOf, hasLeg, legs } from "../stops.js";
 import { answersOf } from "../questions.js";
 // What a Crew member's screen is sent. Everything else about the business stays on the
@@ -34,7 +35,7 @@ export const crewMark = (o) =>
   createHash("sha256")
     .update(
       JSON.stringify([
-        o.lines.map((l) => [l.id, l.qty]),
+        o.lines.map((l) => [l.id, stillQty(l)]),
         [o.start, o.end, o.timed, o.fromTime, o.toTime],
         [o.address, o.zip, o.status],
       ]),
@@ -48,7 +49,9 @@ export const crewMark = (o) =>
 export function crewView(d, { workspace, staff, route, files, texts }) {
   const orders = crewOrders(d, staff),
     items = new Set(orders.flatMap((o) => o.lines.map((l) => l.id))),
-    customers = new Set(orders.map((o) => o.c));
+    customers = new Set(orders.map((o) => o.c)),
+    // What cannot be loaded for an order, as it is not there.
+    short = shortages(d, undefined, orders);
   return {
     rev: d.rev,
     workspace: pick(workspace, [
@@ -60,6 +63,9 @@ export function crewView(d, { workspace, staff, route, files, texts }) {
       "agreements",
       "crew",
       "postal",
+      "tells",
+      // Why nothing can be saved any more, once the trial or plan is over.
+      "standing",
     ]),
     settings: pick(d.settings, [
       "name",
@@ -93,8 +99,11 @@ export function crewView(d, { workspace, staff, route, files, texts }) {
         "counted",
       ]),
       lines: o.lines.map((l) =>
-        pick(l, ["id", "qty", "name", "unit", "service", "keep"]),
+        pick(l, ["id", "qty", "still", "name", "unit", "service", "keep"]),
       ),
+      short: short
+        .filter((v) => v.o === o)
+        .map(({ line, have }) => ({ id: line.id, have })),
       // Without what an answer added to the price.
       answers: answersOf(o, d.settings).map((a) =>
         pick(a, ["q", "ask", "kind", "text", "files", "later"]),
@@ -111,7 +120,11 @@ export function crewView(d, { workspace, staff, route, files, texts }) {
     onway: texts,
     people: d.people
       .filter((p) => customers.has(p.id))
-      .map((p) => pick(p, ["id", "name", "phone"])),
+      .map((p) => ({
+        ...pick(p, ["id", "name", "phone"]),
+        // Whether they get the emails, not where.
+        mail: !!p.email,
+      })),
     products: d.products
       .filter((p) => items.has(p.id))
       .map((p) =>

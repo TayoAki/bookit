@@ -9,7 +9,75 @@ const rents = "Nobody rents an event: “rent” is the word of some stores only
     "An event or a party does not come back, what was handed out does.",
   oneOrMany =
     "“it” and “is” fit equipment but not items: what a store offers can be one or many.";
+const pricedThen =
+  "An order keeps the prices it was booked with, and whoever edits it chooses.";
+const dated = "A date is written with the month as a word everywhere.";
+// Lines of emails that are new or say more now.
+export const added = [
+  {
+    line: "Booking deposit due now: USD […]",
+    why: "Also the reminder to finish a booking says what is due later.",
+  },
+  {
+    line: "hold.[…]",
+    why: "The email that asks for a deposit on a card is one of its own: it is no payment.",
+  },
+  {
+    line: "extended.[…]",
+    why: "A new email, for another end of an order that is out.",
+  },
+  {
+    line: "charge.[…]",
+    why: "A new email, for a charge on an order that is out or back.",
+  },
+  {
+    line: "undone.[…]",
+    why: "A new email, for a hand-over that was marked by mistake.",
+  },
+  {
+    line: "Total: USD […]",
+    why: "An email about a booking says what it comes to.",
+  },
+];
 export const changed = [
+  // When a booking is, inside a sentence for the owners.
+  ...[
+    "The […] for booking #[…] ([…] – […]) was […]: […]. The booking is now reserved. Relay is emailing the customer a payment link. The booking could not be reserved: […] […] Open the order in Relay for details.",
+    "The […] for booking #[…] ([…] – […]) was […]: […]. The booking is now reserved. Relay is emailing the customer a payment link. The booking could not be reserved: […] Open the order in Relay for details.",
+    "The […] for booking #[…] ([…] – […]) was […]: […]. The booking is now reserved. Relay is emailing the customer a payment link. […] Open the order in Relay for details.",
+    "The […] for booking #[…] ([…] – […]) was […]: […]. The booking is now reserved. Relay is emailing the customer a payment link. Open the order in Relay for details.",
+    "The […] for booking #[…] ([…] – […]) was […]. The booking is now reserved. Relay is emailing the customer a payment link. The booking could not be reserved: […] […] Open the order in Relay for details.",
+    "The […] for booking #[…] ([…] – […]) was […]. The booking is now reserved. Relay is emailing the customer a payment link. The booking could not be reserved: […] Open the order in Relay for details.",
+    "The […] for booking #[…] ([…] – […]) was […]. The booking is now reserved. Relay is emailing the customer a payment link. […] Open the order in Relay for details.",
+    "The […] for booking #[…] ([…] – […]) was […]. The booking is now reserved. Relay is emailing the customer a payment link. Open the order in Relay for details.",
+    "Stripe released the […] security-deposit hold for booking #[…] ([…] – […]). The customer's card is no longer held. Authorize the deposit again from the order if you still need it.",
+    "The customer paid […] for booking #[…] ([…] – […]), but Relay could not reserve it: […] Open the order to confirm it or refund the payment.",
+  ].map((was) => ({ was, now: was.replace("[…] – […]", "[…]"), why: dated })),
+  {
+    was: "We have refunded you. Card refunds usually take a few business days to arrive.",
+    now: "We have refunded you.",
+    why: "Not every refund goes to a card. The email of a card refund says it below, with the card.",
+  },
+  {
+    was: "2030-01-12 10:00 to 2030-01-13 16:00",
+    now: "Sat, Jan 12, 2030, 10:00 AM to Sun, Jan 13, 2030, 4:00 PM",
+    why: dated,
+  },
+  {
+    was: "days from 2030-01-07.",
+    now: "days from Jan 7, 2030.",
+    why: dated,
+  },
+  {
+    was: "Prices, tax or discounts changed since the customer was sent this quote. It says […] and would now be […]. Edit and save the draft, then confirm it.",
+    now: "Prices, tax or discounts changed since the customer was sent this quote. It says […] and would now be […]. Press “Edit order” to choose which of the two it gets, and reserve it there.",
+    why: pricedThen,
+  },
+  {
+    was: "Prices changed after the quote was sent. The customer accepted a total of […] and a deposit of […]; reserving now would make them […] and […]. Save the draft and send an updated quote.",
+    now: "Prices changed after the quote was sent. The customer accepted a total of […] and a deposit of […]; reserving now would make them […] and […]. Press “Edit order” and “Use today’s prices”, save the draft and send the quote.",
+    why: pricedThen,
+  },
   { was: "See what we rent", now: "See our equipment", why: rents },
   {
     was: "You get this because you rented from us, asked us about a rental or signed up for our emails.",

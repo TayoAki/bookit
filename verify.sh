@@ -32,7 +32,9 @@ python3 publishing.py
 RELAY_RUNTIME=1 node checks-test.mjs
 node operations-rules-test.mjs
 node delivery-rules-test.mjs
+node life-rules-test.mjs
 node figures-test.mjs
+node desk-rules-test.mjs
 node books-test.mjs
 node checkout-rules-test.mjs
 node cart-rules-test.mjs
@@ -42,9 +44,11 @@ node words-test.mjs
 node wording-test.mjs
 python3 operations-test.py
 python3 items-test.py
+python3 life-test.py
 python3 files-test.py
 python3 delivery-test.py
 python3 money-test.py
+python3 desk-test.py
 python3 checkout-test.py
 python3 words-test.py
 python3 together-test.py

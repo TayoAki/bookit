@@ -175,8 +175,10 @@ export function CustomerList({ d, clients, money, table, open, Avatar }) {
 }
 // The first four columns are the ones an import asks for, so this file can go back in.
 export const customerHeaders = ["Name", "Email", "Phone", "Tags"];
+// Somebody with several records has their figures once, so that a column adds up.
 export function customerSheet(d, clients) {
-  const values = customerValues(d);
+  const values = customerValues(d),
+    seen = new Map();
   return [
     [
       ...customerHeaders,
@@ -187,9 +189,17 @@ export function customerSheet(d, clients) {
       "Last booking",
       "Next booking",
       "Owes",
+      "Note",
     ],
     clients.map((p) => {
       const v = values.get(p.id);
+      if (seen.has(v))
+        return [
+          ...[p.name, p.email, p.phone, p.tags],
+          ...Array(7).fill(""),
+          "Same person as " + seen.get(v) + ", counted there",
+        ];
+      seen.set(v, p.name);
       return [
         p.name,
         p.email,
@@ -202,6 +212,7 @@ export function customerSheet(d, clients) {
         v.last,
         v.next,
         v.due / 100,
+        "",
       ];
     }),
   ];

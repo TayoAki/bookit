@@ -3,11 +3,14 @@
 // take their figures from here, so they agree. Everything is in whole cents, and the parts
 // always add up to total(o) and o.paid.
 import {
+  billDays,
   date,
   isDelivery,
   lineTotal,
   missingCharge,
   rainCheck,
+  sales,
+  spared,
   subtotal,
   tax,
   total,
@@ -35,7 +38,8 @@ export function spread(whole, weights) {
   return parts;
 }
 
-// What an order charges, piece by piece after its discount, and what of it is taxed:
+// What an order charges, piece by piece after its discount and what else was taken off its
+// price, and what of it is taxed:
 // pieces + tax + missing + kept = total(o). The tax is always tax(o), never worked out again
 // from rounded parts. `line` has a name and a quantity, ready for lineText().
 export function taxParts(o) {
@@ -66,7 +70,7 @@ export function taxParts(o) {
         : []),
     ],
     gross = subtotal(o),
-    net = gross - (o.discount || 0),
+    net = sales(o),
     yes = pieces.filter((p) => p.taxed),
     no = pieces.filter((p) => !p.taxed),
     share = gross ? Math.round((net * add(yes, (p) => p.gross)) / gross) : 0;
@@ -87,12 +91,50 @@ export function taxParts(o) {
     taxed,
     untaxed: net - taxed,
     tax: tax(o),
-    missing: missingCharge(o),
+    missing: missingCharge(o) - spared(o),
     // Of a security deposit the owner kept, what did not pay for missing pieces.
     kept: (o.kept || 0) - (o.covered || 0),
   };
 }
 
+// How each item did on these orders, as a Map by its id: on how many of them it was, for how
+// many days, and what was charged for it after what came off the price.
+export function itemFigures(orders) {
+  const all = new Map();
+  for (const o of orders)
+    for (const { kind, line, net } of taxParts(o).pieces) {
+      if (kind !== "rental") continue;
+      const v = all.get(line.id) || { orders: 0, days: 0, charged: 0 };
+      all.set(line.id, {
+        orders: v.orders + 1,
+        days: v.days + line.qty * billDays(o),
+        charged: v.charged + net,
+      });
+    }
+  return all;
+}
+
+// Every payment and refund of an order, also from before they were listed one by one.
+export function paymentsOf(o) {
+  const list = (o.payments || []).map((p, i) => ({ ...p, i })),
+    short = (o.paid || 0) - add(list, (p) => p.amount);
+  if (short > 0)
+    list.unshift({
+      i: -1,
+      date: String(o.created || o.start).slice(0, 10),
+      method: "Earlier payment",
+      amount: short,
+    });
+  return list;
+}
+// What came in on each day, after what went back that day, as a Map.
+export function moneyByDay(d) {
+  const days = new Map();
+  for (const o of d.orders)
+    for (const p of paymentsOf(o))
+      days.set(p.date, (days.get(p.date) || 0) + p.amount);
+  return days;
+}
 const clamp = (n, most) => Math.min(Math.max(n, 0), most);
 // Every payment and refund with the tax inside it. Money pays the rental and its tax first
 // and missing pieces last, so a part payment carries its share of the tax and a refund gives
@@ -110,8 +152,9 @@ export function moneyParts(o) {
   const parts = taxParts(o),
     whole = parts.net + parts.tax,
     canceled = o.status === "Canceled",
-    // What missing pieces cost beyond the deposit that paid for them.
-    broken = parts.missing - (o.covered || 0),
+    // What missing pieces cost beyond the deposit that paid for them, also what went back for
+    // them since: it had been paid for them, and not for the rental and its tax.
+    broken = missingCharge(o) - (o.covered || 0),
     // The rental money so far, split: [in all, tax, taxed sales].
     rental = (x) => {
       const n = clamp(x, whole) + Math.max(0, x - whole - broken);
@@ -125,18 +168,9 @@ export function moneyParts(o) {
     },
     // The deposit money so far: first what paid for missing pieces.
     pledge = (x) => clamp(x, o.covered || 0),
-    short = (o.paid || 0) - add(o.payments || [], (p) => p.amount),
-    list = (o.payments || []).map((p, i) => ({ ...p, i })),
+    list = paymentsOf(o),
     captured = new Set(list.filter((p) => p.deposit && p.pi).map((p) => p.pi)),
     rows = [];
-  // Orders from before payments were listed one by one.
-  if (short > 0)
-    list.unshift({
-      i: -1,
-      date: String(o.created || o.start).slice(0, 10),
-      method: "Earlier payment",
-      amount: short,
-    });
   let rent = 0,
     deposits = 0,
     gone = canceled && !o.canceledOn;
@@ -367,7 +401,8 @@ const taxArea = (o) =>
 // group "Postal code", "Delivery area" or "Month".
 //   lines    taxable and untaxed sales; tax (charged, or collected by payment date);
 //            collected (so far); by payment date refunds, as far as they lowered those (one
-//            that failed comes back on the day it did); by rental date
+//            that failed comes back on the day it did), and moved, what left them for
+//            outside.canceled because its booking was canceled; by rental date
 //            why sales carry no tax, without {items, customers, delivery} = untaxed, and
 //            delivery {taxed, untaxed}, included in taxable and untaxed
 //   outside  what no sales tax was charged on: missing, deposits, canceled; canceledTax is
@@ -388,6 +423,7 @@ export function taxReport(
       tax: 0,
       collected: 0,
       refunds: 0,
+      moved: 0,
     },
     outside = { missing: 0, deposits: 0, canceled: 0, canceledTax: 0 };
   for (const o of d.orders) {
@@ -398,6 +434,7 @@ export function taxReport(
         if (!inside(p.date, from, to)) continue;
         const { taxed: taxable, ...row } = p;
         rows.push({ o, place, area, ...row, taxable, collected: p.tax });
+        if (p.i === null) lines.moved += p.tax + taxable + p.untaxed;
         // A rain check that moves on or a deposit given back is no refund of these sales.
         if (
           p.amount < 0

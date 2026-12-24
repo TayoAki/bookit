@@ -2,30 +2,39 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  left,
-  busy,
-  blocked,
-  freeAt,
-  mayDo,
-  missingDue,
-  readable,
-  stillOut,
-  dueNow,
   afterCancel,
   asks,
+  asksTimes,
   billRows,
-  firstDue,
-  givenBack,
-  openBalance,
-  rainCheck,
-  savable,
+  blocked,
+  busy,
+  byHour,
   cover,
+  date,
+  dueNow,
+  firstDue,
+  freeAt,
+  fullDay,
+  fullTime,
+  givenBack,
+  howLong,
+  left,
   lineText,
+  mayDo,
+  missingDue,
+  openBalance,
   period,
+  rainCheck,
+  readable,
+  savable,
+  stillOut,
   tax,
   total,
   unitText,
 } from "./app/lib.js";
+import { priceForm } from "./app/ops.js";
+import { currencyIn } from "./app/currencies.js";
+import { papers, stillDue } from "./app/papers.js";
 import { cleanAreas, deliveryQuote, postalIn, place } from "./app/areas.js";
 const H = 60,
   p = { id: 1, stock: 1 },
@@ -230,7 +239,7 @@ assert.equal(
 );
 assert.equal(period({ basis: "Fixed", unit: "foot" }), " / foot");
 assert.equal(period({ unit: "chair" }), " / chair / day");
-assert.equal(period({ basis: "Fixed" }), " / order");
+assert.equal(period({ basis: "Fixed" }), " each");
 assert.equal(period({ basis: "Fixed", keep: true }), " each");
 // What the customer keeps is used up: a promise on one day counts on every later day, and
 // against an earlier rental that would leave too few. Stock that arrives between them helps.
@@ -381,6 +390,17 @@ assert.equal(period({ basis: "Fixed", keep: true }), " each");
   assert.deepEqual(pay(500, { note: "Refund failed" }), [2500, 2500, false]);
   // A part of it is paid again: now the rest is the customer's.
   assert.deepEqual(pay(1000), [1500, 0, true]);
+  // The store said that they pay it again: that is not for the store alone any more.
+  assert.deepEqual(pay(1500), [0, 0, false]);
+  assert.deepEqual(pay(-3000, { owed: true }), [3000, 0, true]);
+  assert.equal(stillDue(o), 3000);
+  assert.deepEqual(pay(-1000), [4000, 1000, true]);
+  assert.deepEqual(pay(4000), [0, 0, false]);
+  assert.deepEqual(pay(-3000), [3000, 3000, false]);
+  assert.equal(stillDue(o), 0);
+  o.payments.pop();
+  o.paid += 3000;
+  pay(-1500);
   for (const status of ["Draft", "Canceled"])
     assert.equal(openBalance({ ...o, status }), null);
 }
@@ -416,7 +436,7 @@ assert.equal(period({ basis: "Fixed", keep: true }), " each");
       afterCancel({ ...o, ...more }, (v) => "$" + v / 100, day),
     moved = [{ amount: -10000, method: "Moved to #7" }];
   assert.equal(savable(o), 10000);
-  assert.equal(say(), "Kept $30 · Rain check $100 until 2027-01-01");
+  assert.equal(say(), "Kept $30 · Rain check $100 until Jan 1, 2027");
   assert.equal(
     say({ paid: 3000, payments: moved }),
     "Kept $30 · Rain check used",
@@ -424,36 +444,38 @@ assert.equal(period({ basis: "Fixed", keep: true }), " each");
   assert.equal(say({ paid: 0, kept: 0, payments: moved }), "Rain check used");
   assert.equal(
     say({}, "2027-01-02"),
-    "Kept $130 · Rain check expired 2027-01-01",
+    "Kept $130 · Rain check expired Jan 1, 2027",
   );
   assert.equal(say({ raincheck: undefined }), "Kept $130");
   assert.equal(say({ raincheck: undefined, paid: 0 }), "Nothing paid");
 }
 {
-  // What did not come back is not free today, whatever the booking said, and is free again
-  // from tomorrow. `today` is the store's.
-  const late = { ...d({}, booked({ start: S, end: "2027-05-17" })), today: S },
+  // What did not come back is not free today, whatever the booking said, nor tomorrow, when
+  // the next one would stand there in the morning. Later days are. `now` is the store's.
+  const late = { ...d({}, booked({ start: S, end: "2027-05-17" })), now: S },
     from = (start, end, x) => free(late, { start, end, ...x }),
     o = late.orders[0];
   assert.equal(from("2027-05-18", "2027-05-19"), 1);
   o.status = "Out";
-  late.today = "2027-05-17"; // its last day: not late yet
+  late.now = "2027-05-17"; // its last day: not late yet
   assert.equal(from("2027-05-17", "2027-05-18"), 1);
   assert.deepEqual(stillOut(late, p), []);
-  late.today = "2027-05-20";
+  late.now = "2027-05-20";
   assert.equal(from("2027-05-20", "2027-05-21"), 0);
   assert.equal(from("2027-05-19", "2027-05-22"), 0);
-  assert.equal(from("2027-05-21", "2027-05-22"), 1);
+  assert.equal(from("2027-05-21", "2027-05-22"), 0);
+  assert.equal(from("2027-05-22", "2027-05-23"), 1);
   assert.deepEqual(stillOut(late, p), [o]);
   // Staff who have it in their hands say so.
   assert.equal(from("2027-05-20", "2027-05-21", { rush: true }), 1);
   // The settings do not say how long a late order keeps its items.
   assert.equal(blocked(late, o), null);
-  assert.equal(busy(late, p, o).until, "2027-05-21T00:00");
-  // By the clock it is free from the start of tomorrow, never later today.
+  assert.equal(busy(late, p, o).until, "2027-05-22T00:00");
+  // By the clock it is free from the start of the day after tomorrow, never before.
   const at = (a, b, n = "2027-05-20") => t(n, a, b);
   assert.equal(freeAt(late, p, at("09:00", "10:00")), "");
-  assert.equal(free(late, at("00:00", "01:00", "2027-05-21")), 1);
+  assert.equal(free(late, at("23:00", "23:59", "2027-05-21")), 0);
+  assert.equal(free(late, at("00:00", "01:00", "2027-05-22")), 1);
   o.end = "2027-03-01"; // out for months
   o.start = "2027-02-01";
   assert.equal(freeAt(late, p, at("09:00", "10:00")), "");
@@ -463,6 +485,191 @@ assert.equal(period({ basis: "Fixed", keep: true }), " each");
   o.status = "Out";
   o.lines[0].gone = true;
   assert.equal(from("2027-05-20", "2027-05-21"), 1);
+}
+{
+  // The form of an order has the price that saving it gives, and what it would be with the
+  // other prices: today's, or the ones it was saved with.
+  const chair = { id: 1, name: "Chair", rate: 200, stock: 99 },
+    d = {
+      settings: { tax: 10, policy: "Percentage", amount: 5000 },
+      products: [chair, { id: 2, name: "Tent", rate: 9000, stock: 9 }],
+      people: [{ id: 1 }],
+      orders: [],
+      coupons: [],
+      groups: [],
+    },
+    ask = { c: 1, start: S, end: "2027-05-16", lines: [{ id: 1, qty: 10 }] },
+    sums = ({ now, other }) =>
+      [now, other].map((o) => o && [total(o), o.deposit]);
+  const saved = { ...priceForm(d, ask).now, id: 5, status: "Reserved" };
+  assert.deepEqual([total(saved), saved.deposit], [2200, 1100]);
+  assert.deepEqual(sums(priceForm(d, { ...saved, note: "x" }, saved)), [
+    [2200, 1100],
+    null,
+  ]);
+  chair.rate = 300;
+  d.settings.tax = 20;
+  assert.deepEqual(sums(priceForm(d, saved, saved)), [
+    [2200, 1100],
+    [3600, 1800],
+  ]);
+  assert.deepEqual(sums(priceForm(d, { ...saved, today: true }, saved)), [
+    [3600, 1800],
+    [2200, 1100],
+  ]);
+  // Taken off in the form and put back, an item is still the one that was booked.
+  const more = { ...saved, lines: [2, 1].map((id) => ({ id, qty: 1 })) };
+  assert.deepEqual(
+    priceForm(d, more, saved).now.lines.map((l) => [l.name, l.rate]),
+    [
+      ["Tent", 9000],
+      ["Chair", 200],
+    ],
+  );
+  assert.equal(priceForm(d, ask).other, null);
+}
+// How long it is, as people count it.
+for (const [text, days, from, to] of [
+  ["1 day", 1],
+  ["3 days", 3],
+  ["7 days", 7],
+  ["2 weeks", 14],
+  ["15 days", 15],
+  ["12 weeks", 84],
+  ["5 hours", 0, "09:00", "14:00"],
+  ["30 minutes", 0, "09:00", "09:30"],
+  ["3 days 8 hours", 3, "09:00", "17:00"],
+  ["12 weeks", 84, "10:00", "10:00"],
+])
+  assert.equal(
+    howLong({
+      start: "2026-05-04",
+      end: date(days, "2026-05-04"),
+      ...(from ? { timed: true, fromTime: from, toTime: to } : {}),
+    }),
+    text,
+  );
+// What days alone cannot price, and a store that therefore asks for times.
+{
+  const tier = (count, unit, amount = 100) => ({ count, unit, amount }),
+    plan = (...tiers) => ({ basis: "Tiered", plan: { tiers, extra: null } }),
+    asks = (p, s = {}) =>
+      asksTimes({ settings: s, products: [{ visible: true, ...p }] });
+  for (const [p, hourly] of [
+    [{ basis: "Hourly" }, true],
+    [{ basis: "Daily" }, false],
+    [{ basis: "Fixed" }, false],
+    [plan(tier(4, "Hours"), tier(1, "Days")), true],
+    [plan(tier(24, "Hours"), tier(1, "Weeks")), false],
+    [
+      {
+        basis: "Tiered",
+        plan: { tiers: [tier(1, "Days")], extra: tier(1, "Hours") },
+      },
+      true,
+    ],
+  ]) {
+    assert.equal(byHour(p), hourly, JSON.stringify(p));
+    assert.equal(asks(p), hourly);
+  }
+  assert.equal(asks({ basis: "Hourly", visible: false }), false);
+  assert.equal(asks({ basis: "Daily" }, { clock: true }), true);
+}
+{
+  // Dates people read name the month.
+  assert.equal(fullDay("2027-01-07"), "Jan 7, 2027");
+  assert.equal(fullTime("2027-01-07"), "Jan 7, 2027");
+  assert.equal(fullTime("2027-01-07T15:05"), "Jan 7, 2027, 3:05 PM");
+}
+{
+  // The money a time zone suggests.
+  const known = {
+    "Europe/London": "GBP",
+    "Europe/Dublin": "EUR",
+    "Europe/Zurich": "USD",
+    "America/Toronto": "CAD",
+    "Canada/Pacific": "CAD",
+    "Australia/Perth": "AUD",
+    "America/New_York": "USD",
+  };
+  for (const [zone, money] of Object.entries(known))
+    assert.equal(currencyIn(zone), money, zone);
+}
+{
+  // One invoice counts for each order, and what it says about payments is as of now.
+  const o = (more) => ({
+      id: 5,
+      status: "Reserved",
+      start: S,
+      end: S,
+      tax: 0,
+      lines: [{ id: 1, qty: 1, rate: 10000, basis: "Fixed" }],
+      paid: 0,
+      ...more,
+    }),
+    invoice = (id, final, order = o()) => ({
+      id,
+      final,
+      kind: "Invoice",
+      order,
+    }),
+    says = (documents, now = o()) => {
+      const paper = papers({ orders: [now], documents });
+      return documents.map((v) => {
+        // The page has a copy of the document.
+        const { counts, by, due, now } = paper({ ...v });
+        return [v.id, counts, by, due, now];
+      });
+    };
+  assert.deepEqual(says([invoice(2, false), invoice(1, false)]), [
+    [2, true, 0, 10000, null],
+    [1, false, 0, 10000, null],
+  ]);
+  assert.deepEqual(
+    says(
+      [invoice(3, false), invoice(2, true), invoice(1, true)],
+      o({ paid: 4000, payments: [{ amount: 4000 }] }),
+    ),
+    [
+      [3, false, 0, 6000, null],
+      [2, true, 0, 6000, null],
+      [1, false, 2, 6000, null],
+    ],
+  );
+  // The order is cheaper now, and paid.
+  const less = o({
+    paid: 8000,
+    payments: [{ amount: 8000 }],
+    lines: [{ id: 1, qty: 1, rate: 8000, basis: "Fixed" }],
+  });
+  assert.deepEqual(says([invoice(1, true)], less), [[1, true, 0, 0, 8000]]);
+  // Paid in part, and some of that was given back for good: an invoice from before asks for
+  // what the order owes and says what came off, one from a longer rental since only for its
+  // own total.
+  const back = o({
+      paid: 2000,
+      adjust: -3000,
+      payments: [{ amount: 5000 }, { amount: -3000, waived: 3000 }],
+    }),
+    [paper, longer] = [back, o({ paid: 2000, adjust: 5000 })].map((now) =>
+      papers({ orders: [now], documents: [invoice(1, true)] })(
+        invoice(1, true),
+      ),
+    );
+  assert.equal(total(back) - back.paid, 5000);
+  assert.deepEqual(
+    [paper.total, paper.less, paper.paid, paper.due, paper.now],
+    [10000, 3000, 2000, 5000, 7000],
+  );
+  assert.deepEqual([longer.less, longer.due, longer.now], [0, 8000, 15000]);
+  // What was given back is not asked for again, and a canceled order owes nothing.
+  assert.equal(
+    stillDue(
+      o({ paid: 7000, payments: [{ amount: 10000 }, { amount: -3000 }] }),
+    ),
+    0,
+  );
+  assert.equal(stillDue(o({ status: "Canceled" })), 0);
 }
 console.log(
   "Setup, travel and cleaning gaps, late returns, booking deposits, delivery areas, rain-check expiry, units, kept items, missing pieces, bills, refunds and what is due first: assertions passed",

@@ -52,6 +52,16 @@ async function receive(req) {
           "update spaces set plan=$1,state=$2,subscription=$3,grace=case when $2='past_due' then coalesce(grace,now()+interval '7 days') end,trial=coalesce(to_timestamp($4),trial) where id=$5",
           [plan, sub.status, v.id, sub.trial_end, w.id],
         );
+        // Canceled ahead of time it goes on until the end of what is paid.
+        const ends =
+          sub.ended_at ||
+          sub.cancel_at ||
+          (sub.cancel_at_period_end &&
+            (sub.items.data[0].current_period_end || sub.current_period_end));
+        await c.query(
+          "update spaces set config=config-'planEnds'||$1::jsonb where id=$2",
+          [ends ? { planEnds: new Date(ends * 1000) } : {}, w.id],
+        );
       } else if (inv) {
         await c.query(
           "insert into invoices(id,space,amount,status,url) values($1,$2,$3,$4,$5) on conflict(id) do update set amount=excluded.amount,status=excluded.status,url=excluded.url",

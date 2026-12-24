@@ -3,8 +3,17 @@
 import { mail, audit } from "./db.mjs";
 import { billRows, cover, firstDue, total } from "../app/lib.js";
 import { noLinks } from "../app/emails.js";
-import { words } from "../app/words.js";
-import { clock, money, opening, payLink, send } from "./letters.mjs";
+import { papers } from "../app/papers.js";
+import {
+  clock,
+  money,
+  opening,
+  partDue,
+  payButton,
+  payLink,
+  send,
+  takesCards,
+} from "./letters.mjs";
 // Every Stripe money movement on an order goes through this ledger, on the store's own date.
 export function ledger(w, o, entry) {
   o.paid += entry.amount;
@@ -37,11 +46,7 @@ export function dueLine(w, o, whole) {
   const due = total(o) - o.paid,
     first = whole ? due : firstDue(w.data.settings, o) || due;
   return first < due
-    ? "Booking deposit due now: " +
-        money(w, first) +
-        " of " +
-        money(w, due) +
-        `. The rest is due before the ${words(w.data.settings).booking}.`
+    ? partDue(w, first, due)
     : "Balance due: " +
         money(w, due) +
         (o.paid
@@ -53,7 +58,7 @@ export function dueLine(w, o, whole) {
 // one.
 export async function balanceEmail(c, w, o, { whole = false, force } = {}) {
   const line = dueLine(w, o, whole),
-    link = w.prefs.ready && total(o) - o.paid >= 50 ? payLink(w, o) : "";
+    link = takesCards(w) && total(o) - o.paid >= 50 ? payLink(w, o) : "";
   await send(c, w, "balance", {
     o,
     force,
@@ -128,10 +133,15 @@ export async function sweep(c, w) {
 // automation) since `finalBefore`, the ids of the invoices that were already final.
 export async function mailInvoices(c, w, d, finalBefore) {
   for (const doc of d.documents || [])
-    if (doc.kind === "Invoice" && doc.final && !finalBefore.has(doc.id))
+    if (doc.kind === "Invoice" && doc.final && !finalBefore.has(doc.id)) {
+      const { o, due } = papers(d)(doc),
+        button = due > 0 && payButton(w, o);
       await send(c, { ...w, data: d }, "invoice", {
-        o: doc.order,
+        o,
         values: { update: "Invoice #" + doc.id },
+        lines: [due > 0 && "Left to pay: " + money(w, due)],
+        button,
+        after: due > 0 && !button && "Reply to this email to ask how to pay.",
         details: [
           noLinks(doc.name),
           ...billRows(doc.order).map(
@@ -139,7 +149,8 @@ export async function mailInvoices(c, w, d, finalBefore) {
               r.text + " · " + (r.amount < 0 ? "-" : "") + money(w, r.amount),
           ),
           "Total " + money(w, total(doc.order)),
-          "Paid " + money(w, doc.order.paid),
+          "Paid " + money(w, o.paid),
         ].join("\n"),
       });
+    }
 }

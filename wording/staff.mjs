@@ -4,7 +4,46 @@ export const most = 0;
 
 // What reads differently now for a store that chose no words, and has to: {was, now, why}.
 // Write […] for a part that varies, as `node wording-test.mjs staff` does.
+const found =
+  "The customer of an order is found by typing, not in a list of everybody.";
 export const changed = [
+  {
+    was: "Customer deposit ($)[…]",
+    now: "Customer deposit ([…])[…]",
+    why: "A field for money has the sign of the store's currency.",
+  },
+  {
+    was: "Delivery can be marked from the day before the rental.",
+    now: "Delivery can be marked from […], the day before the rental starts.",
+    why: "Names the day.",
+  },
+  {
+    was: "Pickup must be within the rental dates.",
+    now: "Pickup can be marked from […], the day before the rental starts.",
+    why: "Somebody may only remember to mark it once the order is over.",
+  },
+  {
+    was: "Return outstanding equipment first.",
+    now: "[…]: this order needs […], and you have […] here. Still out: […]. Count that back in first.",
+    why: "Says which item, how many and which order has them.",
+  },
+  {
+    was: "You refunded […], so that much is open again. Relay does not remind the customer of it. If they do not owe it, lower the price with Edit order.",
+    now: "You refunded […], so that much is open again. Relay does not remind the customer of it.",
+    why: "A button beside it takes the amount off the price, also on an order that is out.",
+  },
+  {
+    file: "app/page.jsx",
+    was: "Customer[…]",
+    now: "Customer",
+    why: found,
+  },
+  {
+    file: "app/page.jsx",
+    was: "Select customer",
+    now: "Choose a customer from the list, or add a new one.",
+    why: found,
+  },
   {
     was: "Equipment performance",
     now: "Item performance",
@@ -77,8 +116,13 @@ export const changed = [
   },
   {
     was: "Rental period outside coupon dates.",
-    now: "These dates are outside the coupon dates.",
-    why: "“Event period” is not said.",
+    now: "[…] is for dates […].",
+    why: "“Event period” is not said, and the dates are.",
+  },
+  {
+    was: "This customer already used the code.",
+    now: "This customer already used […]. It works once for each.",
+    why: "It says which code, and why once is all.",
   },
   {
     was: "On rent",

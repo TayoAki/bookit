@@ -3,7 +3,9 @@ import * as I from "lucide-react";
 import Modal from "./Modal";
 import Run from "./Run";
 import CountBack from "./Returns";
+import { HandOver, Money } from "./OrderLife";
 import { OrderFiles } from "./Photos";
+import Standing from "./Standing";
 import { Workspace } from "./Workspace";
 import { PrintedFields } from "./Fields";
 import { AnswerList } from "./Questions";
@@ -14,7 +16,9 @@ import { crewsOf } from "./stops";
 // server sends nothing else (app/api/crew.js).
 export default function Crew({ d, send, busy, money, warning, notice, form }) {
   const [m, open] = useState(""),
-    [x, choose] = useState({}),
+    [chosen, choose] = useState({}),
+    // As it is now, when somebody else changed it while it is open.
+    x = { ...chosen, ...d.orders.find((o) => o.id === chosen.id) },
     who = (o) => d.people.find((p) => p.id === o.c),
     close = () => !busy && open(""),
     show = (name, o) => {
@@ -51,6 +55,7 @@ export default function Crew({ d, send, busy, money, warning, notice, form }) {
           <h1>Your jobs</h1>
           {mine && <p>{mine.name}</p>}
         </div>
+        <Standing d={d} />
         {!m && warning}
         {tie && !mine ? (
           <article className="pad">
@@ -66,52 +71,32 @@ export default function Crew({ d, send, busy, money, warning, notice, form }) {
         )}
       </main>
       {m && (
-        <Modal key={m} title={m} close={close}>
+        <Modal
+          key={m}
+          title={m}
+          close={close}
+          typed={/^(Payment|Count)/.test(m) ? "" : undefined}
+        >
           {m === "Workspace" ? (
             <>
               <Workspace d={d} />
               <a href="/console#Security">Password and sign-in security</a>
             </>
           ) : m === "Payment" ? (
-            form(
-              (f) =>
-                act(
-                  {
-                    op: "payment",
-                    id: x.id,
-                    amount: Math.round(f.amount * 100),
-                    method: f.method,
-                  },
-                  "Payment recorded",
-                ),
-              <>
-                <p>
-                  {who(x)?.name} owes {money(x.due)}. Record what they give you.
-                </p>
-                <label>
-                  Amount ($)
-                  <input
-                    data-focus
-                    type="number"
-                    required
-                    min=".01"
-                    max={x.due / 100}
-                    step=".01"
-                    name="amount"
-                    defaultValue={(x.due / 100).toFixed(2)}
-                  />
-                </label>
-                <label>
-                  Method
-                  <select name="method">
-                    <option>Cash</option>
-                    <option>Bank transfer</option>
-                    <option>External card terminal</option>
-                  </select>
-                </label>
-                {submit("Record payment")}
-              </>,
-            )
+            <Money
+              {...{ form, submit, money }}
+              o={x}
+              send={act}
+              person={who(x) || {}}
+            />
+          ) : m.startsWith("Mark delivered") ? (
+            <HandOver
+              {...{ d, form, submit, money }}
+              o={x}
+              title={m}
+              send={act}
+              person={who(x) || {}}
+            />
           ) : m.startsWith("Photos") ? (
             <OrderFiles
               order={x.id}

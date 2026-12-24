@@ -4,6 +4,7 @@ import { accountText, defaultsFor, ownText } from "../templates";
 import { words } from "../words";
 import { site, delivery } from "./delivery";
 import { book } from "./book";
+import { cartHash, cleanCart } from "../cart";
 import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { returnable, total } from "../lib";
 import { requestText } from "../quotes";
@@ -33,6 +34,7 @@ export const actions = [
   "changeEmail",
   "profile",
   "password",
+  "payPage",
 ];
 // The customer a visitor of a store is signed in as, or null. Runs as the store page's role,
 // which sees this store's logins alone.
@@ -109,6 +111,7 @@ export async function accounts(db, d, req, slug) {
     email,
     kind,
     label = member?.label || person(cid)?.name || email,
+    cart,
   ) {
     if (delivery() && ["Registration", "Password reset"].includes(kind)) {
       const last = await get(
@@ -126,7 +129,8 @@ export async function accounts(db, d, req, slug) {
         "/?store=" +
         slug +
         "#" +
-        new URLSearchParams({ code, email, kind, name: label });
+        new URLSearchParams({ code, email, kind, name: label }) +
+        (cart ? "&" + cartHash(cart).slice(1) : "");
     const vars = {
       store: s.name,
       name: label === email ? label : noLinks(label),
@@ -374,7 +378,14 @@ export async function accounts(db, d, req, slug) {
             await loginName(account),
           );
         else if (!account && !invited)
-          await queue(null, email, "Registration", name);
+          // With the items and dates in their cart, never what they typed.
+          await queue(
+            null,
+            email,
+            "Registration",
+            name,
+            cleanCart(b.cart, d.products),
+          );
         return ok(
           delivery()
             ? "Check your email to confirm your account."
@@ -400,7 +411,10 @@ export async function accounts(db, d, req, slug) {
         local() ? trim(b.code) : hash(trim(b.code)),
         email,
       );
-      check(m, "Invalid or expired code.");
+      check(
+        m,
+        "This link or code does not work any more. Sign in, or ask for a new one.",
+      );
       if (m.kind === "Email address updated") {
         const old = await get(
           "SELECT * FROM clients WHERE cid=? AND enabled=1",
@@ -437,18 +451,19 @@ export async function accounts(db, d, req, slug) {
         return await login(m.cid);
       }
       check(
-        ["Registration", "Invitation"].includes(m.kind) &&
-          (!s.terms || b.consent === "on"),
+        m.kind === "Registration" || // who accepted them to get this
+          (m.kind === "Invitation" && (!s.terms || b.consent === "on")),
         `Accept the ${our.booking} terms.`,
       );
       let id = m.cid;
+      const name = trim(b.name) || m.label;
       if (m.kind === "Registration") {
-        check(s.registration && trim(b.name), "Enter your name to register.");
+        check(s.registration, "Registration is by invitation only.");
         id = 1 + Math.max(0, ...d.people.map((p) => p.id));
         d.people.push({
           id,
           email,
-          name: trim(b.name),
+          name,
           phone: "",
           address: "",
           discount: 0,
@@ -464,7 +479,7 @@ export async function accounts(db, d, req, slug) {
           id,
           email,
           b.password,
-          m.kind === "Invitation" ? m.label || person(id).name : trim(b.name),
+          m.kind === "Invitation" ? m.label || person(id).name : name,
           true,
         ),
       );

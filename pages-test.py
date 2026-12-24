@@ -6,7 +6,8 @@ question before what cannot be undone, what was typed while somebody else saved,
 address an order goes to, the phone's Back button, where the keyboard goes on, and what a
 role is not offered.
 """
-import json, subprocess, sys
+import base64, csv, io, json, re, subprocess, sys
+from pypdf import PdfReader
 from zoneinfo import ZoneInfo
 
 # A business with a store ready to publish (the setup publishing.py uses).
@@ -25,38 +26,119 @@ today = datetime.datetime.now(ZoneInfo("America/New_York")).date()
 
 publish(run("preflight"))
 write(a, "settings", name="Pages Co", open=True, minimum=1, lead=0, amount=0, delivery=True, deliveryFee=25, tax=0, email=email,
-      accounts="Optional", registration=True, **{"day" + str(i): True for i in range(7)})
+      accounts="Optional", registration=True, verify=True, **{"day" + str(i): True for i in range(7)})
+ladder = write(a, "product", name="Ladder", rate=700, stock=1, visible=True)["products"][-1]["id"]
 chair = write(a, "product", name="Chair", rate=500, stock=20, visible=True, replace=3000)["products"][-1]["id"]
-ann, dev = (write(a, "customer", name=name, email=name.lower() + "-" + prefix + "@example.com", address=address)["people"][-1]["id"]
+stool = write(a, "product", name="Stool", rate=500, stock=8, visible=False, replace=3000)["products"][-1]["id"]
+write(a, "coupons", name="SPRING15", kind="Percentage", value=1500, minimum=5000, scope="All products", ids=[], limit=0, once=True, enabled=True)
+# Card payments are on: agreement-qa.sh has stripe-mock behind the app.
+subprocess.run(["psql", "-XAtqc", "update spaces set prefs=prefs||'{\"ready\":true,\"account\":\"acct_pages\"}' " f"where id='{space}'"], check=True)
+ann, dev = (write(a, "customer", name=name, email=name.lower() + "-" + prefix + "@example.com", address=address, phone="813 555 0123")["people"][-1]["id"]
             for name, address in (("Ann", "12 Oak St, Tampa"), ("Dev", "4 Elm St, Clearwater, FL 33755")))
 
 
-def booked(c, first, **kw):
-    return max(o["id"] for o in write(a, "order", c=c, start=str(today + datetime.timedelta(days=first)), end=str(today + datetime.timedelta(days=first + 1)), lines=[{"id": chair, "qty": 4}], **kw)["orders"])
+def booked(c, first, item=None, qty=4, **kw):
+    return max(o["id"] for o in write(a, "order", c=c, start=str(today + datetime.timedelta(days=first)), end=str(today + datetime.timedelta(days=first + 1)), lines=[{"id": item or chair, "qty": qty}], **kw)["orders"])
 
 
-orders = {"open": booked(ann, 8, delivery=True, address="12 Oak St, Tampa", zip="33602"), "out": booked(dev, 0), "held": booked(dev, 5)}
-d = get(a, "/api")
-r = a.post(url + "/api", json=dict(op="status", workspace=space, rev=d["rev"], id=orders["out"], status="Out"))
-assert r.ok, r.text
-subprocess.run(["psql", "-XAtqc", "update orders set record=record||'{\"deposit\":5000,\"held\":true,\"authorization\":\"pi_pages\"}' "
-                f"where space='{space}' and id={orders['held']}"], check=True)
-p = subprocess.run(["node", "pages-walk.mjs", json.dumps({
-    "url": url, "store": url + "/?store=" + prefix, "orders": orders, "people": {"ann": ann, "dev": dev}, "email": "kay-" + prefix + "@example.com",
-    "cookies": [{"name": c.name, "value": c.value, "url": url} for c in a.cookies]})], capture_output=True, text=True, timeout=240)
-went = json.loads((p.stdout.strip().splitlines() or ["{}"])[-1])
+orders = {"open": booked(ann, 8, delivery=True, address="12 Oak St, Tampa", zip="33602"), "out": booked(dev, 0), "held": booked(dev, 5),
+          "missed": booked(ann, 0), "later": booked(ann, 0), "busy": booked(dev, 0, stool), "short": booked(dev, 9, ladder, 1)}
+for k in ("out", "later"):
+    r = a.post(url + "/api", json=dict(op="status", workspace=space, rev=get(a, "/api")["rev"], id=orders[k], status="Out"))
+    assert r.ok, r.text
+# A crew brings one of four back, finds one broken, and leaves two there.
+crew_mail, crew = "crew-" + prefix + "@example.com", new()
+post(a, "invite", email=crew_mail, space=space, role="Crew")
+post(crew, "accept", key=key(crew_mail), password=pw)
+orders["crewed"] = booked(dev, 0, stool, delivery=True, address="4 Elm St, Clearwater", zip="33755")
+for change in (dict(status="Out"), dict(status="Returned", missing=[{"id": stool, "qty": 1}], still=[{"id": stool, "qty": 2}])):
+    r = crew.post(url + "/api", json=dict(op="status", workspace=space, rev=get(crew, "/api")["rev"], id=orders["crewed"], **change))
+    assert r.ok, (change, r.text)
+# Three days ago, and nobody pressed anything.
+subprocess.run(["psql", "-XAtqc", f"update orders set f_start='{today - datetime.timedelta(days=3)}',f_end='{today - datetime.timedelta(days=2)}' where space='{space}' and id={orders['missed']}"], check=True)
+subprocess.run(["psql", "-XAtqc", "update orders set f_deposit=5000,f_paid=1000,record=(record-'__payments')||'{\"deposit\":5000,\"held\":true,\"authorization\":\"pi_pages\",\"cardPaid\":1000,"
+                f"\"payments\":[{{\"pi\":\"pi_paid\",\"date\":\"{today}\",\"amount\":1000,\"method\":\"Stripe\",\"remaining\":1000}}]}}' where space='{space}' and id={orders['held']}"], check=True)
+# One order with more on it than a page holds, for the printer.
+pieces = [write(a, "product", name=f"Piece {n:02}", rate=100, stock=1, visible=False)["products"][-1]["id"] for n in range(1, 46)]
+bo = write(a, "customer", name="Bo", email="bo-" + prefix + "@example.com", phone="555 0177", address="9 Pine St, Tampa")["people"][-1]["id"]
+orders["priced"] = booked(ann, 12)
+orders["long"] = max(o["id"] for o in write(a, "order", c=bo, start=str(today + datetime.timedelta(days=15)), end=str(today + datetime.timedelta(days=16)), lines=[{"id": i, "qty": 1} for i in pieces],
+                                            note="Two crew needed.", tags="loud")["orders"])
+write(a, "payment", id=orders["long"], amount=1000, method="Cash")
+# An order with everything that can happen to its price: a coupon, more days for the price it
+# had, a charge that came later, and a refund that is not owed again.
+tess = write(a, "customer", name="Tess", email="tess-" + prefix + "@example.com", customerTax=7)["people"][-1]["id"]
+stage = write(a, "product", name="Stage", rate=500, stock=12, visible=False)["products"][-1]["id"]
+orders["kept"] = booked(tess, 0, stage, 12, code="SPRING15")
+for change in (dict(op="status", status="Out"), dict(op="extend", end=str(today + datetime.timedelta(days=3)), keep=True), dict(op="charge", name="Cleaning", amount=1000),
+               dict(op="payment", amount=6527, method="Cash"), dict(op="payment", amount=1000, method="Cash", refund=True, owed=False)):
+    r = a.post(url + "/api", json=dict(workspace=space, rev=get(a, "/api")["rev"], id=orders["kept"], **change))
+    assert r.ok, (change, r.text)
+# Two items of which one is back, and an order with a deposit that is over.
+rope, flag = (write(a, "product", name=name, rate=500, stock=4, visible=False, deposit=2000)["products"][-1]["id"] for name in ("Rope", "Flag"))
+orders["done"] = booked(dev, 0, flag, 1)
+orders["split"] = max(o["id"] for o in write(a, "order", c=dev, start=str(today), end=str(today + datetime.timedelta(days=1)), lines=[{"id": rope, "qty": 1}, {"id": flag, "qty": 1}])["orders"])
+for k, change in (("split", dict(status="Out")), ("split", dict(status="Returned", still=[{"id": flag, "qty": 1}])), ("done", dict(status="Out"))):
+    r = a.post(url + "/api", json=dict(op="status", workspace=space, rev=get(a, "/api")["rev"], id=orders[k], **change))
+    assert r.ok, (k, change, r.text)
+# Somebody who is there twice, as a guest is after two bookings.
+write(a, "customer", name="Bo José", email="bo-" + prefix + "@example.com")
+subprocess.run(["psql", "-XAtqc", "update spaces set config=config||'{\"address\":\"1 Harbor Way, Tampa\",\"phone\":\"555 0100\"}' "
+                f"where id='{space}'"], check=True)
+clerk = "clerk-" + prefix + "@example.com"
+subprocess.run(["psql", "-XAtqc", f"with s as (insert into staff(email,digest) values('{clerk}','x') returning id) insert into roles(space,who,kind) select '{space}',id,'Clerk' from s"], check=True)
+
+
+def walk(**kw):
+    p = subprocess.run(["node", "pages-walk.mjs", json.dumps({
+        "url": url, "store": url + "/?store=" + prefix, "orders": orders, "people": {"ann": ann, "dev": dev}, "email": "kay-" + prefix + "@example.com",
+        "me": email, "password": pw, "staff": clerk,
+        "cookies": [{"name": c.name, "value": c.value, "url": url} for c in a.cookies], **kw})], capture_output=True, text=True, timeout=500)
+    return p, json.loads((p.stdout.strip().splitlines() or ["{}"])[-1])
+
+
+p, went = walk()
 failed = went.get("failed", {})
 see = lambda name: went.get(name) or {}
 why = lambda name: failed.get(name) or went.get(name) or p.stderr[-400:]
 
+v = see("printed")
+check("the printed run has the phone numbers, the screen has its Call button instead", v == {"screen": False, "paper": True}, why("printed"))
 v = see("cancel")
 check("Cancel order asks first, says who is told, and cancels on the second press",
       v.get("asked") == "Reserved" and "Ann gets an email" in (v.get("told") or "") and v["then"] == "Canceled", why("cancel"))
 v = see("count")
 check("a count stays when somebody else saves meanwhile, and can be saved then", v == {"saved": 200, "kept": "3", "gone": 1}, why("count"))
+v = see("missed")
+check("an order nobody marked is on Overview and among the late ones; handing it over then says that it is over and that nobody is emailed",
+      v.get("shown") == 1 and v["late"] == 1 and "is over already" in v["over"] and "gets no email" in v["told"] and (v["asked"], v["status"]) == ("Reserved", "Out"), why("missed"))
+check("and it can be taken back", v.get("back") == "Reserved", why("missed"))
+v = see("later")
+check("a charge says what the total becomes, and can be taken back on the order", "The total goes from $20 to $35. $35 is then left" in v.get("sum", "") and v["line"] == 1, why("later"))
+check("another end offers the new price and the old one", v.get("end") and "$55 for the new time" in v["prices"][0] and "$35, as it is now" in v["prices"][1], why("later"))
+check("more cash than they owe: what to give back, and only what they owe is recorded",
+      "$45 more than they owe. Give $45 back, and record $55" in v.get("change", "") and v["paid"] == 5500 and v["method"] == "Check", why("later"))
+v = see("partly")
+longer = [v.pop(k, None) for k in ("prices", "kept")]
+check("counting back asks where the rest is, keeps the order out with what comes later, and a second count ends it",
+      v == {"waits": "Out", "starts": ["1", "2"], "status": "Out", "still": 2, "missing": 1, "left": "2 still out", "then": "Returned"}, why("partly"))
+check("a longer return says that the new price counts what is back already too, and keeps the old one unless it is chosen",
+      longer[1] is True and "counts what is back already" in longer[0][0] and "as it is now" in longer[0][1], longer)
+v = see("charge")
+check("what a crew found broken can be charged while the rest is still out, from the numbers it counted",
+      v == {"early": 1, "starts": ["1", "2"], "status": "Out", "still": 2, "amount": 1200, "then": 0}, why("charge"))
+v = see("passed")
+check("an order that a colleague handed over meanwhile is no longer edited: it opens as it is now, and says that nothing was saved",
+      "What you were changing was not saved" in v.get("news", "") and v["now"][1:] == [1, 0] and v["now"][0] and not v["note"], why("passed"))
+check("somebody back early can owe less, and the form says what becomes of the total", "The total goes from $20 to $15. $15 is then left to pay." in v.get("sum", "") and v["adjust"], why("passed"))
+v = see("short")
+check("fewer than the bookings need: the form lists them and asks once more, and Overview has the order",
+      v.get("before") == 1 and v["after"] == 0 and v["shown"] == 1 and len(v["named"]) == 1 and f"#{orders['short']} (Dev" in v["named"][0], why("short"))
 v = see("held")
 check("with a deposit held, Edit and Cancel are off, the order says why, and one press leads to what helps",
       v.get("edit") and v["cancel"] and "release or keep it" in v["why"], why("held"))
+check("keeping a part of it asks what for and says what becomes of the rest; giving card money back names the amount and asks whether it is still owed",
+      v.get("rest") == "The other $30 is let go. It cannot be taken later." and v["reason"] and v["back"] == ["Refund $10 to the card", 2], why("held"))
 v = see("address")
 check("a new order takes the postal code of the last one to that address", v.get("ann") == ["12 Oak St, Tampa", "33602"], why("address"))
 check("and another customer's address when another is chosen", v.get("dev") == ["4 Elm St, Clearwater, FL 33755", "33755"], why("address"))
@@ -66,13 +148,153 @@ check("Back closes the editor of an announcement, then the announcement, and nev
 v = see("period")
 check("the month Sales tax starts with is not kept for other reports, one that was chosen is",
       v == {"before": "All dates", "tax": "Last month", "after": "All dates", "chosen": "This month"}, why("period"))
+v = see("settings")
+shown = v.get("shown") or {}
+check("a settings page saves only what was typed in it, and not over newer settings", v.get("theirs") == 200 and v["refused"] == [409, {"headline": "Typed here"}], why("settings"))
+check("Refresh then shows what others saved, and keeps what was typed", shown.get("fields") == ["Typed here", "Their message", "5", "Name"] and shown["area"] == "Uptown", why("settings"))
+check("and says and marks what both changed, from the refusal until it is saved", shown.get("marked") == ["headline"] and "Store headline" in shown["told"] and shown["said"] == 1 and v["still"] == 0, shown)
+check("Save then keeps both", v.get("saved") == [200, {"headline": "Typed here"}] and v["after"] == ["Typed here", "Their message", 5], why("settings"))
+check("another setting that somebody saved is no reason to refuse", v.get("beside") == [409, {"headline": "Typed once more"}, "Theirs again", "Typed once more", 0], v.get("beside"))
+check("a new crew has a name from the start, and is made once", v.get("crew") == "Van 1" and v["crews"] == [[200, ["Van 1"], {}], [200, None, {}]], v.get("crews"))
+check("leaving with something typed asks first, also with the Back button", v.get("free") == [0, "Orders"] and v["stayed"] == ["Settings", "Half a sentence", "Settings"] and v["left"] == "Orders"
+      and len(v["asked"]) == 3 and all("Leave without saving?" in t for t in v["asked"]), why("settings"))
+v = see("over")
+check("the refundable deposit stands on an order that is out, and no longer on one that is over, nor on its invoice",
+      v.get("out") == 1 and (v["done"], v["invoice"]) == (0, 0), why("over"))
+check("the schedule shows an item with an order until it is counted back in", v.get("days") == {"Rope": 0, "Flag": 1}, why("over"))
+# $51.65 without tax came in for the stage and its cleaning, which cost $180 and $10 before.
+check("Item performance has what was charged, and not the prices before discounts and a price that stayed", v.get("charged") == ["Stage", "1", "36", "$48.93"], why("over"))
+v = see("sums")
+cents = lambda text: round(float(re.sub(r"[^0-9.]", "", text)) * 100) * (-1 if text[0] in "−-" else 1)
+adds = lambda bill: [cents(row.split("\n")[-1]) for row in bill["rows"]]
+# Three days cost $180, less 15 percent, and stay at the $54.57 of one, with the tax in it. $10
+# and its tax came later, and $10 went back for good.
+check("every line of the bill is on the order and on its invoice, and they add up", all(sum(adds(v[k])) == cents(v[k]["total"]) == 5527 and adds(v[k]) == [18000, 1000, -2700, -11135, 362]
+      and "Price adjustment" in v[k]["rows"][3] for k in ("saved", "invoice") if v) and v, why("sums"))
+check("and the report has the same total, with nothing due", v.get("report", [])[-3:] == ["$27", "$55.27", "$0"], why("sums"))
+check("a draft of an order that was changed since says so, and can only be deleted", "comes to $60.62 now" in v.get("old", "") and v["ends"] == ["Delete draft"], (v.get("old"), v.get("ends")))
+v = see("booked")
+check("an order says that it keeps its prices, and what it comes to with those of today", "This order keeps the prices" in v.get("note", "") and "$36" in v["note"]
+      and v["kept"] == v["back"] == v["saved"] and "$20" in v["kept"], why("booked"))
+check("a press takes today's prices, and saving keeps them", "$36" in v.get("today", "") and v["after"] == v["today"], why("booked"))
+v = see("paper")
+for name, sheet in (v.get("sheets") or {"none": ""}).items():
+    pages = [p.extract_text() for p in PdfReader(io.BytesIO(base64.b64decode(sheet))).pages] if sheet else [""]
+    text, first = "\n".join(pages), " ".join(pages[0].split())
+    check(f"printed from its first line to its last: {name}", first.startswith("Pages Co") and "1 Harbor Way, Tampa" in first and "555 0100" in first and email in first and "Bo" in first
+          and all(f"Piece {n:02}" in text for n in range(1, 46)) and len(pages) > 1, (len(pages), first[:300]))
+    check(f"with nothing that is for the store only: {name}", not any(t in text for t in ("Two crew needed", "loud", "Tied up", "Mark ")), text[:300])
+    if "slip" not in name:
+        check(f"and each item once, with what was paid and what is left: {name}", text.count("Piece 07") == 1 and "Cash" in text and "Left to pay" in text and "$35" in text, text[-400:])
+check("an invoice says that it is emailed before it is, and what is left after", "bo-" + prefix in v.get("says", "") and "Finalized" in v["status"] and "$35 left to pay" in v["status"], (v.get("says"), v.get("status"), why("paper")[:300] if isinstance(why("paper"), str) else ""))
+v = see("files")
+table = lambda text: list(csv.DictReader(io.StringIO(text.lstrip("\ufeff"))))
+check("a file that is saved opens in Excel with its accents", all(t.startswith("\ufeff") for t in (v.get("customers", ""), v.get("payments", [""])[0], v.get("balances", [""])[0])) and "Bo José" in v["customers"], why("files"))
+rows = table(v.get("customers", ""))
+check("somebody with two records counts once in the customers file", len(rows) >= 4 and round(sum(float(r["Total spent"] or 0) for r in rows) * 100) == v["paid"] > 1000
+      and [r["Note"] for r in rows if r["Name"].startswith("Bo") and r["Note"]], rows)
+rows, shown = table(v.get("payments", [""])[0]), v.get("payments", ["", ""])[1]
+check("Payments names the customer, and the page adds them up", (str(today), "Bo", "10") in [(r["Date"], r["Customer"][:2], r["Amount"]) for r in rows] and all(r["Customer"] for r in rows)
+      and round(sum(float(r["Amount"]) for r in rows) * 100) == v["paid"] and "All" in shown and today.strftime("%b ") in shown and str(today) not in shown, (rows, shown))
+rows, shown = table(v.get("balances", [""])[0]), v.get("balances", ["", ""])[1]
+check("Order balances says who owes the money", {r["Customer"][:2] for r in rows} >= {"Bo", "De", "An"} and "All" in shown and all(float(r["Due"]) <= float(r["Total"]) for r in rows), (rows, shown))
+v = see("console")
+check("Next step asks before it leaves what was typed in the business profile", v.get("from") == "Business profile" and v["stayed"] == ["Business profile", "555 0123"] and v["left"] != "Business profile"
+      and len(v["asked"]) == 2 and "Leave without saving?" in v["asked"][0], why("console"))
+check("a launch review that misses something is not called complete, and leads to what is missing", "Operating days" in v.get("missing", "") and v["done"] == 0 and v["there"] == "Test a rental", why("console"))
+v = see("told")
+check("a rain check names its last day with the month as a word", re.search(r"good until [A-Z][a-z]{2} \d{1,2}, \d{4}$", v.get("rain", "")), why("told"))
+check("a coupon says that its days are rental days, and a bundle that the store does not list it", v.get("coupon") == [1, 1] and v["bundle"] == 1, why("told"))
+check("the Emails page names both exceptions, and tax help speaks of no states", "Welcome email and the unfinished booking email" in v.get("offers", "") and v["tax"] == 1 and v["states"] == 0, why("told"))
+v = see("currency")
+check("a store starts in the money of its time zone, unless another was chosen", v.get("first", [""])[:2] == ["GBP", False] and v["moved"] == "CAD" and v["chosen"] == "EUR", why("currency"))
+check("and the form says how long that can change", "until you add your first item" in v.get("first", ["", "", ""])[2] and v["locked"][1] and "delete the items first" in v["locked"][2], why("currency"))
 v = see("viewer")
+check("who may not change the settings reads so, and cannot type in them", v.get("viewer", {}).get("fields") == 0 and v["owner"]["fields"] > 40 and "Only the owner" in v["why"], why("viewer"))
 check("a viewer is not offered what the server would refuse",
       all(v.get("owner", {}).values()) and v and not any(v["viewer"].values()), why("viewer"))
 v = see("keyboard")
 check("after Add the keyboard goes on from the count", v.get("added", "") in ("BUTTON Add Tripod", "BUTTON Remove Tripod"), why("keyboard"))
 check("after booking it is on what became of the request", v.get("sent", "").startswith("H1 Request #"), why("keyboard"))
+v = see("kept")
+form = ["12", "Gwen Hale", "gwen-kay-" + prefix + "@example.com", "+1 727 555 0140", "5 Bay St", "Ring twice"]
+check("the cart opens at its top", v.get("top") == [0, "BUTTON"], why("kept"))
+check("what was typed in the cart is there after closing it, and after a reload, which opens it again", v.get("closed") == 0 and v["again"] == form and v["reload"] == form, why("kept"))
+check("Back closes the cart and stays in the store", v.get("back") == [0, True, True] and v["step"] is False, why("kept"))
+check("a name is nowhere that outlives the tab", v.get("left") is False, why("kept"))
+v = see("coupon")
+needs = lambda n: f"SPRING15 needs at least $50 before tax. This rental comes to ${n * 5}, so ${50 - n * 5} is missing."
+check("Enter in the code applies it and books nothing, and the minimum is said with what is missing", v.get("few") == needs(4) and v["booked"] == 0, why("coupon"))
+check("a coupon stays with the cart and is worked out again", [t[0] for t in (v.get("enough", [""]), v.get("more", [""]))] == ["SPRING15 is applied."] * 2 and "−$7.50" in v["enough"][1] and "−$9" in v["more"][1], why("coupon"))
+check("until it no longer holds: the reason, no discount, and the code is still there", v.get("less", [""])[0] == needs(6) and "Discount" not in v["less"][1] and v["less"][2] == "spring15", why("coupon"))
+check("booked with it all the same, the page says so beside the code", v.get("sent") == [needs(6), "INPUT ", "spring15"] and v["refresh"] == 0, why("coupon"))
+v = see("days")
+check("in the afternoon the form starts at the next time that can be booked", v.get("first") == ["15:45", 0] and v["early"] == "It is already 3:30 PM at the store. Choose a later time.", why("days"))
+check("the days and hours the store is open stand there before a closed day is chosen, and why after", any(t.startswith("Open ") and t.endswith(", 8:00 AM to 6:00 PM") and v["tomorrow"] not in t for t in v.get("facts", [])) and v["closed"].startswith("Closed on " + v["tomorrow"]) and "Open " in v["closed"], why("days"))
+v = see("capped")
+check("an amount that was lowered says so until it is changed", v.get("after") == 0 and v["left"][1] == f"Only {v['left'][0]} available" and 0 < int(v["left"][0]) <= 20, why("capped"))
+v = see("paying")
+check("Back from the card page shows the request and the button to pay it", v.get("request", "").startswith("Request #") and v["back"] == [v["request"], True], why("paying"))
+check("so does leaving that page the way Stripe offers, with what happened", v.get("canceled", [])[:2] == [v.get("request"), True] and "Your payment was not finished." in v["canceled"][2], why("paying"))
+check("once booked, the name is forgotten, and once paid the request is", v.get("name") is False and v["paid"] == 0, why("paying"))
+v = see("moved")
+check("a request that was confirmed from somewhere else leaves the tab it was sent from", v == {"still": 1, "told": 1}, why("moved"))
+v = see("account")
+check("a new account starts with the name and email from the cart", v.get("known") == ["Gwen Hale", "new-kay-" + prefix + "@example.com"], why("account"))
+check("confirming it is one password and one button that says so", v.get("fields") == 1 and v["buttons"] == ["Confirm my account"] and "Confirm your account at Pages Co" in v["text"] and "Keep it clean" not in v["text"] and "code" not in v["text"].lower(), why("account"))
+check("in the tab the email opened, the cart is there with their name, and the first tab still has it too", v.get("cart") == ["1", "Gwen Hale"] and "(1)" in v["here"], why("account"))
+v = see("typed")
+check("a dialog with nothing typed closes at once, and Back stays on the page", v.get("free") == 0 and v["none"] == 0 and v["where"] == "#Orders", why("typed"))
+check("Escape, a click beside it, Back and its button ask before what was typed is thrown away",
+      v.get("kept") == [1, 1, 1, 1] and len(v["asked"]) == 5 and all("What you typed will be lost" in t for t in v["asked"]), why("typed"))
+check("a typed order survives a reload, and says that it is not saved", v.get("again", [""])[0] == "Chairs near the lake" and "not saved yet" in v["again"][1], why("typed"))
+check("Yes closes the form, not the page, and it does not come back", v.get("left") == 0 and v["now"] == "#Orders" and v["gone"] == 0, why("typed"))
+v = see("meanwhile")
+check("a save goes through although somebody else saved something meanwhile", v.get("coupon") == ["LAKE", "SPRING15"], why("meanwhile"))
+check("when both changed the same item the page says who wrote what, and keeps both", len(v.get("told", [])) == 1 and "You both changed the stock" in v["told"][0] and v["form"] == ["Oak chair", "21", "X1"], why("meanwhile"))
+check("and saves it the second time", v.get("saved") == ["Oak chair", 21, "X1"], why("meanwhile"))
+v = see("refresh")
+check("Refresh keeps what is typed in every dialog", v == {k: "Half typed" for k in ("Downtime", "Coupons", "Bundles", "Collections", "Automations")}, why("refresh"))
+v = see("lost")
+check("what was saved without an answer is not saved twice", v.get("coupons") == 1 and v["orders"] == 2 and v["over"] == 0, why("lost"))
+check("and the page says so", v.get("said") == ["“ONCE” was saved already"] + [f"Order #{i} was saved already" for i in reversed(v.get("ids", []))], why("lost"))
+v = see("signed")
+check("when the sign-in ended, the page says so above what was typed, which can be saved then", v == {"over": 2, "note": "Typed before", "saved": "Typed before"}, why("signed"))
+
+
+def first(text):
+    """The first day of "Dec 28 – Jan 2", which is today or later."""
+    at = datetime.datetime.strptime(text.split(" –")[0].split(",")[0] + f" {today.year}", "%b %d %Y").date()
+    return at if at >= today else at.replace(year=today.year + 1)
+
+
+v = see("find")
+check("an order is found by #number, by phone in any form, by street, postal code and email", all(v.get("found", {}).get(k) for k in ("number", "phone", "spaced", "street", "zip", "email")) and v["found"]["number"] == 1 and v["found"]["nobody"] == 0, why("find"))
+check("Upcoming starts with the next one", len(v.get("days", [])) > 2 and v["days"] == sorted(v["days"], key=first), why("find"))
+check("the date boxes say what they go by", v.get("labels") == ["Dates from", "until"], why("find"))
+check("Search finds #number too", v.get("quick") == [f"#{orders['open']}"], why("find"))
+v = see("pick")
+check("the customer of an order is found by typing, with their email beside the name", v.get("focused") and len(v["shown"]) == 3 and "ann-" in v["shown"][0] and "other@example.com" in v["shown"][1] and v["chosen"] == "Ann", why("pick"))
+check("a name that nobody has is not taken for a customer, and can become a new one", v.get("still") == 1 and "Choose a customer" in v["refused"] and v["name"] == "Zed Nobody", why("pick"))
+v = see("lists")
+check("a list from Excel on Windows keeps its accents, and the page asks to check them", v.get("accents") == "José Núñez" and "Check the accents" in v["warned"][0], why("lists"))
+check("a list whose letters are lost is refused with the reason", v.get("none") == 0 and "cannot be read" in v["lost"][0], why("lists"))
+check("a missing column is named", len(v.get("missing", [])) == 1 and "no column named “Barcode”" in v["missing"][0], why("lists"))
+check("the corrected file can be chosen under the same name", v.get("emptied") == "" and v["after"] == [] and v["bench"] == 250, why("lists"))
+v = see("staff")
+check("removing somebody from the staff asks first, and so does another role",
+      v.get("role") == "Clerk" and v["kept"] == 1 and v["gone"] == 0 and len(v["asked"]) == 3 and all(clerk in t and "signed out" in t for t in v["asked"]), why("staff"))
 check("nothing failed and no page had an error", not failed and went.get("problems") == [], (failed, went.get("problems"), p.stderr[-300:]))
+
+
+# The trial of the store ends.
+subprocess.run(["psql", "-XAtqc", f"update spaces set state='trialing',trial=now()-interval '1 hour' where id='{space}'"], check=True)
+p, went = walk(ended=True)
+v, failed = went.get("ended") or {}, went.get("failed", {})
+check("when the trial is over every page says so, and offers nothing that would be refused", v.get("seen") == {"Overview": [1, 0], "Orders": [1, 0], "Settings": [1, 0]} and set(v["links"]) == {"/console#Subscription"}, why("ended"))
+check("Business does not call the store live", "Your free trial ended on" in v.get("setup", "") and "live" not in v["setup"], why("ended"))
+check("and visitors read whose store it is and how to reach it", len(v.get("shop", [])) == 2 and all("Pages Co" in t and "not taking bookings here right now" in t and email in t for t in v["shop"]), why("ended"))
+check("again without an error on a page", not failed and went.get("problems") == [], (failed, went.get("problems"), p.stderr[-300:]))
 
 passed = sum(results)
 print(f"\n{passed}/{len(results)} page checks passed")

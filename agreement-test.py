@@ -579,6 +579,8 @@ check("a price that changed after the quote is not charged: the owner sees both 
       signed.get("ok") and held(q8, who, "Prices changed") and f"{before['total'] / 100:.2f}" in agreement(q8)["problem"]
       and not order(q8).get("checkout"), (signed, before, agreement(q8)))
 q9, who = draft(68, "stale")
+code, body = call(a, "quote", space=space, rev=1, id=q9)
+check("a page that is behind is told so when it sends a quote", code == 409 and body.get("changed") is True, (code, body))
 sql(f"update spaces set data=jsonb_set(data,'{{settings,tax}}','{tax}') where id='{space}'")
 code, body = staff("quote", q9)
 check("a draft whose prices are out of date cannot be quoted until it is saved again",
@@ -632,6 +634,34 @@ code, body = call(guest, "embed", slug=h1["slug"], id=oid_link, key=pay_key)
 check("the key in an emailed payment link opens that booking's agreement for signing",
       code == 200 and body.get("url", "").startswith(SIGNUDOC + "/embed/sign/"), (code, body))
 check("that key cannot open another booking's agreement", call(guest, "embed", slug=h1["slug"], id=h2["id"], key=pay_key)[0] == 403)
+
+# --- Whoever has not signed yet reads so, after paying too, and finds the button there
+UNSIGNED = "Your rental agreement is not signed yet."
+write(a, "settings", name=get(a, "/api")["settings"]["name"], open=True, minimum=1, lead=0, amount=0, deliveryFee=0, tax=0, email=email, accounts="Optional",
+      registration=True, **{"day" + str(i): True for i in range(7)})
+if order(oid_link)["status"] == "Requested":
+    set_status(oid_link, "Reserved")
+note = (mails(who_link, "Booking confirmed") or [""])[0]
+check("the email that confirms a booking says the agreement is still to be signed, with the page to do it", UNSIGNED in note and "Sign and pay by card" in note and "/balance?store=" in note, note)
+write(a, "payment", id=oid_link, amount=js_total(order(oid_link)) - order(oid_link)["paid"], method="Cash")
+note = (mails(who_link, "Payment received") or [""])[0]
+check("so does the one about a payment, when nothing is left to pay", UNSIGNED in note and "Read and sign the rental agreement" in note and "/balance?store=" in note, note)
+at = dict(slug=h1["slug"], id=oid_link, key=pay_key)
+r = new().post(url + "/pay", json=dict(op="balance", **at)).json()
+check("and their page still offers to sign after paying", r.get("sign") is True and r["paid"] == r["total"], r)
+mine = new()
+post(mine, "register", path, email=who_link, name="Casey Renter", password=pw, consent="on")
+post(mine, "forgot", path, email=who_link)
+post(mine, "redeem", path, email=who_link, code=next(m for m in get(a, "/api")["outbox"] if m["email"] == who_link)["code"], password=pw + "2", consent="on")
+theirs = next((o for o in get(mine, path)["profile"]["orders"] if o["id"] == oid_link), {})
+check("their account shows that it is not signed, and that it is paid", (theirs.get("sign"), theirs.get("pay")) == (True, False), theirs)
+r = mine.post(url + path, json=dict(op="payPage", id=oid_link))
+check("and leads to that page", r.ok and f"/balance?store={prefix}#{oid_link}." in r.json()["url"], r.text)
+check("nobody else gets that link", mine.post(url + path, json=dict(op="payPage", id=h2["id"])).status_code == 404 and
+      new().post(url + path, json=dict(op="payPage", id=oid_link)).status_code == 404)
+write(a, "payment", id=oid, amount=100, method="Cash")
+note = (mails(shopper, "Payment received") or ["none"])[0]
+check("whoever has signed is not asked to", "Payment received" in note and UNSIGNED not in note, note)
 
 # --- Reminders about a quote or an agreement nobody has answered
 def invites(who):
@@ -798,6 +828,9 @@ check("the price in the cart is the one they were told, and the one that is book
       len(steps) == 3 and len({went["before"], steps[0]["shown"], steps[1]["shown"]}) == 3 and mine[0]["discount"] > 0 and mine[0]["tax"] * 100 == tax + 500
       and all(re.search(r"comes to (\S+?)[,.]? ", s["error"]).group(1) in s["shown"] for s in steps[:2])
       and f"{paid_price / 100:.2f}".removesuffix(".00") in steps[1]["shown"], (went, paid_price))
+
+iso = sql(f"select coalesce(string_agg(subject||': '||substring(body from '.{{0,40}}[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}.{{0,20}}'),'|'),'') from jobs where space='{space}' and body ~ '[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}'")
+check("no email writes a date in numbers", iso == "", iso)
 
 passed = sum(results)
 print(f"\n{passed}/{len(results)} agreement checks passed")

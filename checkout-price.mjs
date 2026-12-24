@@ -29,8 +29,12 @@ try {
   await page.getByRole("button", { name: /^Cart/ }).click();
   const cart = page.getByRole("dialog"),
     press = async () => {
+      // The page also asks about the coupon by itself.
       const answer = page.waitForResponse(
-        (r) => r.request().method() === "POST" && r.url().includes("store="),
+        (r) =>
+          r.request().method() === "POST" &&
+          r.url().includes("store=") &&
+          r.request().postDataJSON().op === "request",
       );
       await cart.getByRole("button", { name: "Request booking" }).click();
       const { status, body } = {

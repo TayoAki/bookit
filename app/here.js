@@ -7,5 +7,10 @@ export const here = { slug: "" };
 // for a state that lacks it. It leaves an empty one alone: null, or 0 to tell a step apart.
 export const pushStep = (mark = null, url = location.href) =>
   History.prototype.pushState.call(history, mark, "", url);
+// Whether a reload came back to the step of an open dialog (Modal.jsx). Asked here, before
+// Next.js puts its own state over it, and keepStep() puts the mark back.
+export const onStep = typeof window !== "undefined" && history.state === "";
+export const keepStep = () =>
+  History.prototype.replaceState.call(history, "", "");
 export const storeSlug = () =>
   here.slug || new URLSearchParams(location.search).get("store") || "";

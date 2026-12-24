@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { date } from "./lib";
+import { date, fullDay, fullTime } from "./lib";
 export default function Stock({ x, patch, money }) {
   const [idx, set] = useState(null),
     [draft, edit] = useState({}),
@@ -75,14 +75,13 @@ export default function Stock({ x, patch, money }) {
                 {r.temporary ? "Temporary" : "Regular"} · {r.qty} units
               </b>
               <p>
-                {r.start?.replace("T", " ") || "Immediately"} →{" "}
-                {r.end?.replace("T", " ") || "No end date"}
+                {r.start ? fullTime(r.start) : "Immediately"} →{" "}
+                {r.end ? fullTime(r.end) : "No end date"}
               </p>
               <small>
                 {r.cost != null ? money(r.cost) + " each" : ""}{" "}
-                {r.purchase || ""}{" "}
-                {r.created &&
-                  " · Added " + new Date(r.created).toLocaleDateString()}
+                {r.purchase && fullDay(r.purchase)}{" "}
+                {r.created && " · Added " + fullDay(r.created)}
               </small>
               <div className="row">
                 <button type="button" onClick={() => begin(i)}>

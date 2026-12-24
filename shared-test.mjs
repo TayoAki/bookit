@@ -31,6 +31,7 @@ const origin = process.env.RELAY_ORIGIN;
 {
   const w = {
       slug: "shop",
+      state: "active",
       prefs: { ready: true },
       config: {},
       data: { settings: { name: "Shop" }, people: [], orders: [] },
@@ -50,6 +51,8 @@ const origin = process.env.RELAY_ORIGIN;
   assert.ok(html.includes(link) && o.payKeys.length === 1);
   assert.equal(o.payKeys[0], hash(link.split("#7.")[1]));
   assert.ok(link.startsWith(origin + "/balance?store=shop#7."));
+  // The page behind the link takes no money once the plan is over.
+  assert.ok(!payButton({ ...w, state: "canceled" }, o));
   // Nobody to write to, and a kind the store switched off: neither makes a link.
   await send(null, w, "reserved", { o, button: payButton(w, o) });
   w.emails = { kinds: { reserved: { on: false } } };

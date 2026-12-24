@@ -4,6 +4,7 @@
 import {
   hash,
   need,
+  needStaff,
   one,
   pool,
   tx,
@@ -25,6 +26,7 @@ import {
   longDay,
   money,
   opening,
+  partDue,
 } from "./letters.mjs";
 import { welcome } from "./emails.mjs";
 import { dropCart, keepCart } from "./carts.mjs";
@@ -38,7 +40,7 @@ import {
   ownSender,
 } from "./sending.mjs";
 import { delivery } from "../app/api/delivery.js";
-import { date, lineText, spanText } from "../app/lib.js";
+import { date, lineText, spanText, total } from "../app/lib.js";
 import {
   SIGNUP,
   cleanEmail,
@@ -66,7 +68,7 @@ const loadBrief = (c, id) =>
   one(c, `select ${brief} from spaces s where id=$1`, id);
 const staff = async (c, req, kinds) => {
   const s = await session(c, req);
-  need(s, "Staff access required", 401);
+  needStaff(s);
   need(kinds.includes(s.kind), "Your role cannot open this.");
   return s;
 };
@@ -346,7 +348,7 @@ function example(w, kind, o, b) {
       welcome: [offer && "Your code: " + code + " (" + offer + ")"],
       asked: ["Estimated total: " + emailValues(w, o).total],
       quote: ["Quote total: " + emailValues(w, o).total],
-      finish: ["Booking deposit due now: " + money(w, 5000)],
+      finish: [partDue(w, 5000, total(o))],
       reserved: [left],
       paid: [update, left],
       balance: ["Balance due: " + balance],

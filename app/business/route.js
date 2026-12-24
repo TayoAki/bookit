@@ -2,20 +2,24 @@ import { reviewCase } from "../../server/recovery.mjs";
 import { seal } from "../../server/secrets.mjs";
 import { discard, storage } from "../../server/media.mjs";
 import { percent } from "../lib.js";
+import { currencies } from "../currencies.js";
+import { endless } from "../pricing.js";
 import {
   one,
   tx,
   pool,
   session,
+  staffCookie,
+  moveSession,
   forgetStaff,
   need,
+  needStaff,
   failure,
   guard,
   audit,
   password,
   hash,
   token,
-  local,
   mail,
 } from "../../server/db.mjs";
 import {
@@ -28,6 +32,7 @@ import {
   authenticator,
   replaceCodes,
 } from "../../server/commercial.mjs";
+import { standing } from "../../server/standing.mjs";
 import { look } from "../../server/shelf.mjs";
 import { offered, rowOf } from "../../server/domains.mjs";
 import { forget, letGo } from "../../server/sending.mjs";
@@ -69,7 +74,7 @@ async function handle(req) {
     let pages;
     const response = await tx(async (c) => {
       const s = await session(c, req);
-      need(s, "Sign in first.", 401);
+      needStaff(s);
       const rows = async (q, ...args) => (await c.query(q, args)).rows;
       const w =
         seen?.id === s.space
@@ -150,9 +155,10 @@ async function handle(req) {
               hash(req.cookies.get("relay").value),
             ]);
             rotated = token();
-            const updated = await c.query(
-              "update sessions set token=$1 where who=$2 and token=$3",
-              [hash(rotated), u.id, hash(req.cookies.get("relay").value)],
+            const updated = await moveSession(
+              c,
+              hash(req.cookies.get("relay").value),
+              hash(rotated),
             );
             need(updated.rowCount === 1, "Sign in again.", 401);
           }
@@ -283,10 +289,12 @@ async function handle(req) {
             const currency =
               b.currency || s.currency || w.data.settings.currency || "USD";
             need(
-              ["USD", "GBP", "EUR", "CAD", "AUD"].includes(currency) &&
+              currencies.includes(currency) &&
                 ((!w.data.products.length && !w.data.orders.length) ||
                   (w.data.settings.currency || "USD") === currency),
-              "Currency locks after adding inventory.",
+              w.data.orders.length
+                ? "The currency cannot change any more, because you have orders in it."
+                : "The currency cannot change while you have items, because their prices are in it. Delete the items first.",
               409,
             );
             need(
@@ -363,7 +371,14 @@ async function handle(req) {
             if (!config.draft) missing.push("Storefront draft");
             if (!config.test) missing.push("Test booking");
             if (!valid(w)) missing.push("Active plan or trial");
-            if (op === "preflight") extra.preflight = missing;
+            if (op === "preflight")
+              Object.assign(extra, {
+                preflight: missing,
+                // Not in the way of publishing, and it costs the owner money.
+                endless: w.data.products
+                  .filter((p) => p.visible && endless(p))
+                  .map((p) => p.name),
+              });
             else {
               need(
                 !missing.length,
@@ -514,6 +529,7 @@ async function handle(req) {
           ),
           demo: demo(),
           valid: valid({ ...fresh, data: w.data }),
+          standing: standing({ ...w, ...fresh }),
           plans,
           // How much business there is, for the owner's plan and launch pages.
           ...(owner
@@ -562,11 +578,7 @@ async function handle(req) {
             "Cache-Control": "no-store",
             ...(rotated
               ? {
-                  "Set-Cookie":
-                    "relay=" +
-                    rotated +
-                    "; HttpOnly; Path=/; SameSite=Lax; Max-Age=604800" +
-                    (local() ? "" : "; Secure"),
+                  "Set-Cookie": staffCookie(rotated),
                 }
               : {}),
           },

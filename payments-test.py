@@ -61,6 +61,14 @@ def balance(o):
                                        stderr=subprocess.DEVNULL).strip().splitlines()[-1])
 
 
+def public(op, **kw):
+    return call(guest, op, "/pay", slug=prefix, **kw)
+
+
+mail = lambda who, like: sql(f"select body from jobs where space='{space}' and recipient='{who}' and subject ilike '{like}' "
+                             "order by due desc limit 1")
+link = lambda text: dict(zip(("id", "key"), text.split("/balance?store=" + prefix + "#")[1].split()[0].split(".")))
+
 REFUSED = {"type": "invalid_request_error", "code": "payment_intent_unexpected_state",
            "message": "This PaymentIntent's status is canceled."}
 
@@ -85,9 +93,9 @@ def deliver(path, secret, e, signature=None):
                          "Stripe-Signature": signature or f"t={t},v1={sig}"}).status_code
 
 
-def book(day, who):
+def book(day, who, **kw):
     code, body = call(guest, "request", path, lines=[dict(tent, qty=1)], start=str(start + datetime.timedelta(days=day)),
-                      end=str(start + datetime.timedelta(days=day + 1)), name="Rent", email=who)
+                      end=str(start + datetime.timedelta(days=day + 1)), name="Rent", email=who, **kw)
     return body.get("card") if code == 200 else None
 
 
@@ -134,6 +142,8 @@ check("online pay: no second email beside the one about the request, whose link 
       "/balance?store=" in sql(f"select body from jobs where space='{space}' and recipient='rent@example.com' and subject ilike '%request%'"))
 paid_event = event("checkout.session.completed", completed(oid, session_id, card["amount"], "pi_paid_1"), acct)
 check("webhook: signed checkout.session.completed accepted", deliver("/hooks", RENTAL_SECRET, paid_event) == 200)
+code, body = call(a, "charge", "/pay", space=space, id=oid, rev=1, amount=500)
+check("a page that is behind is told so when it asks for a payment link", code == 409 and body.get("changed") is True, (code, body))
 check("webhook: order marked paid", order(oid).get("paid") == card["amount"], order(oid).get("paid"))
 check("webhook: duplicate delivery ignored", deliver("/hooks", RENTAL_SECRET, paid_event) == 200 and order(oid)["paid"] == card["amount"])
 check("webhook: bad signature rejected", deliver("/hooks", RENTAL_SECRET, paid_event, signature="t=1,v1=bad") == 400)
@@ -178,12 +188,19 @@ o = order(oid)
 check("hold webhook: authorization recorded", o.get("authorization") == "pi_hold_1" and o.get("held"), (o.get("authorization"), o.get("held")))
 paid_before = o["paid"]
 code, body = owner("capture", oid, amount=3000)
+check("capture: refused until the owner says what it is kept for", code == 400 and "what you keep the deposit for" in body["error"] and order(oid)["held"], (code, body))
+code, body = owner("capture", oid, amount=3000, reason="Red wine on the canvas")
 check("capture: Stripe accepts partial capture", code == 200, (code, body))
 o = order(oid)
 check("capture: hold cleared", not o.get("authorization") and not o.get("held"), (o.get("authorization"), o.get("held")))
 check("capture: captured deposit counted as money received", o["paid"] == paid_before + 3000, (o["paid"], paid_before))
 check("capture: kept deposit recorded on the order", o.get("kept") == 3000, o.get("kept"))
 check("capture: captured deposit refundable", any(p.get("pi") == "pi_hold_1" and p.get("remaining") == 3000 for p in o["payments"]), o["payments"])
+told = mail("rent@example.com", "Security deposit kept%")
+check("capture: the customer hears how much is kept, what for, and that the rest is let go",
+      all(t in told for t in ("Security deposit kept: USD 30.00", "What for: Red wine on the canvas", "The other USD 20.00 is let go")), told)
+code, body = public("balance", **link(mail("rent@example.com", "%request%")))
+check("capture: their pay page says the same", {"text": "Security deposit kept: Red wine on the canvas", "amount": 3000} in body["rows"] and not body.get("held") and not body.get("hold"), (code, body))
 code, body = owner("refund", oid, amount=1000, pi="pi_hold_1")
 o = order(oid)
 check("refund of kept deposit: kept amount reduced with the payment",
@@ -209,7 +226,7 @@ code, body = call(guest, "balance", "/pay", slug=prefix, id=int(where), key=key_
 check("missing piece: the pay page lists it, and only that about it",
       code == 200 and [r for r in body["rows"] if "Missing" in r["text"]] == [{"text": "Missing or broken: 1 × Frame tent", "amount": 4000}]
       and sum(r["amount"] for r in body["rows"]) == body["total"], (code, body))
-code, body = owner("capture", short, amount=4000)
+code, body = owner("capture", short, amount=4000, reason="One tent is missing")
 o = order(short)
 check("missing piece: taking it from the deposit pays that charge, once", code == 200 and balance(o) == rental and o["kept"] == o["covered"] == 4000,
       (code, balance(o), rental, o.get("kept"), o.get("covered")))
@@ -321,18 +338,36 @@ check("release on a hold Stripe already dropped clears it instead of failing",
       code == 200 and not o.get("held") and not o.get("authorization") and o.get("holdLapsed"), (code, body))
 overlay()
 
+# ------------------------------------------------------------------ One code on two requests
+write(a, "coupons", name="ONCE", kind="Percentage", value=1000, minimum=0, scope="All products", ids=[], limit=0, once=True, enabled=True)
+one, two = (book(d, "twice@example.com", code="ONCE") for d in (90, 95))
+check("a customer who has not paid yet can use their code on another request", one and two and order(two["id"])["discount"] == 1000, (one, two))
+pays = lambda c: call(guest, "online", "/pay", slug=prefix, id=c["id"], key=c["key"], amount=c["amount"])
+overlay({"method": "GET", "path": r"^/v1/checkout/sessions/[^/]+$", "fields": {"status": "open"}})
+check("either can be paid", pays(one)[0] == 200)
+code, body = pays(two)
+check("but not both: while the card page of one is open, the other says which has the code", code == 409 and f"Your rental #{one['id']} already has the code ONCE, which works once." in body["error"], (code, body))
+code, body = call(guest, "estimate", path, lines=[dict(tent, qty=1)], start=str(start + datetime.timedelta(days=99)), end=str(start + datetime.timedelta(days=100)), code="ONCE", email="twice@example.com")
+check("nor can a third one have it", code == 400 and body["error"] == "Your earlier request has ONCE, which works once for each customer. Pay for that one, or leave the code out here.", (code, body))
+deliver("/hooks", RENTAL_SECRET, event("checkout.session.completed", completed(one["id"], order(one["id"])["checkout"]["id"], one["amount"], "pi_once"), acct))
+check("paid once, it is used up", order(one["id"])["paid"] == one["amount"] and pays(two)[0] == 409 and not order(two["id"])["paid"], order(one["id"])["paid"])
+code, body = pays(one)
+check("a page that still shows the paid one says so instead of refusing access", code >= 400 and "It may be paid already" in body["error"], (code, body))
+overlay()
+
 # ------------------------------------------------------------------ A security deposit the customer comes back to later
 stripe_got = lambda path_: [b for m, p, b in requests.get(RENTAL + "/__seen").json() if m == "POST" and p == path_]
-paylink = lambda text: dict(zip(("id", "key"), text.split("/balance?store=" + prefix + "#")[1].split()[0].split(".")))
 where = lambda link_: dict(slug=prefix, id=int(link_["id"]), key=link_["key"])
 held = book(19, "hold@example.com")
 asks_for = sql(f"select body from jobs where space='{space}' and recipient='hold@example.com' and subject ilike '%request%'")
 check("the email about a booking says a security deposit comes on top", "Refundable security deposit, on top of the total: USD 50.00" in asks_for, asks_for)
-check("before the store asks for it, the page does not", "hold" not in call(guest, "balance", "/pay", **where(paylink(asks_for)))[1])
+check("before the store asks for it, the page does not", "hold" not in call(guest, "balance", "/pay", **where(link(asks_for)))[1])
 owner("hold", held["id"], amount=deposit)
 note = sql(f"select body from jobs where space='{space}' and recipient='hold@example.com' and body like '%held on your card%'")
+title = sql(f"select kind||' '||subject from jobs where space='{space}' and recipient='hold@example.com' and body like '%held on your card%'")
+check("which nowhere calls it a payment", title == f"hold Security deposit for booking #{held['id']}" and "It is not a payment: nothing is charged now." in note and "pay by card" not in note.lower(), (title, note))
 check("the email asking for the deposit leads to a page that lasts, not to a checkout that ends", "/balance?store=" in note and "checkout.stripe.com" not in note, note)
-at = where(paylink(note))
+at = where(link(note))
 code, body = call(guest, "balance", "/pay", **at)
 check("that page asks for the deposit beside the balance", code == 200 and body["hold"] == deposit and body["options"], (code, body))
 later = "https://checkout.stripe.com/c/pay/cs_test_later"
@@ -434,7 +469,7 @@ owner("hold", d10["id"], amount=d10["deposit"])
 deliver("/hooks", RENTAL_SECRET, event("checkout.session.completed",
         completed(d10["id"], order(d10["id"])["checkout"]["id"], d10["deposit"], "pi_disc_1", paid=False), acct))
 due_before, paid_before = balance(order(d10["id"])), order(d10["id"])["paid"]
-owner("capture", d10["id"], amount=3000)
+owner("capture", d10["id"], amount=3000, reason="Cleaning")
 o = order(d10["id"])
 check("capture on a discounted, taxed order: money received, balance due unchanged",
       o["paid"] == paid_before + 3000 and balance(o) == due_before, (due_before, balance(o), o["paid"], paid_before))
@@ -455,10 +490,6 @@ def configure(**kw):
           accounts="Optional", registration=True, **{**{"day" + str(i): True for i in range(7)}, **kw})
 
 
-def public(op, **kw):
-    return call(guest, op, "/pay", slug=prefix, **kw)
-
-
 def pays(c, amount, pi, **kw):
     """The customer opens a checkout for `amount` and Stripe confirms it."""
     code, body = public("online", id=c["id"], key=c["key"], amount=amount, **kw)
@@ -468,9 +499,6 @@ def pays(c, amount, pi, **kw):
     return code, body
 
 
-mail = lambda who, like: sql(f"select body from jobs where space='{space}' and recipient='{who}' and subject ilike '{like}' "
-                             "order by due desc limit 1")
-link = lambda text: dict(zip(("id", "key"), text.split("/balance?store=" + prefix + "#")[1].split()[0].split(".")))
 # As if it had been booked the day before.
 booked_before = lambda c: sql(f"update orders set record=record||'{{\"created\":\"{its_day(zone) - datetime.timedelta(days=1)}\"}}' where space='{space}' and id={c['id']}")
 expired = {"method": "GET", "path": r"^/v1/checkout/sessions/[^/]+$", "fields": {"status": "open"}}
@@ -489,7 +517,7 @@ emailed = link(request_mail)
 code, body = public("balance", id=emailed["id"], key=emailed["key"])
 check("pay page: shows the balance left", code == 200 and body["options"] == [5000] and body["paid"] == 5000 and body["total"] == 10000, (code, body))
 check("pay page: shows nothing private", set(body) == {"store", "email", "currency", "id", "status", "start", "end", "fromTime", "toTime", "rows",
-                                                        "timed", "total", "paid", "options", "sign"}
+                                                        "timed", "total", "paid", "options", "sign", "held"}
       and all(set(r) == {"text", "amount"} for r in body["rows"]), body)
 heard = sql(f"select string_agg(body, '|') from jobs where space='{space}' and recipient='{email}' and subject like '%Payment received%booking #{c['id']}'")
 check("the owner is emailed the payment and what is still due", "USD 50.00 paid by card, USD 50.00 still due." in heard, heard)
@@ -571,7 +599,7 @@ c = book(52, "kept@example.com")
 pays(c, 10000, "pi_kept_1")
 owner("hold", c["id"], amount=order(c["id"])["deposit"])
 deliver("/hooks", RENTAL_SECRET, event("checkout.session.completed", completed(c["id"], order(c["id"])["checkout"]["id"], order(c["id"])["deposit"], "pi_kept_hold", paid=False), acct))
-owner("capture", c["id"], amount=3000)
+owner("capture", c["id"], amount=3000, reason="Cleaning")
 status(c["id"], "Canceled", keep="Rain check")
 check("a rain check leaves out a security deposit the store kept", order(c["id"])["paid"] == 13000 and "USD 100.00 is saved" in mail("kept@example.com", "%canceled%"), mail("kept@example.com", "%canceled%"))
 
@@ -580,11 +608,11 @@ owner("hold", c["id"], amount=order(c["id"])["deposit"])
 deliver("/hooks", RENTAL_SECRET, event("checkout.session.completed", completed(c["id"], order(c["id"])["checkout"]["id"], order(c["id"])["deposit"], "pi_only_hold", paid=False), acct))
 owner("charge", c["id"], amount=10000)
 opened = order(c["id"]).get("checkout")
-code, body = owner("capture", c["id"], amount=3000)
+code, body = owner("capture", c["id"], amount=3000, reason="Cleaning")
 check("a deposit is not kept while a payment link asks for the amount from before that", bool(opened) and code == 409 and "payment link is open" in body["error"]
       and not order(c["id"]).get("kept") and order(c["id"])["held"], (code, body))
 owner("expire", c["id"])
-code, body = owner("capture", c["id"], amount=3000)
+code, body = owner("capture", c["id"], amount=3000, reason="Cleaning")
 check("and it is once the link is closed", code == 200 and order(c["id"])["kept"] == 3000, (code, body))
 code, body = status(c["id"], "Canceled", keep="Rain check")
 check("there is no rain check for the kept deposit alone", code == 400 and "Choose to keep it" in body["error"], (code, body.get("error")))
@@ -615,8 +643,99 @@ for _ in range(2):
     subprocess.run(["node", "server/worker.mjs", "--once"], env={**os.environ, "RELAY_RUNTIME": "1"}, capture_output=True, timeout=120)
 check("a refund on a booking that was paid in full is not asked back by itself", jobs("gift@example.com", "Balance due%") == 0, mail("gift@example.com", "Balance due%"))
 check("one that is still owed for gets its reminder", "Balance due: USD 60.00 (USD 40.00 of USD 100.00 paid)" in mail("part@example.com", "Balance due%"), mail("part@example.com", "Balance due%"))
+told = mail("gift@example.com", "Refund issued%")
+check("a refund to the card says when it arrives", "Card refunds usually take a few business days to arrive." in told, told)
 code, body = owner("remind", c["id"])
 check("the store can still ask for it by hand", code == 200 and "Balance due: USD 25.00" in mail("gift@example.com", "Balance due%"), (code, body))
+
+# ------------------------------------------------------------------ What a refund leaves to pay
+c = book(42, "goodwill@example.com")
+pays(c, 10000, "pi_waive_1")
+code, body = owner("refund", c["id"], amount=2500, pi="pi_waive_1", owed=False)
+o = order(c["id"])
+back = next(p for p in o["payments"] if p["amount"] == -2500)
+check("a refund that is not owed again takes the price down with it", code == 200 and (o["paid"], balance(o), back.get("waived")) == (7500, 0, 2500), (code, body, o["paid"], balance(o)))
+code, body = owner("remind", c["id"])
+check("nothing is left to ask for", code >= 400, (code, body))
+where = link(mail("goodwill@example.com", "%request%"))
+code, body = public("balance", **where)
+check("the pay page lists what came off", {"text": "Price adjustment", "amount": -2500} in body["rows"] and body["total"] == body["paid"] == 7500, body)
+failed = copy.deepcopy(REFUND)
+failed.update(id=back["refund"], status="failed", amount=2500, payment_intent="pi_waive_1", metadata=meta(c["id"]))
+deliver("/hooks", RENTAL_SECRET, event("refund.failed", failed, acct))
+o = order(c["id"])
+check("when it fails, the price and the payment are back as they were", (o["paid"], balance(o)) == (10000, 0) and not o.get("adjust"), (o["paid"], balance(o), o.get("adjust")))
+c = book(43, "later@example.com")
+pays(c, 10000, "pi_waive_2")
+owner("refund", c["id"], amount=2000, pi="pi_waive_2")
+o = order(c["id"])
+owes = balance(o)
+write(a, "waive", id=c["id"])
+check("one that left something to pay can be let go of afterwards", (owes, balance(order(c["id"]))) == (2000, 0), (owes, balance(order(c["id"]))))
+
+c = book(44, "again@example.com")
+pays(c, 10000, "pi_again_1")
+code, body = owner("refund", c["id"], amount=2500, pi="pi_again_1", owed=True)
+told = mail("again@example.com", "Refund issued%")
+check("one that has to be paid again says so, with a way to pay", code == 200 and balance(order(c["id"])) == 2500 and "Left to pay: USD 25.00" in told and "/balance?store=" in told, (code, body, told))
+owner("refund", c["id"], amount=2500, pi="pi_again_1", owed=False)
+o = order(c["id"])
+check("one after it that has not leaves the first to pay", (o["paid"], balance(o)) == (5000, 2500), (o["paid"], balance(o)))
+
+# A broken piece that was paid by card turns up whole.
+goods = lambda **kw: dict(lines=[{"id": tent["id"], "qty": 1}], start=str(today), end=str(today + datetime.timedelta(days=1)), **kw)
+write(a, "customer", name="Turn Up", email="turnup@example.com")
+turnup = next(p["id"] for p in get(a, "/api")["people"] if p["email"] == "turnup@example.com")
+write(a, "order", c=turnup, **goods())
+found = get(a, "/api")["orders"][0]["id"]
+status = lambda to, **kw: call(a, "status", "/api", workspace=space, rev=get(a, "/api")["rev"], id=found, status=to, **kw)
+status("Out")
+status("Returned", missing=[{"id": tent["id"], "qty": 1, "amount": 4000}])
+whole = balance(order(found))
+where = link(mail("turnup@example.com", "%"))
+code, body = pays({**where, "id": int(where["id"])}, whole, "pi_found_1", link=True)
+check("a broken piece is paid by card with the rest", code == 200 and balance(order(found)) == 0, (code, body, balance(order(found))))
+code, body = call(a, "count", "/api", workspace=space, rev=get(a, "/api")["rev"], id=found, missing=[])
+check("found again, its money goes back first", code >= 400 and "Refund that first" in body["error"], (code, body.get("error")))
+owner("refund", found, amount=4000, pi="pi_found_1", owed=False)
+code, body = call(a, "count", "/api", workspace=space, rev=get(a, "/api")["rev"], id=found, missing=[])
+o = order(found)
+check("and then it is off, and the rental costs what it did", code == 200 and (o["paid"], balance(o)) == (whole - 4000, 0) and not o["missing"], (code, body.get("error"), o["paid"], balance(o)))
+
+# ------------------------------------------------------------------ A card page that is open while things come and go
+write(a, "order", c=turnup, **goods())
+found = get(a, "/api")["orders"][0]["id"]
+owner("charge", found, amount=5000)
+o = order(found)
+check("an open card page says until when", (o["checkout"].get("until") or 0) > 0, o.get("checkout"))
+code, body = status("Out")
+check("they can still be handed over", code == 200 and order(found)["status"] == "Out", (code, body.get("error")))
+code, body = call(a, "extend", "/api", workspace=space, rev=get(a, "/api")["rev"], id=found, end=str(today + datetime.timedelta(days=2)))
+check("the price stays as it is meanwhile, and the answer says that it ends by itself", code == 409 and "It ends by itself" in body["error"], (code, body.get("error")))
+code, body = status("Returned", missing=[{"id": tent["id"], "qty": 1, "amount": 1000}])
+o = order(found)
+check("and counted back in, with what is broken", code == 200 and o["status"] == "Returned" and balance(o) == 11000 and o["checkout"]["amount"] == 5000, (code, body.get("error"), balance(o)))
+deliver("/hooks", RENTAL_SECRET, event("checkout.session.completed", completed(found, o["checkout"]["id"], 5000, "pi_found_2"), acct))
+check("what they pay there arrives", balance(order(found)) == 6000, balance(order(found)))
+write(a, "order", c=turnup, **goods())
+found = get(a, "/api")["orders"][0]["id"]
+status("Out")
+owner("hold", found, amount=5000)
+code, body = status("Returned", missing=[])
+check("the office ends a card page for a deposit before the order is over", code == 409 and order(found)["status"] == "Out", (code, body.get("error")))
+owner("expire", found)
+check("and then it goes", status("Returned", missing=[])[0] == 200, order(found)["status"])
+
+# ------------------------------------------------------------------ A store whose plan is over
+c = book(46, "over@example.com")
+pays(c, 5000, "pi_over_1")
+was = sql(f"select format('state=%L,trial=%L,grace=%L',state,trial,grace) from spaces where id='{space}'")
+sql(f"update spaces set state='trialing',trial=now()-interval '1 day' where id='{space}'")
+booked_before(c)
+subprocess.run(["node", "server/worker.mjs", "--once"], env={**os.environ, "RELAY_RUNTIME": "1"}, capture_output=True, timeout=120)
+told = mail("over@example.com", "Balance due%")
+check("its reminder names the balance, and no card page that takes nothing", "Balance due: USD 50.00" in told and "/balance?store=" not in told and "Pay by card" not in told, told)
+sql(f"update spaces set {was} where id='{space}'")
 
 # ------------------------------------------------------------------ Automations for a card payment
 for n, (name, action, text) in enumerate([("Thank them", "Create task", "Send a card"), ("Bill", "Finalize invoice", ""), ("Mark", "Tag order", "paid by card")]):
@@ -628,7 +747,7 @@ bills = [v for v in d["documents"] if v["order"]["id"] == c["id"]]
 check("a card payment runs the automations for payments, as cash does", [t["text"] for t in d["tasks"] if t["order"] == c["id"]] == ["Send a card"]
       and o["tags"] == "paid by card" and o["status"] == "Reserved" and len(bills) == 1 and bills[0]["final"], (d["tasks"], o["tags"], bills))
 check("the invoice has the payment on it and is emailed once", [p["amount"] for p in bills[0]["order"]["payments"]] == [5000] == [bills[0]["order"]["paid"]]
-      and "Paid USD 50.00" in mail("rules@example.com", "Invoice%") and jobs("rules@example.com", "Invoice%") == 1, bills)
+      and all(t in mail("rules@example.com", "Invoice%") for t in ("Paid USD 50.00", "Left to pay: USD ", "Pay by card: ")) and jobs("rules@example.com", "Invoice%") == 1, bills)
 owner("refund", c["id"], amount=1000, pi="pi_rules_1")
 check("a refund runs none of them", len([v for v in get(a, "/api")["documents"] if v["order"]["id"] == c["id"]]) == 1)
 for r in get(a, "/api")["rules"]:
@@ -667,6 +786,9 @@ once = event("customer.subscription.updated", sub)
 deliver("/plans-hook", BILLING_SECRET, once)
 sql(f"update spaces set plan='Pro' where id='{space}'")
 check("billing webhook: the same event again changes nothing", deliver("/plans-hook", BILLING_SECRET, once) == 200 and sql(f"select plan from spaces where id='{space}'") == "Pro")
+
+iso = sql(f"select coalesce(string_agg(subject||': '||substring(body from '.{{0,40}}[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}.{{0,20}}'),'|'),'') from jobs where space='{space}' and body ~ '[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}'")
+check("no email writes a date in numbers", iso == "", iso)
 
 passed = sum(results)
 print(f"\n{passed}/{len(results)} payment checks passed")

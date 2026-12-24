@@ -9,9 +9,16 @@ import { valid } from "./commercial.mjs";
 import { row } from "./connections.mjs";
 import { ownerEmails } from "./jobs.mjs";
 import { clock, hoursOf, opening, payLink } from "./letters.mjs";
-import { asks, clockText, currencyAmount, date, total } from "../app/lib.js";
+import {
+  asks,
+  clockText,
+  currencyAmount,
+  date,
+  markedLate,
+  total,
+} from "../app/lib.js";
 import { firstName } from "../app/emails.js";
-import { atHome, e164, startsOf } from "../app/phone.js";
+import { atHome, e164, knownCountry, startsOf } from "../app/phone.js";
 import {
   agreed,
   agreeNote,
@@ -32,6 +39,8 @@ export const countryOf = (w) =>
   ] ||
   "?";
 export const numberOf = (w, phone) => e164(phone, countryOf(w));
+// The same as the list in a customer's address spells it, or "" when Relay does not know it.
+export const homeOf = (w) => knownCountry(countryOf(w));
 // Texts keep to the hours of the Emails page, but never go before 8 or after 21.
 export function textHours(w) {
   const { from, to } = hoursOf(w),
@@ -220,6 +229,9 @@ const dayText = (day, time) =>
     day: "numeric",
     timeZone: "UTC",
   }) + (time ? " at " + clockText(time).replace(":00", "") : "");
+const owesNow = (o) => Math.max(0, total(o) - (o.paid || 0));
+export const balanceNow = (w, o) =>
+  currencyAmount(owesNow(o), w.data.settings.currency || "USD");
 function textValues(w, r, { o, person, leg }) {
   const s = w.data.settings,
     our = words(s),
@@ -229,13 +241,13 @@ function textValues(w, r, { o, person, leg }) {
       store_phone: r.data.call,
     };
   if (!o) return values;
-  const owes = Math.max(0, total(o) - (o.paid || 0));
+  const owes = owesNow(o);
   return {
     ...values,
     booking_number: String(o.id),
     start: dayText(o.start, o.timed && o.fromTime),
     end: dayText(o.end, o.timed && o.toTime),
-    balance: currencyAmount(owes, s.currency || "USD"),
+    balance: balanceNow(w, o),
     handoff: o.delivery ? "delivery" : "pickup",
     task:
       leg === "back"
@@ -277,7 +289,7 @@ export const enqueue = async (
           textValues(w, r, { o, person, leg }),
           our,
         ),
-        about ?? null,
+        about ?? (kind === "balance" ? balanceNow(w, o) : null),
         due || new Date(),
       ],
     )
@@ -455,6 +467,7 @@ export async function textsDue(c, w, now) {
     if (
       o.status === "Out" &&
       !o.delivery &&
+      !markedLate(o) &&
       o.end < now.today &&
       o.end >= date(-7, now.today)
     )

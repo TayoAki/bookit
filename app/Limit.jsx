@@ -2,7 +2,7 @@
 // the dates, and what staff see on an order. The rules are in limit.js.
 import { useRef, useState } from "react";
 import * as I from "lucide-react";
-import { clockText, date } from "./lib";
+import { clockText, date, joined } from "./lib";
 import {
   countsBy,
   dayText,
@@ -17,16 +17,12 @@ import {
   stretches,
   stretchText,
 } from "./limit";
-import { useNewer } from "./Questions";
+import { useNewer } from "./Unsaved";
 import { useWords } from "./useWords";
 
 const byId = (products) => new Map(products.map((p) => [p.id, p]));
-const joined = (list) =>
-  list.length < 2
-    ? list.join("")
-    : list.slice(0, -1).join(", ") + " and " + list.at(-1);
 
-export function LimitSettings({ s }) {
+export function LimitSettings({ s, asks }) {
   const our = useWords(),
     load = () => ({
       counts: s.delivery ? "Deliveries" : "Bookings",
@@ -120,7 +116,7 @@ export function LimitSettings({ s }) {
         <small>
           Works with start times. {our.Bookings} booked by the day count toward
           the day only.
-          {!s.clock &&
+          {!asks &&
             ` To ask for times, tick “${our.People} must choose a start and end time” above.`}
         </small>
         <h3>Special days</h3>
@@ -205,8 +201,8 @@ export function LimitSettings({ s }) {
 export const cartFull = (d, cart, asking) =>
   limitProblem(asking ? onlyClosed(d.limit) : d.limit, cart, byId(d.products));
 // Next to the date fields of the store: which days are full, and what is still free. `set`
-// moves the cart to other dates or times.
-export function LimitNote({ d, cart, set, asking }) {
+// moves the cart to other dates or times. `now` is the store's date and time.
+export function LimitNote({ d, cart, set, asking, now }) {
   if (!d.limit || !cart.start || !cart.end) return null;
   const s = d.settings,
     view = asking ? onlyClosed(d.limit) : d.limit,
@@ -236,9 +232,9 @@ export function LimitNote({ d, cart, set, asking }) {
     );
   }
   const times = problem.endsWith(" is taken.")
-      ? nearTimes(s, view, cart, items)
+      ? nearTimes(s, view, cart, items, now)
       : [],
-    next = !times.length && nextOpen(s, view, cart, items);
+    next = !times.length && nextOpen(s, view, cart, items, now);
   return (
     <div className="fullDays">
       <p role="alert">{problem}</p>

@@ -1,25 +1,31 @@
-import { csv, parseCSV } from "./csv";
-import { billDays, clockText, lineTotal } from "./lib";
+import { csv, fileText, parseCSV } from "./csv";
+import { asksTimes, byHour, clockText } from "./lib";
 import { useState } from "react";
-import { date, total, left } from "./lib";
+import { date, fullDay, total, left } from "./lib";
 import {
   byCustomer,
   counted,
+  itemFigures,
   newAndRepeat,
+  paymentsOf,
   period,
   periods,
   spread,
 } from "./figures";
 import SalesTax from "./SalesTax";
+import Between from "./Between";
 import { TimeSettings, DeliverySettings, DepositSettings } from "./Operations";
 import { QuestionSettings } from "./Questions";
 import { LimitSettings } from "./Limit";
 import { heading, ownHeading, worded, words } from "./words";
-import { useWords } from "./useWords";
+import { useSign, useWords } from "./useWords";
 export function download(name, headers, rows) {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(
-    new Blob([csv([headers, ...rows])], { type: "text/csv;charset=utf-8" }),
+    // The mark in front tells Excel that names with accents are in UTF-8.
+    new Blob(["\ufeff" + csv([headers, ...rows])], {
+      type: "text/csv;charset=utf-8",
+    }),
   );
   a.download = name + ".csv";
   a.click();
@@ -47,7 +53,7 @@ export const actionsFor = worded((our) => ({
   "Create quote": "Create quote",
   "Tag order": "Tag order",
   "Tag customer": `Tag ${our.person}`,
-  "Finalize invoice": "Finalize invoice",
+  "Finalize invoice": "Finalize and email the invoice",
 }));
 // The reports there are, by the names the code uses.
 const reportsFor = worded((our) => ({
@@ -226,29 +232,36 @@ export function Reports({ d, money, table, exportCSV }) {
       counted(o) && (!start || o.start >= start) && (!end || o.start <= end),
   );
   // Money stays a number until it is shown, so a spreadsheet can add it up.
-  const cash = (cents) => ({ cents });
+  const cash = (cents) => ({ cents }),
+    // A spreadsheet can sort 2026-12-26, people read Dec 26, 2026.
+    on = (day, time) => ({ day, time: time || "" }),
+    shown = (v) =>
+      v?.cents != null
+        ? money(v.cents)
+        : v?.day
+          ? fullDay(v.day) + (v.time && " " + clockText(v.time))
+          : v,
+    written = (v) =>
+      v?.cents != null
+        ? v.cents / 100
+        : v?.day
+          ? [v.day, v.time].filter(Boolean).join(" ")
+          : v,
+    sum = (list, key) => cash(list.reduce((n, v) => n + key(v), 0)),
+    names = new Map(d.people.map((p) => [p.id, p.name]));
   let columns,
     rows,
+    all,
     note = "";
   if (type === "Equipment performance") {
     columns = [our.Things, "Orders", "Unit days", `${our.Booking} charges`];
+    const did = itemFigures(orders);
     rows = d.products.map((p) => {
-      let a = orders.flatMap((o) =>
-        o.lines
-          .filter((l) => l.id === p.id)
-          .map((l) => ({
-            ...l,
-            n: l.qty * billDays(o),
-            charge: lineTotal(l, o),
-          })),
-      );
-      return [
-        p.name,
-        a.length,
-        a.reduce((v, l) => v + l.n, 0),
-        cash(a.reduce((v, l) => v + l.charge, 0)),
-      ];
+      const v = did.get(p.id) || { orders: 0, days: 0, charged: 0 };
+      return [p.name, v.orders, v.days, cash(v.charged)];
     });
+    note =
+      "What was charged, after discounts and what else came off the price, without tax.";
   } else if (type === "Availability") {
     columns = [our.Things, "Stock", "Available", "Allocated"];
     rows = d.products.map((p) => {
@@ -263,7 +276,7 @@ export function Reports({ d, money, table, exportCSV }) {
       return [p.name, capacity, free, capacity - free];
     });
   } else if (type === "Customer performance") {
-    columns = [our.Person, "Orders", "Revenue", "Average", "Due"];
+    columns = [our.Person, "Orders", "Paid so far", "Average", "Due"];
     rows = byCustomer(d, start, end).map((v) => [
       v.name,
       v.orders,
@@ -272,7 +285,7 @@ export function Reports({ d, money, table, exportCSV }) {
       cash(v.due),
     ]);
   } else if (type === "New and repeat customers") {
-    columns = ["Booking", our.People, "Bookings", "Revenue", "Share"];
+    columns = ["Booking", our.People, "Bookings", "Paid so far", "Share"];
     const { all, ...v } = newAndRepeat(d, start, end),
       parts = [
         ["First booking", v.first],
@@ -294,22 +307,47 @@ export function Reports({ d, money, table, exportCSV }) {
     note =
       "Relay only knows bookings made in Relay. A regular from before counts as new once.";
   } else if (type === "Payments") {
-    columns = ["Date", "Order", "Method", "Amount"];
-    rows = d.orders.flatMap((o) =>
-      (o.payments || [])
-        .filter((p) => (!start || p.date >= start) && (!end || p.date <= end))
-        .map((p) => [p.date, o.id, p.method, cash(p.amount)]),
-    );
+    columns = ["Date", "Order", our.Person, "Method", "Amount"];
+    const list = d.orders
+      .flatMap((o) => paymentsOf(o).map((p) => ({ ...p, o })))
+      .filter((p) => (!start || p.date >= start) && (!end || p.date <= end))
+      .sort((a, b) => a.date.localeCompare(b.date) || a.o.id - b.o.id);
+    rows = list.map((p) => [
+      on(p.date),
+      p.o.id,
+      names.get(p.o.c),
+      p.method,
+      cash(p.amount),
+    ]);
+    all = ["All", "", "", "", sum(list, (p) => p.amount)];
   } else {
-    columns = ["Order", "Pickup", "Return", "Discount", "Total", "Due"];
+    columns = [
+      "Order",
+      our.Person,
+      "Pickup",
+      "Return",
+      "Discount",
+      "Total",
+      "Due",
+    ];
     rows = orders.map((o) => [
       o.id,
-      [o.start, o.fromTime].filter(Boolean).join(" "),
-      [o.end, o.toTime].filter(Boolean).join(" "),
+      names.get(o.c),
+      on(o.start, o.fromTime),
+      on(o.end, o.toTime),
       cash(o.discount || 0),
       cash(total(o)),
       cash(total(o) - o.paid),
     ]);
+    all = [
+      "All",
+      "",
+      "",
+      "",
+      sum(orders, (o) => o.discount || 0),
+      sum(orders, total),
+      sum(orders, (o) => total(o) - o.paid),
+    ];
   }
   const controls = (
     <>
@@ -340,26 +378,21 @@ export function Reports({ d, money, table, exportCSV }) {
           <option key={n}>{n}</option>
         ))}
       </select>
-      <input
-        aria-label="Report from"
-        type="date"
-        value={start}
-        onChange={(e) => {
+      <Between
+        {...{ start, end }}
+        from={(v) => {
           name("Dates");
           lend(false);
-          from(e.target.value);
+          from(v);
         }}
-      />
-      <input
-        aria-label="Report until"
-        type="date"
-        value={end}
-        onChange={(e) => {
+        until={(v) => {
           name("Dates");
           lend(false);
-          until(e.target.value);
+          until(v);
         }}
-      />
+      >
+        From
+      </Between>
     </>
   );
   const wrong = end &&
@@ -385,9 +418,7 @@ export function Reports({ d, money, table, exportCSV }) {
               download(
                 reportsFor(our)[type],
                 columns,
-                rows.map((r) =>
-                  r.map((v) => (v?.cents == null ? v : v.cents / 100)),
-                ),
+                rows.map((r) => r.map(written)),
               )
             }
           >
@@ -400,10 +431,11 @@ export function Reports({ d, money, table, exportCSV }) {
         <>
           {table(
             columns,
-            rows.map((r, i) => (
-              <tr key={i}>
+            // The sum of it all is on the page only: a spreadsheet would count it again.
+            [...rows, ...(all && rows.length ? [all] : [])].map((r, i) => (
+              <tr key={i} className={r === all ? "allRow" : ""}>
                 {r.map((v, j) => (
-                  <td key={j}>{v?.cents == null ? v : money(v.cents)}</td>
+                  <td key={j}>{r === all && !j ? <b>{v}</b> : shown(v)}</td>
                 ))}
               </tr>
             )),
@@ -415,7 +447,8 @@ export function Reports({ d, money, table, exportCSV }) {
   );
 }
 export function Options({ s, d, products }) {
-  const our = useWords();
+  const our = useWords(),
+    sign = useSign();
   const [unfolded, unfold] = useState(false),
     // Saving starts these sections again from what was saved. They stay open.
     [seen, see] = useState({}),
@@ -455,7 +488,10 @@ export function Options({ s, d, products }) {
             </label>
           ))}
         </div>
-        {check("away", "Away mode")}
+        <p>
+          Closed for a while, such as for a holiday? Fill in both dates, and
+          nobody can book from the first one until you reopen.
+        </p>
         <div className="two">
           <label>
             Closed from
@@ -468,23 +504,24 @@ export function Options({ s, d, products }) {
         </div>
         {check("manual", "Apply restrictions to staff orders")}
       </details>
-      <TimeSettings s={s} />
+      <TimeSettings
+        s={s}
+        hourly={products.find((p) => p.visible && byHour(p))}
+      />
       <details {...fold("limit")}>
         <summary>Jobs per day</summary>
-        <LimitSettings s={s} />
+        <LimitSettings s={s} asks={asksTimes({ settings: s, products })} />
       </details>
-      {/* New crews get their id when they are saved, so the form starts again from there.
-          Anything else that is saved meanwhile leaves what the owner typed here alone, and
-          the crews stay in sight (unfolded). */}
-      <DeliverySettings
-        key={JSON.stringify([s.crews, s.start, s.miles, s.areas])}
-        {...{ s, d, unfolded, unfold }}
-      />
+      <DeliverySettings {...{ s, d, unfolded, unfold }} />
       <details>
         <summary>Pricing and security deposits</summary>
         <label>
           Default deposit
-          <select name="policy" defaultValue={s.policy}>
+          <select
+            name="policy"
+            defaultValue={s.policy}
+            data-saved={s.policy || "Product deposits"}
+          >
             {[
               "Product deposits",
               "No deposit",
@@ -496,7 +533,7 @@ export function Options({ s, d, products }) {
           </select>
         </label>
         <label>
-          Amount ($ or %)
+          Amount ({sign} or %)
           <input
             name="amount"
             min="0"
@@ -531,7 +568,11 @@ export function Options({ s, d, products }) {
         </label>
         <label>
           Sort products
-          <select name="sort" defaultValue={s.sort}>
+          <select
+            name="sort"
+            defaultValue={s.sort}
+            data-saved={s.sort || "Default"}
+          >
             {[
               "Default",
               "Name",
@@ -550,7 +591,11 @@ export function Options({ s, d, products }) {
         {check("requirePhone", "Require a phone number")}
         <label>
           Quote requests
-          <select name="quotes" defaultValue={s.quotes || "Off"}>
+          <select
+            name="quotes"
+            defaultValue={s.quotes || "Off"}
+            data-saved={s.quotes || "Off"}
+          >
             <option value="Off">Off</option>
             <option value="Beside">Book or ask for a quote</option>
             <option value="Instead">Only ask for a quote</option>
@@ -573,8 +618,11 @@ export function Options({ s, d, products }) {
   );
 }
 
-export function CsvImport({ inventory, send, busy, warning, error }) {
-  const [rows, setRows] = useState([]);
+export function CsvImport({ inventory, send, busy, warning }) {
+  const sign = useSign();
+  // The file that was chosen: its name and its rows, or what is wrong with it.
+  const [file, take] = useState({ rows: [] }),
+    { rows } = file;
   const headers = inventory
     ? ["Name", "Category", "Stock", "Rate", "Barcode"]
     : ["Name", "Email", "Phone", "Tags"];
@@ -583,7 +631,7 @@ export function CsvImport({ inventory, send, busy, warning, error }) {
       <p>
         Add up to 500 new records. Existing entries stay unchanged.{" "}
         {inventory &&
-          "Use daily rates in dollars. Imported products start hidden from the store."}
+          `Use daily rates in ${sign}. Imported products start hidden from the store.`}
       </p>
       <button onClick={() => download("template", headers, [])}>
         Download template
@@ -593,24 +641,40 @@ export function CsvImport({ inventory, send, busy, warning, error }) {
         <input
           type="file"
           accept=".csv,text/csv"
+          // Emptied first, or the corrected file under the same name would be no change.
+          onClick={(e) => (e.target.value = "")}
           onChange={async (e) => {
-            const file = e.target.files[0];
-            setRows([]);
-            error("");
-            if (!file) return;
+            const chosen = e.target.files[0];
+            take({ rows: [] });
+            if (!chosen) return;
+            const { name } = chosen;
             try {
-              if (file.size > 500000)
+              if (chosen.size > 500000)
                 throw Error("Maximum file size is 500 KB.");
-              setRows(parseCSV(await file.text(), headers));
+              const { text, guess } = fileText(await chosen.arrayBuffer());
+              take({ name, guess, rows: parseCSV(text, headers) });
             } catch (err) {
-              error(err.message);
+              take({ name, problem: err.message, rows: [] });
             }
           }}
         />
       </label>
+      {file.problem && (
+        <p role="alert">
+          {file.name}: {file.problem}
+        </p>
+      )}
+      {file.guess && (
+        <p role="status" className="payNote warnNote">
+          Check the accents in the names below. If any are wrong, save the list
+          as “CSV UTF-8” and choose it again.
+        </p>
+      )}
       {rows.length > 0 && (
         <>
-          <h3>{rows.length} records</h3>
+          <h3>
+            {rows.length} record{rows.length > 1 ? "s" : ""} in {file.name}
+          </h3>
           <div style={{ maxHeight: 260, overflow: "auto" }}>
             <table>
               <thead>
@@ -644,7 +708,8 @@ export function CsvImport({ inventory, send, busy, warning, error }) {
         onClick={() =>
           send(
             { op: "import", kind: inventory ? "product" : "customer", rows },
-            rows.length + " records imported",
+            rows.length +
+              (rows.length > 1 ? " records imported" : " record imported"),
           )
         }
       >
