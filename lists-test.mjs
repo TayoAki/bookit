@@ -476,10 +476,18 @@ for (const [say, sql, seen] of [
       (await hand.query("select lists from spaces where id=$1", [id])).rows[0]
         .lists,
     was = await lists();
-  await hand.query("begin");
-  await hand.query("truncate r_holds");
-  assert.notEqual(await lists(), was, "emptying a table is a change too");
-  await hand.query("rollback");
+  for (const [say, sql] of [
+    ["emptying a table", "truncate r_holds"],
+    [
+      "a document without any list",
+      `update spaces set data='{"settings":{}}' where id='${id}'`,
+    ],
+  ]) {
+    await hand.query("begin");
+    await hand.query(sql);
+    assert.notEqual(await lists(), was, say + " is a change too");
+    await hand.query("rollback");
+  }
 }
 // The trigger of an earlier version would take a few of the orders for all there are.
 await hand.query("begin");
@@ -552,6 +560,25 @@ for (const [times, few] of [
   ).rows[0].now;
   assert.equal(!!now.ids, few);
   assert.deepEqual(renew(was, now), reading(id), times + " changes behind");
+}
+
+// Behind by 300 changes of 1,000 rows each, as whoever takes a customer away moves all those
+// after it. Going through every one of them would take longer than reading the store.
+{
+  const behind = randomUUID();
+  await hand.query("begin");
+  await hand.query(
+    `insert into core_changes(space,was,lists,ids)
+     select $1,coalesce(lag(v) over (order by n),$2),v,(select jsonb_build_object('orders',jsonb_agg(i::text)) from generate_series(1,1000) i)
+     from (select n,case n when 300 then $3 else gen_random_uuid() end as v from generate_series(1,300) n) c`,
+    [id, behind, reading(id).lists],
+  );
+  await hand.query("set local statement_timeout='5s'");
+  const { now } = (
+    await hand.query("select core_read($1,$2) as now", [id, behind])
+  ).rows[0];
+  assert.deepEqual(renew({ lists: behind, rows: {} }, now), reading(id));
+  await hand.query("rollback");
 }
 
 // The row of a store as a backup had it, beside what was logged since then.

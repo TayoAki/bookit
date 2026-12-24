@@ -13,7 +13,7 @@ CREATE OR REPLACE FUNCTION core_stamp() RETURNS trigger LANGUAGE plpgsql SET sea
  new.stamp:=gen_random_uuid();
  -- By hand: which lists there are, or the row as a backup had it. An older value of `lists` does
  -- not come back with it, as the lists themselves may be other ones by now.
- IF tg_op='INSERT' OR new.lists<>old.lists OR new.data->'__keys'<>old.data->'__keys' THEN new.lists:=gen_random_uuid(); END IF;
+ IF tg_op='INSERT' OR new.lists<>old.lists OR NOT new.data?'__change' AND new.data->'__keys' IS DISTINCT FROM old.data->'__keys' THEN new.lists:=gen_random_uuid(); END IF;
  RETURN new; END $$;
 CREATE OR REPLACE TRIGGER core_stamp BEFORE INSERT OR UPDATE ON spaces FOR EACH ROW EXECUTE FUNCTION core_stamp();
 -- Which rows were changed from one value of `lists` to the next, for a server whose reading is
@@ -115,18 +115,23 @@ CREATE OR REPLACE FUNCTION core_rows(s uuid,k text,ids jsonb) RETURNS json LANGU
 -- are now: nothing, the rows that were changed since then (`ids` also has those that are gone),
 -- or all of them.
 CREATE OR REPLACE FUNCTION core_read(s uuid,have uuid) RETURNS json LANGUAGE plpgsql STABLE SET search_path=pg_catalog,public AS $$
- DECLARE now uuid; keys text[]; since jsonb:='{}'; step uuid:=have; few jsonb; steps int:=0;
+ DECLARE now uuid; keys text[]; since jsonb; step uuid:=have; few jsonb; each jsonb[]:='{}'; steps int:=0; many int:=0;
  BEGIN
  SELECT lists,array(select jsonb_array_elements_text(data->'__keys')) INTO now,keys FROM spaces WHERE id=s;
  IF have=now THEN RETURN json_build_object('lists',now); END IF;
  -- From one change to the next, each found by its key. Joined, all changes of the day would be read.
- WHILE step<>now AND steps<500 LOOP
+ -- One can have the numbers of thousands of rows, as those after a row that is gone move up. After
+ -- many of them all of the store is read sooner.
+ WHILE step<>now AND steps<500 AND many<20000 LOOP
   SELECT c.lists,c.ids INTO step,few FROM core_changes c WHERE c.space=s AND c.was=step;
-  since:=since||coalesce((SELECT jsonb_object_agg(k,coalesce(since->k,'[]')||v) FROM jsonb_each(few) e(k,v)),'{}');
+  each:=array_append(each,few);
   steps:=steps+1;
+  many:=many+(SELECT coalesce(sum(jsonb_array_length(v)),0) FROM jsonb_each(few) e(k,v));
  END LOOP;
- IF step=now AND since<>'{}' THEN
-  SELECT jsonb_object_agg(k,(SELECT jsonb_agg(DISTINCT i) FROM jsonb_array_elements(v) i)) INTO since FROM jsonb_each(since) e(k,v);
+ IF step=now THEN
+  SELECT jsonb_object_agg(k,v) INTO since FROM (SELECT k,jsonb_agg(DISTINCT i) AS v FROM unnest(each) c,jsonb_each(c) e(k,v),jsonb_array_elements(e.v) i GROUP BY k) l;
+ END IF;
+ IF since IS NOT NULL THEN
   RETURN json_build_object('lists',now,'ids',since,'rows',(SELECT json_object_agg(k,core_rows(s,k,v)) FROM jsonb_each(since) e(k,v)));
  END IF;
  RETURN json_build_object('lists',now,'rows',(SELECT json_object_agg(k,coalesce(l.rows,'[]')) FROM unnest(ARRAY['orders','people','products','kits','rules','tasks','blocks','groups','coupons','rulesets','documents','templates','holds']) k
