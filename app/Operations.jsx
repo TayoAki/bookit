@@ -491,8 +491,9 @@ export function DepositSettings({ s }) {
         />
       </label>
       <small>
-        When you cancel a paid booking, you choose to refund it, keep the
-        payment, or turn it into a rain check for another date.
+        When you cancel a paid booking, you choose to keep the payment or to
+        turn it into a rain check for another date. To give money back, refund
+        it on the order first.
       </small>
     </details>
   );

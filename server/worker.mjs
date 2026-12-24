@@ -6,7 +6,7 @@ import { askAgain } from "./cards.mjs";
 import { STRANGE } from "./hooks.mjs";
 import { sweepAgreements } from "./agreements.mjs";
 import { announce } from "./announcements.mjs";
-import { fresh, remind, stale } from "./emails.mjs";
+import { MISSED, fresh, remind, stale } from "./emails.mjs";
 import { tellStanding } from "./standing.mjs";
 import { contact } from "./contacts.mjs";
 import { lacks, mailStuck, missing, OUTDATED, saySettings } from "./checks.mjs";
@@ -290,26 +290,25 @@ async function sendEmails() {
           o = m.kind && m.booking && (await orderOf(c, m.space, m.booking));
         // Asked again now: things may have changed since it was queued.
         const stop = known?.bounced
-          ? "Email to this address bounces."
-          : m.offer && (!known || known.unsubscribed)
-            ? "They unsubscribed."
-            : m.offer && m.paused
-              ? "Offers are paused for this store."
-              : emailKinds[m.kind]?.joined && !known.consent
-                ? "They have not signed up for offers."
-                : // It was on its way when someone pressed Stop, and came back.
-                  m.stopped
-                  ? "The announcement was stopped."
-                  : // Resend knows an email it already took for a day.
-                    m.offer && before && Date.now() - before.at > 23 * 3600000
-                    ? "It may have arrived the first time, so Relay did not send it again."
-                    : m.kind && m.booking
-                      ? stale(m, w, o)
-                      : "";
-        if (stop) {
+            ? "Email to this address bounces."
+            : m.offer && (!known || known.unsubscribed)
+              ? "They unsubscribed."
+              : m.offer && m.paused
+                ? "Offers are paused for this store."
+                : emailKinds[m.kind]?.joined && !known.consent
+                  ? "They have not signed up for offers."
+                  : // It was on its way when someone pressed Stop, and came back.
+                    m.stopped
+                    ? "The announcement was stopped."
+                    : // Resend knows an email it already took for a day.
+                      m.offer && before && Date.now() - before.at > 23 * 3600000
+                      ? "It may have arrived the first time, so Relay did not send it again."
+                      : "",
+          old = !stop && m.kind && m.booking ? stale(m, w, o) : "";
+        if (stop || old) {
           await c.query(
-            `update jobs set state='blocked',detail=$2,body=${unlinked},html=null where id=$1`,
-            [m.id, stop],
+            `update jobs set state=$3,detail=$2,body=${unlinked},html=null where id=$1`,
+            [m.id, stop || old, stop || old === MISSED ? "blocked" : "dropped"],
           );
           return true;
         }

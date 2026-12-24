@@ -79,7 +79,7 @@ export async function offerGate(c, w, emails, at = Date.now()) {
       (
         await rows(
           `select distinct lower(recipient) as email from jobs where space=$1 and offer and kind not in ('welcome','cart')
-             and created>$2::timestamptz-interval '7 days' and state not in ('blocked','failed')`,
+             and created>$2::timestamptz-interval '7 days' and state not in ('blocked','failed','dropped')`,
           new Date(at),
         )
       ).map((v) => v.email),
@@ -325,6 +325,8 @@ const reminders = [
   "review",
   "rain",
 ];
+// The one reason below that leaves somebody without an email they should have had.
+export const MISSED = "It could not go out on its day.";
 // Why an email that waited is not true any more, or "". A reminder is true as long as it would
 // be written again. News of what happened, such as a payment, stays news. `m.newer` says that
 // another one of its kind was written about the booking since.
@@ -385,7 +387,7 @@ export function stale(m, w, o) {
   )
     return "";
   return own && clock(w, +m.created).today !== now.today
-    ? "It could not go out on its day."
+    ? MISSED
     : "The booking changed first.";
 }
 // Its text and page with the total and what is left to pay as of now.
@@ -586,7 +588,7 @@ const sentTo = async (c, w, kind, time, emails) =>
     (
       await c.query(
         `select distinct lower(recipient) as email from jobs where space=$1 and kind=$2 and lower(recipient)=any($3::text[])
-           and created>now()-$4::interval and state not in ('blocked','failed')`,
+           and created>now()-$4::interval and state not in ('blocked','failed','dropped')`,
         [w.id, kind, emails.map(address), time],
       )
     ).rows.map((v) => v.email),

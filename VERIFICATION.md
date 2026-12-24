@@ -29,7 +29,7 @@ Every suite ran on one production build under RELAY_RUNTIME=1 with PostgreSQL 16
 | Suite            | Result                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | verify.sh        | Passed: 1,042 lines of PASS. 101 setup, delivery and cancellation checks, 54 for items and returns, 85 for hand-over, return, charges and shortages, 178 for photos and files, 135 for crews, route and distance, 94 for customer value and sales tax, 18 for working at the desk, 196 for checkout, 40 for the store's own words, 57 for all of it together, 50 for the shared groundwork, 34 for contracts, and the suites without a count. |
-| payments-qa.sh   | Passed: 538 checks. 154 payment, 28 email delivery, 135 customer email and 221 news checks.                                                                                                                                                                                                                                                                                                                                                   |
+| payments-qa.sh   | Passed: 539 checks. 154 payment, 28 email delivery, 136 customer email and 221 news checks.                                                                                                                                                                                                                                                                                                                                                   |
 | agreement-qa.sh  | Passed: 232 checks. 119 with a real SignuDoc, and 113 of what staff and customers find in the pages, in Chromium.                                                                                                                                                                                                                                                                                                                             |
 | domains-qa.sh    | Passed: 138 checks. 124, and 14 with Caddy in front of Relay's own address too.                                                                                                                                                                                                                                                                                                                                                               |
 | files-qa.sh      | Passed: 45 checks, in 33 lines of PASS.                                                                                                                                                                                                                                                                                                                                                                                                       |
@@ -67,7 +67,7 @@ Rules that run without a server:
 
 ## Payments and email
 
-bash payments-qa.sh runs four suites. The 135 customer email checks and the 221 news checks are described under Emails to customers.
+bash payments-qa.sh runs four suites. The 136 customer email checks and the 221 news checks are described under Emails to customers.
 
 payments-test.py, 154 checks, drives /pay, /hooks, /business and /plans-hook against Stripe's official stripe-mock, which rejects any request that does not match Stripe's API for the version the Stripe library pins. stripe-proxy.py supplies the documented states stripe-mock cannot hold, such as a completed Checkout Session, a lapsed hold or a refusal to cancel one. Webhook events wrap stripe-mock's sample objects and are signed as Stripe documents. The suite covers:
 
@@ -102,7 +102,7 @@ These suites do not show that real Stripe or Resend accept the account setup, th
 
 ## Emails to customers
 
-emails-test.py runs the real server and worker against the Resend stand-in, which also signs the delivery reports as Resend documents. It passed 135 checks:
+emails-test.py runs the real server and worker against the Resend stand-in, which also signs the delivery reports as Resend documents. It passed 136 checks:
 
 - The store's name as sender and its address for replies, wording with booking details, the plain and HTML text, tests and previews
 - Every reminder once, inside the store's hours and time zone, and none for bookings it no longer fits

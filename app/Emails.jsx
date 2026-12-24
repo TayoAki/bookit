@@ -66,6 +66,8 @@ function standing(m) {
     bounced: ["Did not arrive", "bad", m.detail],
     failed: ["Did not arrive", "bad", m.detail],
     blocked: ["Not sent", "bad", m.detail],
+    // What it said was not true any more, or there was newer news.
+    dropped: ["Not needed", "", m.detail],
     complained: ["Marked as spam", "bad", m.detail],
   }[m.state];
 }
