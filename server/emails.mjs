@@ -392,16 +392,24 @@ export function stale(m, w, o) {
 }
 // Its text and page with the total and what is left to pay as of now.
 export function fresh(m, w, o) {
+  // Of a refund that may be a gift only the store says anything, so that line goes.
   const left = (whole) =>
-      (o.status !== "Canceled" && owed(w, o, whole)) ||
-      "Nothing is left to pay.",
+      o.status === "Canceled" || total(o) <= o.paid
+        ? "Nothing is left to pay."
+        : owed(w, o, whole),
+    line = (said, before = "", after = "") =>
+      said ? before + said + after : before && after,
     [first] = dueLine(w, o).split(". "),
     now = (v) =>
       v
-        ?.replace(/Left to pay: [A-Z]{3} \d+\.\d\d/g, () => left(true))
+        ?.replace(
+          /(<br>|\n)?Left to pay: [A-Z]{3} \d+\.\d\d(<br>|\n)?/g,
+          (_, ...near) => line(left(true), ...near),
+        )
         .replace(
-          /Booking deposit due now: [A-Z]{3} \d+\.\d\d of [^\n<]*/g,
-          (was) => (was.startsWith(first + ". ") ? was : left()),
+          /(<br>|\n)?(Booking deposit due now: [A-Z]{3} \d+\.\d\d of [^\n<]*)(<br>|\n)?/g,
+          (all, before, was, after) =>
+            was.startsWith(first + ". ") ? all : line(left(), before, after),
         )
         .replace(/Balance due: [A-Z]{3} \d+\.\d\d( \([^)<]*\))?/g, (was) =>
           m.kind === "balance" ? dueLine(w, o, true) : was,

@@ -161,7 +161,15 @@ export function priceOrder(d, r, email, publicOrder, was, saved = was) {
     c = d.people.find((c) => c.id === r.c),
     same = was?.c === r.c ? was : null;
   r.off = same?.off ?? c?.discount ?? 0;
-  if (saved) keepTime(saved, r);
+  if (saved) {
+    const rest = withoutGone(saved, r);
+    if (rest !== saved) {
+      const { adjust, spared, payments } = rest;
+      Object.assign(r, { adjust, spared, payments });
+      saved = rest;
+    }
+    keepTime(saved, r);
+  }
   // The coupon stays as the order got it. On a booking it is not used again either, and it is
   // the store that changes the booking. On a draft it still has to be good today.
   const now = r.code ? d.coupons.find((v) => v.name === r.code) : undefined,
@@ -899,6 +907,19 @@ export function withoutCharge(o, i) {
   const r = { ...o, extras: o.extras.filter((_, k) => k !== i) };
   settle(o, r, waived(o) - (o.extras[i].had || 0));
   return r;
+}
+// The order without the later charges that `r` does not have any more, or not as they were: in
+// the form they go the way they do with the button.
+function withoutGone(o, r) {
+  const rest = [...(r.extras || [])],
+    same = (v, l) =>
+      ["after", "had", "name", "qty", "amount"].every((k) => v[k] === l[k]);
+  for (const l of (o.extras || []).filter((l) => l.after)) {
+    const i = rest.findIndex((v) => same(v, l));
+    if (i < 0) o = withoutCharge(o, o.extras.indexOf(l));
+    else rest.splice(i, 1);
+  }
+  return o;
 }
 // The order `o` changes to `r`, and its price may come down by that. What went back to the
 // customer before for good (waived in lib.js) can have been for just this, because nothing

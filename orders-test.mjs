@@ -7,7 +7,15 @@
 //   node orders-test.mjs                the same stores each time, in a few seconds
 //   LIVES=500 SEED=1000 node orders-test.mjs   more of them, and others
 import assert from "node:assert/strict";
-import { asks, date, firstDue, tax, terms, total } from "./app/lib.js";
+import {
+  asks,
+  date,
+  firstDue,
+  givenBack,
+  tax,
+  terms,
+  total,
+} from "./app/lib.js";
 import { compare, deliver, dice } from "./books-life.mjs";
 import { after, moment, tries } from "./orders/rules.mjs";
 import { begin, form, offered, steps } from "./orders/steps.mjs";
@@ -22,6 +30,7 @@ import {
   visitor,
 } from "./orders/store.mjs";
 import * as stripe from "./orders/stripe.mjs";
+import { fresh } from "./server/emails.mjs";
 
 const LIVES = Number(process.env.LIVES) || 40,
   SEED = Number(process.env.SEED) || 1,
@@ -415,6 +424,59 @@ for (const lower of [
   );
   assert.match(letter(), /Left to pay: USD 44\.00/);
 }
+// After a charge it is part of what is asked for, and the store can still let go of just that.
+shop();
+await out();
+await pay(22000);
+await repay(10000);
+await charge(2000);
+assert.deepEqual([...sums(), givenBack(order())], [24200, 12000, 12200, 10000]);
+await does({ op: "waive" });
+assert.deepEqual(
+  [...sums(), asks(order()), open()],
+  [14200, 12000, 2200, true, 2200],
+);
+// Where the store has to decide about a refund, an email that waited says nothing of it.
+shop();
+await out();
+await charge(5000);
+await pay(27500);
+await repay(10000);
+const waited = {
+  kind: "charge",
+  body: "Total now: USD 275.00\nLeft to pay: USD 275.00\n\nThank you",
+  html: "<p>Total now: USD 275.00<br>Left to pay: USD 275.00</p>",
+};
+assert.deepEqual(fresh(waited, { data: data(), prefs: {} }, order()), {
+  body: "Total now: USD 275.00\n\nThank you",
+  html: "<p>Total now: USD 275.00</p>",
+});
+await pay(10000);
+assert.match(
+  fresh(waited, { data: data(), prefs: {} }, order()).body,
+  /275\.00\nNothing is left to pay\.\n\nThank/,
+);
+// A later charge that was paid is not taken off in the form either, before its money is back,
+// and then it is the one that goes, not what came off the price before it.
+shop();
+await out();
+await pay(22000);
+await repay(5500, false);
+await charge(3000);
+await pay(3300);
+assert.deepEqual(sums(), [19800, 19800, 0]);
+await to("Reserved");
+const without = (extras) => staff({ id: 1, ...form(order(), { extras }) });
+for (const extras of [[], [{ ...order().extras[0], amount: 1000 }]]) {
+  const { status, error } = await without(extras);
+  assert.equal(status, 400);
+  assert.match(error, /\$198 is paid\. Refund/);
+}
+await save();
+assert.deepEqual(sums(), [19800, 19800, 0]);
+await repay(3300, true);
+worked(await without([]));
+assert.deepEqual(sums(), [16500, 16500, 0]);
 // What came off the rental stays off it when a piece is missed after that: no more tax.
 shop();
 await out();

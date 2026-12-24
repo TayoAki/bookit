@@ -4704,13 +4704,15 @@ export default function App({ shop: own }) {
               .join(" · ")}
           </small>
         ))}
-        {openBalance(x) > 0 && !asks(x) && (
+        {openBalance(x) > 0 && givenBack(x) > 0 && (
           <small className="screenOnly">
-            You refunded {money(givenBack(x))}, so that much is open again.
-            Relay does not remind the {our.person} of it.
+            You refunded {money(givenBack(x))}, so that much is open again.{" "}
+            {asks(x)
+              ? "It is part of what is left to pay."
+              : `Relay does not remind the ${our.person} of it.`}
           </small>
         )}
-        {openBalance(x) > 0 && !asks(x) && may("waive") && (
+        {openBalance(x) > 0 && givenBack(x) > 0 && may("waive") && (
           <button
             className="screenOnly"
             disabled={busy}
@@ -4720,7 +4722,7 @@ export default function App({ shop: own }) {
               )
             }
           >
-            They do not owe that any more
+            They do not owe {asks(x) ? money(givenBack(x)) : "that"} any more
           </button>
         )}
         {/* Before that, Edit order changes the price. */}

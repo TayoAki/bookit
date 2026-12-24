@@ -46,6 +46,11 @@ orders = {"open": booked(ann, 8, delivery=True, address="12 Oak St, Tampa", zip=
 for k in ("out", "later"):
     r = a.post(url + "/api", json=dict(op="status", workspace=space, rev=get(a, "/api")["rev"], id=orders[k], status="Out"))
     assert r.ok, r.text
+# Half of what was paid went back, nobody said whether it is owed again, and then came a charge.
+orders["given"] = booked(ann, 0)
+for change in (dict(op="payment", amount=2000, method="Cash"), dict(op="status", status="Out"), dict(op="payment", amount=1000, method="Cash", refund=True), dict(op="charge", name="Fuel", amount=500)):
+    r = a.post(url + "/api", json=dict(change, workspace=space, rev=get(a, "/api")["rev"], id=orders["given"]))
+    assert r.ok, (change, r.text)
 # A crew brings one of four back, finds one broken, and leaves two there.
 crew_mail, crew = "crew-" + prefix + "@example.com", new()
 post(a, "invite", email=crew_mail, space=space, role="Crew")
@@ -116,6 +121,10 @@ check("and it can be taken back", v.get("back") == "Reserved", why("missed"))
 v = see("later")
 check("a charge says what the total becomes, and can be taken back on the order", "The total goes from $20 to $35. $35 is then left" in v.get("sum", "") and v["line"] == 1, why("later"))
 check("another end offers the new price and the old one", v.get("end") and "$55 for the new time" in v["prices"][0] and "$35, as it is now" in v["prices"][1], why("later"))
+v = see("given")
+check("after a refund nobody said a word about and a charge, the store can still let go of the refund, and just that",
+      "You refunded $10, so that much is open again. It is part of what is left to pay." in v.get("told", "") and v["left"] == [1500, 500] and v["gone"] == 0, why("given"))
+v = see("later")
 check("more cash than they owe: what to give back, and only what they owe is recorded",
       "$45 more than they owe. Give $45 back, and record $55" in v.get("change", "") and v["paid"] == 5500 and v["method"] == "Check", why("later"))
 v = see("partly")

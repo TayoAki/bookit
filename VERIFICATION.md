@@ -24,27 +24,29 @@ All account interactions ran on isolated loopback fixtures. No real emails were 
 
 ## Automated regression
 
-Every suite ran on one production build under RELAY_RUNTIME=1 with PostgreSQL 16 and Node 22, in one sandbox, one after another, on December 23 and 24, 2026 (UTC). Stripe (stripe-mock, and a stand-in of its own in outage-qa.sh), Google's check against robots, Resend, DNS, Twilio, QuickBooks, S3 and the certificate authority were stand-ins on this computer. SignuDoc, Caddy and Umami 3.5.1 were real. No account at any of these companies was used.
+Every suite ran on one production build under RELAY_RUNTIME=1 with PostgreSQL 16 and Node 22, in one sandbox, one after another, on December 24, 2026 (UTC). Stripe (stripe-mock, and a stand-in of its own in outage-qa.sh), Google's check against robots, Resend, DNS, Twilio, QuickBooks, S3 and the certificate authority were stand-ins on this computer. SignuDoc, Caddy and Umami 3.5.1 were real. No account at any of these companies was used.
 
 | Suite            | Result                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| verify.sh        | Passed: 1,042 lines of PASS. 101 setup, delivery and cancellation checks, 54 for items and returns, 85 for hand-over, return, charges and shortages, 178 for photos and files, 135 for crews, route and distance, 94 for customer value and sales tax, 18 for working at the desk, 196 for checkout, 40 for the store's own words, 57 for all of it together, 50 for the shared groundwork, 34 for contracts, and the suites without a count. |
+| verify.sh        | Passed: 1,047 lines of PASS. 101 setup, delivery and cancellation checks, 54 for items and returns, 90 for hand-over, return, charges and shortages, 178 for photos and files, 135 for crews, route and distance, 94 for customer value and sales tax, 18 for working at the desk, 196 for checkout, 40 for the store's own words, 57 for all of it together, 50 for the shared groundwork, 34 for contracts, and the suites without a count. |
 | payments-qa.sh   | Passed: 539 checks. 154 payment, 28 email delivery, 136 customer email and 221 news checks.                                                                                                                                                                                                                                                                                                                                                   |
-| agreement-qa.sh  | Passed: 232 checks. 119 with a real SignuDoc, and 113 of what staff and customers find in the pages, in Chromium.                                                                                                                                                                                                                                                                                                                             |
+| agreement-qa.sh  | Passed: 233 checks. 119 with a real SignuDoc, and 114 of what staff and customers find in the pages, in Chromium.                                                                                                                                                                                                                                                                                                                             |
 | domains-qa.sh    | Passed: 138 checks. 124, and 14 with Caddy in front of Relay's own address too.                                                                                                                                                                                                                                                                                                                                                               |
 | files-qa.sh      | Passed: 45 checks, in 33 lines of PASS.                                                                                                                                                                                                                                                                                                                                                                                                       |
 | texts-qa.sh      | Passed: 239 checks.                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| quickbooks-qa.sh | Passed: 222 checks, and the crash test with 120 stores.                                                                                                                                                                                                                                                                                                                                                                                       |
+| quickbooks-qa.sh | Passed: 223 checks, and the crash test with 120 stores.                                                                                                                                                                                                                                                                                                                                                                                       |
 | outage-qa.sh     | Passed: 63 checks, in about four minutes. The stand-ins for Stripe, Google, Resend and the bucket for backups answer late, lose answers or refuse, and PostgreSQL ends its connections.                                                                                                                                                                                                                                                       |
 | visitors-qa.sh   | Passed: 133 checks. 68 against the stand-in and 65 against Umami 3.5.1.                                                                                                                                                                                                                                                                                                                                                                       |
 
-These are the numbers of the last run of each suite. Every script ended with exit code 0 and no failed check. Three earlier runs had failed because of the tests, and only tests were changed after them:
+These are the numbers of the last run of each suite. Every script ended with exit code 0 and no failed check. Earlier runs had failed because of the tests or the test database, and nothing in the app was changed for them:
 
-- verify.sh stopped in shared-test.mjs, whose made-up store had no plan.
-- agreement-qa.sh failed in the page checks, because one went to the next page before a closed dialog was done.
+- agreement-qa.sh failed in the page checks, because one loaded the store again before the cart was open. It waits now.
+- agreement-qa.sh failed at three more page checks, which describe an order whose price stayed. They were changed on purpose, see [What an order costs after it is booked](#what-an-order-costs-after-it-is-booked).
+- verify.sh stopped in life-test.py, where a new check had a wrong figure of its own.
+- visitors-qa.sh failed at the check that a slow Umami does not hold up the worker: 13.1 and 13.2 seconds with a limit of 13. The test database held 278 stores from earlier runs. On a new database it passes, and the test is as it was.
 - verify.sh stopped in money-test.py between 7 PM and midnight in New York. The test had only as many chairs as it books on a day, and one more booking falls on that day at that hour. The code from before failed there in the same way.
 
-The last runs of verify.sh and agreement-qa.sh were at that hour, those of the other seven suites before it. The timings, the longer runs and the browser runs under each part below were made on that part before the parts were combined.
+The last series ran after midnight in New York. One before it, without the last two fixes, ran between 10:52 and 11:37 PM there and passed too. The timings, the longer runs and the browser runs under each part below were made on that part before the parts were combined.
 
 verify.sh covers enrollment expiry, single-use recovery, credential rollback, changed session identifiers, invalidated peer sessions, role checks, private support tickets, invalid origins, frame restrictions, expired plans, pending invitations, product ceilings, trial restoration, private storefront access, billing provider callbacks and duplicate delivery. The scoped role is refused the rows of other stores in 31 tables, seven internal tables entirely, and the secret of a connection. The script also runs 18 pricing assertions and a rollback-only read/write comparison across every workspace in the test database, with a new order, task and document that must leave the rows of the others alone.
 
@@ -53,6 +55,7 @@ Rules that run without a server:
 - checks-test.mjs, with the test database: settings that cannot be right, the name taken out of RELAY_DOMAIN_TARGET, the codes for a missing and for another RELAY_MFA_KEY, the line in the log about another address, what pg_dump is told for each way to write DATABASE_URL, and that every table and column in the SQL files is in the database.
 - operations-rules-test.mjs: when equipment is free, that a late rental keeps it for today and tomorrow, delivery and deposits, how much of a deposit is offered for missing pieces that are partly paid, what each role may do, and the money rules every page shares. The lines of a bill add up to its total, money the store gave back is asked for by nobody but the store, what is due first, and a rain check is never worth a security deposit the store kept.
 - life-rules-test.mjs and desk-rules-test.mjs: see [Two walks through real businesses](#two-walks-through-real-businesses).
+- orders-test.mjs with the folder orders: see [What an order costs after it is booked](#what-an-order-costs-after-it-is-booked).
 - names-test.mjs, in verify.sh, reads every file of the app and fails when a name is used that nothing defines. A build does not find that, and one such name once broke the order form for whoever pressed "+ Charge".
 - words-test.mjs and wording-test.mjs: see [The store's own words](#the-stores-own-words).
 - figures-test.mjs: what each item was charged after discounts, and 6,000 made-up orders (60,000 with ORDERS=60000) with discounts, items without tax, part payments, refunds, failed refunds, kept deposits, missing pieces and cancellations. The parts equal the total and the money paid to the cent on each, and the lines, groups and rows of the sales tax report equal the orders, by rental date and by payment date. Worked examples cover a period that stays as filed when a booking is canceled later, three guest records with one email, a rain check that counts once, money for a booking that is not confirmed yet, periods across years and leap days, three-decimal rates and reading CSV files.
@@ -292,7 +295,7 @@ In Chromium at 1360, 390 and 320 pixels: a customer who comes by a link with a s
 
 No real Intuit account was used. quickbooks-fixture.mjs is a stand-in written after Intuit's documentation: sign-in, access keys that end, refresh keys that change with each use, request ids that are remembered, unique names, balances, closed books, sales tax on, off and worked out otherwise, and refusals with Intuit's error numbers. It keeps a list of everything a correct app never does, such as a payment above the open balance or a second use of a code. That list has to be empty at the end.
 
-quickbooks-qa.sh passed 222 checks through the running app (quickbooks-test.py). They cover connecting and every way it can fail, roles, plans, the questions, each kind of booking, changes by hand, removed invoices, customers and products, invoices moved to another customer there, customers made one, addresses QuickBooks refuses, sales tax switched off and on, another currency, closed books, every silence of QuickBooks at every write, throttling, ended access, two presses at once, pausing, disconnecting and connecting again, a second business, a store with its own words, whose product is "Events (Relay)" and stays that after another change, deletion, emails to the owners, and that no key, company number or request is in a reply, a log or the audit list.
+quickbooks-qa.sh passed 223 checks through the running app (quickbooks-test.py). They cover connecting and every way it can fail, roles, plans, the questions, each kind of booking, changes by hand, removed invoices, customers and products, invoices moved to another customer there, customers made one, addresses QuickBooks refuses, sales tax switched off and on, another currency, closed books, every silence of QuickBooks at every write, throttling, ended access, two presses at once, pausing, disconnecting and connecting again, a second business, a store with its own words, whose product is "Events (Relay)" and stays that after another change, deletion, emails to the owners, and that no key, company number or request is in a reply, a log or the audit list.
 
 The crash test in the same script (quickbooks-lives.mjs) passed with 120 stores. It looks for anything sent twice and any wrong amount:
 
@@ -432,9 +435,9 @@ An equipment hire store with its first bookings, and a month of a tent and chair
 
 New scripts:
 
-- life-rules-test.mjs and life-test.py, 85 checks, both in verify.sh, for the time between booking and return: when an order is late with and without times; a hand-over marked late and taken back; a return in part; another end with each kind of discount; later charges and their tax; a missing piece that was paid for and turns up; a price that is lowered; shortages and clashes. After each step they look at the stock, the store, which emails go out and what a clerk, a crew and a viewer may do.
+- life-rules-test.mjs and life-test.py, 90 checks, both in verify.sh, for the time between booking and return: when an order is late with and without times; a hand-over marked late and taken back; a return in part; another end with each kind of discount; later charges and their tax; a missing piece that was paid for and turns up; a price that is lowered; shortages and clashes. After each step they look at the stock, the store, which emails go out and what a clerk, a crew and a viewer may do.
 - desk-rules-test.mjs and desk-test.py, 18 checks, both in verify.sh: which changes may go through after somebody else saved, a save without an answer, searching, broken files, how long a sign-in lasts, and the sentence for whoever is signed out.
-- pages-desk.mjs, with pages-walk.mjs in agreement-qa.sh, now 112 checks together: asking before a form closes, a typed order after a reload, two people saving at once, signing in again over a typed order, searching, importing, removing staff; the cart after a reload, Back, the card page and a new account in another browser; the coupon through five changes; hand-over, charges, returns and refunds as staff see them; prints as PDF; and a store whose trial is over.
+- pages-desk.mjs, with pages-walk.mjs in agreement-qa.sh, now 114 checks together: asking before a form closes, a typed order after a reload, two people saving at once, signing in again over a typed order, searching, importing, removing staff; the cart after a reload, Back, the card page and a new account in another browser; the coupon through five changes; hand-over, charges, returns and refunds as staff see them; prints as PDF; and a store whose trial is over.
 
 "One booking through everything" in money-test.py follows two bounce houses by the hour and 20 chairs with a coupon: longer while they are out, back in two parts, charged for being late, paid in two parts, refunded in part. The order, its invoice, the customer's figures, the money by day, the sales tax report by both dates and what goes to QuickBooks have one total, $535, and one tax, $35.
 
@@ -444,17 +447,17 @@ The other suites got checks for what changed in their part:
 - Emails and texts: the emails before and after a trial ends; the total and what is left in one that waited; no button to pay when nothing is left; no date in numbers.
 - Agreements: the button to sign after paying, in two emails, on the payment page and in the account, for nobody else, and not once it is signed.
 
-The last round of new checks was run on the code from before it. operations-test.py passed 99 of 101 there, payments-test.py 145 of 154, emails-test.py 134 of 135, agreement-test.py 118 of 119 and texts-test.py 238 of 239. The rule tests, life-test.py and checkout-test.py stop there at something that was not in it yet, so the checks behind that point were run by themselves.
+The last new checks of these walks were run on the code from before them. operations-test.py passed 99 of 101 there, payments-test.py 145 of 154, emails-test.py 134 of 135, agreement-test.py 118 of 119 and texts-test.py 238 of 239. The rule tests, life-test.py and checkout-test.py stop there at something that was not in it yet, so the checks behind that point were run by themselves.
 
 In Chromium at 1360, 390 and 320 pixels, with axe: the settings, the order in its states and every new form, orders with their filters, documents, reports, the schedule, the run, the crew's page, setup, the store with its cart, checkout and account, and the pages of a store whose trial ended. Nothing is wider than the screen; the tabs under Business scroll sideways on a phone, as before. axe names one thing, an empty heading over the Edit buttons in the Downtime list, which was there before.
 
 By keyboard alone: hand-over and taking it back, a charge, another end, a deposit, a payment, a refund, counting back, "Save anyway", today's prices, choosing a customer, a document, and confirming an account.
 
-By hand with stand-ins for Stripe, Resend and QuickBooks, before the last round: a new store from sign-up to publishing, and two bookings from the phone of the customer to the invoice. One was by the hour with a coupon, a longer return, a piece that came back late, a late charge and a refund in part. The other was a delivery with a card hold, missing chairs paid from the deposit and a refund that is owed again. All figures agreed after each step.
+By hand with stand-ins for Stripe, Resend and QuickBooks, before the last fixes: a new store from sign-up to publishing, and two bookings from the phone of the customer to the invoice. One was by the hour with a coupon, a longer return, a piece that came back late, a late charge and a refund in part. The other was a delivery with a card hold, missing chairs paid from the deposit and a refund that is owed again. All figures agreed after each step.
 
 On paper, Letter and A4, a list of 58 items had all 58, each once.
 
-Speed, before the last round: with 5,000 orders of five items, 1,000 of them upcoming, all shortages take 0.1 to 0.2 seconds, and longer cleaning times against every booking 0.4. With 5,000 orders and 5,000 customers the first letter of a search takes 38 ms and the next ones 2 to 13 ms.
+Speed, before the last fixes: with 5,000 orders of five items, 1,000 of them upcoming, all shortages take 0.1 to 0.2 seconds, and longer cleaning times against every booking 0.4. With 5,000 orders and 5,000 customers the first letter of a search takes 38 ms and the next ones 2 to 13 ms.
 
 Checks changed on purpose:
 
@@ -462,6 +465,40 @@ Checks changed on purpose:
 - Stock below the bookings asks first. A deposit is kept only with a reason. An order keeps its prices, so a changed price of an item no longer stops it.
 - life-test.py marks an email as sent before it takes the hand-over or the charge back, because two unsent emails now cancel each other.
 - What stops a count is somebody else taking a payment, and no longer somebody saving a customer.
+
+## What an order costs after it is booked
+
+One more review looked only at the amounts on an order, whatever is done to it after the booking: a program with random orders, and the same by hand in the browser. They had 17 and 5 reports, and all 22 were real. The program found eight more while those were being fixed, among them a kept deposit that paid for a piece again after it had turned up, a count that raised the sales tax, and a later charge that Relay did not ask for. All 30 are fixed.
+
+orders-test.mjs, in verify.sh, calls the app's own request handlers, with its arithmetic and its emails. Only the database, Stripe and the clock are replaced.
+
+- First come the reports, step by step, with exact amounts. For each of the 21 that are about amounts or emails at least one check fails on the code from before. The 22nd was the crash of "+ Charge", which names-test.mjs and a page check cover.
+- Then 40 random stores go through 646 steps, the same ones each time, in seven seconds. Staff and visitors book. Orders are changed, handed over, made longer or shorter, counted in parts, charged for later and lowered in price. They are paid and refunded in cash and by card, with refunds that wait or fail and deposits that are kept and given back. In between the store changes its prices, tax, deposit rule, coupons, collections and questions.
+- After every step: what is left to pay follows from what was done, and Relay asks for it. The emails have the right amounts, and the sales tax report adds up to the orders. A change that is taken back leaves what was there, and saving an order as it is changes nothing. At the end QuickBooks holds as open what Relay says is left.
+- It also ran with other stores: 8,800 of them, about 140,000 steps, and 4,400 more, about 69,000 steps, on the final code. Nothing was found.
+
+The program of the review checks more and is not in the repository. It takes made-up stores through random steps in the same way, through the app's own handlers with the database, Stripe and the clock replaced. It ran with 900 stores at each of 11 starting points, about 179,000 steps, and found nothing.
+
+After that somebody who had not seen the work read the changes and opened 892 orders of the version before in this one. Two things were wrong in the app and are fixed, each with a check in orders-test.mjs that fails without the correction: "Edit order" took a later charge off that was already paid, without asking for a refund first, and an email that had waited could say "Nothing is left to pay." while the store still had to decide about a refund. The random steps now take later charges off in the form, too. That was after the longer run of the program above.
+
+New in the other suites: life-test.py puts a wrong count right before and after its email left, and changes the deposit rule before a booked order gets one more piece. quickbooks-test.py checks what is open there after a refund that lowered the price.
+
+Orders from before, tried by hand and not in the repository:
+
+- 20,000 orders as the version before saved them, 7,654 of them with a price that stayed at another end, have the same total, tax, balance and lines. None of them had a charge that was added later.
+- The tax of such a charge is worked out in another way now. Of made-up orders with one, every fourth comes to one cent more or less. With both a discount and an item without tax most differ, by up to $2.91 in this trial.
+- An order as versions before commit 59cb2f7 saved it does not say how its discount and deposit were worked out. Edited now, it takes the customer's discount, the coupon and the deposit rule of that day, and cannot be saved with a coupon that was deleted. One saved by versions from there to c7cf998 has the discount and the coupon, but not the deposit rule, nor which items a coupon for collections was for. Those two are taken as they are that day.
+
+README.md says under Upgrading what to look at on such orders.
+
+In Chromium with a stand-in for Stripe: "+ Charge" on the order form, a charge after a kept deposit went back, "They do not owe that any more", chairs that are missed after a refund, a wrong count that is corrected, keeping a deposit and giving it back, "Change the return" with both prices, and the amount a card payment starts with. axe found nothing on them, and nothing was wider than the screen.
+
+Checks changed on purpose:
+
+- pages-test.py: an order whose price stayed shows what each item costs for the time it is charged for, in place of a line "Price adjustment". Its total, tax and balance are the same. Item performance now counts a charge that came later at its own price: $43.18 for the item in place of $48.93, with the same sum.
+- life-rules-test.mjs: such an order has no amount in the field for what came off its price.
+- checkout-rules-test.mjs: the answer about a delivery goes with the delivery, also when the store no longer asks the question.
+- books-life.mjs, the random bookings for QuickBooks, is stricter: what is open there may differ from what Relay says is left only by refunds of which the store did not say whether they are owed again.
 
 ## When a service does not answer
 
@@ -547,5 +584,5 @@ Not tested:
 - A real Intuit account (README.md lists what to check with one), Intuit's own button image, and a store with real books of many thousands of customers.
 - Stripe's own card page (Back was tried with a page in its place), a store in a frame on another website in browsers that keep nothing for it, and mail apps that open links in a browser of their own.
 - A day with several hundred quote requests.
-- Random bookings in AUD, and the sentence on the payment page for an amount under 50 cents.
+- Random bookings in AUD, random steps after the booking in anything but US dollars, and the sentence on the payment page for an amount under 50 cents.
 - Spreadsheet programs themselves (the files were read by a script), and whether the way the sales tax report counts fits a certain state's form.

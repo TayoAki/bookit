@@ -195,6 +195,10 @@ const changes = {
       lines: o.lines.map((l, i) => (i === at ? { ...l, qty: more } : l)),
     };
   },
+  "a later charge": ({ pick }, o) => {
+    const gone = pick([null, ...(o.extras || []).filter((l) => l.after)]);
+    return gone && { extras: o.extras.filter((l) => l !== gone && !l.answer) };
+  },
   "one item less": (d, o) => o.lines[1] && { lines: o.lines.slice(1) },
   "the end": ({ int }, o) => ({ end: date(int(1, 6), o.start) }),
   "the discount": ({ pick }) =>

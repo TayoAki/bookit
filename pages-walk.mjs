@@ -203,6 +203,25 @@ await step("later", async () => {
     method: payments.at(-1).method,
   };
 });
+await step("given", async () => {
+  await order(orders.given);
+  const told = await dialog.innerText(),
+    open = async () => {
+      const o = await the(orders.given);
+      return 2000 + 500 + (o.adjust || 0) - o.paid;
+    },
+    before = await open(),
+    drop = dialog.getByRole("button", {
+      name: "They do not owe $10 any more",
+    });
+  await drop.click();
+  await drop.waitFor({ state: "detached" });
+  return {
+    told,
+    left: [before, await open()],
+    gone: await dialog.getByText("You refunded").count(),
+  };
+});
 await step("partly", async () => {
   await order(orders.later);
   await press("Return equipment");
