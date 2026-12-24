@@ -1,6 +1,6 @@
 // Reserves a booking the way the Reserved button does (stock, store rules, automations,
 // customer notice), for payments and signed quotes that arrive without a person pressing it.
-import { init, priceOrder, setStatus, trigger } from "../app/ops.js";
+import { init, priceAgain, setStatus, trigger } from "../app/ops.js";
 import { contractKinds } from "../app/contract.js";
 import { total } from "../app/lib.js";
 import { words } from "../app/words.js";
@@ -152,7 +152,7 @@ export function reprice(d, o) {
   init(d);
   const priced = structuredClone(o);
   try {
-    priceOrder(d, priced);
+    priceAgain(d, priced);
   } catch (e) {
     priced.problem = reason(e);
   }

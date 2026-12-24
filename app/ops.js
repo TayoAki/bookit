@@ -187,8 +187,9 @@ const off = (cut) => Math.min(cut.most, cut.customer + cut.coupon);
 // customer's discount, its coupon and the rule of its deposit, whatever the store changed since.
 // (Its items keep their prices: asBooked in lib.js.) Without it all of this is today's. `saved`
 // is that order also where it gets today's prices: what the store agreed on with this customer
-// since, a price that stayed and what came off for good, is on it either way.
-export function priceOrder(d, r, publicOrder, was, saved = was) {
+// since, a price that stayed and what came off for good, is on it either way. `capped` is how
+// a coupon counts that is new on it (cuts above).
+export function priceOrder(d, r, publicOrder, was, saved = was, capped = true) {
   const our = words(d.settings),
     c = d.people.find((c) => c.id === r.c),
     same = was?.c === r.c ? was : null;
@@ -210,7 +211,7 @@ export function priceOrder(d, r, publicOrder, was, saved = was) {
   const now = r.code ? d.coupons.find((v) => v.name === r.code) : undefined,
     again = !!r.code && same?.code === r.code,
     had = again && same.status !== "Draft",
-    v = again ? same.coupon || now : now && { ...now, capped: true },
+    v = again ? same.coupon || now : now && { ...now, capped },
     // The holds() below say it beside the code on the page of the store.
     holds = (ok, msg) => check(ok, msg, { coupon: true });
   if (r.code) holds(had ? v : now?.enabled, "Coupon not active.");
@@ -280,6 +281,17 @@ export function priceOrder(d, r, publicOrder, was, saved = was) {
     same && what(same) === what(r)
       ? same.deposit || 0
       : deposit(d.settings, r, d.products, c);
+}
+// A draft as it was saved, with the prices of today: they decide whether it can be sent or
+// booked as it is. That its coupon counts another way now (cuts above) is no reason against it.
+export function priceAgain(d, o) {
+  const cost = () => total(o) + " " + (o.deposit || 0),
+    was = cost();
+  if (o.code && !o.coupon?.capped) {
+    priceOrder(d, o, false, null, null, false);
+    if (cost() === was) return;
+  }
+  priceOrder(d, o);
 }
 // By the day, what is charged by the hour would cost 24 of them. An order that was booked so
 // keeps its price.
@@ -443,7 +455,7 @@ function priceDraft(d, o) {
       ((was.deposit || 0) === (o.deposit || 0)
         ? ""
         : " with a security deposit of " + cash(d.settings, v.deposit || 0));
-  priceOrder(d, o);
+  priceAgain(d, o);
   check(
     total(o) === total(was) && (o.deposit || 0) === (was.deposit || 0),
     "Prices, tax or discounts changed since " +
@@ -861,7 +873,7 @@ function sendQuote(d, o, { message, email }) {
     `This ${our.person} has no email address. Make a link instead.`,
   );
   const priced = structuredClone(o);
-  priceOrder(d, priced);
+  priceAgain(d, priced);
   check(
     total(priced) === total(o) && (priced.deposit || 0) === (o.deposit || 0),
     "Prices, tax or discounts changed since this draft was saved. Press “Edit order” and “Use today’s prices”, save the draft and send the quote.",

@@ -633,6 +633,38 @@ for (const [make, two, three] of [
   await extend(2);
   assert.equal(total(order()), two);
 }
+// Nor when a draft from before is booked, sent, or accepted from a link that went out before.
+// Where something else changed too, the store reads what it costs with today's prices.
+// One that is older still has a code and no coupon of its own.
+for (const way of ["booked", "accepted"]) {
+  shop({}, { coupons: [fixed(6000)] });
+  await book({ ...setup, pct: 1000, draft: true });
+  await older();
+  if (way === "booked") {
+    delete order().coupon;
+    data().coupons[0].value = 1900;
+    const { error } = await staff({ op: "status", id: 1, status: "Reserved" });
+    assert.match(error, /It says \$47\.30 and would now be \$49\.50\./);
+    data().coupons[0].value = 6000;
+    await to("Reserved");
+  } else {
+    const { quoteLink, error } = await staff({ op: "sendQuote", id: 1 });
+    assert.ok(quoteLink, error);
+    const [, key] = quoteLink.split("#1.");
+    await owner({
+      op: "accept",
+      key,
+      name: "Ava Stone",
+      accepted: true,
+      round: 1,
+      total: 4730,
+    });
+  }
+  assert.deepEqual([order().status, total(order())], ["Reserved", 4730]);
+  delete order().coupon;
+  await save();
+  assert.equal(total(order()), 4730);
+}
 // Something more never makes an order cheaper before tax, whatever its discounts are. And only
 // where the two took off more than the items cost does it come to more than it did.
 {
