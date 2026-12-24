@@ -28,6 +28,25 @@ A new business starts empty, private and with a 30-day trial of Growth. "Busines
 - **From the old SQLite version.** A workspace that was brought over with `server/import.mjs` is called Studio and has internal Pro access without a subscription. Sign in as owner@relay.local with your staff password. If you never changed it, it is in the file `~/Library/Application Support/Relay/owner`.
 - **Trying things out.** Use a separate browser profile for each test business. Try plans in a business you can throw away: a simulated plan stays. After "Simulate failed payment" you can go on for seven days, and after "Cancel test subscription" nothing can be changed, until you choose a plan again. Whoever uses the computer can read every waiting message. Do not turn on real email with a test database.
 
+### A test business with half a year of work
+
+An empty business shows little of what Relay does. This makes one that looks as if somebody had run it for six months. Relay has to be running, from `./launch.command`. In a second window in this folder:
+
+```bash
+source local.sh
+npm run demo -- "Sunny Day Party Rentals"
+```
+
+It takes about 20 seconds and ends with where to sign in, the email, a password and the address of the store. The password is shown this once. The same one opens the sign-in of a crew and the account of a customer.
+
+- **What it holds.** 29 items with photos, stock, deposits and prices by the day, by the hour, by the foot or once for all. Three bundles, coupons, questions at checkout, delivery areas and miles, two crews, a store page with its texts, and a sign-up form. 18 customers and 38 bookings: finished ones over six months, among them a damage charge, missing chairs and a rain check, what is out and due today, and the next two months. A booking request, a request for a quote and a sent quote are open. All dates count from today, and the same name on the same day gives the same store.
+- **It is made up.** The people, streets and phone numbers do not exist, and emails end in example.com. The rental terms and policies are an example and not legal advice: have your own checked before you use any of it for real customers.
+- **Your own name and email.** Any name works, and each name makes one more business. The store address comes from the name. If it is taken, the command says so and changes nothing. `--email you@example.com` after the name sets the owner's email, and `RELAY_DEMO_PASSWORD` a password of your own with at least 12 characters.
+- **What looks different from real work.** Relay writes down a payment and a hand-over on the day somebody records them, and staff cannot set another day. So all payments are from the day you ran the command: "Rental revenue" on Overview has one tall bar, and reports by payment date have one day. Reports by rental date show the six months.
+- **Only here.** The command goes through the running app, as its pages do, and refuses unless Relay runs on this computer with its email switched off. It does not turn on cards, texts, QuickBooks, visitor stats or a domain of its own.
+- **Getting rid of it.** "Delete business" refuses, because the bookings hold money that was paid. In the same window run `psql -v store=sunny-day-party-rentals -f demo/remove.sql`, with the store address of the business. It removes the business with everything in it and the sign-ins that belong to no other one. To keep it and only close its store, use "Take offline" under Business.
+- **The photos** in `demo/photos` come from Unsplash and are free to use under the [Unsplash License](https://unsplash.com/license). `demo/photos/README.md` names each photographer with a link to the photo.
+
 ## Owner workflows
 
 ### Getting started
@@ -716,6 +735,7 @@ The checks need Node 24+, installed dependencies, a production build, local Post
 | `bash quickbooks-qa.sh` | QuickBooks against a stand-in, and a crash test                                                               |                                                                                    | 3188, 3201                                           |
 | `bash outage-qa.sh`     | Stripe, Google, Resend, PostgreSQL and the bucket for backups not answering, about four minutes               |                                                                                    | 3188, 3190, 3199, 3205, 3259                         |
 
+- `demo-test.py`, in `verify.sh`, runs `npm run demo` twice against the test server and looks at the businesses as the owner, a crew, a customer and a visitor. One stays in relaycoretest, the other is removed with `demo/remove.sql`.
 - The upgrade test in `verify.sh` needs commit a15d017 in the clone and prints SKIPPED without it. Set `UPGRADE_FROM` to try another commit, and `UPGRADE_DUMP` to a custom-format dump to try the upgrade on a copy of real data. It works in a database of its own, relayupgradetest, and drops it. `outage-qa.sh` does the same with relayoutagetest for its backups.
 - `agreement-qa.sh` needs Playwright where Node finds it from this folder. It is not in `package.json`: run `npm install --no-save playwright` and `npx playwright install chromium`. It also needs `SIGNUDOC_DIR` set to the SignuDoc checkout, and `SIGNUDOC_NODE_BIN` set to a Node 24 bin directory if the default node is older. SignuDoc's email stays in `.data/signudoc-test`. Set `AGREEMENT_SHOTS` and `CHECKOUT_SHOTS` to a folder to keep pictures of what the customer sees, and `PAGES_SHOTS` for a picture of each step in `pages-walk.mjs` that fails.
 - `visitors-qa.sh` needs `UMAMI_DIR` set to a checkout of Umami at tag v3.5.1 after `pnpm install` and `pnpm build`. It gets a database of its own, umami_test. Without `UMAMI_DIR` only the stand-in is used, and the script says so.
