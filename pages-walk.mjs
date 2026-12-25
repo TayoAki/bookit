@@ -1359,14 +1359,34 @@ await step("keyboard", async () => {
   await shop.waitForTimeout(300);
   const added = await focused(shop);
   await shop.getByRole("button", { name: /^Cart/ }).click();
-  const cart = shop.getByRole("dialog");
+  const cart = shop.locator(".checkout"),
+    // A press on the button of a step, and where the keyboard is in the next one.
+    on = async (name, next) => {
+      await cart.getByRole("button", { name }).focus();
+      await shop.keyboard.press("Enter");
+      await shop.getByRole("heading", { name: next }).waitFor();
+      await shop.waitForTimeout(300);
+      return focused(shop);
+    },
+    steps = [await focused(shop)];
+  steps.push(await on("Continue to details", "Booking details"));
+  // The first thing that is missing is where the keyboard goes on.
+  await cart.getByRole("button", { name: "Review & confirm" }).click();
+  await shop.waitForTimeout(300);
+  const missing = await shop.evaluate(() => [
+    document.activeElement.name,
+    document.activeElement.getAttribute("aria-invalid"),
+    document.getElementById(
+      document.activeElement.getAttribute("aria-describedby"),
+    )?.innerText,
+  ]);
   await cart.getByLabel("Full name").fill("Kay Keys");
   await cart.getByLabel("Email").first().fill(email);
-  await cart.getByRole("button", { name: "Request booking" }).focus();
-  await shop.keyboard.press("Enter");
-  await shop.getByRole("heading", { name: /received/ }).waitFor();
-  await shop.waitForTimeout(300);
-  return { added, sent: await focused(shop) };
+  steps.push(await on("Review & confirm", "Review & confirm"));
+  return {
+    ...{ added, steps, missing },
+    sent: await on("Request booking", /received/),
+  };
 });
 await step("ended", async () => {
   const told = page.locator("main p.danger", { hasText: "free trial ended" }),
@@ -1478,27 +1498,47 @@ const visit = async (
       waitUntil: "networkidle",
     });
     const shop = framed ? tab.frames()[1] : tab,
+      // What opens over the page, such as the calendar, and the steps of a booking.
       cart = shop.getByRole("dialog"),
-      field = (name) => cart.getByLabel(name, { exact: true });
+      box = shop.locator(".checkout"),
+      field = (name) =>
+        box.getByLabel(name === "Phone" ? /^Phone/ : name, { exact: true }),
+      go = (name) => box.getByRole("button", { name }).click(),
+      details = async () => {
+        await go("Continue to details");
+        await field("Full name").waitFor();
+      },
+      last = async () => {
+        await go("Review & confirm");
+        await box.locator(".coUnder").waitFor();
+      };
     return {
       shop,
-      context,
-      cart,
-      field,
+      ...{ context, cart, box, field, go, details, last },
       add: () =>
         shop.getByRole("button", { name: "Add Chair", exact: true }).click(),
       review: () => shop.getByRole("button", { name: /^Cart/ }).click(),
+      // From the cart to the request, for somebody who fills in only this.
+      book: async (name, email) => {
+        await details();
+        await field("Full name").fill(name);
+        await field("Email").fill(email);
+        await last();
+        await go("Request booking");
+      },
       many: (n) => field("How many Chair").fill(String(n)),
-      said: () => cart.locator("#coupon-said").innerText(),
-      sum: () => cart.locator(".sum dl").innerText(),
+      said: () => box.locator("#coupon-said").innerText(),
+      sum: () => box.locator(".coSums").innerText(),
+      // From the first step to the second: how many, and who.
       typed: async () => [
         await field("How many Chair").inputValue(),
+        ...(await details(), []),
         ...(await Promise.all(
           ["Full name", "Email", "Phone", "Delivery address"].map((name) =>
             field(name).inputValue(),
           ),
         )),
-        await cart.locator("[name=note]").inputValue(),
+        await box.locator("[name=note]").inputValue(),
       ],
     };
   },
@@ -1524,68 +1564,76 @@ const visit = async (
     note: "Ring twice",
   };
 await step("kept", async () => {
-  const v = await visit(),
-    { shop, cart, field } = v,
-    dialogs = () => shop.locator("dialog[open]").count();
+  const v = await visit({ terms: "Keep it clean." }),
+    { shop, box, field } = v,
+    open = () => box.count(),
+    title = () => box.getByRole("heading", { level: 1 }).innerText();
   await shop.evaluate(() => (window.same = true));
   await v.add();
   await v.review();
-  // The items are what opens in sight, not a field far below them.
-  const top = await cart.evaluate((e) => [
-    e.scrollTop,
-    document.activeElement.tagName,
+  await box.waitFor();
+  // The cart opens at its top, with the keyboard at its name.
+  const top = await shop.evaluate(() => [
+    scrollY,
+    document.activeElement.innerText,
   ]);
   await v.many(12);
+  await v.details();
   await field("Full name").fill(mine.name);
   await field("Email").fill("gwen-" + email);
   await field("Phone").fill(mine.phone);
-  await cart.getByLabel(/^Delivery/).check();
+  await box.getByLabel(/^Delivery · /).check({ force: true });
   await field("Delivery address").fill(mine.address);
-  await cart.locator("[name=note]").fill(mine.note);
-  await cart.getByRole("button", { name: "Close" }).click();
-  const closed = await dialogs();
+  await box.locator("[name=note]").fill(mine.note);
+  // The arrow goes a step back, and from the first one to the store.
+  await v.go("Back");
+  await field("How many Chair").waitFor();
+  const steps = [await title()];
+  await v.go("Back");
+  await box.waitFor({ state: "detached" });
   await v.review();
   const again = await v.typed();
   await shop.goBack();
-  await shop.waitForTimeout(500);
+  await field("How many Chair").waitFor();
+  steps.push(await title());
+  await shop.goBack();
+  await box.waitFor({ state: "detached" });
   const back = [
-    await dialogs(),
+    await open(),
     await shop.evaluate(() => !!window.same),
     shop.url() === store,
   ];
   await v.review();
-  // The cart is open and has its step in the browser's history.
-  await cart.waitFor();
-  await shop.waitForFunction(() => history.state === "");
+  await v.details();
+  // A step has an address of its own, so a reload stays in it.
   await shop.reload({ waitUntil: "networkidle" });
-  await cart.waitFor();
+  await field("Full name").waitFor();
+  const at = new URL(shop.url()).searchParams.get("view");
+  await v.go("Back");
+  await field("How many Chair").waitFor();
   const reload = await v.typed();
-  // Closed after a reload, Back leaves the store, as it did before the cart was opened.
-  await cart.getByRole("button", { name: "Close" }).click();
-  await shop.waitForTimeout(500);
-  const step = await shop.evaluate(() => history.state === "");
+  // The last step comes back too, and nobody agreed to anything meanwhile.
+  await v.last();
+  await box.getByLabel(/I accept/).check();
+  await shop.reload({ waitUntil: "networkidle" });
+  await box.locator(".coUnder").waitFor();
+  const ticked = await box.getByLabel(/I accept/).isChecked();
   // Nothing of it is anywhere that outlives the tab.
   const { origins } = await v.context.storageState();
   return {
-    top,
-    closed,
-    again,
-    back,
-    reload,
-    step,
+    ...{ top, steps, again, back, at, reload, ticked },
     left: JSON.stringify(origins).includes("Gwen"),
   };
 });
 await step("coupon", async () => {
   const v = await visit(),
-    { cart, field } = v,
+    { box, field } = v,
     code = field("Coupon code"),
-    until = (text) => cart.locator("#coupon-said", { hasText: text }).waitFor();
+    until = (text) => box.locator("#coupon-said", { hasText: text }).waitFor();
   await v.add();
   await v.review();
-  await field("Email").fill("gwen-" + email);
-  await field("Full name").fill(mine.name);
   await v.many(4);
+  await v.go("Add a coupon code");
   await code.fill("spring15");
   await code.press("Enter");
   await until("missing");
@@ -1595,13 +1643,13 @@ await step("coupon", async () => {
   await until("applied");
   const enough = [await v.said(), await v.sum()];
   await v.many(12);
-  await cart.locator(".sum", { hasText: "−$9" }).waitFor();
+  await box.locator(".coSums", { hasText: "−$9" }).waitFor();
   const more = [await v.said(), await v.sum()];
   await v.many(6);
   await until("missing");
   const less = [await v.said(), await v.sum(), await code.inputValue()];
-  // Sent all the same, the store's answer stands beside the code, and the keyboard is there.
-  await cart.getByRole("button", { name: "Request booking" }).click();
+  // Going on all the same, the store's answer stands beside the code, and the keyboard is there.
+  await v.go("Continue to details");
   await v.shop.waitForTimeout(1200);
   return {
     few,
@@ -1610,7 +1658,7 @@ await step("coupon", async () => {
     more,
     less,
     sent: [await v.said(), await focused(v.shop), await code.inputValue()],
-    refresh: await cart.getByRole("button", { name: "Refresh" }).count(),
+    refresh: await v.shop.getByRole("button", { name: "Refresh" }).count(),
   };
 });
 await step("days", async () => {
@@ -1852,16 +1900,14 @@ await step("capped", async () => {
 });
 await step("paying", async () => {
   const v = await visit(),
-    { shop, field } = v;
+    { shop } = v;
   // Where Stripe's page would be.
   await shop.route(/stripe\.com/, (route) =>
     route.fulfill({ contentType: "text/html", body: "<h1>Card page</h1>" }),
   );
   await v.add();
   await v.review();
-  await field("Full name").fill(mine.name);
-  await field("Email").fill("pays-" + email);
-  await v.cart.getByRole("button", { name: "Request booking" }).click();
+  await v.book(mine.name, "pays-" + email);
   const title = shop.getByRole("heading", { name: /received/ }),
     pay = shop.getByRole("button", { name: /^Pay .* by card$/ });
   await title.waitFor();
@@ -1894,13 +1940,11 @@ await step("paying", async () => {
 await step("moved", async () => {
   // Paid at the counter, or from the email, while the tab stays open.
   const v = await visit(),
-    { shop, field } = v,
+    { shop } = v,
     title = shop.getByRole("heading", { name: /received/ });
   await v.add();
   await v.review();
-  await field("Full name").fill(mine.name);
-  await field("Email").fill("moves-" + email);
-  await v.cart.getByRole("button", { name: "Request booking" }).click();
+  await v.book(mine.name, "moves-" + email);
   await title.waitFor();
   const id = Number((await title.innerText()).match(/#(\d+)/)[1]);
   await shop.reload({ waitUntil: "networkidle" });
@@ -1926,8 +1970,8 @@ await step("advised", async () => {
   await v.add();
   await v.review();
   const [first, second] = await Promise.all(
-    ["Include Ladder", "Include bundle"].map((name) =>
-      v.cart.getByRole("button", { name }).boundingBox(),
+    ["Add Ladder", "Add Seats"].map((name) =>
+      v.box.getByRole("button", { name }).boundingBox(),
     ),
   );
   return second.y - first.y - first.height;
@@ -1935,20 +1979,24 @@ await step("advised", async () => {
 await step("account", async () => {
   const v = await visit({ terms: "1. Keep it clean.\n2. Bring it back." }),
     who = "new-" + email,
-    terms = () => v.cart.locator("p", { hasText: "Keep it" }).innerText();
+    terms = () => v.cart.locator("p", { hasText: "Keep it" }).innerText(),
+    typed = (name) => v.cart.getByLabel(name, { exact: true }).inputValue();
   await v.add();
   await v.review();
-  const rules = [await terms()];
+  await v.details();
   await v.field("Full name").fill(mine.name);
   await v.field("Email").fill(who);
-  await v.cart
-    .getByRole("button", { name: "Sign in or create account" })
-    .click();
+  // The terms open where they are agreed to, and reading them ticks nothing.
+  await v.last();
+  await v.go("rental terms");
+  const rules = [await terms()];
+  await v.cart.getByRole("button", { name: "Back to your rental" }).click();
+  await v.cart.waitFor({ state: "detached" });
+  const agreed = await v.box.getByLabel(/I accept/).isChecked();
+  await v.go("Back");
+  await v.go("Sign in");
   await v.cart.getByRole("button", { name: "Create account" }).click();
-  const known = [
-    await v.field("Full name").inputValue(),
-    await v.field("Email").inputValue(),
-  ];
+  const known = [await typed("Full name"), await typed("Email")];
   rules.push(await terms());
   await v.cart.getByLabel(/I accept/).check();
   await v.cart
@@ -1967,16 +2015,15 @@ await step("account", async () => {
     buttons = await box.getByRole("button").allInnerTexts();
   await box.getByLabel("Choose a password").fill("long-enough-pw");
   await box.getByRole("button", { name: "Confirm my account" }).click();
-  await box.getByText("Your rental").waitFor();
-  const cart = [
-    await box.getByLabel("How many Chair").inputValue(),
-    await box.getByLabel("Full name").inputValue(),
-  ];
+  const page = tab.locator(".checkout");
+  await page.getByRole("heading", { name: "Your rental" }).waitFor();
+  const cart = [await page.getByLabel("How many Chair").inputValue()];
+  await page.getByRole("button", { name: "Continue to details" }).click();
+  cart.push(await page.getByLabel("Full name").inputValue());
   // Where they were before, everything is still there.
   await v.shop.reload({ waitUntil: "networkidle" });
   return {
-    known,
-    rules,
+    ...{ known, rules, agreed },
     text,
     fields,
     buttons: buttons.filter(Boolean),
@@ -2446,7 +2493,11 @@ await step("dated", async () => {
 // needs two days and works by times.
 await step("calendar", async () => {
   const fixed = new Date(Date.UTC(2027, 4, 5, 16)),
-    { shop, cart } = await visit(
+    {
+      shop,
+      cart,
+      box: checkout,
+    } = await visit(
       {
         ...{ clock: true, opens: "09:00", closes: "17:00", lead: 2 },
         ...{ week: [0, 2, 3, 4, 5, 6], closed: "", reopen: "", minimum: 1 },
@@ -2528,22 +2579,21 @@ await step("calendar", async () => {
   await turn(shop, "Rentals");
   await shop.getByRole("button", { name: "Add Chair", exact: true }).click();
   await shop.getByRole("button", { name: /^Cart/ }).click();
-  await cart.getByRole("button", { name: "Change" }).click();
+  const change = () =>
+      checkout.getByRole("button", { name: "Edit", exact: true }).click(),
+    when = () => checkout.locator(".dateLine b").innerText();
+  await change();
   await shop.keyboard.press("Escape");
   await rested(shop);
-  const kept = await cart.locator(".cartDates b").innerText();
-  await cart.getByRole("button", { name: "Change" }).click();
+  const kept = await when();
+  await change();
   await cart
-    .last()
     .getByRole("button", { name: /^Saturday/ })
     .first()
     .click();
-  await cart.last().getByRole("button", { name: "Use these dates" }).click();
+  await cart.getByRole("button", { name: "Use these dates" }).click();
   await rested(shop);
-  const changed = [
-    await cart.locator(".cartDates b").innerText(),
-    await cart.count(),
-  ];
+  const changed = [await when(), await cart.count(), await checkout.count()];
   return {
     ...{ box, quick, first, days, closed, soon, one, over, two, moved, keys },
     ...{ late, wide, list, home, kept, changed },
@@ -2551,7 +2601,7 @@ await step("calendar", async () => {
 });
 // The bar at the bottom of a phone, and what is behind its last button.
 await step("tabs", async () => {
-  const { shop, add, cart } = await visit({
+  const { shop, add, cart, box } = await visit({
       ...{ clock: true, opens: "09:00", closes: "17:00" },
       ...{ week: [1, 2, 3, 4, 5], delivery: true, miles: null },
       ...{ areasOnly: true, pickup: "2 Dock Road", accounts: "Optional" },
@@ -2577,11 +2627,11 @@ await step("tabs", async () => {
     empty = await tabs();
   await shop.getByRole("button", { name: /^Cart/ }).click();
   const none = [
-    (await cart.innerText()).replace(/\s+/g, " "),
+    (await box.innerText()).replace(/\s+/g, " "),
     await bar.isVisible(),
   ];
   await shop.goBack();
-  await cart.waitFor({ state: "detached" });
+  await box.waitFor({ state: "detached" });
   await add();
   const full = await tabs();
   await many.focus();
@@ -2760,21 +2810,23 @@ await step("marqueeBooked", async () => {
       },
       { wide: 1024 },
     ),
-    { shop, cart, field } = v,
-    delivery = cart.getByLabel(/^Delivery · /),
+    { shop, box, field } = v,
+    delivery = box.getByLabel(/^Delivery · /),
     now = async () => ({
       on: await delivery.isChecked(),
-      locked: await delivery.isDisabled(),
-      why: await cart.locator("#onlyDelivered").allInnerTexts(),
-      dates: await cart.getByLabel("Start date", { exact: true }).count(),
+      locked: await box.getByLabel(/^Pickup · /).isDisabled(),
+      why: await box.locator("#onlyDelivered").allInnerTexts(),
+      from: await box.locator(".coPlace b").innerText(),
       fee: (await v.sum()).includes("Delivery"),
     });
   await v.add();
   await shop.getByRole("button", { name: "Add Marquee", exact: true }).click();
   await v.review();
+  await v.details();
   await field("Full name").fill(mine.name);
   await field("Email").fill("tent-" + email);
   const before = await now();
+  await v.last();
   // The owner makes the rule in the form of the item.
   await open("Inventory");
   await page.getByRole("button", { name: "Marquee", exact: true }).click();
@@ -2782,28 +2834,36 @@ await step("marqueeBooked", async () => {
   await press("Save item");
   await dialog.waitFor({ state: "detached" });
   const saved = (await marquee()).deliveryOnly;
-  await cart.getByRole("button", { name: "Request booking" }).click();
-  await cart.getByText("Choose delivery and enter an address.").waitFor();
-  const told = await cart
+  await v.go("Request booking");
+  // It says so in the step where the delivery is chosen.
+  await box.getByText("Choose delivery and enter an address.").waitFor();
+  const told = await box
       .getByText("Choose delivery and enter an address.")
       .innerText(),
     after = {
       ...(await now()),
       name: await field("Full name").inputValue(),
-      items: [
-        await field("How many Chair").inputValue(),
-        await field("How many Marquee").inputValue(),
-      ],
     };
+  await v.go("1. Review");
+  after.items = [
+    await field("How many Chair").inputValue(),
+    await field("How many Marquee").inputValue(),
+  ];
+  await v.details();
   // In the same tab after a reload it is still not what they had chosen themselves.
   await shop.reload({ waitUntil: "networkidle" });
   const reload = await now();
-  await cart.getByRole("button", { name: "Remove Marquee" }).click();
+  await v.go("1. Review");
+  await v.go("Remove Marquee");
+  await v.details();
   const without = await now();
-  await cart.getByRole("button", { name: /^Include Marquee/ }).click();
+  await v.go("1. Review");
+  await v.go("Add Marquee");
+  await v.details();
   const again = await now();
   await field("Delivery address").fill(mine.address);
-  await cart.getByRole("button", { name: "Request booking" }).click();
+  await v.last();
+  await v.go("Request booking");
   const title = shop.getByRole("heading", { name: /received/ });
   await title.waitFor();
   const number = Number((await title.innerText()).match(/#(\d+)/)[1]),
@@ -2835,11 +2895,16 @@ await step("marqueeAway", async () => {
     .getByRole("button", { name: "Add Marquee", exact: true })
     .click();
   await far.review();
-  await far.cart.getByLabel(/postal code/i).fill("90210");
-  const said = await far.cart.getByText("Sorry, we do not deliver").innerText(),
-    send = await far.cart
-      .getByRole("button", { name: "Request booking" })
-      .isDisabled();
+  await far.details();
+  await far.field("Full name").fill(mine.name);
+  await far.field("Email").fill("far-" + email);
+  await far.field("Delivery address").fill(mine.address);
+  await far.field("Postal code").fill("90210");
+  await far.go("Review & confirm");
+  const wrong = far.box.locator('[data-at="zip"]'),
+    said = await wrong.locator(".fault").innerText(),
+    // It goes no further than the field it is about.
+    send = [await focused(far.shop), await far.field("Full name").count()];
   // Every day of the coming month has its deliveries.
   const limit = {
       ...{ counts: "Deliveries", back: false, pickup: true },

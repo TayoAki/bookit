@@ -52,8 +52,10 @@ try {
     await page.getByRole("textbox", { name: "Return" }).first().fill(back);
     await page.getByRole("button", { name: /^Add / }).first().click();
     await page.getByRole("button", { name: /^Cart/ }).click();
+    await page.getByRole("button", { name: "Continue to details" }).click();
     await page.getByLabel("Full name").fill(name);
     await page.getByLabel("Email").fill(email);
+    await page.getByRole("button", { name: "Review & confirm" }).click();
     await page.getByRole("button", { name: "Request booking" }).click();
     out.receipt = (
       await page.getByText(/Request #\d+ received/).textContent()
