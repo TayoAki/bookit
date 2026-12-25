@@ -307,6 +307,7 @@ check("the form of a customer says which of their records has the account, and o
                                                                                                "name": "Moe First", "discount": "10", "after": 0}, why("twoRecords"))
 v = see("fits")
 check("the last column of the orders is in sight from 1024 pixels on, and the amounts of documents stand under their title", v.get("over") == [0, 0, 0, 0] and v["sides"] == ["right", "right"], why("fits"))
+check("the lists of items, customers and coupons fit beside the menu too, and break no word of a name or a code", v.get("lists") == {n: [[0, 0]] * 4 for n in ("Inventory", "Customers", "Coupons")}, v.get("lists") or why("fits"))
 check("on a phone an order is a card with everything inside it and a button as wide", v.get("cards") == [[0, True]] * 3, why("fits"))
 v = see("files")
 table = lambda text: list(csv.DictReader(io.StringIO(text.lstrip("\ufeff"))))
@@ -415,7 +416,7 @@ check("of many categories it shows four, and all of them are one press away", v.
 check("a computer has a tile of each and the dates in the photo, and a tile opens the list with its category", v.get("desk") == [7, 1, "Tents", 2], why("home"))
 v = see("calendar")
 FREE_THEN, LONGER = ["Dates available", "Stock and prices update for these dates."], ["Dates available", "Press a later day to keep it longer."]
-check("the calendar fills a phone, begins its weeks on Monday and says what its colors mean", (v.get("box") or {}).get("width") == 390 and v["box"]["height"] > 840 and v["head"] == ["Monday", "Available\nClosed\nFull\nSelected"], why("calendar"))
+check("the calendar fills a phone, begins its weeks on Monday and says what its colors mean", (v.get("box") or {}).get("width") == 390 and v["box"]["height"] > 840 and abs(v["box"]["y"]) < 1 and v["head"] == ["Monday", "Available\nClosed\nFull\nSelected"], why("calendar"))
 check("it opens on the first day somebody can have, and offers others only where that day does not work", v.get("first") == [FREE_THEN, ["7"], []] and v["quick"] == ["Friday, May 7", "Saturday, May 8", "Sat to Sun, May 8 to 9", "Saturday, May 15"], why("calendar"))
 check("a day too soon, closed or full is named so, also to a screen reader", v.get("days") == [["Thursday, May 6, 2027, not available", "true"], ["Friday, May 7, 2027", None], ["Monday, May 10, 2027, closed", "true"], ["Thursday, May 20, 2027, fully booked", "true"]], why("calendar"))
 check("pressed, it says why and changes nothing", v.get("closed") == [["Not available", "Closed on Mon, May 10. Open Tue to Sun."], ["7"]] and v["taken"] == [["Not available", "Thu, May 20 is fully booked. Choose another day."], ["7"]]
