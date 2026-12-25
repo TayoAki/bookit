@@ -313,6 +313,11 @@ function insert(go, seq, v) {
 const busyFor = (go, seq) =>
   seq.reduce((n, v, i) => n + go.drive(seq[i - 1], v) + v.work, 0) +
   (seq.length ? go.drive(seq.at(-1)) : 0);
+// What is done lies behind the crew, whatever the plan was, so it stands before what is left.
+const doneFirst = (seq) => [
+  ...seq.filter((v) => v.done),
+  ...seq.filter((v) => !v.done),
+];
 // One crew's run: its stops in order, each with the latest arrival (`by`), when to leave
 // for it, the drive before it and how late the crew would be; and for the day when to set
 // out, the miles and the minutes of driving and work. `order` is an order chosen by hand.
@@ -327,8 +332,8 @@ export function planRun(d, list, order) {
       : // Without a single known place there is no distance to go by: the stops stay in
         // the order of their times.
         list.some((v) => v.at)
-        ? best(go, list)
-        : list,
+        ? doneFirst(best(go, list))
+        : doneFirst(list),
     { by, start } = go.latest(seq),
     { late } = go.walk(seq),
     base = { at: d.route?.start || null },

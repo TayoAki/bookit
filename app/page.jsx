@@ -558,8 +558,9 @@ export default function App({ shop: own }) {
         if (e) load(true);
         return;
       }
-      let s = location.hash.slice(1);
-      if (!names.includes(s)) s = "Overview";
+      // A browser writes the space of "Delivery run" as %20.
+      const at = location.hash.slice(1),
+        s = names.find((n) => [n, encodeURI(n)].includes(at)) || "Overview";
       // Back in the browser, with something typed in the settings.
       if (e && s !== "Settings" && !mayLeave(edits.current)) {
         location.hash = "Settings";
