@@ -139,6 +139,9 @@ html {
   /* How high the bar with the pages is at the bottom of a phone (without the edge a phone keeps
      free). What stands on it, such as the bar of the cart, counts with it. */
   --bar: 60px;
+  /* What a bar at the bottom of the store keeps free under it, also on a phone that keeps nothing
+     free for itself. */
+  --foot: max(11px, env(safe-area-inset-bottom));
   --text: "Inter", "Inter stand-in", system-ui, sans-serif;
   /* The arrow of a list to choose from. */
   --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b6678' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
@@ -1233,12 +1236,13 @@ dialog article > .result {
   top: 0;
   z-index: 5;
   gap: 8px;
-  min-height: calc(56px + env(safe-area-inset-top));
+  min-height: calc(59px + env(safe-area-inset-top));
   padding: env(safe-area-inset-top) 12px 0 20px;
   background: var(--page);
   border-bottom: 1px solid var(--line);
 }
 .screenHead:has(> .iconButton:first-child) {
+  gap: 0;
   padding-left: 8px;
 }
 .screenHead > b {
@@ -1415,7 +1419,7 @@ label.box,
   cursor: text;
 }
 :is(label.box, .boxes label:not(.check, .chip))
-  > :is(
+  > :where(
     select,
     textarea,
     input:not(
@@ -1442,9 +1446,20 @@ label.box,
 :is(label.box, .boxes label:not(.check, .chip)) > textarea {
   min-height: 66px;
 }
+/* A list, a day and a time open wherever a finger meets their box, also on the label. */
+:is(label.box, .boxes label:not(.check, .chip))
+  > :is(
+    select,
+    input:is([type="date"], [type="time"], [type="datetime-local"])
+  ) {
+  width: calc(100% + 26px);
+  min-height: 60px;
+  margin: -25px -13px -7px;
+  padding: 25px 13px 7px;
+}
 :is(label.box, .boxes label:not(.check, .chip)) > select {
-  padding-right: 26px;
-  background: var(--arrow) no-repeat right center / 18px;
+  padding-right: 39px;
+  background: var(--arrow) no-repeat right 13px bottom 12px / 18px;
 }
 :is(label.box, .boxes label:not(.check, .chip)) > small {
   font-size: 13px;
@@ -1830,12 +1845,6 @@ form > .gear {
 }
 .asTyped {
   white-space: pre-line;
-}
-.todo {
-  display: grid;
-  gap: 8px;
-  width: 100%;
-  padding: 20px 24px;
 }
 /* A few fields that belong together, with a button to remove them. */
 .choiceRow {
@@ -2238,29 +2247,6 @@ article > .files {
   td {
     padding-inline: 12px;
   }
-  table.orders .avatar {
-    display: none;
-  }
-  table.orders td:nth-child(2) {
-    white-space: normal;
-  }
-  table.orders {
-    font-size: 14px;
-  }
-}
-/* Two days with their times, and the longest states, go on two lines before a table scrolls. */
-@media (min-width: 721px) and (max-width: 1500px) {
-  table.orders td:is(:nth-child(3), :nth-child(4)) {
-    min-width: 158px;
-    white-space: normal;
-    overflow-wrap: normal;
-  }
-  table.orders td:nth-child(4) {
-    min-width: 172px;
-  }
-  table.orders .status {
-    white-space: normal;
-  }
 }
 @media (max-width: 960px) {
   /* Four beside each other, each with room for "$12,345.67". */
@@ -2436,58 +2422,8 @@ article > .files {
   table.cards td:first-child::before {
     display: none;
   }
-  table.orders {
-    font-size: 15px;
-  }
-  table.orders .avatar {
-    display: inline-flex;
-  }
-  /* An order: who and its status, when, then the number and what is owed. */
-  table.orders tr {
-    grid-template-columns: minmax(0, 1fr) fit-content(55%);
-    gap: 4px 12px;
-    align-items: center;
-  }
   .status i {
     flex: none;
-  }
-  table.orders td {
-    grid-column: auto !important;
-  }
-  table.orders td::before {
-    display: none;
-  }
-  /* A long name goes on beside the initials, not under them. */
-  table.orders td:nth-child(2) {
-    display: flex;
-    order: 1;
-    align-items: center;
-    font-weight: 650;
-  }
-  table.orders td:nth-child(4) {
-    order: 2;
-    justify-self: end;
-  }
-  table.orders td:nth-child(3) {
-    order: 3;
-    grid-column: 1/-1 !important;
-    color: var(--muted);
-  }
-  table.orders td:nth-child(1) {
-    order: 4;
-  }
-  table.orders td:nth-child(6) {
-    order: 5;
-    justify-self: end;
-    font-weight: 650;
-  }
-  table.orders td:nth-child(6)::before {
-    display: inline;
-    margin-right: 8px;
-    font-weight: 400;
-  }
-  table.orders td:nth-child(5) {
-    display: none;
   }
   .body:has(.run) > [role="alert"] {
     bottom: calc(76px + env(safe-area-inset-bottom));

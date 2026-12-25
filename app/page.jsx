@@ -36,9 +36,10 @@ import {
   cartHint,
   firstDates,
   ownDelivery,
+  renewed,
   workday,
 } from "./cart";
-import { noCoupon, toCoupon, useCoupon } from "./Coupon";
+import { noCoupon, useCoupon } from "./Coupon";
 import { fromTab, toTab } from "./tab";
 import { useKeptCart } from "./KeepCart";
 import { words, worded } from "./words";
@@ -77,7 +78,6 @@ export default function App({ shop: own }) {
     [m, modal] = state(""),
     [x, edit] = state({}),
     [q, search] = state(""),
-    [filter, choose] = state("All"),
     [offset, shift] = state(-2),
     [err, error] = state(""),
     [busy, wait] = state(false),
@@ -90,8 +90,10 @@ export default function App({ shop: own }) {
     [ended, end] = state(false),
     // What `form` needs to show a dialog again with what was typed in it (see `rebase`).
     [redo, again] = state({}),
+    // The page of an order, on top of the page it was opened from: {id, place, news, fresh}
+    // (Order.jsx), or null. Its address is #Orders/12.
+    [at, turn] = state(null),
     [writing, write] = state(false),
-    [handoff, switchHandoff] = state("Today"),
     // Without dates until the store says which are the first it takes.
     [chosen, basket] = state({ lines: [], start: "", end: "" }),
     [receipt, confirm] = state(null),
@@ -233,6 +235,19 @@ export default function App({ shop: own }) {
       for (const k of back) window.removeEventListener(k, look);
     };
   }, [mine?.key]);
+  // An order has a page of its own, with an address: a reload stays there, Back leads to where
+  // somebody came from, and a link to it can be sent.
+  const openOrder = (id, more) => {
+    if (!mayClose() || !mayLeave(edits.current)) return;
+    if (leaf.current.id == null) leaf.current.y = window.scrollY;
+    leaf.current.id = id;
+    turn({ id, fresh: true, ...more });
+    error("");
+    modal("");
+    toggle(false);
+    if (location.hash !== "#Orders/" + id) location.hash = "Orders/" + id;
+    if (!more?.news) window.scrollTo(0, 0);
+  };
   const patch = (p) => edit((old) => ({ ...old, ...p })),
     close = () => {
       if (!busy) {
@@ -241,10 +256,19 @@ export default function App({ shop: own }) {
       }
     },
     show = (n, r = {}, typed = {}) => {
+      const [, id] = n.match(/^Order #(\d+)$/) || [];
+      if (id && !shop && d.workspace.kind !== "Crew")
+        return openOrder(Number(id), r.at && { place: r.at });
       if (!mayClose()) return;
       lost.current = null;
       error("");
       again(typed);
+      // The cart is a screen of the store, not a dialog on it.
+      if (n === "Your rental") {
+        edit(r);
+        modal("");
+        return screens.go({ view: "cart" }, { way: app ? "in" : "" });
+      }
       begun.current = n.endsWith(" order") && typedOrder(r);
       edit(r);
       modal(n);
@@ -259,6 +283,9 @@ export default function App({ shop: own }) {
         with: () => p.family && pick((old) => ({ ...old, [p.family]: p.id })),
       },
     );
+  // The page below, for whoever comes back to it: its name, which order is open on top of it
+  // and how far down somebody was.
+  const leaf = useRef({ tab: "Overview", id: null, y: 0 });
   const opened = useRef(false), // whether this page showed a store since it was loaded
     lost = useRef(null), // the save that got no answer, and the store it was sent to
     looking = useRef(""), // what to look for on the page that opens next
@@ -306,10 +333,7 @@ export default function App({ shop: own }) {
       if (pub)
         basket((prev) => ({
           ...prev,
-          lines: prev.lines.flatMap((l) => {
-            const p = data.products.find((p) => p.id === l.id);
-            return p ? [{ ...l, ...terms(p), name: p.name }] : [];
-          }),
+          lines: renewed(prev.lines, data.products),
         }));
       if (pub && data.hold) {
         const { start, end, timed, fromTime, toTime, lines } = data.hold,
@@ -367,11 +391,12 @@ export default function App({ shop: own }) {
         (data.settings.accounts !== "Browse" || data.profile)
       ) {
         const link = cartFrom(location.hash, data, now);
+        // Before the cart has a step of its own, or Back would find the link again.
+        history.replaceState(null, "", location.pathname + location.search);
         if (data.settings.open) {
           if (link) inCart({ chose: undefined, ...link.cart });
           show("Your rental", { hint: cartHint(link, words(data.settings)) });
         }
-        history.replaceState(null, "", location.pathname + location.search);
       }
       // A link to one item. One that is gone or hidden just opens the store. Before a sign-in
       // the link stays too.
@@ -431,10 +456,10 @@ export default function App({ shop: own }) {
           await load();
           inCart({ ...noCoupon, ...data.price, tried: data.price.applied });
         }
-        if (data.coupon) {
+        if (data.coupon)
           inCart({ ...noCoupon, tried: b.code, refused: data.error });
-          return toCoupon();
-        }
+        // The checkout says it at the field that it is about (Cart.jsx).
+        if (b.op === "request") return { refused: data };
         // They can still save it, now that they know which bookings it gets in the way of.
         if (data.clash)
           return error({
@@ -465,9 +490,8 @@ export default function App({ shop: own }) {
             delivery: cart.delivery,
           });
           typed.current = {};
-          // The shorter page would open below its heading. On a phone it is on Home.
-          window.scrollTo(0, 0);
-          if (app) screens.go({ view: "home" }, { way: "" });
+          // Instead of the last step: Back does not lead to a form that was sent.
+          screens.go({ view: "received" }, { way: "", instead: true });
           basket({
             start: cart.start,
             end: cart.end,
@@ -480,6 +504,7 @@ export default function App({ shop: own }) {
         }
       }
       lost.current = null;
+      turn((v) => (v?.news ? { ...v, news: "" } : v));
       if (data.clash || !stay) savedIn();
       if (data.clash) show("Look at these orders", { clash: data.clash });
       else if (!stay) modal("");
@@ -539,12 +564,13 @@ export default function App({ shop: own }) {
     if (n !== wanted && !mayLeave(edits.current)) return;
     inv("Products");
     page(n);
+    turn(null);
+    leaf.current = { tab: n, id: null, y: 0 };
     location.hash = n;
     toggle(false);
     search(q);
     // Unless this is the page already, `route` starts it once more.
-    if (n !== tab) looking.current = q;
-    choose("All");
+    if (n !== tab || at) looking.current = q;
     error("");
     modal("");
     window.scrollTo(0, 0);
@@ -580,16 +606,46 @@ export default function App({ shop: own }) {
         if (e) load(true);
         return;
       }
-      const s = pageIn(location.hash);
+      const s = pageIn(location.hash),
+        on = Number(location.hash.match(/^#Orders\/(\d+)$/)?.[1]) || null,
+        was = leaf.current;
+      if (!pub && on) {
+        // The press that opened it did the rest already.
+        if (on === was.id) return;
+        if (e && was.id == null) was.y = window.scrollY;
+        // A link to it, or a reload: the list of orders is the page below.
+        if (!e) {
+          page("Orders");
+          was.tab = "Orders";
+        }
+        was.id = on;
+        turn({ id: on, fresh: !!e });
+        modal("");
+        if (e) {
+          error("");
+          window.scrollTo(0, 0);
+        }
+        return;
+      }
+      // Back from an order: the page below is as it was left, with its search and its filters.
+      const back = was.id != null && s === was.tab;
+      if (was.id != null) turn(null);
+      was.id = null;
+      if (back) {
+        modal("");
+        error("");
+        requestAnimationFrame(() => window.scrollTo(0, was.y));
+        return;
+      }
       // Back in the browser, with something typed in the settings.
       if (e && s !== "Settings" && !mayLeave(edits.current)) {
         location.hash = "Settings";
         return;
       }
       page(s);
+      leaf.current = { tab: s, id: null, y: 0 };
       search(looking.current);
       looking.current = "";
-      choose("All");
       modal("");
       if (e) error("");
     };
@@ -603,10 +659,6 @@ export default function App({ shop: own }) {
       } else history.back();
     }
     const key = (e) => {
-      if (!pub && (e.ctrlKey || e.metaKey) && e.key === "k") {
-        e.preventDefault();
-        show("Search", { q: "" });
-      }
       if (e.key === "Escape") toggle(false);
     };
     const refresh = () => {
@@ -677,11 +729,9 @@ export default function App({ shop: own }) {
   function passed(record) {
     savedIn();
     again({});
-    edit({
-      ...record,
+    openOrder(record.id, {
       news: `Somebody else changed order #${record.id} meanwhile, and it is now: ${statusText(record)}. What you were changing was not saved. This is how the order is now.`,
     });
-    modal("Order #" + record.id);
   }
   // Somebody else saved something, and `now` is the store since then. What was typed in the
   // dialog stays, on top of their change. Returns whether they changed the same record.
@@ -763,20 +813,25 @@ export default function App({ shop: own }) {
   }
   // The order or document that is open, as it is in `now`.
   function seeNow(now) {
+    const as = (id) => [d, now].map((v) => v.orders.find((o) => o.id === id));
+    if (!m && at) {
+      const [was, record] = as(at.id);
+      if (record && record.status !== was?.status)
+        turn({
+          ...at,
+          news: "Somebody else changed this order. This is how it is now.",
+        });
+      return;
+    }
     if (!x.id) return;
-    const list = x.op === "document" ? "documents" : "orders",
-      was = d[list].find((r) => r.id === x.id),
-      record = now[list].find((r) => r.id === x.id);
+    const record = now[x.op === "document" ? "documents" : "orders"].find(
+      (r) => r.id === x.id,
+    );
     if (!record) return modal("");
     edit({
       ...record,
       ...(x.op ? { op: x.op } : {}),
       ...(x.leg ? { leg: x.leg } : {}),
-      ...(record.status !== was?.status
-        ? {
-            news: "Somebody else changed this order. This is how it is now.",
-          }
-        : {}),
     });
   }
   // What the save before made, when only its answer got lost.
@@ -1096,14 +1151,10 @@ export default function App({ shop: own }) {
   const office = {
     q,
     search,
-    filter,
-    choose,
     offset,
     shift,
     inventory,
     inv,
-    handoff,
-    switchHandoff,
     notice,
     drawer,
     toggle,
@@ -1116,6 +1167,7 @@ export default function App({ shop: own }) {
     hidden,
     trouble,
     go,
+    at,
     orderForm,
     typedIn,
   };

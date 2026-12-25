@@ -170,6 +170,16 @@ const isClosed = (view, day) =>
 const isBusy = (view, day, time) =>
   !!time &&
   !!view.busy[day]?.some(([from, to]) => from < at(time) && at(time) < to);
+// What the limits say of a day in the calendar of the store: "closed" where nobody works, "full"
+// where every job is taken, or "". A limit on deliveries says nothing about a pickup.
+export const dayIs = (view, day, delivery) =>
+  !view || (view.counts === "Deliveries" && !delivery)
+    ? ""
+    : isClosed(view, day)
+      ? "closed"
+      : view.full.includes(day)
+        ? "full"
+        : "";
 const held = (had, { day, time }) =>
   had.some((v) => v.day === day && v.time === time);
 // Why a rental does not fit the store's limits, in the customer's words, or "". `had` are

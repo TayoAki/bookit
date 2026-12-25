@@ -81,8 +81,8 @@ export default function Unmoved({ o, person, money, may, busy, again, send }) {
                 ? `On ${fullDay(hold.date)} Relay asked Stripe to ${hold.op === "release" ? "release" : "keep"} it, and Stripe does not let Relay see whether that worked. Look in your Stripe dashboard first.`
                 : `Stripe did not ${hold.op === "release" ? "release" : "keep"} it on ${fullDay(hold.date)}.`,
               again
-                ? "Release or keep it under Stripe payments."
-                : "The owner can release or keep it under Stripe payments.",
+                ? "Release or keep it under Security deposit."
+                : "The owner can release or keep it under Security deposit.",
               `The hold ends by itself after about ${HOLD_DAYS} days.`,
             ])}
           </span>

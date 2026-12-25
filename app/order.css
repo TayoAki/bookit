@@ -1,0 +1,503 @@
+/* The page of one order (Order.jsx) and the dialogs about it. The shapes that other pages of the
+   office have too are in style.css and office.css. */
+.body[hidden] {
+  display: none;
+}
+
+/* ---------------------------------------------------------------- Head */
+.orderPage {
+  gap: 15px;
+}
+.orderHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 20px;
+}
+.orderHead > .grow {
+  min-width: min(100%, 300px);
+}
+.orderHead h1:focus {
+  outline: 0;
+}
+.orderHead .eyebrow .link {
+  display: inline;
+  min-height: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: inherit;
+}
+.orderPills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.orderHead .orderPills {
+  margin-top: 8px;
+}
+.orderPills:empty {
+  display: none;
+}
+.orderDo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.orderDo .primary {
+  min-height: 49px;
+  padding-inline: 17px;
+}
+
+/* ---------------------------------------------------------------- How it stands */
+.orderUnmoved:empty,
+.orderQuote:empty {
+  display: none;
+}
+.orderUnmoved {
+  display: grid;
+  gap: 10px;
+}
+:is(.orderUnmoved, .orderQuote, .orderCard):focus {
+  outline: 0;
+}
+.orderSteps {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 0;
+  padding: 13px 14px 12px;
+  list-style: none;
+  text-align: center;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--card-r);
+}
+.orderSteps li {
+  position: relative;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+/* The line from one number to the next. */
+.orderSteps li + li::before {
+  position: absolute;
+  top: 12px;
+  right: calc(50% + 12px);
+  left: calc(-50% + 12px);
+  height: 2px;
+  content: "";
+  background: var(--line);
+}
+.orderSteps i {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  margin: 0 auto 6px;
+  color: var(--violet);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+  background: var(--violet-tint);
+  border-radius: 50%;
+}
+.orderSteps [data-step="done"] i {
+  color: var(--good);
+  background: var(--good-tint);
+}
+.orderSteps [data-step="done"] svg {
+  width: 11px;
+  height: 11px;
+}
+.orderSteps [data-step="now"] i {
+  color: var(--on-accent);
+  background: var(--accent);
+}
+.orderSteps [data-step="now"] {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* A link to send, and its button. */
+.quoteLink {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: end;
+}
+.quoteLink > small {
+  grid-column: 1/-1;
+}
+
+/* ---------------------------------------------------------------- The cards */
+.orderGrid {
+  display: grid;
+  grid-template:
+    "what money" auto "papers money" 1fr / minmax(0, 1.65fr)
+    minmax(0, 1fr);
+  align-items: start;
+  gap: 10px 19px;
+}
+.orderGrid > div {
+  display: grid;
+  grid-area: what;
+  gap: 10px;
+}
+.orderGrid > div + div {
+  grid-area: money;
+  gap: 16px;
+}
+.orderGrid > section {
+  grid-area: papers;
+}
+.orderCard {
+  gap: 12px;
+  padding: 13px 13px 15px;
+}
+.orderCard .cardHead {
+  align-items: center;
+}
+.orderCard h2 {
+  font-size: 21px;
+}
+/* As high as the line it stands in, and still easy to hit. */
+.orderCard .onward {
+  margin-block: -9px;
+}
+.orderCard > p {
+  font-size: 13px;
+}
+.orderHead p:not(.eyebrow) {
+  font-size: 13px;
+}
+.orderCard .moneyRows {
+  gap: 4px;
+}
+.orderCard .cardHead + .moneyRows {
+  margin-top: -5px;
+}
+/* "Sat Jan 9 · 10:00 AM" breaks before the hour, if at all. */
+.orderWhen span {
+  white-space: nowrap;
+}
+.orderCard .orderSecond {
+  font-size: 17px;
+  letter-spacing: -0.02em;
+}
+.orderCard > button,
+.orderCard > a.button {
+  width: 100%;
+  min-height: 44px;
+  white-space: normal;
+}
+.orderCard > .primary {
+  min-height: 49px;
+}
+.orderCard > .link {
+  justify-content: center;
+  min-height: 24px;
+  text-align: center;
+}
+.orderCard > .pill {
+  display: block;
+  text-align: left;
+}
+.orderSmall {
+  font-size: 13px;
+}
+.orderButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.orderButtons:empty {
+  display: none;
+}
+.orderButtons > button {
+  flex: 1 1 auto;
+  min-height: 44px;
+  white-space: normal;
+}
+
+/* When it goes out and comes back, and what is in it. */
+.orderWhen {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 13px;
+}
+.orderWhen > div {
+  padding: 11px 12px 10px;
+  border: 1px solid var(--field);
+  border-radius: var(--r);
+}
+.orderWhen small {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.orderWhen b {
+  font-weight: 700;
+}
+.orderItems {
+  white-space: normal;
+}
+.orderItems td {
+  white-space: nowrap;
+}
+.orderItems .orderPills {
+  white-space: normal;
+}
+.orderItems :is(th, td) {
+  padding: 11px 10px;
+  text-align: left;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.orderItems thead th {
+  padding-block: 11px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: var(--sunken);
+  border-top: 0;
+}
+.orderItems tbody th {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+  background: none;
+}
+.orderItem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.orderItems .gear {
+  flex: none;
+  width: 62px;
+  height: 55px;
+  object-fit: cover;
+  border-radius: var(--small-r);
+}
+.orderItem > span {
+  overflow-wrap: anywhere;
+}
+.orderTimes {
+  display: none;
+}
+
+/* ---------------------------------------------------------------- Who it is for */
+.orderWho {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 12px 13px;
+}
+.orderWho > div {
+  min-width: 0;
+}
+.orderWho a {
+  font-weight: 400;
+}
+.orderWho a,
+.orderWho p,
+.orderWho .answers {
+  display: block;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.orderWho a:hover {
+  text-decoration: underline;
+}
+.orderWho b ~ b {
+  display: block;
+  margin-top: 8px;
+}
+.orderWho .answers > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+}
+.orderWho .answers :is(dt, dd) {
+  font-size: 13px;
+}
+.orderWho .answers dd b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* ---------------------------------------------------------------- Money */
+.moneyRows .orderTotal {
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.moneyRows .orderBalance {
+  align-items: center;
+  margin-top: 9px;
+  padding-top: 12px;
+  font-weight: 700;
+  border-top: 1px solid var(--line);
+}
+.moneyRows .orderBalance dd {
+  font-size: 24px;
+  letter-spacing: -0.03em;
+}
+.orderPaid {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 13px;
+}
+.orderCharge {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* ---------------------------------------------------------------- What happened, and papers */
+.happened {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 12px 0 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+.happened li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.happened svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-inline: 2px;
+}
+.happened time {
+  flex: none;
+  color: var(--muted);
+  font-size: 13px;
+}
+.happened small {
+  font-size: 13px;
+}
+.orderCard > .fold {
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+.orderCard > .fold > summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  margin: 0;
+  padding: 10px 0 0;
+  list-style: none;
+}
+.fold > summary::-webkit-details-marker {
+  display: none;
+}
+.fold > summary > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-inline: 2px;
+}
+.fold[open] > summary > .foldArrow {
+  rotate: 180deg;
+}
+
+/* ---------------------------------------------------------------- Dialogs */
+.countRow b.danger {
+  background: none;
+}
+.boxes .happened {
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* ---------------------------------------------------------------- Narrow */
+@media (max-width: 1180px) {
+  .orderGrid {
+    grid-template: "what" "money" "papers" / minmax(0, 1fr);
+    gap: 12px;
+  }
+  .orderGrid > div,
+  .orderGrid > div + div {
+    gap: 12px;
+  }
+}
+@media (max-width: 720px) {
+  .orderDo {
+    width: 100%;
+  }
+  .orderDo > button {
+    flex: 1 1 auto;
+    min-height: 49px;
+  }
+  /* The pill of the note stands below its words. */
+  .orderPage > .note {
+    flex-wrap: wrap;
+  }
+  .orderPage > .note > .grow {
+    flex: 1 1 calc(100% - 40px);
+  }
+  .orderPage > .note > .pill {
+    margin-left: 32px;
+  }
+  .orderSteps {
+    padding-inline: 4px;
+  }
+  /* Each item is a block of its own: its name, and below it how many, whether there are
+     enough, and what they cost. */
+  .orderItems,
+  .orderItems tbody {
+    display: block;
+  }
+  .orderItems thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .orderItems tr {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 6px 10px;
+    padding: 10px 0;
+    border-top: 1px solid var(--line);
+  }
+  .orderItems tbody :is(th, td) {
+    padding: 0;
+    border: 0;
+  }
+  .orderItems tbody th {
+    grid-column: 1 / -1;
+  }
+  .orderTimes {
+    display: inline;
+  }
+}
+@media (max-width: 350px) {
+  .orderSteps li {
+    font-size: 10.5px;
+  }
+}
