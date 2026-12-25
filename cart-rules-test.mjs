@@ -307,6 +307,16 @@ assert.notEqual(ask(store({ ...jobs(shut), quotes: "Instead" })).problem, "");
     `No deliveries left on ${dayText(day(30))}. Choose another day.`,
   );
   assert.equal(ask(busy, { ...both, lines: lines.slice(0, 1) }).problem, "");
+  // Nor for the chairs beside a tent that somebody else has: those they can pick up.
+  const gone = { ...out, lines: [{ ...out.lines[0], id: 4, qty: 1 }] },
+    rest = ask(
+      with4(vans, {
+        products: [item(1), { ...tent, stock: 1 }],
+        orders: [gone],
+      }),
+      both,
+    );
+  assert.deepEqual([rest.lines.map((l) => l.id), rest.problem], [[1], ""]);
   // Travel counts for it: the store's vans need an hour before and after a delivery.
   const near = with4(
     { times: { setup: 0, travel: 60, clean: 0 } },

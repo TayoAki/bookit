@@ -479,6 +479,16 @@ for (const [name, change, b, id] of [
     }).news,
     /meanwhile: the dates and times, the price and the payments\./,
   );
+  // A setting of an item, such as that it is only delivered.
+  assert.match(
+    meanwhile(our, {
+      was: chair,
+      now: { ...chair, deliveryOnly: true },
+      mine: chair,
+      typed: [],
+    }).news,
+    /changed “Chair” meanwhile: the settings\./,
+  );
   // A store's own words.
   assert.match(
     meanwhile(words({ words: { person: "patient" } }), {
