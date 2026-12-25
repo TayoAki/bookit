@@ -511,6 +511,13 @@
     display: inline;
   }
 }
+/* As wide as the dialog of a phone, which has less room beside its form. */
+@media (max-width: 720px) {
+  dialog:not(.crewScreen) .countBar {
+    margin-inline: -16px;
+    padding-inline: 16px;
+  }
+}
 @media (max-width: 350px) {
   .orderSteps li {
     font-size: 10.5px;

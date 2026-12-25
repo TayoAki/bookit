@@ -209,13 +209,15 @@ try {
     const is = await page(() => innerWidth);
     if (is !== width) throw Error(`The window is ${is} wide and not ${width}.`);
     await look("home");
+    // The calendar, and the list for the first day in it that can be had.
     await click(".askDates");
     await dialog(true);
+    await click("[data-day]:not([aria-disabled=true])");
     await look("days and times");
-    // With a day pressed it says what comes next.
-    await click(".month .chosen");
-    await click("See available");
+    await click(".datesPage .primary");
     await dialog(false);
+    await there(".shelf article", "the items");
+    await look("list for these dates");
     await call("POST", session + "/url", { url: address + "&view=menu" });
     await there(".menu", "the menu");
     await look("menu");
@@ -223,13 +225,13 @@ try {
     await call("POST", session + "/url", { url: address + "&view=rentals" });
     await there(".shelf article", "the items");
     await look("list");
+    // An item is a screen of its own, and its button adds it.
     await click(".shelf article .itemName");
-    await there(".itemPage", "the page of an item");
+    await there(".itemPage h1", "the item");
     await look("item");
-    await click("Back");
-    await there(".shelf article", "the items");
-    await click(".shelf [aria-label^='Add ']");
-    await click("Cart");
+    await click(".itemBar .primary");
+    await look("item in the cart");
+    await click(".itemBar .primary");
     const step = (name) =>
       until(
         () => page((v) => !!document.querySelector(".checkout." + v), name),
