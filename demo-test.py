@@ -198,9 +198,12 @@ for k in kits.values():
 # ---- Nobody gets what is out or booked
 wedding = next(p for p in shown if p["stock"] == 1 and any(l["id"] == p["id"] for o in state("Reserved") if o["start"] > days(7) for l in o["lines"]))
 taken = next(o for o in state("Reserved") if o["start"] > days(7) and any(l["id"] == wedding["id"] for l in o["lines"]))
-code, body = booking(guest, [{"id": wedding["id"], "qty": 1}], taken["start"])
-check("A visitor cannot book what somebody else has that day", code == 400 and "unavailable" in body["error"], body)
 code, body = booking(guest, [{"id": wedding["id"], "qty": 1}], free)
+check("The wedding tent is delivery only, and nobody can book it to pick it up", wedding["name"].startswith("Wedding tent") and wedding["deliveryOnly"] and code == 400 and body["error"].endswith("is delivery only. Choose delivery and enter an address."), body)
+brought = {"delivery": True, "address": "12 Oak Avenue, Tampa, FL 33606", "zip": "33606"}
+code, body = booking(guest, [{"id": wedding["id"], "qty": 1}], taken["start"], **brought)
+check("A visitor cannot book what somebody else has that day", code == 400 and "unavailable" in body["error"], body)
+code, body = booking(guest, [{"id": wedding["id"], "qty": 1}], free, **brought)
 check("On a free day it can be booked", code == 200, body)
 away = state("Out")[0]["lines"][0]
 now = get(a, "/api")

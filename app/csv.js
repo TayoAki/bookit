@@ -37,8 +37,8 @@ export function fileText(buffer) {
 }
 // Reads a file of new records: rows as objects, keyed by the lowercase heading. The columns
 // are found by their headings. Further ones are left alone, so an exported list with figures
-// in it can be imported again.
-export function parseCSV(text, headers) {
+// in it can be imported again. `more` are columns that a file may leave out.
+export function parseCSV(text, headers, more = []) {
   const lines = [];
   let row = [],
     value = "",
@@ -88,10 +88,12 @@ export function parseCSV(text, headers) {
         `it has ${cells.length} columns, and the first row has ${first.length}.`,
       );
     const item = Object.fromEntries(
-      headers.map((h) => [
-        h.toLowerCase(),
-        cells[first.indexOf(h.toLowerCase())].replace(/^'(?=[=+@-])/, ""),
-      ]),
+      [...headers, ...more.filter((h) => first.includes(h.toLowerCase()))].map(
+        (h) => [
+          h.toLowerCase(),
+          cells[first.indexOf(h.toLowerCase())].replace(/^'(?=[=+@-])/, ""),
+        ],
+      ),
     );
     if (!item.name) wrong("it has no name.");
     if ("rate" in item) {
@@ -104,6 +106,10 @@ export function parseCSV(text, headers) {
       item.rate = Math.round(Number(item.rate) * 100);
       item.stock = Number(item.stock);
     }
-    return item;
+    const { "delivery only": only, ...rest } = item;
+    if (only === undefined) return item;
+    if (!/^(yes|no|)$/i.test(only))
+      wrong(`“Delivery only” of “${item.name}” must be yes or no.`);
+    return { ...rest, deliveryOnly: /^yes$/i.test(only) };
   });
 }

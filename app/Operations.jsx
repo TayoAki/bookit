@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { clockText, upfrontModes } from "./lib";
+import { deliveryOnlyText, onlyDelivered } from "./lib";
 import {
   cash,
   deliveryQuote,
@@ -546,6 +547,36 @@ export function OrderDelivery({ x, edit, d, person }) {
     chosen.current = person;
     if (to) apply(to);
   }, [person?.id]);
+  // The first item that is only delivered makes the order a delivery when it is added, and no
+  // more once it is taken off again. Whoever then chooses pickup means it (`brought` is
+  // false), and an order that was saved with such an item stays as it was saved.
+  const only = onlyDelivered(x.lines, d.products),
+    had = useRef(x.id || x.brought !== undefined ? x.lines : []),
+    // Whoever types where it goes means a delivery, whatever becomes of that item.
+    meant = x.brought ? { brought: false } : {};
+  function deliver(on, more) {
+    const address = x.address || person?.address || "";
+    apply({
+      ...more,
+      delivery: on,
+      ...(on && {
+        address,
+        zip:
+          x.zip ||
+          (address === person?.address
+            ? zipOf(person, d.orders)
+            : postalIn(address)),
+      }),
+    });
+  }
+  useEffect(() => {
+    const first = !onlyDelivered(had.current, d.products).length;
+    had.current = x.lines;
+    if (only.length && first && !x.delivery) deliver(true, { brought: true });
+    else if (!only.length && x.brought !== undefined)
+      if (x.brought && x.delivery) deliver(false, { brought: undefined });
+      else edit({ ...x, brought: undefined });
+  }, [x.lines.map((l) => l.id).join(), only.length]);
   const unknown = asks && (failed || far === null || far === false);
   return (
     <>
@@ -553,25 +584,23 @@ export function OrderDelivery({ x, edit, d, person }) {
         <input
           type="checkbox"
           checked={!!x.delivery}
-          onChange={(e) => {
-            const address = x.address || person?.address || "";
-            apply({
-              delivery: e.target.checked,
-              ...(e.target.checked
-                ? {
-                    address,
-                    zip:
-                      x.zip ||
-                      (address === person?.address
-                        ? zipOf(person, d.orders)
-                        : postalIn(address)),
-                  }
-                : {}),
-            });
-          }}
+          onChange={(e) =>
+            deliver(e.target.checked, only.length ? { brought: false } : {})
+          }
         />
         Deliver this order
       </label>
+      {only.length > 0 && !d.settings.deliveryOnly && (
+        <p
+          role="status"
+          className={x.delivery ? undefined : "payNote warnNote"}
+        >
+          {deliveryOnlyText(only) +
+            (x.delivery
+              ? "."
+              : `, and this order is a pickup. Save it like this only if you agreed that somebody fetches ${only.length > 1 ? "them" : "it"}.`)}
+        </p>
+      )}
       {x.delivery && (
         <>
           <label>
@@ -581,8 +610,8 @@ export function OrderDelivery({ x, edit, d, person }) {
               onChange={(e) => {
                 const zip = typedCode(e.target.value);
                 if (zip && zip !== x.zip)
-                  apply({ address: e.target.value, zip });
-                else edit({ ...x, address: e.target.value });
+                  apply({ ...meant, address: e.target.value, zip });
+                else edit({ ...x, ...meant, address: e.target.value });
               }}
             />
           </label>
@@ -592,7 +621,7 @@ export function OrderDelivery({ x, edit, d, person }) {
               <input
                 maxLength={12}
                 value={x.zip || ""}
-                onChange={(e) => apply({ zip: e.target.value })}
+                onChange={(e) => apply({ ...meant, zip: e.target.value })}
               />
             </label>
             {!custom && (
@@ -608,6 +637,7 @@ export function OrderDelivery({ x, edit, d, person }) {
                     const fee = Math.round(+e.target.value * 100);
                     edit({
                       ...x,
+                      ...meant,
                       fee,
                       feeName: fee ? "Delivery" : "",
                       pricing: false,

@@ -166,7 +166,7 @@ const called = worded((our) => {
     "the description": "description prep",
     "the codes": "barcode sku",
     "the settings":
-      "visible service keep times exempt deposit replace weight related relatedKits enabled event action text groups more scope once stack limit customerTax customerType customerAmount depositPolicy texts",
+      "visible service keep deliveryOnly times exempt deposit replace weight related relatedKits enabled event action text groups more scope once stack limit customerTax customerType customerAmount depositPolicy texts",
     "the email": "email",
     "the phone number": "phone",
     "the addresses": "addresses country",

@@ -659,6 +659,31 @@ limited(day=None, dates=[dict(**{"from": day(55), "to": day(56), "most": 0})])
 refused("a day that takes no jobs", "We take no bookings for ", ask({"Chair": 1}, first=55))
 refused("takes no quote requests either", "We take no bookings for ", ask({"Chair": 1}, first=55, quote=True))
 
+# A day with no deliveries left has none for an item that is only delivered, however it is asked for.
+brought = dict(delivery=True, address="1 Main St")
+owner("product", **{**item("Tent"), "deliveryOnly": True})
+limited(day=1, counts="Deliveries")
+check("the last delivery of a day", ask({"Chair": 1}, first=53, charges=0, feeSeen=1000, **brought)[0] == 200)
+on = named(53)
+code, body = ask({"Chair": 1}, first=53, **brought)
+check("chairs can still be picked up", body.get("error") == f"No deliveries left on {on}. Choose another day, or pick up your order." and ask({"Chair": 1}, first=53)[0] == 200, body.get("error"))
+code, body = ask({"Chair": 1, "Tent": 1}, first=53, **brought)
+check("a cart with the tent cannot, and is not told so", body.get("error") == f"No deliveries left on {on}. Choose another day.", body.get("error"))
+refused("sent as a pickup, it hears why that is none", "Tent is delivery only. Choose delivery and enter an address.", ask({"Tent": 1}, first=53))
+check("the next day has a delivery for it", ask({"Tent": 1}, first=54, **brought)[0] == 200)
+limited(day=None, dates=[dict(**{"from": day(55), "to": day(56), "most": 0})], counts="Deliveries")
+code, body = ask({"Tent": 1}, first=55, **brought)
+check("a day without deliveries is closed for it", body.get("error") == f"No deliveries on {named(55)}. Choose another day.", body.get("error"))
+# What staff priced as a pickup, the customer can accept: nobody asks them to have it delivered.
+code, body = book({"Tent": 1}, first=33, draft=True, delivery=False)
+pickup = body["orders"][0]["id"]
+code, body = call(a, "sendQuote", id=pickup, message="")
+link = body["quoteLink"]
+code, body = accept(link)
+check("a quote for a pickup of it is accepted", code == 200 and order(pickup)["status"] == "Reserved" and order(pickup)["delivery"] is False, (code, body))
+owner("status", id=pickup, status="Canceled")
+owner("product", **{**item("Tent"), "deliveryOnly": False})
+
 # ------------------------------------------------------------------ Limit: holds and times
 limited(day=1)
 check("a hold takes the place", hold(first=57)[0] == 200)

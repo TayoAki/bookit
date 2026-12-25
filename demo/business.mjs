@@ -157,6 +157,7 @@ export const items = {
     basis: "Fixed",
     rate: 145000,
     stock: 1,
+    deliveryOnly: true,
     deposit: 30000,
     replace: 950000,
     times: { setup: 240, clean: 120 },

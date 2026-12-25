@@ -1,7 +1,7 @@
 // Delivery prices by postal code. A store lists areas (settings.areas), each with the
 // codes it covers, a fee and the smallest order it will deliver there. "337" covers every
 // code that starts with 337, and the longest match wins, so one code can have its own price.
-import { currencyAmount, lineTotal } from "./lib.js";
+import { currencyAmount, deliveryOnlyText, lineTotal } from "./lib.js";
 import { words } from "./words.js";
 const plain = (v) =>
   String(v ?? "")
@@ -155,7 +155,7 @@ export const cash = (s, cents) => currencyAmount(cents, s.currency || "USD");
 // Whether a delivery price can depend on the postal code, so checkout has to ask for it.
 export const byPlace = (s) => !!(s.areas?.length || s.miles);
 // The delivery charge for an order going to `zip`: { fee, area }, or { problem } with
-// what to tell the customer. `lines` are priced lines; `r` has the rental period. `far` is
+// what to tell the customer, `beyond` when the store does not go there. `lines` are priced lines; `r` has the rental period. `far` is
 // the distance there in whole miles or kilometers, null when the postal code is not known,
 // false when the store itself has no place to measure from any more (milesProblem in
 // server/places.mjs), and undefined while it is still being looked up ({ waiting }).
@@ -179,7 +179,11 @@ export function deliveryQuote(s, zip, r, far) {
       }
   const shown = String(zip).trim();
   if (!match && s.areas?.length && s.areasOnly)
-    return { problem: "Sorry, we do not deliver to " + shown + ".", ask: true };
+    return {
+      problem: "Sorry, we do not deliver to " + shown + ".",
+      ask: true,
+      beyond: true,
+    };
   const goods = r.lines.reduce((n, l) => n + lineTotal(l, r), 0),
     least = (minimum, where) =>
       goods < minimum && {
@@ -229,7 +233,15 @@ export function deliveryQuote(s, zip, r, far) {
             farText(far, unit) +
             " away.",
           ask: true,
+          beyond: true,
         }
       : least(minimum, shown)),
   };
 }
+// The problem of a delivery as a customer reads it. `names` are the items that are only
+// delivered: where the store does not go, picking those up is no way out.
+export const noTrip = ({ problem, beyond }, names) =>
+  problem +
+  (beyond && names.length
+    ? ` ${deliveryOnlyText(names)}, so you cannot book ${names.length > 1 ? "them" : "it"} there.`
+    : "");

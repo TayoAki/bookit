@@ -3,6 +3,7 @@
 // store keeps is in server/carts.mjs.
 import { useEffect, useRef, useState } from "react";
 import { cartText, validEmail } from "./emails";
+import { ownDelivery } from "./cart";
 import { fromTab } from "./tab";
 const typed = (cart) => (cart.email || "").trim();
 
@@ -28,7 +29,7 @@ export function useKeptCart(slug, cart, change) {
       timed: !!cart.timed,
       fromTime: cart.fromTime,
       toTime: cart.toTime,
-      delivery: !!cart.delivery,
+      delivery: ownDelivery(cart),
     }),
     full = cart.lines.length > 0,
     ready = !!cart.keep && full && validEmail(typed(cart));

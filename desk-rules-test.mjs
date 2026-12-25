@@ -481,6 +481,16 @@ for (const [name, change, b, id] of [
     }).news,
     /meanwhile: the dates and times, the price and the payments\./,
   );
+  // A setting of an item, such as that it is only delivered.
+  assert.match(
+    meanwhile(our, {
+      was: chair,
+      now: { ...chair, deliveryOnly: true },
+      mine: chair,
+      typed: [],
+    }).news,
+    /changed “Chair” meanwhile: the settings\./,
+  );
   // A store's own words.
   assert.match(
     meanwhile(words({ words: { person: "patient" } }), {
@@ -560,6 +570,35 @@ for (const [row, says] of [
     () => parseCSV(items + "\nA,B,1,1,\n\n" + row + "\n", items),
     says,
   );
+
+// A column that a file may leave out, as every one from before has.
+{
+  const more = ["Delivery only"],
+    read = (top, row) => parseCSV(top + "\n" + row + "\n", items, more)[0],
+    top = items + ",Delivery only";
+  assert.deepEqual(read(items + "", "Bench,Seats,4,2.50,"), {
+    name: "Bench",
+    category: "Seats",
+    stock: 4,
+    rate: 250,
+    barcode: "",
+  });
+  for (const [said, is] of [
+    ["yes", true],
+    ["Yes", true],
+    ["no", false],
+    ["", false],
+  ])
+    assert.equal(
+      read(top, "Tent,Tents,4,2.50,," + said).deliveryOnly,
+      is,
+      said,
+    );
+  assert.throws(
+    () => read(top, "Tent,Tents,4,2.50,,maybe"),
+    /Check row 2: “Delivery only” of “Tent” must be yes or no\./,
+  );
+}
 
 // ---- A name is found with the apostrophe of any keyboard, and with any dash
 {

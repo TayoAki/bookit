@@ -333,6 +333,26 @@ check("the corrected file can be chosen under the same name", v.get("emptied") =
 v = see("staff")
 check("removing somebody from the staff asks first, and so does another role",
       v.get("role") == "Clerk" and v["kept"] == 1 and v["gone"] == 0 and len(v["asked"]) == 3 and all(clerk in t and "signed out" in t for t in v["asked"]), why("staff"))
+v = see("marqueeBooked")
+FREE = {"on": False, "locked": False, "why": [], "dates": 0, "fee": False}
+HELD = {"on": True, "locked": True, "why": ["Marquee is delivery only, so we deliver this rental."], "dates": 1, "fee": True}
+check("an owner makes an item delivery only in its form", v.get("saved") is True and v["before"] == FREE, why("marqueeBooked"))
+check("a cart that was open before is refused with the reason, and is a delivery then, with all that was typed", v.get("told", "").startswith("Marquee is delivery only. Choose delivery and enter an address.") and v["after"] == {**HELD, "name": "Gwen Hale", "items": ["1", "1"]}, why("marqueeBooked"))
+check("without the item the customer's own choice counts again, also after a reload, and a recommendation brings the delivery back", v.get("reload") == HELD and v["without"] == FREE and v["again"] == HELD, why("marqueeBooked"))
+check("it is booked as a delivery with its price, and the next cart is a pickup again", v.get("made") == [True, True, "5 Bay St"] and v["next"] == 1, why("marqueeBooked"))
+check("the card of the item says so", (v.get("card") or [""])[0] == "Delivery only", why("marqueeBooked"))
+v = see("marqueeAway")
+check("outside the areas the store says that the item cannot be had there", v.get("said") == "Sorry, we do not deliver to 90210. Marquee is delivery only, so you cannot book it there." and v["send"], why("marqueeAway"))
+check("a day without deliveries is full for it and not for the rest", v.get("full") == [True, False] and "You can still pick up what is not delivery only." in v["note"], why("marqueeAway"))
+check("a day that takes no deliveries says on its card why it cannot be had", v.get("card") == ["Delivery only", "No delivery then"], why("marqueeAway"))
+check("where nothing can be picked up, nobody is told to do so", v.get("tents", "").startswith("Deliveries are fully booked on ") and "pick up" not in v["tents"], why("marqueeAway"))
+v = see("marqueeStaff")
+check("an order by staff becomes a delivery with the item, is none without it, and stays the pickup they chose", v.get("steps") == [False, True, False, False] and v["made"] == [False, 0, 2] and v["opened"] is False, why("marqueeStaff"))
+check("with a sentence that says what they are about to save", "and this order is a pickup. Save it like this only if you agreed that somebody fetches it." in v.get("warned", ""), why("marqueeStaff"))
+check("a saved pickup stays one when another such item goes with it", v.get("second") is False, why("marqueeStaff"))
+v = see("marqueeAlways")
+check("an order in a store that delivers everything starts with the delivery price", v.get("fee") == "25", why("marqueeAlways"))
+check("such a store has to take the tick off its items before it stops delivering, and finds it in their form", v.get("stops") == 400 and v["forms"] == {"Chair": 0, "Marquee": [1, False], "Awning": [1, False]} and v["then"] == 200, why("marqueeAlways"))
 check("nothing failed and no page had an error", not failed and went.get("problems") == [], (failed, went.get("problems"), p.stderr[-300:]))
 
 
