@@ -229,28 +229,81 @@ function Look({ title, list: all, first, close }) {
     </Modal>
   );
 }
+// The photos of an item without those that did not load, each with its words and a note, which
+// is what the store wrote about it.
+const inSmall = (list) => list.map((v) => ({ ...v, src: v.small }));
+const photosOf = (p, gone) => {
+  const all = pictures(p).filter((v) => !gone.includes(v.small));
+  return all.map((v, i) => ({
+    ...v,
+    note: v.alt,
+    alt:
+      v.alt ||
+      (all.length > 1 ? `${p.name}, photo ${i + 1} of ${all.length}` : p.name),
+  }));
+};
+// All there is to know about an item, for a phone, where the list only has room for its
+// name, photo and price. `children` gets what closes it.
+export function About({ p, opened, children }) {
+  const [open, look] = useState(false),
+    [turned, turn] = useState(0),
+    [gone, lose] = useState([]),
+    list = photosOf(p, gone),
+    close = () => look(false);
+  return (
+    <>
+      <button
+        type="button"
+        className="link about"
+        aria-label={"Details of " + p.name}
+        onClick={() => {
+          opened?.();
+          turn(0);
+          look(true);
+        }}
+      >
+        Details
+      </button>
+      {open && (
+        <Modal title={p.name} close={close}>
+          <div className="look aboutItem">
+            {list.length > 0 && (
+              <Strip
+                eager
+                name={p.name}
+                at={Math.min(turned, list.length - 1)}
+                lost={(v) => lose((old) => [...old, v.small])}
+                list={inSmall(list)}
+                turn={turn}
+              >
+                {list.length > 1 && (
+                  <span className="which" aria-hidden="true">
+                    {Math.min(turned, list.length - 1) + 1} of {list.length}
+                  </span>
+                )}
+              </Strip>
+            )}
+            {children(close)}
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
 // The photos of an item on the store page.
 // `opened` hears that somebody wants to see them larger.
 export function Gallery({ p, eager, opened }) {
   const [turned, turn] = useState(0),
     [open, look] = useState(false),
     [gone, lose] = useState([]),
-    all = pictures(p).filter((v) => !gone.includes(v.small)),
-    at = Math.min(turned, all.length - 1),
-    list = all.map((v, i) => ({
-      ...v,
-      alt:
-        v.alt ||
-        (all.length > 1
-          ? `${p.name}, photo ${i + 1} of ${all.length}`
-          : p.name),
-    }));
+    list = photosOf(p, gone),
+    at = Math.min(turned, list.length - 1);
   if (!list.length) return <Art p={{ ...p, photos: [], photo: "" }} />;
   return (
     <>
       <Strip
         name={p.name}
-        list={list.map((v) => ({ ...v, src: v.small }))}
+        list={inSmall(list)}
         lost={(v) => lose((old) => [...old, v.small])}
         {...{ at, turn, eager }}
       >
@@ -269,12 +322,7 @@ export function Gallery({ p, eager, opened }) {
         )}
       </Strip>
       {open && (
-        <Look
-          title={p.name}
-          first={at}
-          list={list.map((v, i) => ({ ...v, note: all[i].alt }))}
-          close={() => look(false)}
-        />
+        <Look title={p.name} first={at} list={list} close={() => look(false)} />
       )}
     </>
   );

@@ -1452,6 +1452,13 @@ await step("days", async () => {
     from = when.getByLabel("Pickup time"),
     alert = when.getByRole("alert"),
     first = [await from.inputValue(), await alert.count()];
+  // On a phone the times and what else to know are one tap away.
+  const folded = [
+    await from.isVisible(),
+    await when.locator(".facts").isVisible(),
+  ];
+  await when.getByRole("button", { name: "Change times" }).click();
+  await when.getByRole("button", { name: "How booking works" }).click();
   await from.fill("10:00");
   const early = await alert.innerText();
   await from.fill("16:00");
@@ -1459,12 +1466,33 @@ await step("days", async () => {
   await when.getByLabel("Pickup", { exact: true }).fill(day);
   return {
     first,
+    folded,
     early,
     closed: await alert.innerText(),
     facts: (await when.locator(".facts li").allInnerTexts()).map((t) =>
       t.trim(),
     ),
     tomorrow: tomorrow.toUTCString().slice(0, 3),
+  };
+});
+await step("about", async () => {
+  // A phone lists the photo, the name and the price. A tap shows the rest.
+  const { shop, cart: box } = await visit({}, null, (d) =>
+    d.products.forEach((p) => (p.description = "Seats 300 lb. Of " + p.name)),
+  );
+  const words = shop.getByText("Seats 300 lb. Of Chair", { exact: true }),
+    listed = await words.first().isVisible();
+  await shop.getByRole("button", { name: "Details of Chair" }).click();
+  const shown = await box.innerText();
+  await box.getByRole("button", { name: "Add Chair" }).click();
+  await box.waitFor({ state: "detached" });
+  return {
+    listed,
+    shown,
+    many: await shop.getByLabel("How many Chair").inputValue(),
+    wide: await shop.evaluate(
+      () => document.documentElement.scrollWidth - innerWidth,
+    ),
   };
 });
 await step("capped", async () => {

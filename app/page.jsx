@@ -32,7 +32,13 @@ import { Reports, CsvImport, download } from "./Advanced";
 import { Options } from "./Advanced";
 import { deposit, restriction, tax, untaxedFee } from "./lib";
 import Art from "./Art";
-import { Gallery, ItemPhotos, OrderFiles, PhotosAndFiles } from "./Photos.jsx";
+import {
+  About,
+  Gallery,
+  ItemPhotos,
+  OrderFiles,
+  PhotosAndFiles,
+} from "./Photos.jsx";
 import { filesOfCustomer, pictures } from "./photos";
 import { asksTimes, byHour, duration, howLong, spanEnd } from "./lib";
 import { terms, period, lineTotal, onlyDelivered } from "./lib";
@@ -346,6 +352,7 @@ export default function App({ shop: own }) {
     [handoff, switchHandoff] = state("Today"),
     // Without dates until the store says which are the first it takes.
     [chosen, basket] = state({ lines: [], start: "", end: "" }),
+    [seen, see] = state({}), // what a phone showed more of on the store page
     [view, look] = state("Equipment"),
     [receipt, confirm] = state(null),
     [moved, gone] = state(0), // the request that this tab showed until something became of it
@@ -1317,17 +1324,10 @@ export default function App({ shop: own }) {
         s.quotes === "Beside" &&
         !asking &&
         (!max || !!shut) &&
-        !cartFull(d, p.deliveryOnly ? more : r, true);
-    return (
-      <>
-        <Gallery
-          key={p.id}
-          {...{ p, eager }}
-          opened={() => track(d.visits, "item_viewed", p.id)}
-        />
-        <div className="offer">
-          <h3>{p.name}</h3>
-          {p.description && <p>{p.description}</p>}
+        !cartFull(d, p.deliveryOnly ? more : r, true),
+      opened = () => track(d.visits, "item_viewed", p.id);
+    const facts = (
+        <>
           {p.keep && <span className="stock">Yours to keep</span>}
           {alwaysBrought(p) && <span className="stock">Delivery only</span>}
           {(!p.service || (shut && !full)) && (
@@ -1343,40 +1343,68 @@ export default function App({ shop: own }) {
                     (free ? " · free from " + clockText(free) : "")}
             </span>
           )}
+        </>
+      ),
+      price = (
+        <span className="price">
+          <b>{cost}</b>
+          <small>{per}</small>
+        </span>
+      ),
+      // `done` closes what the button is in.
+      choose = (done) =>
+        qty ? (
+          steps(r, p, change, at)
+        ) : (
+          <div className="step">
+            <button
+              type="button"
+              className={ask ? "ask" : "primary"}
+              aria-label={
+                ask ? "Ask for a quote for " + p.name : "Add " + p.name
+              }
+              disabled={!ask && ((!max && !asking) || !!shut)}
+              onClick={() => {
+                change({
+                  ...add(r, p, 1),
+                  ...(ask ? { quote: true } : {}),
+                });
+                done?.();
+                if (s.direct && !m) show("Your rental");
+              }}
+            >
+              {ask ? (
+                "Ask for a quote"
+              ) : (
+                <>
+                  <I.Plus /> Add
+                </>
+              )}
+            </button>
+          </div>
+        );
+    return (
+      <>
+        <Gallery key={p.id} {...{ p, eager, opened }} />
+        <div className="offer">
+          <h3>{p.name}</h3>
+          {p.description && <p>{p.description}</p>}
+          {facts}
           <div className="row between offerEnd" onClick={stay}>
-            <span className="price">
-              <b>{cost}</b>
-              <small>{per}</small>
-            </span>
-            {qty ? (
-              steps(r, p, change, at)
-            ) : (
-              <div className="step">
-                <button
-                  type="button"
-                  className={ask ? "ask" : "primary"}
-                  aria-label={
-                    ask ? "Ask for a quote for " + p.name : "Add " + p.name
-                  }
-                  disabled={!ask && ((!max && !asking) || !!shut)}
-                  onClick={() => {
-                    change({
-                      ...add(r, p, 1),
-                      ...(ask ? { quote: true } : {}),
-                    });
-                    if (s.direct && !m) show("Your rental");
-                  }}
-                >
-                  {ask ? (
-                    "Ask for a quote"
-                  ) : (
-                    <>
-                      <I.Plus /> Add
-                    </>
-                  )}
-                </button>
-              </div>
-            )}
+            {price}
+            <About key={p.id} {...{ p, opened }}>
+              {(close) => (
+                <>
+                  {facts}
+                  {p.description && <p>{p.description}</p>}
+                  <div className="row between aboutEnd" onClick={stay}>
+                    {price}
+                    {choose(close)}
+                  </div>
+                </>
+              )}
+            </About>
+            {choose()}
           </div>
         </div>
       </>
@@ -1793,8 +1821,9 @@ export default function App({ shop: own }) {
           )}
           <b className="grow storeName">{s.name}</b>
           {s.accounts && s.accounts !== "Off" && (
-            <button onClick={() => show("Store account")}>
-              {d.profile ? "My account" : "Sign in"}
+            <button className="account" onClick={() => show("Store account")}>
+              <I.CircleUserRound className="onPhone" />
+              <span>{d.profile ? "My account" : "Sign in"}</span>
             </button>
           )}
           {!receipt && !(s.accounts === "Browse" && !d.profile) && (
@@ -1951,7 +1980,13 @@ export default function App({ shop: own }) {
               </article>
             ) : (
               <>
-                <section className="when">
+                <section
+                  className={
+                    "when" +
+                    (seen.times || wrong ? " withTimes" : "") +
+                    (seen.facts ? " withFacts" : "")
+                  }
+                >
                   {(moved || returned) && (
                     <p role="status" className="payNote">
                       {moved
@@ -1974,7 +2009,30 @@ export default function App({ shop: own }) {
                   )}
                   <h2>Choose your date</h2>
                   <div className="whenFields">{dates(cart, basket)}</div>
+                  {/* A phone shows the days. The times and what else to know are a tap away. */}
+                  {cart.timed && !wrong && (
+                    <button
+                      type="button"
+                      className="link onPhone"
+                      aria-expanded={!!seen.times}
+                      onClick={() => see({ ...seen, times: !seen.times })}
+                    >
+                      <I.Clock size={18} />
+                      {clockText(cart.fromTime)} to {clockText(cart.toTime)}
+                      <span>{seen.times ? "Hide times" : "Change times"}</span>
+                    </button>
+                  )}
                   {shut}
+                  <button
+                    type="button"
+                    className="link onPhone"
+                    aria-expanded={!!seen.facts}
+                    onClick={() => see({ ...seen, facts: !seen.facts })}
+                  >
+                    <I.Info size={18} />
+                    How booking works
+                    <I.ChevronDown size={18} />
+                  </button>
                   <ul className="facts">
                     {[
                       s.deliveryOnly

@@ -2223,7 +2223,9 @@ form > .gear {
   padding: 20px 0 32px;
   border-top: 1px solid var(--line);
 }
-.cartBar {
+.cartBar,
+.onPhone,
+.about {
   display: none;
 }
 .paper,
@@ -3819,10 +3821,90 @@ article > .files {
   }
   .shop > header {
     position: static;
-    min-height: 64px;
+    gap: 8px;
+    min-height: 56px;
+    padding-block: 6px;
+  }
+  .shop > header img {
+    height: 36px;
+    max-width: 130px;
+  }
+  .storeName {
+    font-size: 18px;
+  }
+  /* The picture says it. The words stay for whoever has them read out. */
+  .account {
+    position: relative;
+    width: 44px;
+    padding: 0;
+  }
+  .account .onPhone {
+    display: block;
+    width: 22px;
+    height: 22px;
+  }
+  .account > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .shop > .siteHero {
+    padding-block: 20px 72px;
+  }
+  .siteHero h1 {
+    max-width: 22ch;
+    font-size: 27px;
+    line-height: 1.12;
+    letter-spacing: -0.025em;
+  }
+  .siteHero p {
+    margin-top: 8px;
+    font-size: 15px;
+    line-height: 1.4;
   }
   .when {
-    padding: 18px 16px;
+    gap: 8px;
+    padding: 14px 16px 8px;
+  }
+  .siteHero + .when {
+    margin-top: -56px;
+  }
+  .when h2 {
+    font-size: 17px;
+  }
+  /* The days are what everybody has to say. The rest is there with one tap. */
+  .when > .onPhone {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    padding-inline: 0;
+    font-size: 15px;
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .when > .onPhone > :last-child {
+    margin-left: auto;
+  }
+  .when > .onPhone > span:last-child {
+    font-weight: 600;
+    color: var(--blue);
+  }
+  .when > .onPhone + .onPhone {
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+  }
+  .when > .onPhone[aria-expanded="true"] > svg:last-child {
+    rotate: 180deg;
+  }
+  .when:not(.withTimes) .two:has([type="time"]),
+  .when:not(.withFacts) > .facts {
+    display: none;
+  }
+  .when > .facts {
+    padding-bottom: 10px;
   }
   .whenFields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3834,8 +3916,126 @@ article > .files {
   .facts {
     display: grid;
   }
+  .shop > :is(.catalog, .shopPart) {
+    margin-block: 18px;
+  }
+  .shopPart {
+    font-size: 15px;
+    line-height: 1.4;
+  }
+  /* Two items side by side: photo, name and price. A tap anywhere shows the rest. */
   .catalog {
-    gap: 16px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .catalog article {
+    position: relative;
+    border-radius: 14px;
+  }
+  .catalog article > label {
+    position: relative;
+    z-index: 1;
+    padding: 10px 10px 0;
+    font-size: 14px;
+  }
+  .catalog article > .gallery .strip {
+    overflow: hidden;
+  }
+  .catalog article > .gallery :is(.turn, .which) {
+    display: none;
+  }
+  .offer {
+    gap: 4px;
+    padding: 10px;
+  }
+  .offer > h3 {
+    font-size: 15px;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+  .offer > p {
+    display: none;
+  }
+  .offer > .stock {
+    font-size: 13px;
+  }
+  .offerEnd {
+    gap: 4px 8px;
+    padding-top: 4px;
+  }
+  .offerEnd > .price {
+    flex: 1;
+    min-width: min-content;
+  }
+  .offerEnd > .price b {
+    font-size: 19px;
+    white-space: nowrap;
+  }
+  .about {
+    display: inline-flex;
+    padding: 0;
+    font-size: 14px;
+  }
+  .about::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 14px;
+  }
+  .offerEnd > .step {
+    position: relative;
+    z-index: 1;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .offerEnd > .step > input {
+    flex: 1 1 0;
+    width: 0;
+    min-width: 0;
+    padding-inline: 0;
+    text-align: center;
+  }
+  /* What it is counted in goes under the amount. */
+  .offerEnd > .step > span {
+    order: 1;
+    flex: 1 1 100%;
+    text-align: center;
+  }
+  .offerEnd > .step > :is(.primary, .ask) {
+    width: 100%;
+    padding-inline: 8px;
+    white-space: normal;
+  }
+  .aboutItem {
+    gap: 12px;
+  }
+  .look.aboutItem .strip {
+    height: auto;
+    aspect-ratio: 4/3;
+  }
+  .look.aboutItem .strip img {
+    object-fit: cover;
+  }
+  .look.aboutItem > p {
+    font-size: 16px;
+    text-align: start;
+  }
+  .aboutItem .strip > .which {
+    min-height: 0;
+    font-weight: 600;
+  }
+  .aboutEnd {
+    position: sticky;
+    bottom: 0;
+    margin: 4px -16px -24px;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    background: var(--card);
+    border-top: 1px solid var(--line);
+  }
+  /* The list of the other layout keeps its photo beside the words. */
+  .tenant.List .catalog article {
+    grid-template-columns: 118px minmax(0, 1fr);
   }
   .payRow > button {
     flex: 1 1 100%;
@@ -3873,6 +4073,31 @@ article > .files {
   }
 }
 @media (max-width: 360px) {
+  /* All of a date, and all of an amount. */
+  .whenFields input {
+    padding-inline: 6px 4px;
+  }
+  .whenFields input::-webkit-calendar-picker-indicator {
+    margin-inline-start: 0;
+  }
+  .when > .onPhone {
+    gap: 6px;
+    font-size: 14px;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+  .when > .onPhone > svg:first-child {
+    width: 16px;
+  }
+  .offer {
+    padding: 8px;
+  }
+  .offerEnd > .price b {
+    font-size: 17px;
+  }
+  .offerEnd > .step {
+    gap: 2px;
+  }
   /* Side by side the year of the day would be cut off. */
   .newsDay {
     grid-template-columns: 1fr;
