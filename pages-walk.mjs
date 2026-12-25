@@ -37,11 +37,11 @@ const load = async () => (await context.request.get(url + "/api")).json(),
   dialog = page.locator("dialog[open]").last(),
   // A dialog that closed takes its step back in the history a moment later, and that would
   // cancel going anywhere else.
-  blank = async () => {
-    await page.waitForFunction(
+  blank = async (on = page) => {
+    await on.waitForFunction(
       () => document.querySelector("dialog[open]") || history.state !== "",
     );
-    await page.goto("about:blank");
+    await on.goto("about:blank");
   },
   open = async (tab) => {
     await blank();
@@ -358,7 +358,7 @@ await step("paymentDayChosen", async () => {
       sent.push([b.op, b.date ?? null]);
   });
   const show = async () => {
-      await desk.goto("about:blank");
+      await blank(desk);
       await desk.goto(url + "/#Orders");
       await desk.getByRole("button", { name: "#" + id, exact: true }).click();
       await box.getByText("Order #" + id).waitFor();
