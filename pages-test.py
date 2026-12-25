@@ -421,7 +421,7 @@ check("the calendar moves sideways on no phone", v.get("wide") == {"195": 0, "32
 check("delivery chosen there names the days after it, and stays chosen", v.get("way") == [["PICKUP", "RETURN"], "false", ["START", "END"], "true", "true"], why("calendar"))
 check("it leads to the list for these dates, and Back from there to the first screen, which has them", v.get("list", [""])[0] == "rentals" and " ".join(v["list"][1].split()) == "Sun May 23 10 AM – 3 PM · Delivery Edit" and v["list"][2] == "$1,250 / day"
       and " ".join(v["home"][0].split()) == "Sun, May 23 · 10 AM to 3 PM Edit" and v["home"][1] == 0, why("calendar"))
-check("from the cart it leads back to the cart, and closing it changes nothing", " ".join(v.get("kept", "").split()) == "Sun, May 23, 10 AM to 3 PM" and " ".join(v["changed"][0].split()) == "Sat, May 22, 10 AM to 3 PM" and v["changed"][1:] == [0, 1], why("calendar"))
+check("from the cart it leads back to the cart, and closing it changes nothing", " ".join(v.get("kept", "").split()) == "Sun May 23 10 AM – 3 PM · Delivery Edit" and " ".join(v["changed"][0].split()) == "Sat May 22 10 AM – 3 PM · Delivery Edit" and v["changed"][1:] == [0, 1], why("calendar"))
 v = see("tabs")
 check("the bar says what is in the cart and what it comes to, and leaves while somebody types", v.get("empty") == ["Home", "Cart (0)", "Menu"] and v["full"] == ["Home", "Cart (1), $5 before tax", "Menu"] and v["typing"] is False and v["after"] is True, why("tabs"))
 check("an empty cart says so and leads to the items", "Your cart is empty What you add is kept here until you book it. Browse equipment" in " ".join(v.get("none", [""])[0].split()), why("tabs"))

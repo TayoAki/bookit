@@ -2994,7 +2994,7 @@ await step("calendar", async () => {
   await shop.getByRole("button", { name: /^Cart/ }).click();
   const change = () =>
       checkout.getByRole("button", { name: "Edit", exact: true }).click(),
-    when = () => checkout.locator(".dateLine b").innerText();
+    when = () => checkout.locator(".dateLine").innerText();
   await change();
   await shop.keyboard.press("Escape");
   await rested(shop);
