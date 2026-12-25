@@ -16,9 +16,12 @@ import Announcements, { Counting, resultText } from "./Announcements";
 import { SignupForm } from "./Signup";
 import { ask } from "./Going";
 import Fold from "./Fold";
+import { outdated } from "./Outdated";
 import TextHistory from "./TextHistory";
 import { useWords } from "./useWords";
-const EmailEditor = dynamic(() => import("./EmailEditor"), { ssr: false });
+const EmailEditor = dynamic(() => import("./EmailEditor").catch(outdated), {
+  ssr: false,
+});
 
 const day = (v) =>
     new Date(v).toLocaleDateString("en-US", {

@@ -6,9 +6,12 @@ import dynamic from "next/dynamic";
 import * as I from "lucide-react";
 import { hourText, kindsFor } from "./emails";
 import { newsChanged } from "./Going";
+import { outdated } from "./Outdated";
 import { pushStep } from "./here";
 import { useWords } from "./useWords";
-const EmailEditor = dynamic(() => import("./EmailEditor"), { ssr: false });
+const EmailEditor = dynamic(() => import("./EmailEditor").catch(outdated), {
+  ssr: false,
+});
 const A_MINUTE = 20; // how many leave, see WAITING in server/announcements.mjs
 
 const people = (n) => n + (n === 1 ? " person" : " people");

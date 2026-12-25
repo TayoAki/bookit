@@ -2,7 +2,8 @@
 // Overview, and everybody on every page once nothing can be saved any more. What still goes
 // out then can be stopped beside it.
 import dynamic from "next/dynamic";
-const Going = dynamic(() => import("./Going"), { ssr: false });
+import { outdated } from "./Outdated";
+const Going = dynamic(() => import("./Going").catch(outdated), { ssr: false });
 export default function Standing({ d: { workspace } }) {
   const v = workspace.standing,
     owner = workspace.kind === "Owner";

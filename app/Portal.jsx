@@ -1,4 +1,3 @@
-import { endpoint } from "./Workspace";
 import { accountRules } from "./api/settings";
 import { accountText, defaultsFor } from "./templates";
 import { fullTime, lineText, spanText } from "./lib";
@@ -20,7 +19,7 @@ import { AddressBook } from "./Customer";
 import { offersText } from "./emails";
 import { BookingFiles } from "./Photos.jsx";
 import PhoneAndTexts from "./AgreeTexts";
-import { storeSlug } from "./here";
+import { endpoint, storeSlug } from "./here";
 import { useState } from "react";
 import { useWords } from "./useWords";
 import { useNewer } from "./Unsaved";

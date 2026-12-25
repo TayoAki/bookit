@@ -18,8 +18,9 @@ import { cash } from "../areas";
 import { clockText, fullDay, fullTime } from "../lib";
 import { currencies, currencyIn } from "../currencies";
 import { LIBRARY, shrink, upload } from "../photos";
+import { outdated } from "../Outdated";
 import { mayLeave, useAsking } from "../Unsaved";
-const Going = dynamic(() => import("../Going"), { ssr: false });
+const Going = dynamic(() => import("../Going").catch(outdated), { ssr: false });
 const title = [
   "Setup",
   "Storefront",

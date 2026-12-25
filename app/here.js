@@ -14,3 +14,10 @@ export const keepStep = () =>
   History.prototype.replaceState.call(history, "", "");
 export const storeSlug = () =>
   here.slug || new URLSearchParams(location.search).get("store") || "";
+// Where the page reads its data and sends what is changed: a store page or the staff's.
+export const endpoint = (pub) =>
+  pub
+    ? "/api?shop&store=" +
+      encodeURIComponent(storeSlug()) +
+      (new URLSearchParams(location.search).has("preview") ? "&preview" : "")
+    : "/api";
