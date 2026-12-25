@@ -107,7 +107,7 @@ export function CustomerForm(props) {
       {worth && <CustomerValue v={worth} money={money} />}
       <div className="parts boxes">
         <div>
-          <section className="part">
+          <section className="formPart">
             <h3>Contact</h3>
             <label>
               Full name
@@ -144,14 +144,14 @@ export function CustomerForm(props) {
               </label>
             </div>
           </section>
-          <section className="part">
+          <section className="formPart">
             <AddressBook
               person={x}
               home={d.workspace.country}
               title={<h3>Main address</h3>}
             />
           </section>
-          <section className="part">
+          <section className="formPart">
             <h3>Price and deposit</h3>
             <OtherRecord
               d={d}
@@ -191,7 +191,7 @@ export function CustomerForm(props) {
               </>
             )}
             {owner && x.id && (
-              <details className="part">
+              <details className="formPart">
                 <summary>{our.Person} privacy</summary>
                 <p>
                   Removes contact details, account access, draft documents and

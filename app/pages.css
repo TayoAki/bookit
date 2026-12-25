@@ -276,7 +276,7 @@ input[type="file"]::file-selector-button {
   gap: 16px;
   min-width: 0;
 }
-.part,
+.formPart,
 .parts > div > :is(.mails, details, section) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -289,44 +289,44 @@ input[type="file"]::file-selector-button {
   border-radius: var(--card-r);
 }
 /* One border is enough: what folds inside a card is only set off by a line. */
-.part > details,
-.part details > :is(details, article) {
+.formPart > details,
+.formPart details > :is(details, article) {
   padding: 13px 0 0;
   border: 0;
   border-top: 1px solid var(--line);
   border-radius: 0;
 }
-.part > details[open] > :not(summary) + * {
+.formPart > details[open] > :not(summary) + * {
   margin-top: 13px;
 }
-.parts > div > details.part {
+.parts > div > details.formPart {
   display: block;
 }
-.part article.fields {
+.formPart article.fields {
   padding: 14px;
   background: var(--sunken);
 }
-.part article.fields section {
+.formPart article.fields section {
   display: grid;
   gap: 10px;
 }
-.part article.fields section + section {
+.formPart article.fields section + section {
   padding-top: 14px;
   border-top: 1px solid var(--line);
 }
 /* A heading further down in a card, with a little more room above it. */
-.part .itemPhotos {
+.formPart .itemPhotos {
   margin-top: 6px;
 }
-.part b:has(+ .week) {
+.formPart b:has(+ .week) {
   display: block;
   margin-top: 14px;
 }
 /* Two fields beside each other are equally high, also when the name of one takes two lines. */
-.part .two:not(:has(.check)) {
+.formPart .two:not(:has(.check)) {
   align-items: stretch;
 }
-.part select {
+.formPart select {
   text-overflow: ellipsis;
 }
 .partHead {
@@ -336,7 +336,7 @@ input[type="file"]::file-selector-button {
   justify-content: space-between;
   gap: 8px;
 }
-.part :is(small, p) {
+.formPart :is(small, p) {
   font-size: 13px;
 }
 .results {

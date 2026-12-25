@@ -87,7 +87,7 @@ export function OrderHistory({ d, id, ids, money, open, start }) {
     .filter((o) => ids.includes(o.c))
     .sort((a, b) => b.start.localeCompare(a.start) || b.id - a.id);
   return (
-    <section className="part">
+    <section className="formPart">
       <div className="partHead">
         <h3>Order history</h3>
         {start && (

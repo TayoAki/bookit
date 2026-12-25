@@ -47,7 +47,7 @@ export default function ItemForm(props) {
     <>
       <div className="parts boxes">
         <div>
-          <section className="part">
+          <section className="formPart">
             <h3>The {our.thing}</h3>
             <label>
               Item name
@@ -71,7 +71,7 @@ export default function ItemForm(props) {
               may={["Owner", "Manager"].includes(d.workspace.kind)}
             />
           </section>
-          <section className="part">
+          <section className="formPart">
             <h3>Price</h3>
             <div className="two wide">
               <ItemType {...{ x, patch }} />
@@ -204,7 +204,7 @@ export default function ItemForm(props) {
               </label>
             )}
           </section>
-          <section className="part">
+          <section className="formPart">
             <h3>Stock and time</h3>
             {x.service ? (
               <p>{x.keep ? "Made to order" : "Service"} · Not tracked</p>
@@ -231,7 +231,7 @@ export default function ItemForm(props) {
           </section>
         </div>
         <div>
-          <section className="part">
+          <section className="formPart">
             <h3>In your store</h3>
             <label className="check">
               <input
@@ -308,7 +308,7 @@ export default function ItemForm(props) {
               ))}
             </details>
           </section>
-          <section className="part">
+          <section className="formPart">
             <h3>Deposit and records</h3>
             <label>
               Deposit per unit ({sign})
@@ -384,7 +384,7 @@ export default function ItemForm(props) {
             </details>
           </section>
           {x.id && (
-            <details className="part">
+            <details className="formPart">
               <summary>Pickup and return history</summary>
               {(() => {
                 const history = orders
