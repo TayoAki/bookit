@@ -1000,6 +1000,35 @@ assert.deepEqual(
 await back(22000);
 assert.deepEqual([order().paid, stillOwed(order())], [0, 0]);
 
+// They got it in cash before Stripe said that the refund had failed. Until that day it counts as
+// given back, so the cash cannot have an earlier one, and Relay says which it can have.
+shop();
+await book();
+await card(22000);
+clock.add(5);
+await back(22000);
+clock.add(6);
+await fails();
+const cashOn = (n) =>
+  staff({
+    op: "payment",
+    id: 1,
+    amount: 22000,
+    method: "Cash",
+    refund: true,
+    date: day(n),
+  });
+assert.equal(
+  (await cashOn(9)).error,
+  "Nothing was left of what was paid on this order by Mar 10, 2027, so $220 cannot have gone back then. The card refund that failed counted until Mar 12, 2027. Choose that day or a later one.",
+);
+assert.equal(
+  (await cashOn(-1)).error,
+  "Nothing was paid on this order by Feb 28, 2027, so $220 cannot have gone back then.",
+);
+worked(await cashOn(11));
+assert.deepEqual([order().paid, stillOwed(order())], [0, 0]);
+
 // ---- At random
 const from = performance.now();
 for (let i = 0; i < LIVES; i++) await live(SEED + i);

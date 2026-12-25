@@ -1190,13 +1190,18 @@ export function putOn(d, o, p, to) {
   if (to === first) delete p.entered;
   had = 0;
   let went = false;
+  // The reports have a refund that failed as given back until that day.
+  const until = o.payments.findLast((r) => r.note === "Refund failed")?.date;
   for (const { i, date, amount } of paymentsOf(o)) {
     const some = had > 0 && say(had);
     check(
       amount >= 0 || had + amount >= least,
       o.payments[i] === p
         ? (some ? "Only " + some : "Nothing") +
-            ` was ${went ? "left of what was paid" : "paid"} on this order by ${fullDay(date)}, so ${say(-amount)} cannot have gone back then.`
+            ` was ${went ? "left of what was paid" : "paid"} on this order by ${fullDay(date)}, so ${say(-amount)} cannot have gone back then.` +
+            (went && until > date
+              ? ` The card refund that failed counted until ${fullDay(until)}. Choose that day or a later one.`
+              : "")
         : `${say(-amount)} left this order on ${fullDay(date)}, and ${some ? "only " + some : "nothing"} would have been there by then.`,
     );
     had += amount;
