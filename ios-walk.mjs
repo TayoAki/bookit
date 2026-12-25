@@ -225,6 +225,8 @@ try {
     await look("item");
     await click(".itemBar .primary");
     await look("item in the cart");
+    // The same button leads to the cart now, but not for a finger that tapped twice.
+    await wait(700);
     await click(".itemBar .primary");
     const step = (name) =>
       until(
