@@ -33,14 +33,19 @@ node names-test.mjs
 RELAY_RUNTIME=1 node checks-test.mjs
 node operations-rules-test.mjs
 node delivery-rules-test.mjs
+node placing-test.mjs
+node board-test.mjs
 node life-rules-test.mjs
 node orders-test.mjs
 node figures-test.mjs
 node desk-rules-test.mjs
+node office-rules-test.mjs
+node account-rules-test.mjs
 node books-test.mjs
 node checkout-rules-test.mjs
 node cart-rules-test.mjs
 node steps-test.mjs
+node due-test.mjs
 node store-rules-test.mjs
 node domains-rules-test.mjs
 node text-rules-test.mjs

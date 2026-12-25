@@ -4,7 +4,7 @@ import { place, postalIn } from "./areas";
 import {
   aboutTime,
   byAbout,
-  clock,
+  clock24,
   crewsOf,
   planRun,
   runLine,
@@ -121,7 +121,9 @@ export default function Split({
         <section className="splitRun" key={c.id}>
           <h3>{c.name}</h3>
           <small>
-            {c.run.stops.length ? runLine(d, c.run) : "No stops for this crew."}
+            {c.run.stops.length
+              ? runLine(d, c.run, clock24)
+              : "No stops for this crew."}
           </small>
           <ul>
             {c.run.stops.map((v) => (
@@ -131,8 +133,8 @@ export default function Split({
                     {v.ready == null
                       ? "Any time"
                       : v.leg === "out"
-                        ? byAbout(v.by)
-                        : "From " + clock(v.open)}
+                        ? byAbout(v.by, clock24)
+                        : "From " + clock24(v.open)}
                   </b>{" "}
                   · {v.kind} · {who(v.o)?.name} · #{v.o.id}
                   {(v.o.zip || postalIn(place(v.o))) &&
