@@ -250,7 +250,7 @@
 }
 /* On a phone a slim bar above the pages. One fixed bar at the bottom is enough, and none where
    the keyboard or a dialog takes the screen. */
-.signupBar {
+.shop > .signupBar {
   position: fixed;
   inset: auto 10px calc(var(--bar) + 8px + env(safe-area-inset-bottom));
   z-index: 6;

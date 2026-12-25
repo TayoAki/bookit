@@ -2724,12 +2724,23 @@ await step("signup", async () => {
   await bar.waitFor();
   seen.bar = (await bar.innerText()).split(/\s*\n\s*/).filter(Boolean);
   seen.size = await bar.evaluate((e) => [e.offsetWidth, e.offsetHeight]);
-  // It stands on the bar with the screens, not over it.
+  // Once it is there, it stands on the bar with the screens, not over it.
+  await bar.evaluate((e) =>
+    Promise.all(e.getAnimations().map((a) => a.finished)),
+  );
   seen.over = await bar.evaluate(
     (e) =>
       e.getBoundingClientRect().bottom <=
       document.querySelector(".storeTabs").getBoundingClientRect().top,
   );
+  // Not while somebody types.
+  await turn(shop, "Rentals");
+  const search = shop.getByRole("searchbox");
+  await search.focus();
+  seen.typing = await bar.isVisible();
+  await search.blur();
+  seen.typed = await bar.isVisible();
+  await turn(shop, "Home");
   await add();
   seen.cart = [await bar.isVisible(), await inCart(shop)];
   await shop.getByRole("button", { name: "Remove Chair" }).click();
