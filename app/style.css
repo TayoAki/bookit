@@ -682,6 +682,35 @@ kbd {
   border: 1px solid var(--line);
   border-radius: 5px;
 }
+
+/* ---------------------------------------------------------------- Overview */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+.stats > div {
+  position: relative;
+  padding: 18px 20px;
+  overflow: hidden;
+}
+.stats span {
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.stats span svg {
+  color: var(--muted);
+}
+.stats strong {
+  display: block;
+  margin: 8px 0 2px;
+  font-size: 30px;
+  font-weight: 750;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
 .summary {
   gap: 0;
   border-block: 1px solid var(--line);
@@ -746,12 +775,6 @@ kbd {
 .visitors > .row,
 .modes {
   flex-wrap: wrap;
-}
-.stats.three {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-.stats .few {
-  font-size: 22px;
 }
 
 /* ---------------------------------------------------------------- Lists */
@@ -828,6 +851,17 @@ td .link > span:last-child {
   justify-self: start;
   max-width: 100%;
   overflow: auto;
+}
+
+.sortBy {
+  min-height: 0;
+  padding-top: 0;
+}
+.sortBy label {
+  display: flex;
+  white-space: nowrap;
+  align-items: center;
+  gap: 10px;
 }
 td .link small {
   display: block;
@@ -1056,6 +1090,12 @@ form > .gear {
 }
 .asTyped {
   white-space: pre-line;
+}
+.todo {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  padding: 20px 24px;
 }
 /* A few fields that belong together, with a button to remove them. */
 .choiceRow {
@@ -1521,6 +1561,13 @@ article > .files {
   }
 }
 @media (max-width: 960px) {
+  /* Four beside each other, each with room for "$12,345.67". */
+  .stats > div {
+    padding-inline: 16px;
+  }
+  .stats strong {
+    font-size: 25px;
+  }
   .toast {
     bottom: 92px;
     width: max-content;
@@ -1597,6 +1644,13 @@ article > .files {
   .pad {
     padding: 18px;
   }
+  .stats:not(.summary) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .stats > div {
+    padding: 14px 16px;
+  }
   .summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1632,12 +1686,6 @@ article > .files {
   }
   .bars > div:nth-child(even) small {
     display: none;
-  }
-  .stats.three {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .stats.three > :last-child {
-    grid-column: 1/-1;
   }
 
   /* Lists: each record becomes a card, with the column's name beside each value. */

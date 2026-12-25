@@ -59,6 +59,12 @@ fieldset.sheet {
   gap: 14px;
   padding: 20px;
 }
+.stats.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.stats .few {
+  font-size: 22px;
+}
 @media (min-width: 800px) {
   .visitors .cbcharts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -184,17 +190,6 @@ fieldset.sheet {
 }
 .presets {
   margin-top: 14px;
-}
-
-.sortBy {
-  min-height: 0;
-  padding-top: 0;
-}
-.sortBy label {
-  display: flex;
-  white-space: nowrap;
-  align-items: center;
-  gap: 10px;
 }
 .tableNote {
   display: block;
@@ -1116,6 +1111,12 @@ fieldset:is(.newsWhen, .newsPick, .choice) {
   }
   .visits .bars > div small {
     display: inline;
+  }
+  .stats.three {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .stats.three > :last-child {
+    grid-column: 1/-1;
   }
   /* A tap anywhere on the card opens it. */
   table.cards td:first-child > :is(.link, .asset)::after {

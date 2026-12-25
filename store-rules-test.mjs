@@ -212,7 +212,10 @@ for (const accent of ["#ffee00", "#ff66cc", "#5b2ad1", "#00ffcc", "#ffffff"])
 for (const name of [...themes, ...fonts].filter(
   (v) => v !== themes[0] && v !== fonts[0],
 ))
-  assert.match(css, new RegExp("\\.tenant\\." + name + "\\b"));
+  assert.match(
+    css + readFileSync("app/shop.css", "utf8"),
+    new RegExp("\\.tenant\\." + name + "\\b"),
+  );
 
 // ---- The letters of "Playful": what is no letter of theirs comes from the next font
 const files = ["titan-one", "titan-one-ext"].map((name) =>

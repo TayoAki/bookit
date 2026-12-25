@@ -1,10 +1,6 @@
 /* The store page: its home screen, the list, an item, the calendar, the menu and the bar at the
    bottom, and the frame around them. Shared parts and the values are in style.css. */
 
-.filters > button[aria-expanded] {
-  display: none;
-}
-
 /* ---------------------------------------------------------------- Public store */
 .shop {
   /* The full width of the window, with everything inside held to a readable column. */
@@ -711,18 +707,6 @@
   }
 }
 @media (max-width: 720px) {
-  /* The rest of the order filters open with a button, so the orders come first. */
-  .filters > button[aria-expanded] {
-    display: flex;
-  }
-  .filters:not(.open) > :nth-child(n + 3),
-  .filters:not(.open) + .summary {
-    display: none;
-  }
-  .filters > button {
-    flex: 1 1 40%;
-  }
-
   .shop {
     --side: 16px;
   }

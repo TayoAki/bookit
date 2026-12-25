@@ -125,7 +125,7 @@ export function Cover({ title, photo, cover, children }) {
   );
 }
 // What a phone shows until the store is there: the shapes of its screen, without a word. A
-// computer, and a store inside another website, say that it loads (style.css).
+// computer, and a store inside another website, say that it loads (shop.css).
 export const Waiting = () => (
   <div className="waiting" aria-hidden="true">
     <i className="waitPhoto" />
