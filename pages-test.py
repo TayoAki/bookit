@@ -142,7 +142,7 @@ see = lambda name: went.get(name) or {}
 why = lambda name: failed.get(name) or went.get(name) or p.stderr[-400:]
 
 v = see("printed")
-check("the printed run has the phone numbers, the screen has its Call button instead", v == {"screen": False, "paper": True}, why("printed"))
+check("the printed run has the phone numbers and nothing to press, the screen has its Call button instead", v == {"screen": False, "paper": True, "rest": 0}, why("printed"))
 v = see("again")
 check("staff read on a guest's order where its email used the code before, and take it off there", v == {"note": f"SPRING15 was also used with this email on order #{orders['kept']}. It works once per customer.", "code": "", "off": [900, 0], "left": 0,
                                                                                                                     "next": "The code SPRING15 is taken off once you press Reserve order at the bottom. That confirms the order too."}, why("again"))
@@ -490,6 +490,14 @@ check("a saved pickup stays one when another such item goes with it", v.get("sec
 v = see("marqueeAlways")
 check("an order in a store that delivers everything starts with the delivery price", v.get("fee") == "25", why("marqueeAlways"))
 check("such a store has to take the tick off its items before it stops delivering, and finds it in their form", v.get("stops") == 400 and v["forms"] == {"Chair": 0, "Marquee": [1, False], "Awning": [1, False]} and v["then"] == 200, why("marqueeAlways"))
+v = see("board")
+check("the dispatch board counts the stops of the day and says what each crew has",
+      v.get("line") == "3 assigned stops · 1 unassigned · 2 crews · Store-local times Change order Split the day" and v["pills"].split("\n") == ["4 deliveries", "1 unassigned"]
+      and v["seen"][0].startswith("G Green van 1 stop 13:00 · #3 Dev Deliver · 1 × Chair") and v["seen"][1] == "Unassigned · 1 stop 16:00 · #4 · Delivery not assigned Assign crew", why("board"))
+check("a stop opens in its place, with the call and the way there", v.get("opened", [])[:3] == [False, True, "tel:8135550123"] and v["opened"][3].startswith("https://www.google.com/maps/search/?api=1&query=4+Elm+St"), why("board"))
+check("a stop that nobody has goes to a crew with two presses", v.get("at") == "BUTTON Blue van" and v["given"] == [1, 2, 4], why("board"))
+check("the keyboard alone puts a run in another order, Cancel takes it back and Save keeps it", v.get("held") and v["turned"] and v["moved"] == [2, 4, 1] and v["back"] == [1, 2, 4] and v["kept"] == [2, 1, 4], why("board"))
+check("all of it fits a small phone, with nothing too small for a finger", v.get("small") == [0, []], why("board"))
 check("nothing failed and no page had an error", not failed and went.get("problems") == [], (failed, went.get("problems"), p.stderr[-300:]))
 
 # The store in Safari's engine, where that is installed. It says so itself where it is not.

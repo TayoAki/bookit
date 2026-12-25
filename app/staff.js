@@ -4,6 +4,7 @@
 import "./office.css";
 import "./field.css";
 import "./order.css";
+import "./dispatch.css";
 import "./settings.css";
 export { default as Office } from "./Office";
 export { default as Crew } from "./Crew";
