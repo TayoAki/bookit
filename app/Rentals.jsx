@@ -31,7 +31,8 @@ export default function Rentals(props) {
     sorts = dated && many && every.some((v) => !v.gone),
     free = wanted.filter((v) => !v.gone),
     taken = wanted.filter((v) => v.gone),
-    shown = sorts && !all ? free : [...free, ...taken],
+    // Before there are dates nothing is taken, and the owner's order stands.
+    shown = !dated ? wanted : sorts && !all ? free : [...free, ...taken],
     hidden = wanted.length - shown.length,
     count = (n) =>
       our.goods === our.bookings

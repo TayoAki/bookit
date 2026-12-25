@@ -126,6 +126,12 @@
   min-height: 44px;
 }
 
+/* The word is short, and a finger has the room of one all the same. */
+:is(.catalog, .itemPage) .dateLine .link {
+  justify-content: end;
+  min-width: 44px;
+}
+
 /* ---- The cards */
 .shelf {
   display: grid;
@@ -620,6 +626,19 @@
   border-color: transparent;
 }
 
+@media (max-width: 350px) {
+  .shop > .itemPage {
+    --side: 14px;
+  }
+  .itemBar .primary {
+    flex: 1;
+    padding-inline: 10px;
+  }
+  .itemBar .itemMany + .primary svg {
+    display: none;
+  }
+}
+
 /* Half of the smallest phones, or of one that shows everything twice as large, is no width for
    a card: each has a row. */
 @media (max-width: 300px) {
@@ -636,19 +655,6 @@
     flex-direction: column;
   }
 }
-@media (max-width: 350px) {
-  .shop > .itemPage {
-    --side: 14px;
-  }
-  .itemBar .primary {
-    flex: 1;
-    padding-inline: 10px;
-  }
-  .itemBar .itemMany + .primary svg {
-    display: none;
-  }
-}
-
 /* ---------------------------------------------------------------- A tablet and a computer */
 @media (min-width: 721px) {
   .catalog {
@@ -668,7 +674,7 @@
     flex: 0 1 270px;
   }
   .catalog > .chips {
-    flex: 1 1 380px;
+    flex: 1 0 100%;
     flex-wrap: wrap;
     margin: 0;
     padding: 0;
@@ -785,6 +791,12 @@
   }
   .goesWith {
     margin-top: 40px;
+  }
+}
+/* Beside the title there is room for the dates or the search, not for both. */
+@media (min-width: 721px) and (max-width: 1039px) {
+  .catalog > .dateLine ~ .find {
+    flex: 1 0 100%;
   }
 }
 @media (min-width: 1040px) {

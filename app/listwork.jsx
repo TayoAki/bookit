@@ -33,8 +33,10 @@ export function listWork(props) {
       shut = unfit || (p.deliveryOnly ? cartFull(d, more, asking) : full),
       gone = !max || !!shut,
       // What cannot be booked can still be asked for, but not on a day the store is closed.
+      // Before somebody chose dates, those are the first thing to ask for.
       ask =
         gone &&
+        !guessed &&
         s.quotes === "Beside" &&
         !asking &&
         !unfit &&
