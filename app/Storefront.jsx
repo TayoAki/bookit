@@ -28,8 +28,8 @@ import { cartFull } from "./Limit.jsx";
 import { firstDates } from "./cart";
 import { SignupForm, SignupPopup } from "./Signup";
 import { heading, ownHeading } from "./words";
-import Shelf, { headed } from "./Shelf";
-import Rentals, { DatesPill } from "./Rentals";
+import { headed } from "./Shelf";
+import Rentals from "./Rentals";
 import { Cover, DatesButton, Explore, Facts as Short, Tiles } from "./Home";
 import Menu from "./Menu";
 import Dates from "./Dates";
@@ -37,7 +37,9 @@ import { together } from "./days";
 import Tabs from "./Tabs";
 import { colorsOf } from "./look";
 import { glide } from "./screens";
-import { Entry, ItemPage, Lazy } from "./Item.jsx";
+import { ItemPage } from "./Item.jsx";
+import { listWork } from "./listwork";
+import { listAmount, whenOf } from "./sums";
 import { Cut, DateFields, Facts } from "./Short";
 import {
   areasText,
@@ -50,21 +52,15 @@ import {
   screenUrl,
   shortDates,
 } from "./shop";
-import { Empty } from "./parts";
+import { BottomBar, DateLine, Empty, ScreenHead } from "./parts";
 import DateBoxes from "./DateBoxes";
 import { cartWork } from "./cartwork";
 import Cart from "./Cart.jsx";
 import Received from "./Received";
 import "./shop.css";
 import "./checkout.css";
+import "./list.css";
 
-// What was pressed is gone, such as Add, which turns into a counter: whoever works with the
-// keyboard goes on from the button that came in its place, not from the top of the page.
-const stay = ({ currentTarget: box }) =>
-  requestAnimationFrame(() => {
-    if (document.activeElement === document.body)
-      [...box.querySelectorAll("button:enabled")].at(-1)?.focus();
-  });
 export default function Storefront(props) {
   const {
       d,
@@ -122,87 +118,6 @@ export default function Storefront(props) {
   const returned = new URLSearchParams(location.search).get("card") || "",
     // Paying took them away from the button to sign with.
     toSign = returned === "received" && unsigned(storeSlug());
-  // An item on the public store: what it costs and how many there are on the dates of the
-  // cart, and the control that adds it. Its entry in the list and its own page (Item.jsx) say
-  // the same.
-  function offered(r, p, change) {
-    const more = withMore(r, [p.id]),
-      at = room({ ...r, delivery: more.delivery }, p),
-      { qty, max, free } = at,
-      [amount, per] = priced(r, p),
-      sum = duration(r) > 0 ? lineTotal({ ...p, qty: 1 }, r) : p.rate,
-      // Nothing is there on days the store does not take, and a day with no deliveries left
-      // has no room for what is only delivered.
-      shut = unfit || (p.deliveryOnly ? cartFull(d, more, asking) : full),
-      // What cannot be booked can still be asked for, but not on a day the store is closed.
-      ask =
-        s.quotes === "Beside" &&
-        !asking &&
-        !unfit &&
-        (!max || !!shut) &&
-        !cartFull(d, p.deliveryOnly ? more : r, true);
-    return {
-      cost: {
-        amount,
-        per,
-        // The rate says what a day costs, and not what these days do.
-        dated: !p.plan && sum !== p.rate && money(sum) + " for your dates",
-      },
-      notes: [
-        p.keep && { text: "Yours to keep" },
-        alwaysBrought(p) && { text: "Delivery only" },
-        (!p.service || (shut && !full)) &&
-          (max && !shut
-            ? {
-                text: s.hideQty ? "Available" : max + " available",
-                plenty: s.hideQty || max > 5,
-              }
-            : {
-                gone: true,
-                text:
-                  // The rest of the store is there that day, to be picked up.
-                  max && !full && !unfit
-                    ? "No delivery then"
-                    : "Not available then" +
-                      (free ? " · free from " + clockText(free) : ""),
-              }),
-      ].filter(Boolean),
-      seen: () => track(d.visits, "item_viewed", p.id),
-      control: qty ? (
-        steps(r, p, change, at)
-      ) : (
-        <div className="step">
-          <button
-            type="button"
-            className={ask ? "ask" : "primary"}
-            aria-label={ask ? "Ask for a quote for " + p.name : "Add " + p.name}
-            disabled={!ask && ((!max && !asking) || !!shut)}
-            onClick={() => {
-              change({
-                ...add(r, p, 1),
-                ...(ask ? { quote: true } : {}),
-              });
-              if (s.direct && (!m || m === "Item")) show("Your rental");
-            }}
-          >
-            {ask ? (
-              "Ask for a quote"
-            ) : (
-              <>
-                <I.Plus /> Add
-              </>
-            )}
-          </button>
-        </div>
-      ),
-    };
-  }
-  // The variations of an item, and the one that is chosen.
-  const variations = (p) =>
-      p.family ? products.filter((v) => v.family === p.family) : [p],
-    chosenOf = (items) =>
-      items.find((v) => v.id === picks[v.family]) || items[0],
-    picksIn = (items) => (id) => pick((v) => ({ ...v, [items[0].family]: id }));
   const pictured = products.filter((p) => pictures(p).length);
   const hours = [
       openDays(s),
@@ -233,9 +148,8 @@ export default function Storefront(props) {
   const barred = s.accounts === "Browse" && !d.profile,
     live = !barred && !!s.open && (!receipt || app),
     // What the cart comes to so far, and what that leaves out.
-    sum = money(
-      subtotal({ ...cart, extras: answerLines(answers, cart.lines) }),
-    ),
+    goods = subtotal({ ...cart, extras: answerLines(answers, cart.lines) }),
+    sum = money(goods),
     before =
       cart.delivery || s.tax > 0
         ? "before " +
@@ -265,110 +179,39 @@ export default function Storefront(props) {
         (p) => !p.plan && !p.service && !["Fixed", "Free"].includes(p.basis),
       ) && "Part of a day, week or hour counts as a whole one",
     ].filter(Boolean);
-  // The list, with its headings. The first photos are on the first screen.
-  let soon = 4;
-  const entries = (items) => [
-      ...items
-        .reduce((all, p) => {
-          const key = p.family || p.id;
-          return all.set(key, [...(all.get(key) || []), p]);
-        }, new Map())
-        .values(),
-    ],
-    // On a phone what is not there for these dates comes last under its heading, and says
-    // why. On a computer it keeps its place: more of the list is in view.
-    sorted = (all) => {
-      if (!app) return all;
-      const gone = new Set(
-        all.filter((items) =>
-          items.every((p) =>
-            offered(cart, p, basket).notes.some((v) => v.gone),
-          ),
-        ),
-      );
-      return [...all].sort((a, b) => gone.has(a) - gone.has(b));
-    },
-    shelves = () =>
-      sectionsOf(products, s).map(({ name, items }) => ({
-        name,
-        items,
-        list: sorted(entries(items)).map((items) => {
-          const eager = soon-- > 0;
-          return {
-            name: items.map((p) => p.name).join(" "),
-            words: items
-              .map((p) => [p.name, p.category, p.brief, p.description])
-              .join(" "),
-            el: (
-              <Lazy
-                key={items[0].family || items[0].id}
-                draw={() => {
-                  const p = chosenOf(items);
-                  return (
-                    <Entry
-                      {...{ p, items, eager, stay }}
-                      {...offered(cart, p, basket)}
-                      bare={!pictured.length}
-                      pick={picksIn(items)}
-                      open={() => openItem(p)}
-                    />
-                  );
-                }}
-              />
-            ),
-          };
-        }),
-      })),
+  const askNow = () => askDates("page"),
+    // What the list and the page of an item know of each (listwork.jsx).
+    list = listWork({ ...all, guessed, askNow }),
+    // The dates, and the way to change them.
+    when = whenOf(cart),
+    line = (
+      <DateLine
+        icon={I.Calendar}
+        title={dated ? when.days : "Choose your dates"}
+        note={dated ? when.line : "Then you see what is free."}
+        edit={askNow}
+      />
+    ),
     photosOf = ({ items }) => items.map((p) => pictures(p)[0]).filter(Boolean),
     // From the request that was sent on to the list.
     browse = () => {
       confirm(null);
-      if (app && headed(shelves()))
+      if (app && headed(list.shelves()))
         screens.go({ view: "rentals" }, { way: "in" });
-    },
-    itemPage = (linked) => {
-      const items = variations(linked),
-        p = chosenOf(items),
-        secures = deposit(
-          s,
-          { ...r, extras: [], lines: [{ ...p, qty: 1 }] },
-          products,
-          d.profile,
-        );
-      return (
-        <ItemPage
-          {...{ p, items, stay, close, slug }}
-          {...offered(cart, p, basket)}
-          pick={picksIn(items)}
-          dates={duration(cart) > 0 && datesText(cart)}
-          extra={
-            secures > 0 &&
-            `Plus a refundable security deposit of ${money(secures)}.`
-          }
-          go={
-            cart.lines.some((l) => l.id === p.id) && (
-              <button
-                type="button"
-                className="primary"
-                onClick={() => show("Your rental")}
-              >
-                {asking ? "Review request" : "Review booking"}
-              </button>
-            )
-          }
-        />
-      );
     };
-  const sections = live ? shelves() : [],
+  const sections = live ? list.shelves() : [],
     grouped = headed(sections),
-    // A short list needs no screen of its own: it is on Home.
+    // A short list needs no screen of its own: it is on Home. A computer has the others in
+    // the head of its page.
     tabs = [
       "home",
       live && grouped && "rentals",
       live && "cart",
-      "menu",
+      app && "menu",
     ].filter(Boolean),
-    view = tabs.includes(screens.view) ? screens.view : "home",
+    // One item. The link to one that is gone just opens the store.
+    item = live && screens.view === "item" && prod(screens.item),
+    view = item ? "item" : tabs.includes(screens.view) ? screens.view : "home",
     onHome = app && view === "home",
     // The photo with the headline, and one on the tile of each heading. Where the first
     // heading has another one, its tile does not repeat the one above it.
@@ -390,7 +233,6 @@ export default function Storefront(props) {
     intro = s.siteDesign?.hero || s.message,
     message =
       s.siteDesign?.hero && s.message !== s.siteDesign.hero && s.message,
-    askNow = () => askDates("page"),
     news = (
       <>
         {(moved || returned) && (
@@ -413,6 +255,17 @@ export default function Storefront(props) {
         )}
       </>
     ),
+    // What the list needs, wherever it stands.
+    listed = { sections, dated: !!dated, askNow, memo: sought },
+    toKind = (category) =>
+      screens.go({ view: "rentals", category }, { way: "in" }),
+    // From an item to where they came from, or to the list for whoever came by a link.
+    leaveItem = () =>
+      screens.back(
+        tabs.includes("rentals")
+          ? { view: "rentals", category: screens.last }
+          : { view: "home" },
+      ),
     says = !wrong && duration(cart) > 0 && (
       <>
         {!guessed
@@ -422,6 +275,17 @@ export default function Storefront(props) {
             : "Prices are for our next open dates, "}
         <b>{datesText(cart)}</b>.
       </>
+    ),
+    toCart = (open) => (
+      <button
+        type="button"
+        className="iconButton"
+        aria-label={`Cart (${picked})`}
+        onClick={open}
+      >
+        <I.ShoppingCart />
+        {picked > 0 && <em aria-hidden="true">{picked}</em>}
+      </button>
     ),
     // A store with nothing in it yet.
     none = !products.length && <Empty>No {our.things} listed yet.</Empty>;
@@ -450,6 +314,16 @@ export default function Storefront(props) {
           track(d.visits, "checkout_started");
       }}
     >
+      {app && view === "item" && (
+        <ScreenHead
+          back={leaveItem}
+          title={
+            (our.goods === our.bookings ? our.Booking : our.Thing) + " details"
+          }
+        >
+          {toCart(() => show("Your rental"))}
+        </ScreenHead>
+      )}
       {(!app || onHome) && (
         <header>
           {s.siteDesign?.logo && (
@@ -503,7 +377,7 @@ export default function Storefront(props) {
       {onHome && !receipt && (
         <Cover {...{ eyebrow, title, cover }} photo={front} />
       )}
-      {!app && !receipt && (
+      {!app && !receipt && view === "home" && (
         <section className={"siteHero" + (cover ? " photo" : "")}>
           {cover && (
             <img
@@ -599,21 +473,24 @@ export default function Storefront(props) {
                 Contact <a href={"mailto:" + s.email}>{s.email}</a>.
               </p>
             </article>
-          ) : app && view === "rentals" ? (
+          ) : view === "item" ? (
+            <ItemPage
+              key={item.family || item.id}
+              {...{ ...all, list, item, line, shut, askNow }}
+              kind={sections.find((v) => v.items.includes(item))?.name}
+              {...{ app }}
+              back={leaveItem}
+              review={() => show("Your rental")}
+            />
+          ) : view === "rentals" ? (
             <Rentals
-              {...{ sections }}
+              {...listed}
               category={screens.category}
               choose={(category) =>
                 screens.go({ view, category }, { instead: true })
               }
-              dates={<DatesPill dates={dated} ask={askNow} />}
-              note={
-                <>
-                  {guessed && says && <p className="says">{says}</p>}
-                  {shut}
-                </>
-              }
-              memo={sought}
+              {...{ line }}
+              note={shut}
             />
           ) : receipt ? (
             <Received {...all} {...{ returned, browse }} />
@@ -652,7 +529,7 @@ export default function Storefront(props) {
                 <div ref={toList}>
                   {none || (
                     <Explore>
-                      <Shelf sections={sections} />
+                      <Rentals {...listed} inside="bare" />
                     </Explore>
                   )}
                 </div>
@@ -722,22 +599,21 @@ export default function Storefront(props) {
               </section>
               {message && <Cut className="shopPart">{message}</Cut>}
               {none || (
-                <Shelf
-                  sections={sections}
-                  before={(go) => (
+                <>
+                  {grouped && (
                     <Tiles
                       list={kinds}
                       href={(name) => screen("rentals", name)}
-                      open={go}
+                      open={(i) => toKind(kinds[i].name)}
                     />
                   )}
-                />
+                  <Rentals {...listed} inside="page" choose={toKind} />
+                </>
               )}
             </>
           )}
         </>
       )}
-      {live && m === "Item" && prod(x.id) && itemPage(prod(x.id))}
       {live && m === "Your rental" && <Cart {...all} />}
       {live && picking && (
         <Dates
@@ -767,22 +643,21 @@ export default function Storefront(props) {
           }}
         />
       )}
-      {picked > 0 && !app && !receipt && s.open && (
-        <div className="cartBar">
-          <span>
-            <b>
-              {sum}
-              {duration(cart) > 0 && <span> · {daysText(cart)}</span>}
-            </b>
-            <small>
-              {our.count(picked, "thing") + (before && ", " + before)}
-            </small>
-          </span>
-          <button className="primary" onClick={() => show("Your rental")}>
-            {asking ? "Review request" : "Review booking"}
-          </button>
-        </div>
-      )}
+      {picked > 0 &&
+        live &&
+        !receipt &&
+        (view === "rentals" || (view === "home" && !(app && grouped))) && (
+          <div className="cartBar">
+            <BottomBar
+              amount={listAmount(goods, s.currency)}
+              note={our.count(picked, "thing") + (before && " · Before fees")}
+            >
+              <button className="primary" onClick={() => show("Your rental")}>
+                {asking ? "Review request" : "Review booking"}
+              </button>
+            </BottomBar>
+          </div>
+        )}
       {d.signup?.footer && !receipt && (!app || onHome) && (
         <section className="signupFoot">
           <SignupForm v={d.signup} slug={slug} source="Sign-up form" />
@@ -841,7 +716,7 @@ export default function Storefront(props) {
           </footer>
         </>
       )}
-      {app && (
+      {app && view !== "item" && (
         <Tabs
           at={view}
           tabs={tabs}
