@@ -1687,6 +1687,32 @@ td .link small {
 .teamRow {
   flex-wrap: wrap;
 }
+/* The headings of the store in Settings, each with a button up and one down. */
+.headings {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+.headings li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 48px 48px;
+  gap: 8px;
+  align-items: center;
+  min-height: 64px;
+  padding: 8px 8px 8px 16px;
+}
+.headings li + li {
+  border-top: 1px solid var(--line);
+}
+.headings span {
+  min-width: 0;
+}
+.headings button {
+  height: 48px;
+  padding: 0;
+}
 .teamRow select {
   flex: 1 1 140px;
   width: auto;

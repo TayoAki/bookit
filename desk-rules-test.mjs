@@ -600,6 +600,34 @@ for (const [row, says] of [
     /Check row 2: “Delivery only” of “Tent” must be yes or no\./,
   );
 }
+// So is the line under the name in the store, by its own heading or beside the other one.
+{
+  const more = ["Short facts", "Delivery only"],
+    read = (top, row) => parseCSV(top + "\n" + row + "\n", items, more)[0],
+    top = items + ",Short facts";
+  assert.equal(
+    read(top, 'Tent,Tents,4,2.50,,"20 x 20 ft,  40 guests"').brief,
+    "20 x 20 ft, 40 guests",
+  );
+  assert.equal(read(top, "Tent,Tents,4,2.50,,").brief, "");
+  assert.ok(!("brief" in read(items + "", "Tent,Tents,4,2.50,")));
+  assert.deepEqual(
+    read(top + ",Delivery only", "Tent,Tents,4,2.50,,40 guests,yes"),
+    {
+      ...{ name: "Tent", category: "Tents", stock: 4, rate: 250, barcode: "" },
+      brief: "40 guests",
+      deliveryOnly: true,
+    },
+  );
+  assert.equal(
+    read(top, "Tent,Tents,4,2.50,," + "a".repeat(80)).brief.length,
+    80,
+  );
+  assert.throws(
+    () => read(top, "Tent,Tents,4,2.50,," + "a".repeat(81)),
+    /Check row 2: the short facts of “Tent” must fit in 80 characters\./,
+  );
+}
 
 // ---- A name is found with the apostrophe of any keyboard, and with any dash
 {
@@ -634,6 +662,9 @@ for (const [row, says] of [
     ],
   );
   assert.equal(form({}, { verify: false }).verify, false);
+  // Not sent, it is not in there: what is saved now stays, also from before it was there.
+  const sections = { hide: true, order: ["Tents"] };
+  assert.ok(!("sections" in form({ name: "Lake", sections }, { phone: "1" })));
 }
 
 // ---- What waits for the store: "Needs attention", the number beside Orders and the bell

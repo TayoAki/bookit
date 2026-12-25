@@ -1,5 +1,5 @@
 import { csv, fileText, parseCSV } from "./csv";
-import { asksTimes, byHour, clockText } from "./lib";
+import { asksTimes, BRIEF, byHour, clockText } from "./lib";
 import { useState } from "react";
 import { date, fullDay, total, left } from "./lib";
 import {
@@ -17,6 +17,7 @@ import Between from "./Between";
 import { TimeSettings, DeliverySettings, DepositSettings } from "./Operations";
 import { QuestionSettings } from "./Questions.jsx";
 import { LimitSettings } from "./Limit.jsx";
+import { SectionSettings } from "./Sections.jsx";
 import { heading, ownHeading, worded, words } from "./words";
 import { useSign, useWords } from "./useWords";
 export function download(name, headers, rows) {
@@ -584,6 +585,7 @@ export function Options({ s, d, products }) {
             ))}
           </select>
         </label>
+        <SectionSettings {...{ s, products }} />
         {check("crossSell", "Enable cross-selling")}
         {check("hideQty", "Hide stock quantities")}
         {check("direct", "Open cart when adding an item")}
@@ -628,16 +630,18 @@ export function CsvImport({ inventory, delivers, send, busy, warning }) {
       ? ["Name", "Category", "Stock", "Rate", "Barcode"]
       : ["Name", "Email", "Phone", "Tags"],
     // A list from before has no such column.
-    more = inventory ? ["Delivery only"] : [],
-    shown = rows.some((r) => "deliveryOnly" in r)
-      ? [...headers, ...more]
-      : headers;
+    more = inventory ? ["Short facts", "Delivery only"] : [],
+    // Where the server has another name for a column than its heading.
+    kept = { "Short facts": "brief", "Delivery only": "deliveryOnly" },
+    shown = [...headers, ...more.filter((h) => rows.some((r) => kept[h] in r))];
   return (
     <>
       <p>
         Add up to 500 new records. Existing entries stay unchanged.{" "}
         {inventory &&
           `Use daily rates in ${sign}. Imported products start hidden from the store.`}
+        {inventory &&
+          ` “Short facts” is the line under the name in your store, ${BRIEF} characters at most.`}
         {inventory &&
           delivers &&
           " Write yes under “Delivery only” for what " +
@@ -646,7 +650,14 @@ export function CsvImport({ inventory, delivers, send, busy, warning }) {
       </p>
       <button
         onClick={() =>
-          download("template", [...headers, ...(delivers ? more : [])], [])
+          download(
+            "template",
+            [
+              ...headers,
+              ...more.filter((h) => delivers || h !== "Delivery only"),
+            ],
+            [],
+          )
         }
       >
         Download template
@@ -710,7 +721,7 @@ export function CsvImport({ inventory, delivers, send, busy, warning }) {
                             ? r.deliveryOnly
                               ? "Yes"
                               : "No"
-                            : r[h.toLowerCase()]}
+                            : r[kept[h] || h.toLowerCase()]}
                       </td>
                     ))}
                   </tr>

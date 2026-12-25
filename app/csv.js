@@ -1,3 +1,4 @@
+import { BRIEF, tidy } from "./lib.js";
 // A table as text a spreadsheet opens. Numbers stay numbers, so a column adds up. Text is
 // quoted, and one that starts like a formula gets an apostrophe, so it is never run.
 const cell = (v) =>
@@ -106,10 +107,19 @@ export function parseCSV(text, headers, more = []) {
       item.rate = Math.round(Number(item.rate) * 100);
       item.stock = Number(item.stock);
     }
-    const { "delivery only": only, ...rest } = item;
-    if (only === undefined) return item;
-    if (!/^(yes|no|)$/i.test(only))
-      wrong(`“Delivery only” of “${item.name}” must be yes or no.`);
-    return { ...rest, deliveryOnly: /^yes$/i.test(only) };
+    const { "delivery only": only, "short facts": brief, ...rest } = item;
+    if (brief !== undefined) {
+      rest.brief = tidy(brief);
+      if (rest.brief.length > BRIEF)
+        wrong(
+          `the short facts of “${item.name}” must fit in ${BRIEF} characters.`,
+        );
+    }
+    if (only !== undefined) {
+      if (!/^(yes|no|)$/i.test(only))
+        wrong(`“Delivery only” of “${item.name}” must be yes or no.`);
+      rest.deliveryOnly = /^yes$/i.test(only);
+    }
+    return rest;
   });
 }

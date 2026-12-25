@@ -374,6 +374,78 @@ export default async function desk(tools) {
     };
   });
 
+  // After "lists", which brought the Bench, under Seats.
+  await step("headings", async () => {
+    const before = await load(),
+      item = before.products.find((p) => p.name === "Chair"),
+      field = (name) => dialog.locator(`[name=${name}]`),
+      list = page.locator(".headings"),
+      names = () => list.locator("li b").allInnerTexts(),
+      group = page.getByRole("checkbox", { name: "Group items by category" }),
+      move = (name) => list.getByRole("button", { name, exact: true }),
+      settings = async () => {
+        await open("Settings");
+        await page
+          .locator("main summary")
+          .filter({ hasText: "Storefront and checkout" })
+          .click();
+      },
+      keep = async () => {
+        await page.getByRole("button", { name: "Save settings" }).click();
+        await page.getByText("Settings saved").waitFor();
+        return (await load()).settings.sections;
+      },
+      edit = async () => {
+        await open("Inventory");
+        await button(item.name, true).click();
+        await field("brief").waitFor();
+      };
+    await edit();
+    const empty = await field("category").inputValue(),
+      choices = await dialog
+        .locator("#categories option")
+        .evaluateAll((all) => all.map((o) => o.value));
+    await field("category").fill("equipment");
+    const told = await dialog
+      .getByRole("status")
+      .filter({ hasText: "heading" })
+      .allInnerTexts();
+    await field("category").fill("Chairs");
+    await field("brief").fill("a".repeat(90));
+    const most = (await field("brief").inputValue()).length;
+    await field("brief").fill("Holds 300 lb");
+    await press("Save item");
+    await dialog.waitFor({ state: "detached" });
+    const saved = (await load()).products.find((p) => p.id === item.id);
+    await settings();
+    const first = await names();
+    // With the keyboard. A button that has nowhere left to go hands over to the other one.
+    await move("Move Chairs down").focus();
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() =>
+      document.activeElement.ariaLabel?.endsWith(" up"),
+    );
+    const at = await page.evaluate(() => document.activeElement.ariaLabel),
+      heard = await page.locator(".headings + [role=status]").innerText(),
+      second = await names(),
+      kept = await keep();
+    await page.reload();
+    await settings();
+    const third = await names();
+    await group.uncheck();
+    const off = [await list.count(), (await keep()).hide];
+    await save({ op: "product", ...item });
+    await save({
+      op: "settings",
+      only: true,
+      sections: JSON.stringify({ hide: false, order: [] }),
+    });
+    return {
+      ...{ empty, choices, told, most, first, at, heard, second, kept, third },
+      ...{ off, saved: [saved.category, saved.brief] },
+    };
+  });
+
   await step("staff", async () => {
     await open("Settings");
     await page.getByRole("button", { name: "Workspace and staff" }).click();
