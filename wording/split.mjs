@@ -24,7 +24,7 @@ const parts = {
     app/AccountSettings.jsx app/Coupons.jsx app/Part.jsx app/SettingsRules.jsx
     app/Between.jsx app/Pick.jsx app/ask.js app/staff.js app/draft.js app/find.js app/same.js
     app/Advanced.jsx app/Announcements.jsx app/Connections.jsx app/ContractEditor.jsx
-    app/Count.jsx app/Crew.jsx app/Crews.jsx app/Customer.jsx app/Customers.jsx
+    app/Count.jsx app/Crew.jsx app/CrewJobs.jsx app/CrewStop.jsx app/jobs.js app/Crews.jsx app/Customer.jsx app/Customers.jsx
     app/DnsRecord.jsx app/EmailDomain.jsx app/EmailEditor.jsx app/Emails.jsx app/Fold.jsx app/Going.jsx
     app/ItemType.jsx app/Limit.jsx app/Modules.jsx app/OnWay.jsx app/Operations.jsx
     app/OrderLife.jsx app/OrderPapers.jsx app/OrderStripe.jsx app/Outdated.jsx app/CopyLink.jsx
