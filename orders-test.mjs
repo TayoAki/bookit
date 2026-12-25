@@ -20,6 +20,7 @@ import {
 } from "./app/lib.js";
 import { compare, deliver, dice } from "./books-life.mjs";
 import { priceOrder } from "./app/ops.js";
+import { stillOwed } from "./app/refunds.js";
 import { after, moment, tries } from "./orders/rules.mjs";
 import { begin, form, offered, steps } from "./orders/steps.mjs";
 import {
@@ -945,6 +946,118 @@ assert.deepEqual(sums(), [28000, 16000, 12000]);
   compare(order(), books, () => "QuickBooks");
   assert.equal(books.invoice.tax - books.refunds[5].tax, 1455);
 }
+// Whoever waits for a refund that failed goes on waiting, whatever else happens to the order. What
+// they get in cash then cannot go back to the card as well.
+shop();
+await book();
+await card(22000);
+stripe.S.next = "failed";
+assert.match(
+  (
+    await money({
+      op: "refund",
+      id: 1,
+      amount: 5000,
+      pi: order().payments[0].pi,
+    })
+  ).error,
+  /^Refund declined/,
+);
+stripe.S.next = "";
+for (const step of [
+  () => save(),
+  () => to("Out"),
+  () => extend(3),
+  () => charge(5000),
+  () => pay(16000),
+  () => to("Returned", { missing: missing(1) }),
+  () => count(2),
+]) {
+  assert.equal(stillOwed(order()), 5000);
+  await step();
+}
+await repay(3000, false);
+assert.equal(stillOwed(order()), 2000);
+await back(2000, false);
+assert.equal(stillOwed(order()), 0);
+assert.deepEqual(
+  [order().payments[0].remaining, order().cardPaid],
+  [17000, 17000],
+);
+await to("Archived");
+assert.equal(stillOwed(order()), 0);
+// All of it was on its way back, so the order could become a draft again, and then it failed.
+shop();
+await book();
+await card(22000);
+await back(22000);
+await save({ draft: true });
+await fails();
+assert.deepEqual(
+  [order().status, order().paid, stillOwed(order())],
+  ["Draft", 22000, 22000],
+);
+await back(22000);
+assert.deepEqual([order().paid, stillOwed(order())], [0, 0]);
+
+// They got it in cash before Stripe said that the refund had failed. Until that day it counts as
+// given back, so the cash cannot have an earlier one, and Relay says which it can have.
+shop();
+await book();
+await card(22000);
+clock.add(5);
+await back(22000);
+clock.add(6);
+await fails();
+const cashOn = (n, more) =>
+  staff({
+    op: "payment",
+    id: 1,
+    amount: 22000,
+    method: "Cash",
+    refund: true,
+    date: day(n),
+    ...more,
+  });
+assert.equal(
+  (await cashOn(9)).error,
+  "Nothing was left of what was paid on this order by Mar 10, 2027, so $220 cannot have gone back then. The card refund that failed counted until Mar 12, 2027. Choose that day or a later one.",
+);
+assert.equal(
+  (await cashOn(-1)).error,
+  "Nothing was paid on this order by Feb 28, 2027, so $220 cannot have gone back then.",
+);
+// What is for something else can only be what did not come by card.
+assert.equal((await cashOn(11, { apart: true })).status, 409);
+worked(await cashOn(11));
+assert.deepEqual([order().paid, stillOwed(order())], [0, 0]);
+// What is for something else leaves the card, and who waits for it, as they are.
+shop();
+await book();
+await card(17000);
+await pay(5000);
+await back(17000);
+await fails();
+await does({
+  op: "payment",
+  amount: 5000,
+  method: "Cash",
+  refund: true,
+  apart: true,
+});
+assert.deepEqual([order().cardPaid, stillOwed(order())], [17000, 17000]);
+// What was kept of a deposit can only go back to the card.
+secured(10000);
+await out();
+await keeps(10000, 10000);
+await pay(22000);
+await back(10000);
+await fails();
+assert.deepEqual([order().cardPaid, stillOwed(order())], [10000, 10000]);
+const all = { op: "payment", id: 1, amount: 32000, method: "Cash" };
+assert.equal((await staff({ ...all, refund: true })).status, 409);
+await repay(4000);
+assert.equal(order().cardPaid, 10000);
 
 // ---- At random
 const from = performance.now();

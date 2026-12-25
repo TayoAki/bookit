@@ -1,0 +1,93 @@
+// What an order says on top when Stripe did not move money as the store asked: a customer who
+// still waits for a refund, or a deposit that is still on hold, and what to do next (refunds.js).
+// `again` is the owner's button to where money goes back to a card.
+import { fullDay, HOLD_DAYS } from "./lib";
+import { failedRefunds, stuckHold } from "./refunds";
+import { useWords } from "./useWords";
+const said = (list) => list.filter(Boolean).join(" ");
+
+export default function Unmoved({ o, person, money, may, busy, again, send }) {
+  const our = useWords(),
+    hold = stuckHold(o);
+  return (
+    <>
+      {failedRefunds(o).map((v) =>
+        v.left ? (
+          <div className="payNote warnNote screenOnly" key={v.pi}>
+            <b>
+              {person.name} still waits for {money(v.left)}.
+            </b>
+            <span>
+              {said([
+                v.unsure
+                  ? `On ${fullDay(v.date)} Relay asked Stripe to refund ${money(v.amount)} to the card, and Stripe does not let Relay see whether that worked.`
+                  : `The refund of ${money(v.amount)} to the card failed on ${fullDay(v.date)}.`,
+                v.amount > v.left + v.way
+                  ? `${money(v.amount - v.left - v.way)} of it went back since.`
+                  : !v.unsure && !v.way && "That money is still with you.",
+                v.way > 0 &&
+                  `${money(v.way)} of it is on its way to the card again.`,
+                v.other > 0 &&
+                  `Since then ${money(v.other)} of another card payment went back. If that was for this, ${v.other < v.left ? "only " + money(v.left - v.other) : "nothing"} is left to give back.`,
+              ])}
+            </span>
+            <span>
+              {said([
+                v.unsure && "Look in your Stripe dashboard first.",
+                again
+                  ? "Refund it to the card again."
+                  : "The owner can refund it to the card again.",
+                // What was kept of a deposit goes back to its card only (byHand).
+                !v.deposit &&
+                  may("payment") &&
+                  "If you give it back another way, record that with “Refund”.",
+              ])}
+            </span>
+            {may("noRefund") && (
+              <div className="row actions">
+                {again}
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    window.confirm(
+                      `Is nothing to be given back to ${person.name} any more? Use this when they changed their mind, or have the ${money(v.left)} already. No money moves, and nobody gets an email. The payments of this order stay as they are.`,
+                    ) && send({ op: "noRefund", id: o.id, pi: v.pi })
+                  }
+                >
+                  Nothing to give back any more
+                </button>
+              </div>
+            )}
+          </div>
+        ) : (
+          <p className="screenOnly" key={v.pi}>
+            {money(v.way)} is on its way to the card again, after a refund that
+            failed. If this one fails too, Relay says so here and on Overview.
+          </p>
+        ),
+      )}
+      {hold && (
+        <div className="payNote warnNote screenOnly">
+          <b>
+            The deposit of {money(o.deposit)}{" "}
+            {hold.op === "release"
+              ? `is still held on the ${our.whose("person")} card.`
+              : "is not yours yet."}
+          </b>
+          <span>
+            {said([
+              hold.unsure
+                ? `On ${fullDay(hold.date)} Relay asked Stripe to ${hold.op === "release" ? "release" : "keep"} it, and Stripe does not let Relay see whether that worked. Look in your Stripe dashboard first.`
+                : `Stripe did not ${hold.op === "release" ? "release" : "keep"} it on ${fullDay(hold.date)}.`,
+              again
+                ? "Release or keep it under Stripe payments."
+                : "The owner can release or keep it under Stripe payments.",
+              `The hold ends by itself after about ${HOLD_DAYS} days.`,
+            ])}
+          </span>
+        </div>
+      )}
+    </>
+  );
+}

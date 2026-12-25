@@ -13,6 +13,7 @@ import {
 } from "./lib";
 import { isOver, StillOwed } from "./OrderLife";
 import { cash } from "./areas";
+import { failedRefunds } from "./refunds";
 import { post } from "./same";
 import { storeSlug } from "./here";
 import { useWords } from "./useWords";
@@ -556,10 +557,14 @@ export function Cards({ d, o, total }) {
     </button>
   );
   if (d.workspace.kind !== "Owner") return null;
-  const canceled = o?.status === "Canceled",
+  // There money can only go back.
+  const off = ["Canceled", "Draft"].includes(o?.status),
+    waits = Object.fromEntries(
+      o ? failedRefunds(o).map((v) => [v.pi, v.left]) : [],
+    ),
     // The pieces that did not come back are paid for, so nothing is left to keep a deposit for.
     settled = o && missingCharge(o) > 0 && !missingDue(o),
-    remind = o && !canceled && total(o) - o.paid >= 50 && (
+    remind = o && !off && total(o) - o.paid >= 50 && (
       <>
         {button("remind", "Email a payment link")}
         <small>
@@ -610,7 +615,7 @@ export function Cards({ d, o, total }) {
         />
       ) : (
         <>
-          {!canceled && total(o) - o.paid >= 50 && (
+          {!off && total(o) - o.paid >= 50 && (
             <>
               {remind}
               {button(
@@ -621,18 +626,14 @@ export function Cards({ d, o, total }) {
               )}
             </>
           )}
-          {!canceled &&
-            !!o.deposit &&
-            !o.held &&
-            !o.kept &&
-            holdMayLapse(o) && (
-              <p>
-                Card holds last about {HOLD_DAYS} days and this {our.booking}{" "}
-                ends {fullDay(o.end)}, so a hold placed now may lapse before the
-                return.
-              </p>
-            )}
-          {!canceled &&
+          {!off && !!o.deposit && !o.held && !o.kept && holdMayLapse(o) && (
+            <p>
+              Card holds last about {HOLD_DAYS} days and this {our.booking} ends{" "}
+              {fullDay(o.end)}, so a hold placed now may lapse before the
+              return.
+            </p>
+          )}
+          {!off &&
             !!o.deposit &&
             !o.held &&
             !o.kept &&
@@ -690,7 +691,8 @@ export function Cards({ d, o, total }) {
               opens("Refund up to " + cash(d.settings, p.remaining), {
                 op: "refund",
                 max: p.remaining,
-                start: p.remaining,
+                // The one that failed is what most likely goes back now.
+                start: Math.min(p.remaining, waits[p.pi] || Infinity),
                 pi: p.pi,
                 deposit: p.deposit,
               }),

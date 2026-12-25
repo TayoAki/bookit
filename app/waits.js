@@ -1,9 +1,10 @@
 // What waits for somebody at the store: the rows of "Needs attention" on Overview (Todo.jsx).
 // The number beside Orders and the bell go by the same requests().
 import { clockText, currencyAmount, date, firstDue, lapse } from "./lib.js";
-import { notHanded, nowStamp, stamp } from "./lib.js";
+import { fullDay, notHanded, nowStamp, stamp } from "./lib.js";
 import { codeGone } from "./ops.js";
 import { quoteText, waiting } from "./quotes.js";
+import { failedRefunds, stuckHold } from "./refunds.js";
 import { words } from "./words.js";
 
 // Whether somebody at the store has to do something about a booking request.
@@ -54,15 +55,14 @@ export function requests(d, now = Date.now()) {
 }
 // These do not break in two at the end of a line.
 const whole = (v) => v.replace(/ /g, "\u00a0"),
-  day = (v) =>
-    whole(
-      new Date(v + "T12:00:00").toLocaleDateString("en-US", {
-        month: "short",
-        day: "numeric",
-      }),
-    ),
-  about = (d, o) =>
-    `${d.people.find((p) => p.id === o.c).name} · ${day(o.start)}`;
+  // One for all rows: to make it takes longer than all the rest of a row.
+  monthDay = new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+  }),
+  day = (v) => whole(monthDay.format(new Date(v + "T12:00:00"))),
+  named = (d, o) => d.people.find((p) => p.id === o.c).name,
+  about = (d, o) => `${named(d, o)} · ${day(o.start)}`;
 // Whose request it is, for which day, and what about it does not wait: the money that is
 // there, or its time, if that runs out today or tomorrow.
 export function askedBy(d, o, now = Date.now()) {
@@ -79,6 +79,54 @@ export function askedBy(d, o, now = Date.now()) {
             ? "runs out tomorrow"
             : "";
   return about(d, o) + (more && " · " + whole(more));
+}
+
+// Money that did not move as the store asked, the latest first: refunds that failed, whatever
+// became of the order since, and deposits that Stripe did not let go of or keep.
+function unmoved(d, today) {
+  const say = (cents) => currencyAmount(cents, d.settings.currency || "USD"),
+    on = (v) =>
+      v.slice(0, 4) === today.slice(0, 4) ? day(v) : whole(fullDay(v)),
+    latest = (list) =>
+      list
+        .sort((a, b) => b.date.localeCompare(a.date) || b.o.id - a.o.id)
+        .map(({ o, text }) => ({
+          text: `${text}\u00a0· ${whole("order #" + o.id)}`,
+          o,
+        })),
+    owed = [],
+    held = [];
+  for (const o of d.orders) {
+    // One row for an order, also when refunds of two payments failed.
+    const list = failedRefunds(o).filter((v) => v.left),
+      add = (k) => list.reduce((n, v) => n + v[k], 0),
+      hold = stuckHold(o);
+    if (list.length) {
+      const date = list
+          .map((v) => v.date)
+          .sort()
+          .at(-1),
+        left = say(add("left")),
+        failed = list.some((v) => v.unsure) ? "may have failed" : "failed";
+      owed.push({
+        o,
+        date,
+        text:
+          add("left") < add("amount") - add("way")
+            ? `${left} left to give back to ${named(d, o)}, a refund ${failed} on ${on(date)}`
+            : `Refund of ${left} to ${named(d, o)} ${failed} on ${on(date)}`,
+      });
+    }
+    if (hold)
+      held.push({
+        o,
+        date: hold.date,
+        text:
+          `Deposit of ${say(o.deposit)} ${hold.unsure ? "may not have been" : "was not"} ` +
+          `${hold.op === "release" ? "released" : "kept"} on ${on(hold.date)} · ${named(d, o)}`,
+      });
+  }
+  return [...latest(owed), ...latest(held)];
 }
 
 // The rows, the most urgent first. Each is {text} with what it opens: a page (`tab`) or an
@@ -109,6 +157,8 @@ export function todo(d, { short, trouble, now = Date.now() }) {
           },
         ]
       : []),
+    // Somebody waits for their money.
+    ...unmoved(d, today),
     // They think they have a booking.
     ...d.orders
       .filter(

@@ -20,6 +20,8 @@ import {
   unchanged,
   written,
 } from "./app/same.js";
+import { operate, setStatus } from "./app/ops.js";
+import { failedRefunds } from "./app/refunds.js";
 import { requests, todo } from "./app/waits.js";
 import { words } from "./app/words.js";
 import { wholeForm } from "./app/api/settings.js";
@@ -481,6 +483,16 @@ for (const [name, change, b, id] of [
     }).news,
     /meanwhile: the dates and times, the price and the payments\./,
   );
+  // Somebody said that nothing of a refund that failed is to be given back.
+  assert.match(
+    meanwhile(our, {
+      was,
+      now: { ...was, undone: [{ at: 0, op: "settled" }] },
+      mine: was,
+      typed: [],
+    }).news,
+    /meanwhile: the payments\./,
+  );
   // A setting of an item, such as that it is only delivered.
   assert.match(
     meanwhile(our, {
@@ -816,6 +828,397 @@ for (const [row, says] of [
       .map((r) => r.o.id),
     [6, 5, 3, 4],
   );
+}
+
+// ---- Card refunds that failed: whose money is back on the order, and until when
+{
+  const now = new Date(2027, 3, 20, 10).getTime(),
+    came = (amount, pi = "pi_1", more) => ({
+      date: "2027-03-01",
+      method: "Stripe",
+      amount,
+      pi,
+      remaining: amount,
+      ...more,
+    }),
+    went = (amount, more) => ({
+      date: "2027-04-02",
+      method: "Stripe",
+      amount: -amount,
+      pi: "pi_1",
+      remaining: 0,
+      refund: "re_1",
+      ...more,
+    }),
+    lost = (amount, more) => went(amount, { reversed: true, ...more }),
+    failed = (amount, more) => ({
+      date: "2027-04-05",
+      method: "Stripe",
+      amount,
+      pi: "pi_1",
+      remaining: 0,
+      note: "Refund failed",
+      ...more,
+    }),
+    byHand = (amount, more) => ({
+      date: "2027-04-06",
+      method: "Cash",
+      amount: -amount,
+      ...more,
+    }),
+    held = (payments, more) =>
+      order(12, 1, {
+        payments,
+        paid: payments.reduce((n, p) => n + p.amount, 0),
+        cardPaid: payments.reduce((n, p) => n + (p.pi ? p.amount : 0), 0),
+        ...more,
+      }),
+    shop = (...orders) => ({ ...store(), workspace: {}, rules: [], orders }),
+    says = (d) =>
+      todo(d, { now, short: [], trouble: [] }).map((r) =>
+        r.text.replaceAll("\u00a0", " "),
+      ),
+    // What Overview says of an order with these payments.
+    row = (payments, more) => says(shop(held(payments, more))).join(),
+    whole = (sum, day = "Apr 5") =>
+      `Refund of ${sum} to José Muñoz failed on ${day} · order #12`,
+    part = (sum, day = "Apr 5") =>
+      `${sum} left to give back to José Muñoz, a refund failed on ${day} · order #12`,
+    once = [came(10000), lost(5000), failed(5000)];
+  for (const [name, payments, text, more] of [
+    ["it went through", [came(10000), went(5000)], ""],
+    ["Stripe has not finished it", [came(10000), went(5000, wait())], ""],
+    ["it failed", once, whole("$50")],
+    [
+      "also after another one that was made before it failed",
+      [came(10000), lost(5000), went(3000), failed(5000)],
+      whole("$50"),
+    ],
+    ["refunded again", [...once, went(5000)], ""],
+    ["a part of it", [...once, went(2000)], part("$30")],
+    ["in two steps", [...once, went(2000), went(3000)], ""],
+    ["more than that went back", [...once, went(8000)], ""],
+    [
+      "that one is on its way: nothing to do, and no reason to press again",
+      [...once, went(5000, wait())],
+      "",
+    ],
+    [
+      "a part of it is on its way: the rest is left",
+      [...once, went(2000, wait())],
+      whole("$30"),
+    ],
+    [
+      "that one failed too: the same amount again, and not twice",
+      [...once, lost(5000), failed(5000, { date: "2027-04-09" })],
+      whole("$50", "Apr 9"),
+    ],
+    [
+      "the second try was for a part",
+      [...once, lost(2000), failed(2000, { date: "2027-04-09" })],
+      whole("$50", "Apr 9"),
+    ],
+    [
+      "the second try was for more",
+      [...once, lost(8000), failed(8000, { date: "2027-04-09" })],
+      whole("$80", "Apr 9"),
+    ],
+    ["given back in cash", [...once, byHand(5000)], ""],
+    ["a part of it in cash", [...once, byHand(1500)], part("$35")],
+    ["cash, and the rest to the card", [...once, byHand(1500), went(3500)], ""],
+    [
+      "cash for something else, as staff said",
+      [...once, byHand(5000, { apart: true })],
+      whole("$50"),
+    ],
+    [
+      "cash that they got before it failed",
+      [came(10000), lost(5000), byHand(5000), failed(5000)],
+      whole("$50"),
+    ],
+    [
+      "a rain check of it paid for another booking",
+      [...once, byHand(10000, { method: "Moved to #14" })],
+      "",
+    ],
+    [
+      "two refunds of one payment failed: one row",
+      [
+        came(10000),
+        lost(5000),
+        lost(1500, { refund: "re_2" }),
+        failed(5000),
+        failed(1500, { date: "2027-04-07" }),
+      ],
+      whole("$65", "Apr 7"),
+    ],
+    [
+      "two payments, and the refunds of both failed: one row as well",
+      [
+        came(5000),
+        came(8000, "pi_2"),
+        lost(5000),
+        lost(8000, { pi: "pi_2" }),
+        failed(5000),
+        failed(8000, { pi: "pi_2" }),
+      ],
+      whole("$130"),
+    ],
+    // Nobody can know what that one was for. Asked about too long is better than forgotten.
+    [
+      "only the other payment was refunded since",
+      [
+        came(5000),
+        came(8000, "pi_2"),
+        lost(5000),
+        failed(5000),
+        went(8000, { pi: "pi_2" }),
+      ],
+      whole("$50"),
+    ],
+    [
+      "a deposit that was kept",
+      [came(5000, "pi_1", { deposit: true }), lost(5000), failed(5000)],
+      whole("$50"),
+      { kept: 5000 },
+    ],
+    // Whatever became of the order.
+    ["canceled", once, whole("$50"), { status: "Canceled" }],
+    ["archived", once, whole("$50"), { status: "Archived" }],
+    ["a draft again", once, whole("$50"), { status: "Draft" }],
+    // Money that is still there when an order is canceled is kept, or a rain check.
+    [
+      "canceled later, by an older version of Relay",
+      once,
+      "",
+      { status: "Canceled", canceledOn: "2027-04-06" },
+    ],
+    [
+      "canceled before it failed",
+      once,
+      whole("$50"),
+      { status: "Canceled", canceledOn: "2027-04-04" },
+    ],
+    // Which came first that day is not known.
+    [
+      "canceled on that day",
+      once,
+      whole("$50"),
+      { status: "Canceled", canceledOn: "2027-04-05" },
+    ],
+    ["less than that is on the order", once, part("$30"), { paid: 3000 }],
+    [
+      "cash is for a deposit only once nothing else is open",
+      [
+        came(5000, "pi_1", { deposit: true }),
+        came(8000, "pi_2"),
+        { date: "2027-03-01", method: "Cash", amount: 9000 },
+        lost(5000),
+        lost(8000, { pi: "pi_2" }),
+        failed(5000),
+        failed(8000, { pi: "pi_2" }),
+        byHand(8000),
+        went(5000),
+      ],
+      "",
+      { kept: 5000 },
+    ],
+    // It says which year when it was another one.
+    [
+      "long ago",
+      [came(10000), lost(5000), failed(5000, { date: "2026-10-05" })],
+      whole("$50", "Oct 5, 2026"),
+    ],
+    // What Stripe never did is in no payment: it stands beside them.
+    ["never made", [came(10000)], whole("$50", "Apr 4"), undone(1)],
+    ["and then made", [came(10000), went(5000)], "", undone(1)],
+    [
+      "tried again, and declined on the screen",
+      once,
+      whole("$50", "Apr 9"),
+      undone(3, { date: "2027-04-09" }),
+    ],
+    [
+      "tried again for more than is left",
+      [...once, byHand(3000)],
+      whole("$50", "Apr 9"),
+      undone(4, { date: "2027-04-09" }),
+    ],
+    [
+      "nobody will ever know",
+      [came(10000)],
+      "Refund of $50 to José Muñoz may have failed on Apr 4 · order #12",
+      undone(1, { unsure: true }),
+    ],
+    [
+      "asked for again, without an answer yet",
+      once,
+      "",
+      { awaiting: { op: "refund", pi: "pi_1", amount: 5000 } },
+    ],
+    [
+      "settled, said the store",
+      once,
+      "",
+      { undone: [{ at: 3, date: "2027-04-06", op: "settled" }] },
+    ],
+    [
+      "but the one that was on its way then failed later",
+      [...once, lost(2000), failed(2000, { date: "2027-04-09" })],
+      whole("$20", "Apr 9"),
+      { undone: [{ at: 4, date: "2027-04-06", op: "settled" }] },
+    ],
+  ])
+    assert.equal(row(payments, more), text, name);
+  function wait() {
+    return { pending: true };
+  }
+  function undone(at, more) {
+    return {
+      undone: [
+        {
+          at,
+          date: "2027-04-04",
+          op: "refund",
+          pi: "pi_1",
+          amount: 5000,
+          ...more,
+        },
+      ],
+    };
+  }
+
+  // What went back to the card of another payment since may have been for the one that failed, but
+  // not what that payment had to give back itself.
+  const pi_2 = { pi: "pi_2" },
+    since = (...more) =>
+      failedRefunds(
+        held([
+          came(5000),
+          came(9000, "pi_2"),
+          lost(5000),
+          failed(5000),
+          ...more,
+        ]),
+      ).map((v) => [v.pi, v.left, v.other]),
+    alike = [lost(8000, pi_2), failed(8000, pi_2)];
+  assert.deepEqual(since(went(2000, pi_2)), [["pi_1", 5000, 2000]]);
+  assert.deepEqual(since(...alike, went(8000, pi_2)), [["pi_1", 5000, 0]]);
+  assert.deepEqual(since(...alike, went(9000, { ...pi_2, ...wait() })), [
+    ["pi_1", 5000, 1000],
+    ["pi_2", 0, 0],
+  ]);
+
+  // The latest one first, below what needs a connection and above every request.
+  const late = held(
+      [came(10000), lost(5000), failed(5000, { date: "2027-04-09" })],
+      { id: 7, c: 2 },
+    ),
+    ask = order(4, 1, { status: "Requested", until: now + 3600000 * 23 }),
+    quote = order(6, 2, { status: "Draft", quote: { status: "accepted" } }),
+    all = shop(ask, quote, held(once), late);
+  assert.deepEqual(
+    todo(all, { now, trouble: ["Stripe"], short: [{ o: ask }] }).map(
+      (r) => r.tab || r.o.id,
+    ),
+    ["Connections", 7, 12, 6, 4, 4],
+  );
+  // It is no request: the number beside Orders and the bell stay as they are.
+  assert.deepEqual(
+    requests(all, now).store.map((o) => o.id),
+    [4],
+  );
+  // Somebody whose name was erased still waits.
+  const erased = shop(held(once));
+  erased.people[0] = { id: 1, name: "Removed customer 1", email: "" };
+  assert.match(says(erased)[0], /^Refund of \$50 to Removed customer 1 failed/);
+  // Other money, in its own sign.
+  const pounds = shop(held(once));
+  pounds.settings.currency = "GBP";
+  assert.match(says(pounds)[0], /^Refund of £50 /);
+
+  // ---- Nothing is to be given back any more: the store says so, and nothing else changes
+  const done = shop(held(once)),
+    { undone: _, ...before } = structuredClone(done.orders[0]);
+  assert.throws(() => operate(shop(order(12, 1)), { op: "noRefund", id: 12 }), {
+    message: "No refund that failed is left to give back on this order.",
+  });
+  operate(done, { op: "noRefund", id: 12, pi: "pi_1" });
+  assert.deepEqual(says(done), []);
+  {
+    const { undone, ...after } = done.orders[0];
+    assert.deepEqual(after, before);
+    assert.equal(undone.length, 1);
+  }
+  assert.throws(() => operate(done, { op: "noRefund", id: 12 }), /No refund/);
+  // Of two payments it can be one.
+  const both = shop(
+    held([
+      came(5000),
+      came(8000, "pi_2"),
+      lost(5000),
+      lost(8000, { pi: "pi_2" }),
+      failed(5000),
+      failed(8000, { pi: "pi_2" }),
+    ]),
+  );
+  operate(both, { op: "noRefund", id: 12, pi: "pi_2" });
+  assert.deepEqual(says(both), [whole("$50")]);
+
+  // ---- Canceled while they wait: the store chooses what becomes of the money
+  for (const keep of ["Keep", "Rain check"]) {
+    const v = shop(held(once));
+    setStatus(v, v.orders[0], "Canceled", keep);
+    assert.deepEqual(says(v), [], keep);
+  }
+
+  // ---- A deposit on hold of which Stripe did not do what the store asked
+  const hold = (op, more) =>
+    order(12, 1, {
+      deposit: 5000,
+      held: true,
+      authorization: "pi_h",
+      undone: [{ at: 0, date: "2027-04-04", op, pi: "pi_h" }],
+      ...more,
+    });
+  for (const [o, text] of [
+    [
+      hold("release"),
+      "Deposit of $50 was not released on Apr 4 · José Muñoz · order #12",
+    ],
+    [
+      hold("capture"),
+      "Deposit of $50 was not kept on Apr 4 · José Muñoz · order #12",
+    ],
+    // The last thing they tried.
+    [
+      hold("release", {
+        undone: ["release", "capture"].map((op) => ({
+          at: 0,
+          date: "2027-04-04",
+          op,
+          pi: "pi_h",
+        })),
+      }),
+      "Deposit of $50 was not kept on Apr 4 · José Muñoz · order #12",
+    ],
+    [hold("release", { awaiting: { op: "release", pi: "pi_h" } }), ""],
+    // Released, kept or run out since, or it is another hold.
+    [hold("release", { held: false, authorization: undefined }), ""],
+    [hold("release", { authorization: "pi_i" }), ""],
+  ])
+    assert.equal(says(shop(o)).join(), text);
+
+  // ---- A store with 5,000 orders, each paid three times and one in ten with such a refund
+  const big = shop(
+    ...Array.from({ length: 5000 }, (_, i) =>
+      held(i % 10 ? [came(1), came(2), came(3)] : once, { id: i + 1 }),
+    ),
+  );
+  todo(big, { now, short: [], trouble: [] });
+  const began = performance.now();
+  assert.equal(says(big).length, 500);
+  assert.ok(performance.now() - began < 250, "Overview of a large store");
 }
 
 // ---- No page writes the sign of one currency: useSign() has the one of the store

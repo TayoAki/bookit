@@ -6,6 +6,8 @@ export const S = {
   refunds: new Map(),
   n: 0,
   events: 0,
+  // What becomes of the next refund, if it does not succeed.
+  next: "",
 };
 const id = (kind) => kind + "_" + ++S.n;
 class StripeError extends Error {
@@ -81,11 +83,12 @@ export default class Stripe {
         throw new StripeError("Refund is more than was paid", 400);
       const v = {
         id: id("re"),
-        status: "succeeded",
+        status: S.next || "succeeded",
         amount,
         payment_intent,
         metadata,
       };
+      S.next = "";
       S.refunds.set(v.id, v);
       return structuredClone(v);
     },

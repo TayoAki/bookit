@@ -1845,6 +1845,9 @@ dialog article > .result {
   background: var(--warn-tint);
   border-color: #efd3a4;
 }
+.warnNote .actions {
+  margin-top: 8px;
+}
 .going {
   gap: 14px;
 }

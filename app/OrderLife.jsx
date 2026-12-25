@@ -21,6 +21,7 @@ import {
   total,
 } from "./lib";
 import { withEnd } from "./ops";
+import { mostByHand, stillOwed } from "./refunds";
 import { useSign, useWords } from "./useWords";
 // A crew is only sent what is left to collect, and whether there is an email address.
 const dueOf = (o) => Math.max(0, o.due ?? total(o) - o.paid),
@@ -427,9 +428,16 @@ export function Money({ d, o, refund, person, form, submit, money, send }) {
     today = useToday(d),
     on = useState(today),
     sign = useSign(),
+    // A refund to the card failed, and this one is for that, unless staff say it is `apart`.
+    waits = refund ? stillOwed(o) : 0,
+    // Where only the card was charged, it cannot be for anything else.
+    other = refund ? mostByHand(o, true) : 0,
+    [apart, set] = useState(false),
     // What came by card goes back to the card (Stripe payments).
-    most = refund ? o.paid - (o.cardPaid || 0) : due,
-    [typed, type] = useState((most / 100).toFixed(2)),
+    most = refund ? mostByHand(o, apart) : due,
+    [typed, type] = useState(
+      (Math.min(waits || Infinity, most) / 100).toFixed(2),
+    ),
     given = cents(typed),
     change = !refund && due > 0 && given > due ? given - due : 0;
   return form(
@@ -441,6 +449,7 @@ export function Money({ d, o, refund, person, form, submit, money, send }) {
           amount: change ? due : given,
           method: f.method,
           refund: !!refund,
+          ...(apart ? { apart } : {}),
           ...chosen(today, on),
           ...(f.owed ? { owed: f.owed === "yes" } : {}),
         },
@@ -451,6 +460,22 @@ export function Money({ d, o, refund, person, form, submit, money, send }) {
         <p>
           {person.name} owes {money(due)}. Enter what they give you.
         </p>
+      )}
+      {waits > 0 && (
+        <p>
+          A refund to the card failed, and {person.name} still waits for{" "}
+          {money(waits)}.
+        </p>
+      )}
+      {waits > 0 && other > 0 && (
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={!apart}
+            onChange={(e) => set(!e.target.checked)}
+          />
+          This is for that refund
+        </label>
       )}
       <label>
         Amount ({sign})
