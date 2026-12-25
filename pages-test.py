@@ -132,6 +132,7 @@ def walk(**kw):
     p = subprocess.run(["node", "pages-walk.mjs", json.dumps({
         "url": url, "store": url + "/?store=" + prefix, "orders": orders, "people": {"ann": ann, "dev": dev}, "email": "kay-" + prefix + "@example.com",
         "me": email, "password": pw, "staff": clerk,
+        "crew": [{"name": c.name, "value": c.value, "url": url} for c in crew.cookies],
         "cookies": [{"name": c.name, "value": c.value, "url": url} for c in a.cookies], **kw})], capture_output=True, text=True, timeout=500)
     return p, json.loads((p.stdout.strip().splitlines() or ["{}"])[-1])
 
@@ -214,6 +215,15 @@ check("a longer return says that the new price counts what is back already too, 
 v = see("charge")
 check("what a crew found broken can be charged while the rest is still out, from the numbers it counted",
       v == {"early": 1, "starts": ["1", "2"], "status": "Out", "still": 2, "amount": 1200, "then": 0}, why("charge"))
+v = see("crewDay")
+check("a crew's screen says how much of the day is done, and its calendar has the other days",
+      "1 of 1 stop complete" in v.get("today", "") and "Dev · #%d" % orders["crewed"] in v["today"], why("crewDay"))
+check("the next stop there: who, where, what is still to fetch, what is owed, and one button", all(s in v.get("tomorrow", "") for s in
+      ("Dev", f"Order #{orders['crewed']}", "4 Elm St, Clearwater", "Open in Maps", "2 Stool", "due", "Call", "Photos", "Count and collect")), why("crewDay"))
+check("its own screen opens from the name, and the phone's way back leads to the list", "What to collect" in v.get("stop", "") and "2 Stool" in v["stop"], why("crewDay"))
+check("the crew counts the rest back in, and reads the sum and that the office decides", [s.split("\n") for s in v.get("sums", [])] == [["1 of 4 returned", "1 missing · 2 still out · Needs office review"],
+      ["3 of 4 returned", "1 missing · Needs office review"]] and "Office decides any charge" in v["count"] and (v["status"], v["gone"]) == ("Returned", [1]) and "1 of 1 stop complete" in v["after"], why("crewDay"))
+check("the only amount on its screens is what is left to pay at the door, and nothing is wider than the phone", len(v.get("amounts", [1, 2])) == 1 and "email" not in v["stop"].lower() and "@" not in v["stop"] + v["tomorrow"] + v["count"] and max(v["over"]) <= 0, why("crewDay"))
 v = see("passed")
 check("an order that a colleague handed over meanwhile is no longer edited: it opens as it is now, and says that nothing was saved",
       "What you were changing was not saved" in v.get("news", "") and v["now"][1:] == [1, 0] and v["now"][0] and not v["note"], why("passed"))

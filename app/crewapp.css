@@ -208,7 +208,8 @@
   letter-spacing: -0.04em;
 }
 /* Icons in a link are as large as in a button. */
-.crew a.button svg {
+.crew a.button svg,
+.crewActions svg {
   width: 18px;
   height: 18px;
   stroke-width: 1.8;
@@ -353,6 +354,11 @@
 }
 .crewDone .pill {
   flex: none;
+}
+.crewDone .pill svg {
+  width: 11px;
+  height: 11px;
+  stroke-width: 3.2;
 }
 .crewPlan,
 .crewFoot {
@@ -551,6 +557,13 @@ article.countCard {
   width: 16px;
   height: 16px;
 }
+.countNow .step > small {
+  margin-top: 6px;
+}
+.countNow .step > :focus-visible {
+  position: relative;
+  z-index: 1;
+}
 /* Its lines stay when it cannot be pressed. */
 .countNow .step > button:disabled {
   opacity: 1;
@@ -679,10 +692,42 @@ dialog:not(.crewScreen) .countBar {
   border-top: 1px solid var(--line);
 }
 
-/* With letters twice as large the button goes below what it is about. */
-@media (max-width: 340px) {
-  .countBar {
+/* With letters twice as large there is room for one thing beside another only where both are
+   short. What stands at the right goes below then, and no word breaks into its letters. */
+@media (max-width: 300px) {
+  .crewHead {
+    height: auto;
+    min-height: 58px;
+  }
+  .crewHead :is(b, h2) {
+    font-size: 16px;
+    overflow-wrap: normal;
+  }
+  .crewTag {
+    max-width: 40%;
+  }
+  .crewDay .between,
+  .countCard .between,
+  .countBar,
+  .crewDone {
     flex-wrap: wrap;
+  }
+  .crewDay .between > div,
+  .countCard .between > div:first-child:not(.step),
+  .countNow > b,
+  .countBar > div,
+  .damage .between > button {
+    flex: 1 1 100%;
+  }
+  .crew :is(.crewMain, a.tinted, .damage button) {
+    padding-inline: 8px;
+    white-space: normal;
+  }
+  .crewDone {
+    margin-block: 0;
+  }
+  .countBar .primary {
+    flex: 1;
   }
 }
 @media print {

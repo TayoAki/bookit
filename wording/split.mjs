@@ -22,9 +22,9 @@ const parts = {
     app/SettingsForm.jsx app/Table.jsx app/pages.js
     app/Between.jsx app/Pick.jsx app/ask.js app/staff.js app/draft.js app/find.js app/same.js
     app/Advanced.jsx app/Announcements.jsx app/Connections.jsx app/ContractEditor.jsx
-    app/Count.jsx app/Crew.jsx app/Crews.jsx app/Customer.jsx app/Customers.jsx
+    app/Count.jsx app/Crew.jsx app/CrewJobs.jsx app/CrewStop.jsx app/Crews.jsx app/Customer.jsx app/Customers.jsx
     app/DnsRecord.jsx app/EmailDomain.jsx app/EmailEditor.jsx app/Emails.jsx app/Fold.jsx app/Going.jsx
-    app/ItemType.jsx app/Limit.jsx app/Modules.jsx app/OnWay.jsx app/Operations.jsx
+    app/ItemType.jsx app/jobs.js app/Limit.jsx app/Modules.jsx app/OnWay.jsx app/Operations.jsx
     app/OrderLife.jsx app/Outdated.jsx
     app/Photos.jsx app/photos.js app/Plans.jsx app/Returns.jsx app/Run.jsx app/save.js app/SalesTax.jsx app/Sections.jsx app/Split.jsx
     app/Paper.jsx app/Standing.jsx app/Stock.jsx app/TextHistory.jsx app/Todo.jsx app/Unmoved.jsx app/Unsaved.jsx app/Visitors.jsx app/waits.js app/Words.jsx
