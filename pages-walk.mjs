@@ -44,10 +44,15 @@ const load = async () => (await context.request.get(url + "/api")).json(),
     await on.goto("about:blank");
   },
   // Overview says good morning, afternoon or evening instead of its name.
-  open = async (tab, title = tab === "Overview" ? /^Good / : tab) => {
+  open = async (tab, title = tab) => {
     await blank();
     await page.goto(url + "/#" + tab);
-    await page.getByRole("heading", { name: title, level: 1 }).waitFor();
+    await page
+      .getByRole("heading", {
+        name: tab === "Overview" ? /^Good / : title,
+        level: 1,
+      })
+      .waitFor();
   },
   // The row of an order in the list, which has pages: the search finds it on any of them.
   listed = async (id) => {

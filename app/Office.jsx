@@ -476,7 +476,7 @@ export default function Office(props) {
           )}
           {/* These write their own head, with their buttons. */}
           {!about &&
-            !["Overview", "Orders", "Delivery run", "Coupons"].includes(
+            !["Overview", "Orders", "Coupons", "Delivery run"].includes(
               tab,
             ) && (
               <div className="row title between">
