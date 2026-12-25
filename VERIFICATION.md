@@ -299,6 +299,12 @@ The store page itself, on a phone unless it says otherwise, in pages-test.py in 
 
 On the page as it was before, all of these fail except the last. The page was looked at with 29, 50 and 300 items, with one category, without photos, with long names in another language, in both layouts, with both themes, with accounts and quotes in each setting and with own colors, at 320, 390, 768 and 1360 pixels. The contrast of all text on it was worked out in 13 such settings, and none is below 4.5:1.
 
+## A customer's account
+
+- account-rules-test.mjs, in verify.sh: what the server gives away of an order to its customer, and what its card in the account says. The pill in the customer's words, the days, the way it gets there, each item with its amount, the sums, the security deposit apart from the total, until when it is held, and the one thing to do next: accept, sign, pay, or contact the store by phone, else by email. A quote without a price shows none, nor one the store is changing. What is ahead stands above what is over, and a booking with something left to do counts as ahead.
+- checkout-test.py: a quote the store sent can be opened from the account of whoever asked for it and accepted there, by nobody else, and not while the store changes it.
+- pages-test.py: a new account starts with what was typed at checkout, the link in the email leads to one password and one button, and the bar and the card for sign-ups come and go when they should.
+
 ## The look of a store and a phone's home screen
 
 home-test.py, in verify.sh, passed 53 checks against the running app:
@@ -518,12 +524,12 @@ Not tested: the command on a Mac, for which README.md is written, and whether th
 
 ## What waits for the store
 
-The rows of Needs attention come from app/waits.js, and so do the number beside Orders and the list of the bell. The checks without a browser are in desk-rules-test.mjs:
+The rows of Needs attention come from app/attention.js, and so does the number at Overview in the menu. Whether a request waits for the store is decided in app/waits.js. The checks without a browser are in desk-rules-test.mjs and office-rules-test.mjs:
 
 - Whose turn it is with 14 kinds of request, each in a store that confirms bookings itself and in one where the payment does: unpaid, paid in part, paid and given back, with a deposit held, with the card page open, closed a moment ago or closed days ago, with a time that is over, from before Relay noted a time, with nothing to pay at first, and with a coupon that was used up meanwhile. Also in a store that takes no cards.
 - What each row says and opens, the order of all kinds of rows, and that 60 requests stay below an accepted quote and an order that is short of stock.
 
-In pages-test.py, in Chromium: two requests from the store come up on Overview while it is open. The number beside Orders and the bell say two as well. The one that is paid in part goes first and says how much. The other one is reserved from its row, and the row goes. A canceled one goes too. In a store where payments reserve, an unpaid one is only in the bell, and not counted.
+In pages-test.py, in Chromium: two requests from the store come up on Overview while it is open. The number in the menu, the one on the card and the figure above it go up by two as well. The one that is paid in part goes first and says how much, and the list of orders offers the same step for it. The other one is reserved from its row, and the row goes. A canceled one goes too. In a store where payments reserve, an unpaid one is not counted, and the list of orders asks nobody to review it. The search at the top opens with Ctrl K, finds orders, customers with their orders, and items, and Enter opens what is chosen.
 
 Looked at with 1, 6 and 60 requests and long names, at 1360 and 390 pixels, as Owner, Manager, Clerk and Viewer. A crew has a page of its own and gets none of this.
 
