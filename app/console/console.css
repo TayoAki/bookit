@@ -243,6 +243,11 @@
 }
 /* No menu at the side here: the pages are chips above, and the steps stand over the step. */
 @media (max-width: 960px) {
+  /* The way back takes two lines where letters are large. */
+  .biz.layout > main > header {
+    height: auto;
+    min-height: 62px;
+  }
   .biz .bizBack {
     color: inherit;
   }
@@ -250,7 +255,8 @@
     display: flex;
     flex-wrap: nowrap;
     overflow-x: auto;
-    padding: 14px 20px 0;
+    margin: 0;
+    padding: 14px 20px 5px;
     scrollbar-width: none;
   }
   .bizTabs > .chip {

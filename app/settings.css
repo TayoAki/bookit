@@ -234,7 +234,7 @@ details.setPart[open] > .setBody {
 }
 
 /* What somebody writes at length is lighter than a name or a number. */
-.boxes.boxes label:not(.check, .chip) > textarea {
+.boxes label:not(.check, .chip) > textarea {
   font-weight: 500;
 }
 /* A length of time is one field, though it is typed as a number and a unit. A color and a file
@@ -473,16 +473,20 @@ input[role="switch"]:is([type="checkbox"]):checked::before {
 .entry h1 {
   font-size: 27px;
 }
+/* Two side by side, and one below the other where the words need more room. */
 .entryMore {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 10px;
   padding-top: 18px;
   border-top: 1px solid var(--line);
 }
+.entryMore button {
+  flex: 1 0 auto;
+  min-width: min(140px, 100%);
+}
 .entryMore a {
-  grid-column: 1/-1;
-  justify-self: center;
   padding-block: 10px;
 }
 .entry .entryMore {
