@@ -19,6 +19,7 @@ import {
   moneyByDay,
   moneyParts,
   newAndRepeat,
+  paymentsOf,
   period,
   periods,
   personKey,
@@ -262,6 +263,44 @@ for (const basis of ["Rental date", "Payment date"]) {
       part("", day(14))[key] + part(day(15), "")[key],
       part("", "")[key],
     );
+}
+
+// Typed in another order than it came, with the days that staff chose for it, the same money
+// makes the same figures, and every row keeps its own place in the list.
+{
+  let mixed = 0;
+  for (const o of many) {
+    if (!o.payments.length) continue;
+    // Rows of one day stay in the order they were typed.
+    const deck = o.payments
+        .map((p, i) => ({ p, i, at: chance() }))
+        .sort((a, b) => a.at - b.at),
+      days = new Map();
+    for (const { p, i } of deck)
+      days.set(
+        p.date,
+        [...(days.get(p.date) || []), i].sort((a, b) => a - b),
+      );
+    const from = deck.map(({ p }) => days.get(p.date).shift()),
+      late = {
+        ...o,
+        payments: from.map((i) => ({ ...o.payments[i], entered: day(28) })),
+      },
+      kept = structuredClone(late);
+    if (from.some((i, k) => i !== k)) mixed++;
+    assert.deepEqual(
+      moneyParts(late).map((r) => ({ ...r, i: from[r.i] ?? r.i })),
+      moneyParts(o),
+      JSON.stringify(late),
+    );
+    assert.deepEqual(
+      [...moneyByDay({ orders: [late] })].sort(),
+      [...moneyByDay({ orders: [o] })].sort(),
+    );
+    // Only read by its days: the list itself stays as it was written.
+    assert.deepEqual(late, kept);
+  }
+  assert.ok(mixed > many.length / 3, mixed);
 }
 
 assert.deepEqual(spread(100, [1, 1, 1]), [34, 33, 33]);
@@ -963,6 +1002,69 @@ for (const [rows, words] of [
 ])
   assert.throws(() => read(rows), words);
 assert.throws(() => parseCSV('Name,Email,Phone,Tags\n"Ann,,,', people), /quot/);
+// ---- The day staff chose for a payment
+{
+  const row = (date, amount, more) => ({
+      date,
+      amount,
+      method: "Cash",
+      ...more,
+    }),
+    of = (o) => moneyParts(o).map((r) => [r.i, r.date, r.amount, r.tax]);
+  // $108.00 with $8.00 tax: $50.00 today, and then the $30.00 of last month is typed in.
+  const o = {
+    ...base,
+    payments: [
+      row("2026-04-04", 5000),
+      row("2026-03-20", 3000, { entered: "2026-04-05" }),
+    ],
+    paid: 8000,
+  };
+  assert.deepEqual(of(o), [
+    [1, "2026-03-20", 3000, 222],
+    [0, "2026-04-04", 5000, 371],
+  ]);
+  // What is from before payments were listed stays the first, whatever day it is put on.
+  assert.deepEqual(
+    paymentsOf({ ...o, paid: 9000, created: "2026-04-01" }).map((p) => p.i),
+    [-1, 1, 0],
+  );
+  // Without a day that staff chose, the rows stay as they were typed, also where the store's
+  // clock was once set to another place in between.
+  assert.deepEqual(
+    paymentsOf({
+      payments: [row("2026-04-04", 5000), row("2026-04-03", 3000)],
+      paid: 8000,
+    }).map((p) => p.i),
+    [0, 1],
+  );
+  // A refund from before the cancellation that is typed in after it. The sale and its tax go
+  // back with it, and only what was left that day is moved out of sales tax.
+  const off = {
+    ...base,
+    status: "Canceled",
+    canceledOn: "2026-04-02",
+    payments: [
+      row("2026-03-20", 10800),
+      row("2026-04-01", -5400, { entered: "2026-04-05" }),
+    ],
+    paid: 5400,
+  };
+  assert.deepEqual(of(off), [
+    [0, "2026-03-20", 10800, 800],
+    [1, "2026-04-01", -5400, -400],
+    [null, "2026-04-02", 0, -400],
+  ]);
+  // And one that is put back to the day after it takes back what was kept.
+  assert.deepEqual(
+    of({ ...off, payments: [off.payments[0], row("2026-04-03", -5400)] }),
+    [
+      [0, "2026-03-20", 10800, 800],
+      [null, "2026-04-02", 0, -800],
+      [1, "2026-04-03", -5400, 0],
+    ],
+  );
+}
 // ---- What each item brought in: after discounts and what came off the price later
 {
   const made = (more) => ({

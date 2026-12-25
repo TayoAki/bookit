@@ -290,7 +290,7 @@ check("more of them are, with the charge the owner set", code == 200 and "The cu
 code, body = call(a, "status", id=part, status="Returned", missing=[{"id": chair["id"], "qty": 1, "amount": 1250}], still=[])
 o = order(part)
 check("the last count finishes it", code == 200 and o["status"] == "Returned" and not any("still" in l for l in o["lines"]) and item("Chair")["stock"] == 9, (code, body.get("error"), o["lines"], item("Chair")["stock"]))
-for op, kw in [("charge", dict(name="Late", amount=100)), ("extend", dict(end=day(3))), ("waive", {}), ("deposit", {})]:
+for op, kw in [("charge", dict(name="Late", amount=100)), ("extend", dict(end=day(3))), ("waive", {}), ("deposit", {}), ("paidOn", dict(i=0, date=day(-1)))]:
     refused("a crew cannot do this: " + op, "Your role", crew, op, id=part, **kw)
 ahead = book({"Arch": 1}, 0, 3, delivery=True, address="9 Elm St", zip="33701")
 code, body = call(crew, "status", id=ahead, status="Out")

@@ -64,6 +64,7 @@ export function crewView(d, { workspace, staff, route, files, texts }) {
       "crew",
       "postal",
       "tells",
+      "zone",
       // Why nothing can be saved any more, once the trial or plan is over.
       "standing",
     ]),

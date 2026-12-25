@@ -104,6 +104,8 @@ import { terms } from "../lib";
 import {
   init,
   operate,
+  moneyDay,
+  putOn,
   codeNote,
   priceOrder,
   checkTimes,
@@ -209,6 +211,25 @@ const number = (v, min = 0, max = 10000000) => {
   return n;
 };
 const next = (a) => Math.max(0, ...a.map((x) => x.id)) + 1;
+// What the activity log says of a day that staff chose for money, as it can change the figures
+// of a month that is over. `was` is the store before the change and `d` after it.
+const dated = (was, d, b) => {
+  if (!["payment", "deposit", "paidOn"].includes(b.op)) return "";
+  const of = (v) => v.orders.find((o) => o.id === b.id),
+    { payments, holding } = of(d),
+    say = (cents) => cash(d.settings, cents);
+  if (b.op === "deposit")
+    return holding && holding.date !== d.today
+      ? `: ${say(holding.amount)} dated ${fullDay(holding.date)}`
+      : "";
+  const { amount, date } = payments.at(b.op === "paidOn" ? b.i : -1),
+    what = (amount < 0 ? "refund" : "payment") + " of " + say(Math.abs(amount));
+  return b.op === "paidOn"
+    ? `: ${what} moved from ${fullDay(of(was).payments[b.i].date)} to ${fullDay(date)}`
+    : date === d.today
+      ? ""
+      : `: ${what} dated ${fullDay(date)}`;
+};
 // The settings a store page gets. What only the store itself should know is left out here.
 const storeSettings = ({ start, crews, limit, ...s }) => s;
 const byId = (d) => new Map(d.products.map((p) => [p.id, p]));
@@ -1144,7 +1165,8 @@ function mutate(
   if (b.op === "payment") {
     let amount = number(b.amount, 1) * (b.refund ? -1 : 1);
     const due = Math.max(0, total(o) - o.paid),
-      say = (cents) => cash(d.settings, cents);
+      say = (cents) => cash(d.settings, cents),
+      on = moneyDay(d, b.date);
     if (b.refund) {
       check(o.paid + amount >= 0, `Only ${say(o.paid)} is paid on this order.`);
       settleBack(o);
@@ -1166,6 +1188,7 @@ function mutate(
       date: d.today || date(),
       method: str(b.method),
     });
+    if (b.date) putOn(d, o, o.payments.at(-1), on);
     // Whether they have to pay again what they got back. Without an answer nobody knows.
     if (b.refund && b.owed === false) waive(o, o.payments.at(-1));
     if (b.refund && b.owed === true) o.payments.at(-1).owed = true;
@@ -1731,9 +1754,12 @@ async function handle(req) {
               button: payButton(store, order),
             });
           else if (b.op === "payment") {
-            const what =
-              (b.refund ? "Refund: " : "Payment received: ") +
-              money(w, Number(b.amount));
+            const { date: on } = order.payments.at(-1),
+              what =
+                (b.refund ? "Refund: " : "Payment received: ") +
+                money(w, Number(b.amount)) +
+                // Typed in later than it was paid, or paid back.
+                (on === d.today ? "" : " on " + longDay(on));
             // A refund says what is left to pay where the store said that it is.
             const says = !b.refund || b.owed === true,
               { sign, button } = b.refund ? {} : nextStep(store, order),
@@ -2027,7 +2053,7 @@ async function handle(req) {
           staffUser?.email || "Store",
           b.op +
             (b.id
-              ? " #" + b.id
+              ? " #" + b.id + dated(w.data, d, b)
               : b.op === "assign"
                 ? " #" + [...new Set(b.jobs.map((v) => v.id))].join(", #")
                 : b.op === "sequence"
@@ -2057,6 +2083,7 @@ async function handle(req) {
           "charge",
           "extend",
           "waive",
+          "paidOn",
         ].includes(b.op)
       ) {
         const o = w.data.orders.find((o) => o.id === b.id);
@@ -2570,6 +2597,8 @@ async function handle(req) {
               ...staffUser,
               // The Connections page, for those who have it: what needs attention there.
               connections,
+              // Its own day is what a payment is dated by, wherever staff are.
+              zone: w.prefs.zone || "America/New_York",
               // How texts are doing: null for a store that never connected a number.
               texts: texts && texts.state !== "off" ? texts.state : null,
               // Customers' names went to QuickBooks: said before one is anonymized.

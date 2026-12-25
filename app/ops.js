@@ -38,6 +38,9 @@ import {
   stillQty,
   comesBack,
   returnable,
+  firstMoneyDay,
+  fullDay,
+  typed,
   lineText,
   lineTotal,
   cover,
@@ -52,7 +55,7 @@ import { canGive, crewOf, crewsOf, hasLeg, onDay } from "./stops.js";
 import { firstPayment, quoteUntil } from "./quotes.js";
 import { limitFull, takeAnyway } from "./limit.js";
 import { cash } from "./areas.js";
-import { personKey } from "./figures.js";
+import { paymentsOf, personKey } from "./figures.js";
 import { cleanWords, words } from "./words.js";
 // A broken rule, worded for whoever pressed the button: status 400 lets it reach them.
 // `more` goes to the page with it.
@@ -1154,6 +1157,51 @@ function extend(d, o, b) {
   for (const h of o.handoffs || []) delete h.late;
   Object.assign(o, r);
 }
+// The day of money that changed hands outside Relay: the one that staff chose, or the store's
+// today. A page from before there was a choice sends none.
+export function moneyDay(d, v) {
+  const today = day(d),
+    first = firstMoneyDay(today);
+  if (!v) return today;
+  check(
+    typeof v === "string" && /^\d{4}-\d\d-\d\d$/.test(v),
+    "Check the date.",
+  );
+  check(v <= today, `The date cannot be after today, ${fullDay(today)}.`);
+  check(
+    v >= first,
+    `Check the year of the date. It cannot be before ${fullDay(first)}.`,
+  );
+  check(valid(v), "Check the date.");
+  return v;
+}
+// Puts `p`, a row of o.payments, on the day `to`. The list stays in the order it was typed, and
+// `entered` keeps the day it was typed on. On no day may more have left the order than had come
+// in by then. (What was so before there was a choice of days, by a change of the store's clock,
+// is not held against this one.)
+export function putOn(d, o, p, to) {
+  const say = (cents) => cash(d.settings, cents),
+    first = p.entered || p.date;
+  p.entered = first;
+  let had = 0;
+  const least = Math.min(0, ...paymentsOf(o).map((r) => (had += r.amount)));
+  p.date = to;
+  if (to === first) delete p.entered;
+  had = 0;
+  let went = false;
+  for (const { i, date, amount } of paymentsOf(o)) {
+    const some = had > 0 && say(had);
+    check(
+      amount >= 0 || had + amount >= least,
+      o.payments[i] === p
+        ? (some ? "Only " + some : "Nothing") +
+            ` was ${went ? "left of what was paid" : "paid"} on this order by ${fullDay(date)}, so ${say(-amount)} cannot have gone back then.`
+        : `${say(-amount)} left this order on ${fullDay(date)}, and ${some ? "only " + some : "nothing"} would have been there by then.`,
+    );
+    had += amount;
+    went ||= amount < 0;
+  }
+}
 export function operate(d, b) {
   const op = b.op,
     o = d.orders.find((o) => o.id === b.id);
@@ -1193,7 +1241,11 @@ export function operate(d, b) {
           cash(d.settings, o.deposit) +
           ".",
       );
-      o.holding = { amount: cents, method: clean(b.method), date: day(d) };
+      o.holding = {
+        amount: cents,
+        method: clean(b.method),
+        date: moneyDay(d, b.date),
+      };
     } else delete o.holding;
     // Left another way, or given back: the link of an email does not ask for it any more.
     delete o.holdAsked;
@@ -1229,6 +1281,19 @@ export function operate(d, b) {
       return true;
     }
     openRefunds(o).forEach((p) => waive(o, p));
+    return true;
+  }
+  // Another day for a payment or a refund that was typed in. No money moves, so nobody is told.
+  if (op === "paidOn") {
+    const p = Number.isInteger(b.i) && o?.payments?.[b.i];
+    check(
+      p && typed(p),
+      "Only a payment or refund that was typed in can get another date.",
+    );
+    check(b.date, "Choose a date.");
+    const to = moneyDay(d, b.date);
+    check(to !== p.date, "It has that date already.");
+    putOn(d, o, p, to);
     return true;
   }
   if (op === "credit") {
