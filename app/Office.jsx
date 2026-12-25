@@ -5,14 +5,12 @@ import * as I from "lucide-react";
 import { shortages } from "./ops";
 import { OrderFiles } from "./Photos.jsx";
 import { active, asksTimes, date } from "./lib";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { byPlace } from "./areas";
 import Modal from "./Modal";
 import { typedOrder } from "./same";
-import { requests } from "./waits";
 import { workday } from "./cart";
 import Standing from "./Standing";
-import { fmt } from "./written";
 import { Empty, Logo } from "./parts";
 import Sum from "./Sum";
 import {
@@ -34,11 +32,15 @@ import Connections from "./Connections";
 import CountBack from "./Returns";
 import Visitors from "./Visitors";
 import Table from "./Table";
-import OrdersPage, { exportOrders } from "./Orders";
+import OrdersPage, { exportOrders, whole } from "./Orders";
 import Order, { CancelOrder, Packing } from "./Order";
 import OrderForm from "./OrderForm";
-import Overview, { Stats } from "./Overview";
-import SearchAll, { Requests } from "./Search";
+import Overview from "./Overview";
+import Stats from "./Stats";
+import Search, { askFind } from "./Search";
+import Live from "./Live";
+import { attention } from "./attention";
+import { rightsOf } from "./states";
 import { SchedulePage } from "./Schedule";
 import Inventory from "./Inventory";
 import ItemForm from "./ItemForm";
@@ -85,8 +87,6 @@ export default function Office(props) {
     tell,
     q,
     search,
-    filter,
-    choose,
     inventory,
     inv,
     notice,
@@ -98,18 +98,25 @@ export default function Office(props) {
     trouble,
     go,
     typedIn,
+    look,
+    orderForm,
   } = props;
   const { products, orders, people } = d;
+  // How the list of orders is narrowed down (Orders.jsx).
+  const [list, narrow] = useState(whole);
   // What orders need and the store will not have.
   const short = useMemo(() => shortages(d), [d]);
   const today = date(),
     who = (o) => people.find((p) => p.id === o.c),
     prod = (id) => products.find((p) => p.id === id),
     activeOrders = orders.filter(active),
-    // What waits for the store, here and in "Needs attention". Neither a visitor nor a crew
-    // sees any of it.
-    waits = requests(d),
-    pending = waits.store.length + waits.quotes.length;
+    // What this person may see and do. The rows of "Needs attention" are the number at Overview
+    // and what the chip above the orders lists too.
+    rights = rightsOf(d),
+    rows = useMemo(
+      () => attention(d, Date.now(), rights, { short, trouble }),
+      [d, short],
+    );
   // A new order, set up the way this store works.
   // `p` is the item it starts with, which may be one that is only delivered.
   const blank = (start, c = "", p) => ({
@@ -130,13 +137,45 @@ export default function Office(props) {
     person = (p) => show("Customer", p),
     item = (p) =>
       show(p ? "Edit item" : "New item", p || { stock: 1, visible: true });
-  const clear =
-      q || filter !== "All"
-        ? () => {
-            search("");
-            choose("All");
-          }
-        : undefined,
+  // Where a row, a figure or something that was found leads: {tab}, with what the list of orders
+  // shows then, {person}, {item} or an order as states.js says it.
+  function visit(open) {
+    if (open.person) return person(people.find((p) => p.id === open.person));
+    if (open.item) return item(prod(open.item));
+    if (open.tab === "Delivery run") {
+      look(open.tab);
+      return go("Schedule");
+    }
+    if (open.tab) {
+      const { view = whole.view, status = "" } = open;
+      go(open.tab);
+      narrow({ ...whole, view, status });
+      return;
+    }
+    const o = orders.find((o) => o.id === open.order);
+    // The page of the order goes to the place of it that this is about.
+    if (o)
+      show(
+        open.title,
+        open.at === "edit" ? orderForm(o) : { ...o, at: open.at },
+      );
+  }
+  // The menu opens a page from its beginning.
+  const enter = (n, q) => {
+    narrow(whole);
+    go(n, q);
+  };
+  // ⌘K and Ctrl K, from anywhere but a dialog that keeps what is typed in it (show).
+  useEffect(() => {
+    const key = (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "k") return;
+      e.preventDefault();
+      askFind(() => show("Search"));
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
+  const clear = q ? () => search("") : undefined,
     table = (head, rows, none, kind) => (
       <Table {...{ head, rows, none, kind, clear }} />
     ),
@@ -167,8 +206,12 @@ export default function Office(props) {
     prod,
     short,
     activeOrders,
-    waits,
-    pending,
+    rights,
+    rows,
+    visit,
+    list,
+    narrow,
+    go: enter,
     order,
     detail,
     person,
@@ -251,8 +294,7 @@ export default function Office(props) {
           {...{ x, d, patch, form, send, submit, money, warning, price }}
         />
       );
-    if (m === "Search") return <SearchAll {...all} />;
-    if (m === "Booking requests") return <Requests {...all} />;
+    if (m === "Search") return <Search {...all} page />;
     if (m.startsWith("Photos #"))
       return (
         <OrderFiles
@@ -328,11 +370,16 @@ export default function Office(props) {
                 <button
                   className={tab === n ? "selected" : ""}
                   aria-current={tab === n ? "page" : undefined}
-                  onClick={() => go(n)}
+                  onClick={() => enter(n)}
                 >
                   <Icon />
                   <span>{titled(n)}</span>
-                  {i === 1 && pending > 0 && <em>{pending}</em>}
+                  {n === "Overview" && rows.length > 0 && (
+                    <em>
+                      {rows.length}
+                      <span className="offscreen"> need attention</span>
+                    </em>
+                  )}
                   {i === 6 && <I.ArrowUpRight size={15} />}
                   {n === "Connections" && trouble.length > 0 && (
                     <em className="dot">
@@ -364,21 +411,21 @@ export default function Office(props) {
           <button className="identity" onClick={() => show("Workspace")}>
             <span>{s.name}</span>
           </button>
-          <button className="search" onClick={() => show("Search", { q: "" })}>
-            <I.Search /> <span>Search</span>
-            <kbd aria-hidden="true">⌘ K</kbd>
+          <Search {...all} />
+          <button
+            className="search"
+            aria-label="Search"
+            onClick={() => show("Search")}
+          >
+            <I.Search />
           </button>
           <div className="grow" />
-          <button
-            className="bell"
-            aria-label={
-              "Booking requests" + (pending ? ", " + pending + " waiting" : "")
-            }
-            onClick={() => show("Booking requests")}
-          >
-            <I.Bell />
-            {pending > 0 && <i />}
-          </button>
+          <Live d={d} />
+          {may("order") && (
+            <button className="primary newOrder" onClick={() => order()}>
+              <I.Plus /> New order
+            </button>
+          )}
           <button
             className="portrait"
             aria-label={
@@ -390,57 +437,53 @@ export default function Office(props) {
           </button>
         </header>
         <div className="body">
-          {(halted || standing?.over || tab === "Overview") && (
+          {(halted ||
+            standing?.over ||
+            (tab === "Overview" && standing?.soon)) && (
             <Standing d={halted ? { workspace: halted } : d} />
           )}
-          <div className="row title between">
-            <div>
-              <h1>{titled(tab)}</h1>
-              {tab === "Overview" && (
-                <p>
-                  {fmt(today, {
-                    weekday: "long",
-                    month: "long",
-                    day: "numeric",
-                    year: "numeric",
-                  })}
-                </p>
+          {/* These two write their own head. */}
+          {!["Overview", "Orders"].includes(tab) && (
+            <div className="row title between">
+              <div>
+                <h1>{titled(tab)}</h1>
+              </div>
+              {!(
+                [
+                  "Settings",
+                  "Emails",
+                  "Documents",
+                  "Coupons",
+                  "Automations",
+                  "Connections",
+                  "Visitors",
+                ].includes(tab) ||
+                (tab === "Inventory" && inventory !== "Products") ||
+                !may(
+                  { Inventory: "product", Customers: "customer" }[tab] ||
+                    "order",
+                )
+              ) && (
+                <button
+                  className="primary"
+                  onClick={() =>
+                    tab === "Inventory"
+                      ? item()
+                      : tab === "Customers"
+                        ? person({})
+                        : order()
+                  }
+                >
+                  <I.Plus />
+                  {tab === "Inventory"
+                    ? "New item"
+                    : tab === "Customers"
+                      ? `New ${our.person}`
+                      : "New order"}
+                </button>
               )}
             </div>
-            {!(
-              [
-                "Settings",
-                "Emails",
-                "Documents",
-                "Coupons",
-                "Automations",
-                "Connections",
-                "Visitors",
-              ].includes(tab) ||
-              (tab === "Inventory" && inventory !== "Products") ||
-              !may(
-                { Inventory: "product", Customers: "customer" }[tab] || "order",
-              )
-            ) && (
-              <button
-                className="primary"
-                onClick={() =>
-                  tab === "Inventory"
-                    ? item()
-                    : tab === "Customers"
-                      ? person({})
-                      : order()
-                }
-              >
-                <I.Plus />
-                {tab === "Inventory"
-                  ? "New item"
-                  : tab === "Customers"
-                    ? `New ${our.person}`
-                    : "New order"}
-              </button>
-            )}
-          </div>
+          )}
           {!m && tab !== "Settings" && warning}
           {tab === "Inventory" && (
             <div className="segments invTabs">
@@ -468,11 +511,16 @@ export default function Office(props) {
               <button
                 key={n}
                 aria-current={tab === n ? "page" : undefined}
-                onClick={() => go(n)}
+                onClick={() => enter(n)}
               >
                 <Icon />
                 <span>{titled(n)}</span>
-                {n === "Orders" && pending > 0 && <em>{pending}</em>}
+                {n === "Overview" && rows.length > 0 && (
+                  <em>
+                    {rows.length}
+                    <span className="offscreen"> need attention</span>
+                  </em>
+                )}
               </button>
             );
           })}
