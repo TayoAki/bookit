@@ -317,6 +317,7 @@ await step("bookingRequests", async () => {
     .getByRole("button", { name: /^(Check out|Mark delivered)$/ })
     .first()
     .waitFor();
+  await open("Overview");
   const reserved = [await rows(), (await the(near)).status, await counted()];
   await save({ op: "status", id: far, status: "Canceled", keep: "Keep" });
   await look();
@@ -1794,7 +1795,7 @@ await step("kept", async () => {
   await field("Full name").fill(mine.name);
   await field("Email").fill("gwen-" + email);
   await field("Phone").fill(mine.phone);
-  await box.getByLabel(/^Delivery · /).check({ force: true });
+  await box.locator(".chip", { hasText: "Delivery · " }).click();
   await field("Delivery address").fill(mine.address);
   await box.locator("[name=note]").fill(mine.note);
   // The arrow goes a step back, and from the first one to the store.
@@ -1826,7 +1827,7 @@ await step("kept", async () => {
   const reload = await v.typed();
   // The last step comes back too, and nobody agreed to anything meanwhile. A pickup needs no
   // postal code, which this store may ask for by now.
-  await box.getByLabel(/^Pickup · /).check({ force: true });
+  await box.locator(".chip", { hasText: "Pickup · " }).click();
   await v.last();
   await box.getByLabel(/I accept/).check();
   await shop.reload({ waitUntil: "networkidle" });
@@ -3027,7 +3028,7 @@ await step("calendar", async () => {
   await shop.getByRole("button", { name: /^Cart/ }).click();
   const change = () =>
       checkout.getByRole("button", { name: "Edit", exact: true }).click(),
-    when = () => checkout.locator(".dateLine b").innerText();
+    when = () => checkout.locator(".dateLine").innerText();
   await change();
   await shop.keyboard.press("Escape");
   await rested(shop);
@@ -3387,7 +3388,8 @@ await step("marqueeAway", async () => {
       d.limit = limit;
       d.products = d.products.filter((p) => p.deliveryOnly);
     });
-  await days(none.shop);
+  // Before somebody chose dates an item that is gone asks for them, and says nothing.
+  for (const v of [full, none]) await days(v.shop);
   return {
     said,
     send,
