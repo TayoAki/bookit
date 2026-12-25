@@ -2,11 +2,12 @@
 //   npm run demo -- "Sunny Day Party Rentals"
 //   npm run demo -- "Sunny Day Party Rentals" --email you@example.com
 // Everything goes through the running app, the way its screens send it, so nothing is in the
-// store that Relay would not take from a person. Only the days on which things were written
-// down are set in the database afterwards (days.mjs): the app takes today for all of them. And
-// the links that wait in the local inbox are read there, as npm run inbox does. What the
-// business holds is in business.mjs. Every day is counted from the store's today, and nothing
-// is left to chance but the password, so the same name gives the same store.
+// store that Relay would not take from a person, also the date of each payment. Only the days
+// that nobody can choose in Relay, such as that of a hand-over, are set in the database
+// afterwards (days.mjs): the app takes today for them. And the links that wait in the local
+// inbox are read there, as npm run inbox does. What the business holds is in business.mjs.
+// Every day is counted from the store's today, and nothing is left to chance but the password,
+// so the same name gives the same store.
 import { randomInt } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { deliveryQuote } from "../app/areas.js";
@@ -285,13 +286,22 @@ async function make(name, email, slug, password, known) {
       fromTime: from,
       toTime: to,
     }),
-    order = (id) => store.orders.find((o) => o.id === id);
-  async function pay(id, list = []) {
-    for (const [method, part] of list) {
-      const o = order(id),
+    order = (id) => store.orders.find((o) => o.id === id),
+    // The first part comes with the booking. All of it comes on the day of the party in cash,
+    // and a few days before it by check or bank transfer, unless that day is still to come.
+    paidOn = (v, [method, part]) => {
+      const day = method === "Cash" ? v.start : date(-4, v.start);
+      return part === "all" && day > v.made && day < today ? day : v.made;
+    };
+  // `on` has the day of each payment. Without it, it is paid today.
+  async function pay(id, list = [], on) {
+    for (const entry of list) {
+      const [method, part] = entry,
+        o = order(id),
         amount =
           part === "all" ? total(o) - o.paid : firstDue(store.settings, o);
-      if (amount > 0) await change("payment", { id, method, amount });
+      if (amount > 0)
+        await change("payment", { id, method, amount, date: on?.(entry) });
     }
   }
   async function book(v) {
@@ -343,8 +353,13 @@ async function make(name, email, slug, password, known) {
         id,
         from: store.orders.find((o) => o.raincheck && o.c === people[v.who]).id,
       });
-    await pay(id, v.pay);
-    if (v.deposit) await change("deposit", { id, method: v.deposit });
+    await pay(id, v.pay, (entry) => paidOn(v, entry));
+    if (v.deposit)
+      await change("deposit", {
+        id,
+        method: v.deposit,
+        date: paidOn(v, v.pay.at(-1)),
+      });
     if (v.photo && files.has(v.photo))
       await upload(v.photo, "order", { order: String(id), kind: "setup" });
     if (v.quote)
@@ -365,8 +380,9 @@ async function make(name, email, slug, password, known) {
       });
       if (v.charge)
         await change("charge", { id, name: v.charge[0], amount: v.charge[1] });
-      // What came up only then is paid the same way as the rest.
-      if (v.missing || v.charge) await pay(id, v.pay.slice(-1));
+      // What came up only then is paid the same way as the rest, a few days later.
+      if (v.missing || v.charge)
+        await pay(id, v.pay.slice(-1), () => date(4, v.end || v.start));
     }
     if (v.invoice) {
       await change("issue", { id, kind: "Invoice" });
@@ -501,14 +517,14 @@ async function make(name, email, slug, password, known) {
     });
   }
 
-  step("The days on which all that was written down");
+  step("The days on which the rest was written down");
   await tx(async (c) => {
     const w = await one(
       c,
       "select * from spaces where id=$1 for update",
       space,
     );
-    asWritten(w.data, written, today, business.profile.zone);
+    asWritten(w.data, written, business.profile.zone);
     w.data.rev++;
     await saveStore(c, w);
     // An invoice always goes out by email, here also that of a booking from before.

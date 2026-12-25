@@ -25,7 +25,7 @@ export const site = (name) => ({
   hero: "Bounce houses, tents, tables, chairs and the extras. Choose your day, see what is free and book online.",
   about:
     name +
-    " rents party equipment to families, schools, churches and companies in Tampa, St. Petersburg and the towns around them. Our two crews bring everything, set it up and take it down again. You can also pick up small things yourself.",
+    " rents party equipment to families, schools, churches and companies in Tampa, St. Petersburg and the towns around them. Our two crews bring everything, set it up and take it down again. Most of it you can also pick up yourself.",
   contact:
     "Call or text (813) 555-0142, every day we are open from 8 AM to 8 PM. For a large event, ask for a quote and tell us what you are planning.",
   footer: name + ", 2190 Harbor Trade Way, Tampa, FL 33605",
@@ -89,7 +89,7 @@ export const settings = (name, quiet) => ({
   balanceDays: 3,
   rainMonths: 12,
   headline: "",
-  message: `We deliver too: ${areas.map((a) => `$${a.fee / 100} in ${a.name}`).join(", ")}. Farther out it depends on the miles.`,
+  message: `We deliver for ${areas.map((a) => `$${a.fee / 100} in ${a.name}`).join(", ")}. Farther out it depends on the miles. You can pick up most things yourself, but tents, big inflatables and balloon garlands always come with our crew.`,
   crossSell: true,
   requirePhone: true,
   quotes: "Beside",
@@ -129,7 +129,8 @@ export const settings = (name, quiet) => ({
 
 // In the order the store shows them: its first page shows the photos of the first three.
 // `photos` are file names in the folder photos, without the ending. An item that has none of
-// its photos there stays out of the store.
+// its photos there stays out of the store. What only a crew can put up, or two people cannot
+// lift, is `deliveryOnly`: the tents, the big inflatables and the garland.
 export const items = {
   bounce: {
     name: "Bounce house with roof",
@@ -176,6 +177,7 @@ export const items = {
     unit: "foot",
     keep: true,
     stock: 900,
+    deliveryOnly: true,
     times: { setup: 60, clean: 0 },
     description:
       "Made for your event in up to four colors and put up by us. 12 feet go over a door or a backdrop, 20 feet over a dessert table. The balloons are yours to keep. Tell us your colors when you book. The curtain and the numbers in the photos are not part of it.",
@@ -205,6 +207,7 @@ export const items = {
       extra: { count: 1, unit: "Days", amount: 15000 },
     },
     stock: 1,
+    deliveryOnly: true,
     deposit: 15000,
     replace: 420000,
     times: { setup: 60, clean: 90 },
@@ -224,6 +227,7 @@ export const items = {
       extra: { count: 1, unit: "Days", amount: 19500 },
     },
     stock: 1,
+    deliveryOnly: true,
     deposit: 15000,
     replace: 510000,
     times: { setup: 60, clean: 90 },
@@ -260,6 +264,7 @@ export const items = {
       extra: { count: 1, unit: "Days", amount: 7500 },
     },
     stock: 3,
+    deliveryOnly: true,
     deposit: 10000,
     replace: 180000,
     times: { setup: 90, clean: 45 },
@@ -833,12 +838,13 @@ export const listed = ["chloe", "ellen", "sofia"];
 // The bookings, from half a year ago to two months from now. `saturday(-3)` is the third
 // Saturday before this week, saturday(2, 1) the Sunday after the second one from next week on,
 // and soon(1) the next day the store is open.
-//   pay     what was paid and how: "all", or "first" for the part due at booking
+//   pay     what was paid and how: "all", or "first" for the part due at booking. make.mjs
+//           says on which day
 //   deposit how the refundable deposit was left, where the store still has it
 //   state   how far it is: Reserved (without one), Out, Returned or Archived; Canceled with
 //           what happens to the money ("Rain check"); Draft with a quote to its customer
 //   crews   who brings it and who gets it; the first crew of the store without one
-//   pickup  the customer gets it, and brings it back
+//   pickup  the customer gets it, and brings it back. Nothing in it is deliveryOnly
 //   booked  how many days before it was booked; about two weeks without one
 export const bookings = ({ saturday, soon }) => [
   {

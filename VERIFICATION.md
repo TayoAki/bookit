@@ -270,7 +270,7 @@ The checks are in the suites of the parts they belong to. Those of the rules and
 - payments-test.py: such a quote is accepted and its booking deposit paid by card, still as a pickup without a delivery price.
 - together-test.py: an unfinished cart with such an item gets its email, whose link keeps that the customer had not chosen delivery, and a pickup is refused at the store's own address too.
 - pages-test.py, in Chromium: an owner ticks it in the form of the item while a customer has it in a cart to pick up. The booking is refused with the reason, and the page goes on as a delivery with everything that was typed. The choice is locked and names the item, is free again without it, also after a reload, and a recommendation brings it back. The booking has its delivery price, and the next cart is a pickup again. A place outside the areas, a month that is full for deliveries or has none, and a store where nothing can be picked up. An order by staff that becomes a delivery, is none without the item, stays the pickup they chose, also after it was saved and with a second such item. And a store that delivers everything: its orders start with the delivery price, and the form of an item has the tick that has to go before delivery can be switched off.
-- demo-test.py: the wedding tent of the test business is delivery only.
+- demo-test.py: in the test business the tents, the big inflatables and the balloon garland are delivery only and no booking picks one up. A visitor who wants to pick up the wedding tent is refused.
 
 At 390 and 1360 pixels the store, the cart, the list of items, the form of an item, the import and the order form were looked at.
 
@@ -429,9 +429,9 @@ Found and fixed by that: at checkout on a phone, a question that still needed an
 demo-test.py, 67 checks in verify.sh and about 45 seconds, runs `npm run demo` against the test server and looks at what it made:
 
 - The command: it refuses without RELAY_LOCAL, for an address that is not this computer, with real email switched on, without a name or with one that has no letters, for an option it does not know and with a short password. It says so when Relay is not running, and makes nothing then.
-- As the owner: items, prices, customers and bookings of each kind are there. No item is promised more often than there are pieces, no booking starts or ends on the day the store is closed, and a delivery costs what its area or its miles cost.
+- As the owner: items, prices, customers and bookings of each kind are there. Needs attention has the booking request and the quote request, and nothing else. No item is promised more often than there are pieces, no booking starts or ends on the day the store is closed, and a delivery costs what its area or its miles cost.
 - The reports, with the app's own code: the sales tax report comes to what the bookings cost, and the money by day, by customer and by new and repeat customers to what was paid.
-- Its days: money came in all through the half year and never before a booking was made or after today. What went out was handed over just before it began and was back in time. The numbers of the bookings go up with their days, an invoice is from the day of its last payment, and the rain check is good for a year from the storm.
+- Its days: money came in all through the half year and never before a booking was made or after today. Each payment and deposit got its date in Relay, as staff give it, and the activity log and the emails name it. What went out was handed over just before it began and was back in time. The numbers of the bookings go up with their days, an invoice is from the day of its last payment, and the rain check is good for a year from the storm.
 - As a crew: its sign-in sees the jobs of its own van and no prices.
 - As a visitor: every item has a photo with a description, and every photo opens in both sizes. Every bundle can be booked. An item that somebody else has on that day cannot.
 - As a customer: she signs in and sees her own bookings and no other. Nobody got an email about a booking from before.

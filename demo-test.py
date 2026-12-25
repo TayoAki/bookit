@@ -68,6 +68,13 @@ check("About 20 items or more are in the store", len(shown) >= 20, len(shown))
 check("Items are priced by the day, by the hour, once, by the foot and in steps",
       {"Daily", "Hourly", "Fixed", "Tiered"} <= {p["basis"] for p in shown} and any(p["unit"] == "foot" for p in shown))
 check("Some things stay with the customer", any(p["keep"] for p in shown))
+only = {p["id"]: p["name"] for p in shown if p["deliveryOnly"]}
+check("What only a crew can bring is delivery only: the tents, the big inflatables and the garland. The rest is not",
+      sorted(re.search(r"tent|slide|garland", v, re.I)[0].lower() for v in only.values()) == ["garland", "slide", "slide", "tent", "tent"] and
+      not [p["name"] for p in shown if p["id"] not in only and re.search(r"tent|slide|garland", p["name"], re.I)], only)
+check("The store says so in its welcome", all(v in d["settings"]["message"] for v in ("pick up", "tents", "big inflatables", "balloon garlands")), d["settings"]["message"])
+check("Nobody picks up what is delivery only, and some pick up other things",
+      len([o for o in orders if not o["delivery"]]) >= 3 and not [o["id"] for o in orders if not o["delivery"] and {l["id"] for l in o["lines"]} & set(only)])
 check("About 15 customers or more, one with a discount and one without tax",
       len(d["people"]) >= 15 and any(p["discount"] for p in d["people"]) and any(p.get("customerTax") == 0 for p in d["people"]))
 check("Every address is one where no email arrives", all(re.search(r"@example\.com$", p["email"]) for p in d["people"]))
@@ -87,6 +94,16 @@ check("A booking request, a quote request and a sent quote wait for the owner",
       [o["quote"]["status"] for o in state("Draft") if o.get("quote")] == ["sent"])
 hold = sql(f"select prefs->>'hours' from spaces where id='{space}'")
 check("The request waits for a month", hold == "720", hold)
+rows = json.loads(subprocess.run(["node", "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "--input-type=module", "-e", """
+import { readFileSync } from "node:fs";
+import { shortages } from "./app/ops.js";
+import { todo } from "./app/waits.js";
+const d = JSON.parse(readFileSync(0));
+console.log(JSON.stringify(todo(d, { short: shortages(d), trouble: [] }).map((r) => r.text)));"""],
+    input=json.dumps(d), capture_output=True, text=True, check=True, env={**os.environ, "TZ": "America/New_York"}).stdout)
+check("Needs attention has the booking request and the quote request, and nothing else",
+      len(rows) == 2 and all(row.startswith(f"{kind} request #{o['id']} · ") for row, kind, o in
+          zip(rows, ("Booking", "Quote"), state("Requested") + [o for o in state("Draft") if o.get("asked")])), rows)
 check("A canceled booking became a rain check, which paid for another one",
       len(state("Canceled")) == 2 and any(o.get("raincheck") for o in state("Canceled")) and
       any(p["method"].startswith("Rain check from #") for o in orders for p in o["payments"]))
@@ -147,6 +164,13 @@ check("Finished bookings are paid, nobody paid too much, and some of the next on
 check("Many customers came back", sums["again"] >= 8, sums)
 check("Money came in all through the half year, for each booking from the day it was made", len({day[:7] for day in sums["days"]}) >= 6 and max(sums["days"]) <= today and
       not [o["id"] for o in orders for p in o["payments"] if not o["created"] <= p["date"] <= today], sums["days"])
+typed = [(o, p) for o in orders for p in o["payments"] if p["method"] in ("Cash", "Check", "Bank transfer")]
+said = sql(f"select action from audit where space='{space}' and (action like 'payment #%' or action like 'deposit #%')").split("\n")
+dated = lambda day: f" dated {datetime.date.fromisoformat(day):%b} {int(day[8:])}, {day[:4]}" if day < today else ""
+check("Staff chose the day of each payment and deposit in Relay, and the activity log has it",
+      len(typed) >= 30 and all(p.get("entered", p["date"]) == today for _, p in typed) and
+      sorted(re.sub(r": .*?(?= dated |$)", "", v) for v in said) ==
+      sorted([f"payment #{o['id']}{dated(p['date'])}" for o, p in typed] + [f"deposit #{o['id']}{dated(o['holding']['date'])}" for o in orders if o.get("holding")]), said)
 check("The numbers of the bookings go up with the days they were made on", [o["created"] for o in sorted(orders, key=lambda o: o["id"])] == sorted(o["created"] for o in orders))
 rained = next(o for o in state("Canceled") if o.get("raincheck"))
 check("The rain check is from the day of the storm and good for a year", rained["canceledOn"] == rained["start"] and rained["raincheck"] == str(int(rained["start"][:4]) + 1) + rained["start"][4:], rained)
@@ -225,6 +249,10 @@ check("The emails to customers are about what is out or still to come, not about
       gone and not [v for v in told if v.split(" ")[0] in gone] and
       sum(" Booking confirmed: " in v for v in told) == len(state("Reserved", "Out")) and
       sum(" Invoice #" in v for v in told) == sum(v["order"]["end"] >= today for v in d["documents"]) == 1, (gone, told))
+letters = [v for v in told if " Payment received: " in v]
+check("An email about a payment from before today names its day",
+      sorted(v.partition(" on ")[2] for v in letters) == sorted(f"{datetime.date.fromisoformat(p['date']):%B} {int(p['date'][8:])}, {p['date'][:4]}" if p["date"] < today else ""
+          for o, p in typed if o["end"] >= today), letters)
 
 # ---- Again
 was, waiting = get(a, "/api"), sql("select count(*) from jobs")
