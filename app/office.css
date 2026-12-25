@@ -987,18 +987,22 @@ table.orders td:nth-child(5) {
   .sift:not(.open) > :nth-child(n + 3) {
     display: none;
   }
-  .dayPick {
-    position: static;
-  }
-  .sift {
-    position: relative;
+  /* The days open in the place of the filters, not behind the bar at the bottom. */
+  .dayPick:has(.panel) {
+    flex: 1 1 100%;
+    flex-direction: column;
+    align-items: start;
+    gap: 8px;
   }
   .dayPick .panel {
-    right: 14px;
-    left: 14px;
-    width: auto;
+    position: static;
+    width: 100%;
     max-width: none;
-    top: calc(100% - 8px);
+    box-shadow: none;
+  }
+  /* As high as the screen, so that the field and what it finds stand above the keyboard. */
+  dialog:has(.finder.page) {
+    height: 94dvh;
   }
   :is(.toDo, .ordersCard) table.office,
   :is(.toDo, .ordersCard) tbody {
