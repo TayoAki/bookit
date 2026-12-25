@@ -2,7 +2,7 @@
 // few screens (screens.js). page.jsx keeps the cart and what is open, cartwork.jsx works out what
 // the cart comes to, and Cart.jsx is the way to book.
 import * as I from "lucide-react";
-import { Portal } from "./Portal";
+import Account from "./Account";
 import {
   asksTimes,
   clockText,
@@ -413,10 +413,15 @@ export default function Storefront(props) {
         </section>
       )}
       {m === "Store account" && (
-        <Modal title={m} close={close}>
-          <Portal
+        <Modal
+          title={d.profile && !x.link ? "My account" : "Account"}
+          className="accountPage"
+          aside={app ? null : undefined}
+          close={close}
+        >
+          <Account
             link={x.link}
-            {...{ d, money }}
+            d={d}
             start={{ name: typed.current.name, email: cart.email }}
             cart={cart}
             // Signing in may have opened the cart from an email, or was asked for in it.

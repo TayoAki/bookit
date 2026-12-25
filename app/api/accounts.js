@@ -6,8 +6,7 @@ import { site, delivery } from "./delivery";
 import { book } from "./book";
 import { cartHash, cleanCart } from "../cart";
 import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
-import { returnable, total } from "../lib";
-import { requestText } from "../quotes";
+import { mineOf } from "./mine";
 const key = () => randomBytes(32).toString("hex");
 const check = (ok, msg) => {
   if (!ok) throw Object.assign(Error(msg), { status: 400 });
@@ -562,31 +561,7 @@ export async function accounts(db, d, req, slug) {
           orders: d.orders
             // A draft is the store's own, unless the customer asked for it.
             .filter((o) => mine.has(o.c) && (o.status !== "Draft" || o.asked))
-            .map((o) => ({
-              id: o.id,
-              start: o.start,
-              end: o.end,
-              fromTime: o.fromTime,
-              toTime: o.toTime,
-              status: o.status,
-              asking: requestText(o, d.today),
-              // Without a price until the store sent one, and while it changes that.
-              total:
-                o.status !== "Draft"
-                  ? total(o)
-                  : (o.quote || o.agreement)?.outdated
-                    ? null
-                    : (o.quote?.total ?? (o.agreement ? total(o) : null)),
-              paid: o.paid,
-              // Nothing to bring back: finished, not "returned".
-              done: o.status === "Returned" && !returnable(o),
-              lines: o.lines.map(({ id, name, qty, unit }) => ({
-                id,
-                name,
-                qty,
-                unit,
-              })),
-            })),
+            .map((o) => mineOf(d, o)),
         }
       : null;
   };

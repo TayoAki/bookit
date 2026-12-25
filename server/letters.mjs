@@ -16,6 +16,7 @@ import {
 } from "../app/lib.js";
 import { place } from "../app/areas.js";
 import { answersOf } from "../app/questions.js";
+import { quoteState } from "../app/quotes.js";
 import { cartHash } from "../app/cart.js";
 import {
   emailHtml,
@@ -184,6 +185,12 @@ export const canSign = (w, o) =>
   (!o.agreement ||
     (o.agreement.delivery === "embedded" &&
       ["sent", "viewed"].includes(o.agreement.status)));
+// A quote that Relay emailed can be read and accepted from a link while it is open.
+export const canAccept = (w, o) =>
+  !!o.quote &&
+  o.status === "Draft" &&
+  valid(w) &&
+  quoteState(o, clock(w).today) === "open";
 // What a customer has yet to do for a booking, for emails about something else: a line about
 // the agreement (`sign`) and one button, as the page of a pay link does both.
 export function nextStep(w, o) {
