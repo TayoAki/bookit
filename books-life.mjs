@@ -3,15 +3,17 @@
 // booking as a rain check.
 // Each event does what the app does at that point and is refused when the app refuses it.
 import assert from "node:assert/strict";
-import { moneyParts, taxParts } from "./app/figures.js";
+import { moneyByDay, moneyParts, taxParts } from "./app/figures.js";
 import {
   cover,
   date,
+  days,
   givenBack,
   lineTotal,
   missingCharge,
   tax,
   total,
+  typed,
   unwaive,
   waive,
 } from "./app/lib.js";
@@ -84,6 +86,20 @@ const store = (o) => ({
   coupons: [],
   orders: [o],
 });
+// Staff give row `i` another day, or the app refuses it.
+function redate({ int }, o, i, day) {
+  const was = structuredClone(o.payments);
+  try {
+    operate(
+      { ...store(o), today: day },
+      { op: "paidOn", id: o.id, i, date: date(-int(0, 12), day) },
+    );
+    return true;
+  } catch {
+    o.payments = was;
+    return false;
+  }
+}
 let refunds = 0;
 // One random event on `day`. Returns its name, or "" when the app would have refused it.
 // `others` are the bookings of the same store, for rain checks.
@@ -96,6 +112,7 @@ export function happen(d, o, day, others = []) {
     what = pick([
       ...["pay", "pay", "pay", "card", "card", "all", "refund", "back"],
       ...["edit", "edit", "move", "taxed", "typo", "keep"],
+      ...["late", "redate", "redate"],
       ...["count", "cancel", "return", "less"],
       ...["charge", "longer", "longer", "drop", "lower"],
       ...(canceled ? ["credit", "credit", "credit"] : []),
@@ -201,6 +218,25 @@ export function happen(d, o, day, others = []) {
     const amount = int(1, due);
     pay(o, day, amount, "Cash");
     pay(o, day, -amount, "Cash");
+    // Both for the same other day, or only the one that was the mistake.
+    if (chance() < 0.4) {
+      const at = o.payments.length - 2;
+      if (redate(d, o, at, day) && chance() < 0.5)
+        redate({ int: () => days(o.payments[at].date, day) }, o, at + 1, day);
+    }
+  } else if (what === "late") {
+    // Typed in with the day it was paid, or paid back.
+    const out = chance() < 0.4;
+    if (out ? free <= 0 : canceled || due <= 0) return "";
+    pay(o, day, out ? -int(1, free) : int(1, due), "Check");
+    if (!redate(d, o, o.payments.length - 1, day)) {
+      o.paid -= o.payments.pop().amount;
+      return "";
+    }
+  } else if (what === "redate") {
+    // The day of something typed in is put right later.
+    const at = o.payments.flatMap((p, i) => (typed(p) ? [i] : []));
+    if (!at.length || !redate(d, o, pick(at), day)) return "";
   } else if (what === "keep") {
     if (canceled || o.kept) return "";
     o.kept = int(500, 9000);
@@ -248,7 +284,7 @@ export function happen(d, o, day, others = []) {
 
 // The books of a booking against Relay's own figures, to the cent. `books` is
 // {invoice: {total, tax, lines: [{item, cents, taxed}]} or null, payments: {…: cents},
-// refunds: {…: {cents, tax, lines}}}.
+// refunds: {…: {cents, tax, lines}}}, and `days`, the day of each of those, if it is known.
 export function compare(o, books, say) {
   const invoice = books.invoice || { total: 0, tax: 0, lines: [] },
     came = sum(Object.values(books.payments)),
@@ -262,6 +298,24 @@ export function compare(o, books, say) {
     netTax = invoice.tax - sum(back, (r) => r.tax),
     netTaxed = taxed(invoice) - sum(back, taxed);
   assert.equal(came - gave, o.paid, say());
+  // On every day as much as in Relay's own reports. A refund that failed is not in the books.
+  if (books.days) {
+    const kept = o.payments.filter(
+        (p) => !p.reversed && p.note !== "Refund failed",
+      ),
+      byDay = (v) => [...v].filter(([, cents]) => cents).sort(),
+      there = new Map(),
+      put = (day, cents) => there.set(day, (there.get(day) || 0) + cents);
+    for (const [i, cents] of Object.entries(books.payments))
+      put(books.days[i], cents);
+    for (const [i, r] of Object.entries(books.refunds))
+      put(books.days[i], -r.cents);
+    assert.deepEqual(
+      byDay(there),
+      byDay(moneyByDay({ orders: [{ ...o, payments: kept }] })),
+      say(),
+    );
+  }
   if (o.status === "Canceled") {
     assert.equal(invoice.total, came, say());
     assert.deepEqual([netTax, netTaxed], [0, 0], say());
@@ -292,8 +346,13 @@ export function compare(o, books, say) {
   assert.ok(netTax >= sum(rows, (r) => r.tax) - 1, say());
   return "given";
 }
-// Does the steps in a set of books as QuickBooks keeps them: `sent` is Relay's note of it.
-export function deliver(o, sent, books, options) {
+// Does the steps in a set of books as QuickBooks keeps them: `sent` is Relay's note of it. With
+// `old` the note is the one from before staff could choose a day.
+export function deliver(o, sent, books, { old, ...options }) {
+  const at = ({ i, day }) => {
+    (books.days ??= {})[i] = day;
+    return old && !o.payments.some((p) => p.entered) ? {} : { day };
+  };
   for (let turn = 0; turn < 60; turn++) {
     const book = bookOf(o, { ...options, sent }),
       [step] = todo(book, sent);
@@ -325,7 +384,7 @@ export function deliver(o, sent, books, options) {
       assert.ok(!(row.i in books.payments), say());
       books.payments[row.i] = row.cents;
       assert.ok(books.invoice.total >= sum(Object.values(books.payments)));
-      sent[row.i] = { id: 1, cents: row.cents, date: row.date };
+      sent[row.i] = { id: 1, cents: row.cents, date: row.date, ...at(row) };
     } else if (kind === "refund") {
       assert.ok(!(row.i in books.refunds), say());
       assert.equal(sum(row.lines, (l) => l.cents) + row.tax, row.cents, say());
@@ -339,7 +398,13 @@ export function deliver(o, sent, books, options) {
         cents: row.cents,
         date: row.date,
         split: row.split,
+        ...at(row),
       };
+    } else if (kind === "date") {
+      assert.ok(row.i in books[step.of + "s"], say());
+      assert.notEqual(books.days[row.i], row.day, say());
+      books.days[row.i] = row.day;
+      Object.assign(sent[row.i], { date: row.date, day: row.day });
     } else if (kind === "remove") {
       assert.ok(books.refunds[i], say());
       delete books.refunds[i];

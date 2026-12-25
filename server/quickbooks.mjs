@@ -434,6 +434,8 @@ const entity = {
   payment: "Payment",
   refund: "RefundReceipt",
 };
+// Where the list has what a request is about.
+const placeOf = ({ kind, i }) => (kind === "invoice" ? kind : i);
 // Sends one request that changes something there, and notes what came of it.
 //   {kind, op: create|change|void|delete, i: place of the row, body, set: what to note}
 async function write(x, row, { sought, ...flight }) {
@@ -476,7 +478,12 @@ async function write(x, row, { sought, ...flight }) {
           ...next,
           // It may have got through the first time, and what is there is ours then.
           ...(op === "change" && flight.again
-            ? { invoice: { ...row.docs.invoice, maybe: flight.set } }
+            ? {
+                [placeOf(flight)]: {
+                  ...row.docs[placeOf(flight)],
+                  maybe: flight.set,
+                },
+              }
             : {}),
           ...(look ? { look } : {}),
         },
@@ -514,8 +521,11 @@ async function land(x, row, { kind, op, i, set, who }, v) {
     if (who === row.person) done.customer = String(v.Id);
     return save(x, row, done);
   }
-  delete docs.look;
-  delete docs.ask;
+  // A change to something that is there says nothing about what is still looked for.
+  if (op !== "change") {
+    delete docs.look;
+    delete docs.ask;
+  }
   if (op === "void") {
     docs.invoice = { ...docs.invoice, void: true, total: 0 };
     // A new invoice for this booking must not get the answer of the first.
@@ -1119,7 +1129,7 @@ const steps = {
           x.company(),
           row.docs.invoice.id,
         ),
-        set: { cents: v.cents, date: v.date },
+        set: { cents: v.cents, date: v.date, day: v.day },
       },
       // On an invoice that was made just now there cannot be any.
       row.docs.invoice.found,
@@ -1133,25 +1143,85 @@ const steps = {
         kind: "refund",
         i: v.i,
         body: refundBody(v, await customer(x, row), await company(x, v)),
-        set: { cents: v.cents, date: v.date, split: v.split },
+        set: { cents: v.cents, date: v.date, day: v.day, split: v.split },
       },
       row.docs.invoice.found,
     );
   },
   // Something QuickBooks had wrong: right by now?
-  async look(x, row, { step }) {
-    const had = row.docs[step.row.i],
-      name = entity[step.of],
+  async look(x, row, { step: { of, row: v } }) {
+    const had = row.docs[v.i],
+      name = entity[of],
       got = cents(
         (await call(x, { path: name.toLowerCase() + "/" + had.id }))[name] ||
           {},
       ),
-      meant = { cents: step.row.cents, date: had.date };
-    if (got.cents !== meant.cents || got.date !== meant.date)
-      throw trouble("problem", { code: "off", what: step.of, got, meant });
+      meant = { cents: v.cents, date: had.date };
+    // Staff may have given it another day meanwhile, and the owner that one there.
+    if (got.cents !== meant.cents || ![had.date, v.date].includes(got.date))
+      throw trouble("problem", { code: "off", what: of, got, meant });
     const { bad, ...rest } = had;
     await save(x, row, {
-      docs: { ...row.docs, [step.row.i]: { ...rest, cents: got.cents } },
+      docs: {
+        ...row.docs,
+        [v.i]: {
+          ...rest,
+          ...got,
+          ...(got.date === had.date ? {} : { day: v.day }),
+        },
+      },
+    });
+  },
+  // Staff gave a payment or a refund that is there another day. Only its date changes, and the
+  // real one beside it where the books are closed.
+  async date(x, row, { step: { of, row: v } }) {
+    const had = row.docs[v.i],
+      now = await read(x, of, had.id);
+    if (!now) throw trouble("problem", { code: "removed", what: of });
+    const is = cents(now),
+      { closed } = x.q.choices,
+      set = { ...had, cents: v.cents, date: v.date, day: v.day };
+    delete set.id;
+    delete set.maybe;
+    if (
+      is.cents !== v.cents ||
+      ![had.date, had.maybe?.date, v.date, v.day].includes(is.date)
+    )
+      throw trouble("problem", { code: "off", what: of, got: is, meant: v });
+    // It says so already: somebody was quicker there, or only an answer got lost. In books that
+    // are closed the owner can put it on its real day, which Relay cannot.
+    if (
+      is.date === v.day
+        ? is.date !== had.date || is.date <= closed || dayOf(now) === day(v.day)
+        : is.date === v.date && dayOf(now) === day(v.day)
+    )
+      return save(x, row, {
+        docs: { ...row.docs, [v.i]: { ...set, id: had.id, date: is.date } },
+      });
+    // Everything else stays as it is there: what an update leaves out is wiped. The tax goes
+    // back as a sum, or it would be worked out again.
+    const { MetaData, domain, TxnTaxDetail: tax, ...rest } = now;
+    await write(x, row, {
+      kind: of,
+      op: "change",
+      i: v.i,
+      body: {
+        ...rest,
+        ...(tax
+          ? {
+              TxnTaxDetail: {
+                TotalTax: tax.TotalTax,
+                ...(tax.TxnTaxCodeRef
+                  ? { TxnTaxCodeRef: tax.TxnTaxCodeRef }
+                  : {}),
+              },
+            }
+          : {}),
+        TxnDate: v.date,
+        PrivateNote: v.note,
+        sparse: false,
+      },
+      set,
     });
   },
   // The refund failed later, so its receipt has to go.
@@ -1217,7 +1287,7 @@ async function mend(x, row, e, step, did, book) {
       await refresh(x);
       if (
         q.choices.closed !== closed &&
-        ["invoice", "payment", "refund"].includes(step.kind)
+        ["invoice", "payment", "refund", "date"].includes(step.kind)
       )
         return true;
     }
@@ -1231,9 +1301,11 @@ async function mend(x, row, e, step, did, book) {
     (await follow(x, row))
   )
     return true;
+  // Somebody may have removed it since it was read. Nothing else about it is Relay's doing.
+  if (step.kind === "date" && e.code === "610" && once("gone")) return true;
   if (
     ["610", "2500", "6250", "6430"].includes(e.code) &&
-    step.kind !== "look"
+    !["look", "date"].includes(step.kind)
   ) {
     if (row.customer) {
       const v = await call(x, { path: "customer/" + row.customer }).catch(
@@ -1274,9 +1346,16 @@ function why(x, row, e, step) {
       step?.kind === "remove"
         ? row.docs[step.i]?.cents
         : (step?.row?.cents ?? row.total);
+  // The payment or the refund that staff gave another day.
+  const dated = step?.kind === "date",
+    one = "the " + step?.of + " of " + money(amount),
+    putRight =
+      dated &&
+      `Change the date of ${one} there to ${day(step.row.day)}, then choose Try again.`;
   return {
     removed:
-      "This invoice was removed in QuickBooks. Choose Leave it out if that is right.",
+      (e.what ? "T" + one.slice(1) : "This invoice") +
+      " was removed in QuickBooks. Choose Leave it out if that is right.",
     hand:
       // After a restored backup it can be the booking that was changed.
       (row.docs.invoice?.found
@@ -1305,21 +1384,25 @@ function why(x, row, e, step) {
             " and Relay has " +
             money(e.meant?.cents || 0) +
             ". Correct it there, then choose Try again."
-        : "QuickBooks put this on another day than Relay. Correct the date there, then choose Try again.",
+        : dated && e.got
+          ? `QuickBooks has ${one} on ${day(e.got.date)}, and Relay has it on ${day(step.row.day)}. Correct the date there, then choose Try again.`
+          : "QuickBooks put this on another day than Relay. Correct the date there, then choose Try again.",
     closed:
       "Your books are closed" +
       (x.q.choices.closed ? " up to " + day(x.q.choices.closed) : "") +
       ". " +
-      (step?.kind === "payment" || step?.kind === "refund"
-        ? "Enter the " + step.kind + " of " + money(amount) + " there"
-        : step?.kind === "remove"
-          ? "A refund did not go through: delete the " +
-            money(amount) +
-            " refund receipt there"
-          : step?.kind === "void"
-            ? "The booking is canceled: void " + invoice + " there"
-            : "Change " + invoice + " there to " + money(row.total)) +
-      ", then choose Leave it out.",
+      (dated
+        ? putRight
+        : (step?.kind === "payment" || step?.kind === "refund"
+            ? "Enter the " + step.kind + " of " + money(amount) + " there"
+            : step?.kind === "remove"
+              ? "A refund did not go through: delete the " +
+                money(amount) +
+                " refund receipt there"
+              : step?.kind === "void"
+                ? "The booking is canceled: void " + invoice + " there"
+                : "Change " + invoice + " there to " + money(row.total)) +
+          ", then choose Leave it out."),
     undo:
       "A refund that did not go through is still in QuickBooks. Delete the " +
       money(amount) +
@@ -1351,9 +1434,11 @@ function why(x, row, e, step) {
           "?"),
     person: `This ${words(x.w.data.settings).person} was removed in QuickBooks. Bring them back there, then choose Try again.`,
     other:
-      "QuickBooks did not accept this booking" +
+      "QuickBooks did not accept " +
+      (dated ? "another date for " + one : "this booking") +
       (e.text ? ": “" + e.text.replace(/[.\s]+$/, "") + "”" : "") +
-      ". Fix it there, then choose Try again.",
+      ". " +
+      (dated ? putRight : "Fix it there, then choose Try again."),
   }[e.code];
 }
 

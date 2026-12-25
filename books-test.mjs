@@ -10,6 +10,7 @@ import {
   customerNames,
   invoiceBody,
   latin,
+  mark,
   paymentBody,
   quoted,
   readOff,
@@ -40,6 +41,7 @@ for (let n = 1; n <= LIVES; n++) {
       deliver(store[k], state[k].sent, state[k].books, {
         today: "2026-12-31",
         closed,
+        old: n % 3 === 0,
       });
   for (let i = d.int(1, 14); i--;) {
     const k = d.int(0, 1);
@@ -70,7 +72,10 @@ for (let n = 1; n <= LIVES; n++) {
     assert.equal(want(later), want(book));
   });
 }
-for (const how of ["canceled", "open", "paid", "given", "fails", "credit"])
+for (const how of [
+  ...["canceled", "open", "paid", "given", "fails", "credit"],
+  ...["late", "redate"],
+])
   assert.ok(seen[how] > 50, how + " " + JSON.stringify(seen));
 console.log(JSON.stringify(seen));
 
@@ -206,6 +211,147 @@ assert.equal(
     .length,
   1,
 );
+// A payment of last Friday that was typed in today and taken back today. Relay's own reports have
+// it on both days, and so do the books.
+const typedIn = { entered: "2026-05-20" };
+assert.deepEqual(
+  short(
+    look(
+      order(
+        paid(
+          ["2026-05-15", 10800, "Cash", typedIn],
+          ["2026-05-20", -10800, "Cash"],
+        ),
+      ),
+    ),
+  ).refunds,
+  [[10800, 800, "2026-05-20"]],
+);
+// With the day of the payment on the refund too, nobody sees either. And when one of the two gets
+// another day later, both go over after all.
+{
+  const o = (back) =>
+    order(
+      paid(
+        ["2026-05-15", 10800, "Cash", typedIn],
+        [back, -10800, "Cash", typedIn],
+      ),
+    );
+  assert.deepEqual(todo(look(o("2026-05-15"))), [{ kind: "invoice" }]);
+  assert.deepEqual(
+    todo(look(o("2026-05-16"))).map((s) => s.kind),
+    ["invoice", "payment", "refund"],
+  );
+  // One that went over before the other was typed: then both are there, on one day.
+  assert.deepEqual(
+    todo(
+      look(o("2026-05-15"), {
+        sent: { 0: { id: "7", cents: 10800, day: "2026-05-15" } },
+      }),
+      { 0: { id: "7", cents: 10800, day: "2026-05-15" } },
+    ).map((s) => s.kind),
+    ["invoice", "refund"],
+  );
+}
+// Two payments of one day are two payments, whenever they were typed in.
+assert.deepEqual(
+  short(
+    look(
+      order(paid(["2026-05-15", 5400], ["2026-05-15", 5400, "Cash", typedIn])),
+    ),
+  ).payments,
+  [
+    [5400, "2026-05-15"],
+    [5400, "2026-05-15"],
+  ],
+);
+// Another day for what is there already is one step for each, with the real day beside it where the
+// books are closed. What Relay noted before staff could choose has no day of its own.
+{
+  const o = (first, second) =>
+      order(
+        paid(
+          ["2026-05-15", 10800, "Cash", first],
+          ["2026-05-20", -5000, "Cash", second],
+        ),
+      ),
+    invoice = look(o()).invoice,
+    sent = {
+      invoice: {
+        id: "1",
+        who: 1,
+        total: 10800,
+        day: invoice.day,
+        date: invoice.date,
+        hash: mark(invoice),
+      },
+      0: { id: "2", cents: 10800, date: "2026-05-15" },
+      1: {
+        id: "3",
+        cents: 5000,
+        date: "2026-05-20",
+        day: "2026-05-20",
+        split: [370, 4630, 0],
+      },
+    },
+    asks = (o, had = sent, more) =>
+      todo(look(o, { sent: had, ...more }), had).map((s) => [
+        s.kind,
+        s.of,
+        s.row.i,
+        s.row.date,
+      ]);
+  assert.deepEqual(asks(o()), []);
+  assert.deepEqual(asks(o({ date: "2026-05-14", entered: "2026-05-15" })), [
+    ["date", "payment", 0, "2026-05-14"],
+  ]);
+  assert.deepEqual(
+    asks(
+      o(
+        { date: "2026-05-14", entered: "2026-05-15" },
+        { date: "2026-05-18", entered: "2026-05-20" },
+      ),
+      sent,
+      { closed: "2026-05-16" },
+    ),
+    [
+      ["date", "payment", 0, "2026-05-17"],
+      ["date", "refund", 1, "2026-05-18"],
+    ],
+  );
+  // Once it is there and noted, nothing is left; and the first day again is a step too.
+  const there = {
+    ...sent,
+    0: { ...sent[0], date: "2026-05-14", day: "2026-05-14" },
+  };
+  assert.deepEqual(
+    asks(o({ date: "2026-05-14", entered: "2026-05-15" }), there),
+    [],
+  );
+  assert.deepEqual(asks(o(), there), [["date", "payment", 0, "2026-05-15"]]);
+  // Books that were closed since move nothing.
+  assert.deepEqual(asks(o(), sent, { closed: "2026-06-30" }), []);
+}
+// A refund that may be a gift is no part of the invoice. Its share of the tax was worked out after
+// two payments. With a day between them it comes to a cent less, which is no news for the invoice.
+{
+  const o = (back) =>
+      order(
+        paid(
+          ["2026-05-02", 5000],
+          ["2026-05-20", 5800],
+          ["2026-05-21", -1007, "Cash", back],
+        ),
+      ),
+    sent = {},
+    books = { invoice: null, payments: {}, refunds: {} };
+  deliver(o(), sent, books, { today });
+  const moved = o({ date: "2026-05-03", entered: "2026-05-21" });
+  assert.deepEqual(
+    todo(look(moved, { sent }), sent).map((s) => s.kind),
+    ["date"],
+  );
+}
 // A rain check: no money moves, and both sides say so.
 {
   const from = look(
