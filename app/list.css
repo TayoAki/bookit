@@ -14,7 +14,10 @@
   min-width: 0;
 }
 .catalog.alone {
-  padding-top: 12px;
+  padding-top: 18px;
+}
+.app > .catalog.alone {
+  --side: 16px;
 }
 /* The page keeps its place while fewer and fewer items are left. */
 .catalog.searching {
@@ -178,6 +181,7 @@
   font-weight: inherit;
   line-height: 1.25;
   letter-spacing: inherit;
+  color: inherit;
   text-align: left;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -390,8 +394,8 @@
 }
 /* "1 / 3" in the corner, small as in the picture, with the room of a finger around it. */
 .itemBody .strip > .which {
-  right: 6px;
-  bottom: 6px;
+  right: 8px;
+  bottom: 2px;
   gap: 5px;
   min-width: 44px;
   min-height: 44px;
@@ -406,10 +410,17 @@
 .itemBody .strip > .which::before {
   content: "";
   position: absolute;
-  inset: 9px 0;
+  inset: 10px 4px;
   z-index: -1;
   background: var(--glass);
   border-radius: var(--round);
+}
+.itemAsks h2 {
+  font-size: 17px;
+}
+.itemAsks h2 + p {
+  margin-top: -6px;
+  font-size: 14px;
 }
 .itemBody .which svg {
   width: 13px;

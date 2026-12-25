@@ -376,7 +376,7 @@ export function ItemPage(props) {
           </div>
           {line}
           {shut}
-          {(items.length > 1 || measured || asked.length > 0) && (
+          {(items.length > 1 || measured) && (
             <div className="choices">
               {items.length > 1 && (
                 <Choice
@@ -398,19 +398,6 @@ export function ItemPage(props) {
                   {counter}
                 </div>
               )}
-              {asked.map((q) => (
-                <Asked
-                  key={q.id}
-                  {...{ q, products, money }}
-                  value={cart.answers?.[q.id]}
-                  set={(value) =>
-                    basket((v) => ({
-                      ...v,
-                      answers: { ...v.answers, [q.id]: value },
-                    }))
-                  }
-                />
-              ))}
             </div>
           )}
           <div className={"itemBar" + (gone && !qty ? " gone" : "")}>
@@ -495,6 +482,25 @@ export function ItemPage(props) {
               )}
             </ul>
           </article>
+          {asked.length > 0 && (
+            <section className="choices itemAsks">
+              <h2>A few questions</h2>
+              <p>Answer them now, or when you book.</p>
+              {asked.map((q) => (
+                <Asked
+                  key={q.id}
+                  {...{ q, products, money }}
+                  value={cart.answers?.[q.id]}
+                  set={(value) =>
+                    basket((v) => ({
+                      ...v,
+                      answers: { ...v.answers, [q.id]: value },
+                    }))
+                  }
+                />
+              ))}
+            </section>
+          )}
           <Share {...{ p, title, slug }} />
         </div>
       </div>

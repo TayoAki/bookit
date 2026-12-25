@@ -145,11 +145,9 @@ export function listWork(props) {
     chosenOf = (items) =>
       items.find((v) => v.id === picks[v.family]) || items[0],
     pickOf = (items) => (id) => pick((v) => ({ ...v, [items[0].family]: id })),
-    // What has to be chosen before one can go in the cart is chosen on its page.
-    choosy = (items) =>
-      items.length > 1 ||
-      isMeasured(items[0]) ||
-      asksOf(items[0]).some((q) => q.required),
+    // What has to be chosen before one can go in the cart is chosen on its page. Its
+    // questions are not: the checkout asks them too, and lets nobody past one it needs.
+    choosy = (items) => items.length > 1 || isMeasured(items[0]),
     entries = (items) => [
       ...items
         .reduce((all, p) => {

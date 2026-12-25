@@ -187,6 +187,7 @@ export default function Storefront(props) {
     when = whenOf(cart),
     line = (
       <DateLine
+        icon={I.Calendar}
         title={dated ? when.days : "Choose your dates"}
         note={dated ? when.line : "Then you see what is free."}
         edit={askNow}

@@ -121,7 +121,7 @@ export default function Rentals(props) {
                 onChange={(e) => see(!!e.target.value)}
               >
                 <option value="">Available only</option>
-                <option value="all">Taken ones too</option>
+                <option value="all">Show all</option>
               </select>
             </span>
           )}
