@@ -180,8 +180,8 @@ fieldset.answer legend {
   padding: 4px 4px calc(4px + env(safe-area-inset-bottom)) 16px;
   background: var(--card);
   border-top: 1px solid var(--line);
-  box-shadow: 0 -10px 28px -14px #0f1b3059;
   animation: signupIn 0.25s ease-out;
+  box-shadow: var(--above);
 }
 .signupBar > b,
 .signupBar > .primary {
@@ -241,7 +241,7 @@ fieldset.answer legend {
   left: 10px;
   padding-bottom: 4px;
   border: 1px solid var(--line);
-  border-radius: var(--tile);
+  border-radius: var(--card-r);
 }
 .app.app:has(.signupBar) {
   padding-bottom: calc(var(--bar) + 84px + env(safe-area-inset-bottom));

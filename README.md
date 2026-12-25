@@ -826,7 +826,7 @@ The store and the staff pages open from one page, `app/page.jsx`: it has the dat
 
 ## Styling and fonts
 
-`app/style.css` holds the whole look: colours, spacing, controls, the workspace frame, dialogs, the public store and paper. `app/contracts.css` adds the contract editor and `app/console/console.css` the Business page. Change a colour in the list at the top of style.css and it changes everywhere; the public store replaces the blue with the store's own accent, darkened when needed until white text on it is readable (`readable` in app/lib.js).
+`app/style.css` holds the values of the whole look and what every page shares: letters, buttons, fields, dialogs, lists, paper. `app/shop.css` adds the store, `app/checkout.css` the cart, the booking and the pages an email leads to, `app/office.css` the frame of the staff's app with Overview and the orders, `app/field.css` its other pages and the crew's app, `app/contracts.css` the contract editor and `app/console/console.css` the Business page. A visitor of a store does not get the ones of the staff: `app/staff.js` brings them. What two of these files need belongs in style.css, because the others come after it in no certain order. Change a colour in the list at the top of style.css and it changes everywhere; the public store replaces the blue with the store's own accent, darkened when needed until white text on it is readable (`readable` in app/lib.js).
 
 What the design follows, and why:
 

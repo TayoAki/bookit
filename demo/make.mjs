@@ -185,17 +185,16 @@ async function make(name, email, slug, password, known) {
 
   step("Items with their photos");
   const sent = new Map(),
-    upload = async (photo, purpose, more = {}) => {
-      const { file } = files.get(photo);
-      return (
+    send = async (file, purpose, more = {}) =>
+      (
         await owner("/files", readFileSync(here(file)), {
           workspace: space,
           purpose,
           name: encodeURIComponent(file),
           ...more,
         })
-      ).id;
-    },
+      ).id,
+    upload = (photo, ...more) => send(files.get(photo).file, ...more),
     ids = {},
     item = {};
   for (const [k, v] of Object.entries(business.items)) {
@@ -431,6 +430,8 @@ async function make(name, email, slug, password, known) {
   await at("/business", {
     op: "site",
     ...business.site(name),
+    logo: await send(business.marks.logo, "brand"),
+    icon: await send(business.marks.icon, "brand"),
     cover: files.has(business.cover)
       ? await upload(business.cover, "brand", { kind: "cover" })
       : "",

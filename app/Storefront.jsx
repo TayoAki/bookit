@@ -36,6 +36,7 @@ import Menu from "./Menu";
 import Dates from "./Dates";
 import { together } from "./days";
 import Tabs from "./Tabs";
+import { colorsOf } from "./look";
 import { glide } from "./screens";
 import { Entry, ItemPage, Lazy } from "./Item.jsx";
 import { Cut, DateFields, Facts } from "./Short";
@@ -202,8 +203,7 @@ export default function Storefront(props) {
     chosenOf = (items) =>
       items.find((v) => v.id === picks[v.family]) || items[0],
     picksIn = (items) => (id) => pick((v) => ({ ...v, [items[0].family]: id }));
-  const accent = readable(s.siteDesign?.accent || s.brand || ""),
-    pictured = products.filter((p) => pictures(p).length);
+  const pictured = products.filter((p) => pictures(p).length);
   const hours = [
       openDays(s),
       s.opens && s.closes && clockText(s.opens) + " to " + clockText(s.closes),
@@ -394,6 +394,8 @@ export default function Storefront(props) {
     }),
     screen = (view, category) => screenUrl(location.href, { view, category }),
     title = s.siteDesign?.heading || ownHeading(s) || heading(our),
+    // The owner's small line above the headline, or nothing.
+    eyebrow = s.siteDesign?.eyebrow,
     intro = s.siteDesign?.hero || s.message,
     message =
       s.siteDesign?.hero && s.message !== s.siteDesign.hero && s.message,
@@ -444,9 +446,7 @@ export default function Storefront(props) {
         (app ? " app" : "")
       }
       style={{
-        "--blue": accent,
-        "--blue-dark": "color-mix(in srgb, " + accent + " 82%, black)",
-        "--tint": "color-mix(in srgb, " + accent + " 10%, white)",
+        ...colorsOf(s.siteDesign?.accent || s.brand),
         fontFamily:
           s.siteDesign?.font === "Editorial" ? "Georgia,serif" : undefined,
       }}
@@ -502,7 +502,9 @@ export default function Storefront(props) {
         </header>
       )}
       {onHome && !receipt && news}
-      {onHome && !receipt && <Cover {...{ title, cover }} photo={front} />}
+      {onHome && !receipt && (
+        <Cover {...{ eyebrow, title, cover }} photo={front} />
+      )}
       {!app && !receipt && !step && (
         <section className={"siteHero" + (cover ? " photo" : "")}>
           {cover && (
@@ -514,6 +516,7 @@ export default function Storefront(props) {
             />
           )}
           <div>
+            {eyebrow && <p className="eyebrow">{eyebrow}</p>}
             <h1
               style={{
                 "--long": Math.max(...title.split(/\s/).map((v) => v.length)),

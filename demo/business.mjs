@@ -23,8 +23,9 @@ export const site = (name) => ({
   title: name + " | Party rentals in Atlanta",
   description:
     "Bounce houses, tents, tables, chairs and party extras in Atlanta, Decatur, Marietta and nearby. Choose your day and book online.",
-  heading: "Party rentals in Atlanta",
-  hero: "Bounce houses, tents, tables, chairs and the extras, set up and picked up again. Choose your day, see what is free and book online.",
+  eyebrow: "Atlanta party rentals",
+  heading: "Make their day unforgettable.",
+  hero: "Everything for the party, ready when you are.",
   about:
     name +
     " rents party equipment to families, schools, churches and companies in Atlanta, Decatur, Marietta and the towns around them. Our two crews bring everything, set it up and take it down again. Most of it you can also pick up yourself.",
@@ -47,14 +48,14 @@ export const site = (name) => ({
     "This store keeps your cart in your browser. It has no advertising cookies.",
   links: "",
   theme: "Party",
-  font: "Playful",
+  font: "Modern",
   layout: "Grid",
-  accent: "#3d1fa3",
-  logo: "",
-  icon: "",
+  accent: "#34215d",
 });
 // The photo at the top of the store on a phone, a file name as in `items`.
-export const cover = "home";
+export const cover = "cover";
+// Its logo, and the same mark without round corners for the icon on a phone's home screen.
+export const marks = { logo: "logo.png", icon: "icon.png" };
 
 const areas = [
   { name: "Atlanta", codes: "303", fee: 4500, minimum: 10000 },
