@@ -155,7 +155,7 @@ export default function Inventory(props) {
           q
             ? undefined
             : `No ${our.things} yet. Add the first one with its photos and its price, or bring a list from a spreadsheet.`,
-          "stock",
+          "goods",
         )}
       </article>
     </>

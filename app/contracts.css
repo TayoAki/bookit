@@ -19,15 +19,28 @@
 dialog.contracts > .contractList {
   width: min(94vw, 720px);
   margin: 6vh auto;
-  background: white;
-  border-radius: 16px;
+  padding: 0;
 }
-.contractList .line {
+/* On a phone the way out stays beside the name. */
+.contractList > .pageHead {
+  flex-wrap: nowrap;
+  align-items: start;
+}
+.contractList .listRow {
   flex-wrap: wrap;
 }
-/* The page heading of other dialogs does not apply inside the editor. */
-dialog.contracts > .contractList > .row.between:first-child {
-  top: 0;
+/* The buttons of a contract stand beside its name, or below it where there is no room. */
+.contractDo,
+.contractStarts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.contractDo {
+  margin-left: auto;
+}
+.contractStarts {
+  margin-top: 14px;
 }
 dialog.contracts > .contractWriter {
   height: 100dvh;
@@ -44,7 +57,7 @@ dialog.contracts > .contractWriter {
   align-items: center;
   gap: 8px 14px;
   padding: 10px 16px;
-  background: white;
+  background: var(--card);
   border-bottom: 1px solid var(--line);
 }
 .contractHead > input {
@@ -60,25 +73,23 @@ dialog.contracts > .contractWriter {
   max-width: 100%;
   overflow-wrap: anywhere;
 }
+.contractUses {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+}
 .contractBody section a {
-  color: var(--blue);
   font-size: 14px;
+  color: var(--link);
 }
 .contractFoot {
   border: 0;
   border-top: 1px solid var(--line);
   justify-content: flex-end;
 }
-.contractFoot label {
-  display: flex;
-  align-items: center;
-}
-.contractFoot small {
-  white-space: nowrap;
-}
-.contractFoot select {
-  width: auto;
-  max-width: 280px;
+.contractFoot .box {
+  flex: 0 1 340px;
 }
 .contractTools {
   padding-block: 6px;
@@ -138,7 +149,7 @@ dialog.contracts > .contractWriter {
   gap: 8px;
   padding: 12px 16px;
   border-left: 1px solid var(--line);
-  background: white;
+  background: var(--card);
 }
 .contractBody iframe {
   flex: 1;
@@ -153,7 +164,7 @@ dialog.contracts > .contractWriter {
   margin: 0 auto;
   padding: 72px;
   background: white;
-  box-shadow: 0 1px 6px #14202a26;
+  box-shadow: var(--shadow);
   color: #1a1f29;
   font-family: Urbanist, sans-serif;
   font-size: 13.33px;
@@ -252,7 +263,7 @@ dialog.contracts > .contractWriter {
   content: "";
   position: absolute;
   inset: 0;
-  background: #1d557826;
+  background: color-mix(in srgb, var(--second) 15%, transparent);
   pointer-events: none;
 }
 .contractPaper .column-resize-handle {
@@ -261,7 +272,7 @@ dialog.contracts > .contractWriter {
   right: -2px;
   bottom: 0;
   width: 4px;
-  background: var(--blue);
+  background: var(--second);
   pointer-events: none;
 }
 .contractPaper.resize-cursor {
@@ -271,7 +282,7 @@ dialog.contracts > .contractWriter {
   padding: 1px 6px;
   border-radius: 5px;
   background: var(--tint);
-  color: var(--blue-dark);
+  color: var(--accent);
   display: inline-block;
   line-height: 1.2;
 }
@@ -280,7 +291,7 @@ dialog.contracts > .contractWriter {
 }
 .contractPaper [data-page-break] {
   margin: 12px -72px;
-  border-top: 2px dashed #9fb2c0;
+  border-top: 2px dashed var(--edge);
   text-align: center;
   font-size: 12px;
   color: var(--muted);
@@ -290,7 +301,7 @@ dialog.contracts > .contractWriter {
   content: "Page break";
 }
 .contractPaper .ProseMirror-selectednode {
-  outline: 2px solid var(--blue);
+  outline: 2px solid var(--second);
 }
 /* The email editor (EmailEditor.jsx): subject and message beside the finished email. */
 .contractHead > .grow h2 {

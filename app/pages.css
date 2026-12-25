@@ -109,8 +109,14 @@ select.chip {
   border-bottom: 0;
 }
 /* The button at the end of a row stands at its edge. */
-.listing :is(.stock, .people, .papers, .modules) td:last-child {
+.listing :is(.goods, .people, .papers, .modules) td:last-child {
   text-align: right;
+}
+.listing td:last-child > .row {
+  justify-content: flex-end;
+}
+.listing td:last-child > button {
+  margin-left: auto;
 }
 .faced {
   display: flex;
@@ -118,10 +124,15 @@ select.chip {
   gap: 13px;
   min-width: 0;
 }
+/* A name of one word is never broken in two. */
+.listing td:first-child .faced {
+  min-width: max-content;
+  max-width: 420px;
+}
 .faced > :is(.gear, .avatar, .iconBox) {
   flex: none;
 }
-.stock .faced > .gear {
+.goods .faced > .gear {
   width: 62px;
   height: 55px;
   border-radius: var(--small-r);
@@ -157,7 +168,7 @@ select.chip {
 .none {
   color: var(--muted);
 }
-:is(.stock, .people, .papers) td {
+:is(.goods, .people, .papers) td {
   font-variant-numeric: tabular-nums;
 }
 /* Sums of a report stand out from its rows. */
@@ -245,7 +256,7 @@ dialog:has(> div .parts) {
   min-width: 0;
 }
 .part,
-.parts > div > :is(.mails, details) {
+.parts > div > :is(.mails, details, section) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 13px;
@@ -281,6 +292,10 @@ dialog:has(> div .parts) {
 .part article.fields section + section {
   padding-top: 14px;
   border-top: 1px solid var(--line);
+}
+/* A heading further down in a card, with a little more room above it. */
+.part :is(.itemPhotos, .plan > b, .part b:has(+ .week)) {
+  margin-top: 6px;
 }
 .partHead {
   display: flex;
@@ -431,25 +446,25 @@ dialog:has(> div .parts) {
   }
 
   /* Each row is a card: what it is on the first line with its state, the rest below. */
-  .listing table:is(.stock, .people, .papers, .modules) tr {
+  .listing table:is(.goods, .people, .papers, .modules) tr {
     display: flex;
     flex-wrap: wrap;
     gap: 6px 10px;
     align-items: center;
     padding: 13px 14px;
   }
-  .listing table:is(.stock, .people, .papers, .modules) :is(td, th) {
+  .listing table:is(.goods, .people, .papers, .modules) :is(td, th) {
     padding: 0;
     text-align: left;
   }
-  .listing table:is(.stock, .people, .papers, .modules) td:first-child {
+  .listing table:is(.goods, .people, .papers, .modules) td:first-child {
     flex: 1 1 100%;
   }
-  .listing table:is(.stock, .people, .papers, .modules) td::before {
+  .listing table:is(.goods, .people, .papers, .modules) td::before {
     display: none;
   }
   /* The whole card opens what it is about. */
-  .listing table:is(.stock, .people, .papers, .modules) td:last-child {
+  .listing table:is(.goods, .people, .papers, .modules) td:last-child {
     display: none;
   }
   .criterion {

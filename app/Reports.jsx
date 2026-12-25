@@ -173,6 +173,7 @@ export default function Reports(props) {
       <label className="box">
         Report
         <select
+          aria-label="Report"
           value={type}
           onChange={(e) => {
             choose(e.target.value);
@@ -194,6 +195,7 @@ export default function Reports(props) {
       <label className="box">
         Period
         <select
+          aria-label="Period"
           value={range}
           onChange={(e) => {
             pick(e.target.value);
