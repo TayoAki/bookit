@@ -344,6 +344,8 @@ aside nav button > i {
     display: none;
   }
   .search {
+    /* Holds the name, which would else make the page wider than the phone. */
+    position: relative;
     flex: none;
     justify-content: center;
     width: 44px;
@@ -690,8 +692,10 @@ table.office .name {
    phone zoom in. */
 .chipPick select {
   position: absolute;
-  inset: 0;
-  width: 100%;
+  /* Over its border too, or it is lower than a finger needs. */
+  inset: -1px;
+  width: calc(100% + 2px);
+  height: calc(100% + 2px);
   min-height: 0;
   font-size: 16px;
   opacity: 0;
@@ -974,7 +978,8 @@ table.orders td:nth-child(5) {
   }
   .views {
     flex-wrap: nowrap;
-    padding: 14px 14px 0;
+    margin: 0;
+    padding: 14px 14px 5px;
     overflow-x: auto;
     scrollbar-width: none;
   }
@@ -988,7 +993,7 @@ table.orders td:nth-child(5) {
     min-height: 44px;
   }
   .sift {
-    padding: 12px 14px 14px;
+    padding: 7px 14px 14px;
   }
   .sift .lookup {
     flex: 1 1 160px;

@@ -297,6 +297,10 @@ for name, sheet in (v.get("sheets") or {"none": ""}).items():
     if "slip" not in name:
         check(f"and each item once, with what was paid and what is left: {name}", text.count("Piece 07") == 1 and "Cash" in text and "Left to pay" in text and "$35" in text, text[-400:])
 check("an invoice says that it is emailed before it is, and what is left after", "bo-" + prefix in v.get("says", "") and "Finalized" in v["status"] and "$35 left to pay" in v["status"], (v.get("says"), v.get("status"), why("paper")[:300] if isinstance(why("paper"), str) else ""))
+figures = [re.sub(r"\s+", " ", t) for t in v.get("figures", [])]
+bill = lambda i: cents(re.search(r"\$[\d,.]+", figures[i]).group())
+check("Documents add up what the invoices come to, what is paid and what is left", len(figures) == 4 and bill(3) == 3500 and bill(1) == bill(2) + bill(3) > 3500, figures)
+check("on a phone the lists of the staff are cards, and no page is wider than the phone", v.get("wide") == {n: [0, True, True] for n in ("Documents", "Inventory", "Customers", "Reports")}, v.get("wide"))
 v = see("twoRecords")
 check("the form of a customer says which of their records has the account, and opens it", v == {"note": "Their account is on another record, “Moe First”. In your store the discount, tax rate and deposit of that record count, not the ones here.",
                                                                                                "name": "Moe First", "discount": "10", "after": 0}, why("twoRecords"))
@@ -422,10 +426,10 @@ check("the calendar moves sideways on no phone", v.get("wide") == {"195": 0, "32
 check("delivery chosen there names the days after it, and stays chosen", v.get("way") == [["PICKUP", "RETURN"], "false", ["START", "END"], "true", "true"], why("calendar"))
 check("it leads to the list for these dates, and Back from there to the first screen, which has them", v.get("list", [""])[0] == "rentals" and " ".join(v["list"][1].split()) == "Sun May 23 10 AM – 3 PM · Delivery Edit" and v["list"][2] == "$1,250 / day"
       and " ".join(v["home"][0].split()) == "Sun, May 23 · 10 AM to 3 PM Edit" and v["home"][1] == 0, why("calendar"))
-check("from the cart it leads back to the cart, and closing it changes nothing", " ".join(v.get("kept", "").split()) == "Sun, May 23, 10 AM to 3 PM" and " ".join(v["changed"][0].split()) == "Sat, May 22, 10 AM to 3 PM" and v["changed"][1:] == [0, 1], why("calendar"))
+check("from the cart it leads back to the cart, and closing it changes nothing", " ".join(v.get("kept", "").split()) == "Sun May 23 10 AM – 3 PM · Delivery Edit" and " ".join(v["changed"][0].split()) == "Sat May 22 10 AM – 3 PM · Delivery Edit" and v["changed"][1:] == [0, 1], why("calendar"))
 v = see("tabs")
 check("the bar says what is in the cart and what it comes to, and leaves while somebody types", v.get("empty") == ["Home", "Cart (0)", "Menu"] and v["full"] == ["Home", "Cart (1), $5 before tax", "Menu"] and v["typing"] is False and v["after"] is True, why("tabs"))
-check("an empty cart says so and leads to the items", "Your cart is empty. Browse equipment" in " ".join(v.get("none", [""])[0].split()), why("tabs"))
+check("an empty cart says so and leads to the items", "Your cart is empty What you add is kept here until you book it. Browse equipment" in " ".join(v.get("none", [""])[0].split()), why("tabs"))
 menu = " ".join(v.get("menu", "").split())
 check("the menu has what somebody asks before they book: hours, areas with their fees, pickup, the deposit and the rules",
       all(t in menu for t in ("Open Mon to Fri, 9 AM to 5 PM", "Lakes for orders from $100 $45", "Hills Free", "Pickup 2 Dock Road", "25% deposit holds your date", "counts as a whole one", "Since 2019.", "Tents of Tampa")), why("tabs"))

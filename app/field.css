@@ -182,44 +182,8 @@ fieldset.sheet {
   min-width: 200px;
   white-space: normal;
 }
-.criterion {
-  display: grid;
-  grid-template-columns: 1.5fr 1fr 1fr auto;
-  gap: 8px;
-  margin-bottom: 10px;
-}
 .presets {
   margin-top: 14px;
-}
-.tableNote {
-  display: block;
-  padding: 14px 20px;
-  border-top: 1px solid var(--line);
-}
-/* A report's two export buttons stay together, on the first line where there is room. */
-.reportHead > .row {
-  flex-wrap: wrap;
-  margin-left: auto;
-}
-/* The sales tax report: how to count, then what was taxed beside what was not. */
-.taxReport {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-  padding: 4px 20px 20px;
-}
-.taxReport .two {
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  max-width: 560px;
-}
-.taxBlocks {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
-  align-items: start;
-  gap: 16px;
-}
-.allRow {
-  font-weight: 650;
 }
 
 /* ---------------------------------------------------------------- Schedule */
@@ -1135,9 +1099,6 @@ fieldset:is(.newsWhen, .newsPick, .choice) {
     padding-inline: 12px;
     white-space: normal;
   }
-  .criterion {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .two:has(.length) {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1148,22 +1109,6 @@ fieldset:is(.newsWhen, .newsPick, .choice) {
   }
   .viewBar .lookup {
     max-width: none;
-  }
-  .reportHead > .row {
-    flex: 1 1 100%;
-  }
-  /* The longest name fits, and the two dates stay side by side. */
-  .reportHead > select {
-    flex-basis: 100%;
-  }
-  .taxReport {
-    padding: 4px 14px 16px;
-  }
-  .allRow td::before {
-    font-weight: 400;
-  }
-  .allRow td:empty {
-    display: none;
   }
   table.cards td:is([data-label="Email"], .wrap) {
     grid-column: 1/-1;

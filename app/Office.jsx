@@ -27,7 +27,8 @@ import {
 } from "./OrderLife";
 import { Workspace } from "./Workspace";
 import { Modules, ModuleForm } from "./Modules";
-import { Reports, CsvImport } from "./Advanced";
+import { CsvImport } from "./Advanced";
+import Reports from "./Reports";
 import Emails from "./Emails.jsx";
 import Connections from "./Connections";
 import CountBack from "./Returns";
@@ -180,8 +181,9 @@ export default function Office(props) {
     return () => window.removeEventListener("keydown", key);
   });
   const clear = q ? () => search("") : undefined,
-    table = (head, rows, none, kind) => (
-      <Table {...{ head, rows, none, kind, clear }} />
+    // `undo` shows the whole list again, for a page that narrows it down by itself.
+    table = (head, rows, none, kind, undo = clear) => (
+      <Table {...{ head, rows, none, kind }} clear={undo} />
     ),
     price = (r, after, listed) => (
       <Sum {...{ r, after, listed, money, prod }} />
@@ -264,10 +266,13 @@ export default function Office(props) {
       );
     if (tab === "Visitors") return <Visitors key={d.workspace.space} d={d} />;
     return (
-      <>
+      <Reports
+        {...{ d, table, money }}
+        title={titled(tab)}
+        exportCSV={() => exportOrders(all)}
+      >
         <Stats {...all} />
-        <Reports {...{ d, table, money }} exportCSV={() => exportOrders(all)} />
-      </>
+      </Reports>
     );
   }
   function dialog() {
@@ -343,11 +348,6 @@ export default function Office(props) {
     // The head of a page that says in a sentence what it is for.
     [eyebrow, about] = intro(our)[tab] || [],
     initials = workspace.email.slice(0, 2).toUpperCase(),
-    // What the button at the top makes: on two pages something else than an order.
-    make = {
-      Inventory: ["product", "New item", () => item()],
-      Customers: ["customer", `New ${our.person}`, () => person({})],
-    }[tab],
     newOrder = may("order") && (
       <button className="primary newOrder" onClick={() => order()}>
         <I.Plus />
@@ -488,43 +488,15 @@ export default function Office(props) {
               {about}
             </PageHead>
           )}
-          {/* These write their own head, with their buttons. */}
-          {!about &&
-            !["Overview", "Orders", "Coupons", "Delivery run"].includes(
-              tab,
-            ) && (
-              <div className="row title between">
-                <div>
-                  <h1>{titled(tab)}</h1>
-                </div>
-                {/* On a computer the button for an order stands in the head of every page. */}
-                {make
-                  ? may(make[0]) &&
-                    (tab !== "Inventory" || inventory === "Products") && (
-                      <button className="primary" onClick={make[2]}>
-                        <I.Plus />
-                        {make[1]}
-                      </button>
-                    )
-                  : daily.includes(tab) &&
-                    !["Documents", "Automations"].includes(tab) &&
-                    newOrder}
-              </div>
-            )}
-          {!m && !["Settings", "Delivery run"].includes(tab) && warning}
-          {tab === "Inventory" && (
-            <div className="segments invTabs">
-              {["Products", "Bundles", "Collections", "Downtime"].map((k) => (
-                <button
-                  key={k}
-                  className={inventory === k ? "on" : ""}
-                  onClick={() => inv(k)}
-                >
-                  {k}
-                </button>
-              ))}
+          {/* Every other page writes its own head, with its buttons. */}
+          {tab === "Schedule" && (
+            <div className="row title between">
+              <h1>{titled(tab)}</h1>
+              {/* On a computer the button for an order stands in the head of every page. */}
+              {newOrder}
             </div>
           )}
+          {!m && !["Settings", "Delivery run"].includes(tab) && warning}
           {content()}
         </div>
       </main>
