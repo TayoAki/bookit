@@ -15,6 +15,7 @@ import {
 import { isOver, StillOwed } from "./OrderLife";
 import { cash } from "./areas";
 import { failedRefunds } from "./refunds";
+import { Pill } from "./parts";
 import { post } from "./same";
 import { saveFile } from "./save";
 import { endpoint } from "./here";
@@ -95,6 +96,7 @@ export function SignIn({ email, done }) {
   return (
     <form
       key={mode}
+      className="boxes"
       onSubmit={async (e) => {
         e.preventDefault();
         wait(true);
@@ -292,7 +294,7 @@ export function Workspace({ d, go }) {
           </a>
           <details>
             <summary>Add a business</summary>
-            <form onSubmit={submit("create")}>
+            <form className="boxes" onSubmit={submit("create")}>
               {business}
               <button disabled={busy}>Create workspace</button>
             </form>
@@ -344,7 +346,7 @@ export function Workspace({ d, go }) {
                 ))}
               </div>
               <h3>Preferences</h3>
-              <form onSubmit={submit("prefs")}>
+              <form className="boxes" onSubmit={submit("prefs")}>
                 <div className="two">
                   <label>
                     Business time zone
@@ -449,7 +451,7 @@ export function Workspace({ d, go }) {
                   </article>
                 ))}
               </div>
-              <form onSubmit={submit("invite")}>
+              <form className="boxes" onSubmit={submit("invite")}>
                 <div className="two">
                   <label>
                     Invite by email
@@ -476,25 +478,38 @@ export function Workspace({ d, go }) {
               </form>
               <details>
                 <summary>Email delivery</summary>
-                {w.jobs.map((j, i) => (
-                  <p key={i}>
-                    {j.subject} ·{" "}
-                    {j.sent ? "Sent" : j.tries >= 6 ? "Failed" : "Queued"}
-                  </p>
-                ))}
+                <ul className="setList">
+                  {w.jobs.map((j, i) => (
+                    <li key={i}>
+                      <b>{j.subject}</b>
+                      {j.sent ? (
+                        <Pill kind="good">Sent</Pill>
+                      ) : j.tries >= 6 ? (
+                        <Pill kind="bad">Failed</Pill>
+                      ) : (
+                        <Pill>Queued</Pill>
+                      )}
+                    </li>
+                  ))}
+                </ul>
               </details>
               <details>
                 <summary>Activity log</summary>
                 <button onClick={() => act("export")}>
                   Export workspace records
                 </button>
-                {w.activity.map((a, i) => (
-                  <p key={i}>
-                    {a.action} · {a.actor}
-                    <br />
-                    {fullTime(a.at)}
-                  </p>
-                ))}
+                <ul className="setList">
+                  {w.activity.map((a, i) => (
+                    <li key={i}>
+                      <span>
+                        <b>{a.action}</b>
+                        <small>
+                          {a.actor} · {fullTime(a.at)}
+                        </small>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
               </details>
             </>
           )}

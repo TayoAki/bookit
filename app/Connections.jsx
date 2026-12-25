@@ -102,7 +102,7 @@ function Card({ id, v, wanted, came, change, refresh, d, money, tell, go }) {
     }
   }
   return (
-    <article className="connection" ref={box}>
+    <article className="connection boxes" ref={box}>
       <div className="row between">
         <span className="iconBox" aria-hidden="true">
           <Icon />

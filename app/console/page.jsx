@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import {
   ArrowLeft,
+  ArrowRight,
   Check,
   Building2,
   CreditCard,
@@ -18,7 +19,7 @@ import "../office.css";
 import "../field.css";
 import "../settings.css";
 import "./console.css";
-import { Chip, Figure, Logo, PageHead, Pill } from "../parts";
+import { Chip, Figure, Logo, Onward, PageHead, Pill } from "../parts";
 import { cash } from "../areas";
 import { clockText, fullDay, fullTime } from "../lib";
 import { currencies, currencyIn } from "../currencies";
@@ -666,7 +667,9 @@ export default function Console() {
         Choose operating days, booking windows and rental terms →
       </a>
     </>,
-    <a href="/#Inventory">Create your first product or import a CSV →</a>,
+    <Onward href="/#Inventory">
+      Create your first product or import a CSV
+    </Onward>,
     <>
       <p>
         {d.connected
@@ -685,7 +688,7 @@ export default function Console() {
           )}
         </div>
       )}
-      <a href="/#Settings">Open workspace settings →</a>
+      <Onward href="/#Settings">Open workspace settings</Onward>
     </>,
     <button onClick={() => go(1)}>
       <Store /> Customize storefront
@@ -699,7 +702,7 @@ export default function Console() {
     .filter(({ i }) => (i >= 3 || d.owner) && (i !== 5 || d.platform));
   const live = c.published && d.valid;
   return (
-    <div className="layout biz">
+    <div className="layout biz boxes">
       <aside>
         <Logo />
         <a className="workspace" href="/">
@@ -796,7 +799,9 @@ export default function Console() {
                 <h2>{steps[step]}</h2>
                 {stepContent[step]}
                 {step < 6 && (
-                  <button onClick={() => move(step + 1)}>Next step →</button>
+                  <button className="tinted" onClick={() => move(step + 1)}>
+                    Next step <ArrowRight aria-hidden="true" />
+                  </button>
                 )}
               </article>
             </div>
@@ -804,7 +809,7 @@ export default function Console() {
           {tab === 1 && d.owner && editor}
           {tab === 2 && d.owner && (
             <>
-              <section className="figures three">
+              <section className="figures">
                 {[
                   [
                     "Products",

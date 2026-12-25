@@ -3,7 +3,20 @@
 .biz {
   overflow-wrap: anywhere;
 }
+.biz a.workspace {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  color: var(--dark-ink);
+  text-decoration: none;
+  border: 1px solid var(--dark-line);
+  border-radius: var(--r);
+}
 .biz .workspace > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--dark-text);
   margin-left: auto;
 }
 .biz .bizBack {
@@ -41,7 +54,18 @@
   gap: 16px;
 }
 .biz .body article {
-  padding: 20px 14px;
+  padding: 20px;
+}
+/* A question, and what only few ever open: a line of the card and no box in the box. */
+.biz .body article > details {
+  padding: 14px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+.biz .body article > details:first-child {
+  padding-top: 0;
+  border-top: 0;
 }
 .biz .body form > button:last-child {
   justify-self: start;
@@ -139,6 +163,9 @@
 }
 .biz article#step {
   scroll-margin: 95px;
+}
+.biz #step > .tinted {
+  justify-self: end;
 }
 /* A picture of the store: the field, and below it what is chosen with the way to remove it. */
 .bPicture {

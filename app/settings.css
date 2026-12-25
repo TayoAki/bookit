@@ -16,7 +16,12 @@
 .setSide {
   display: grid;
   gap: 16px;
-  padding: 20px 14px;
+  padding: 20px;
+}
+/* The last row has its own room below. */
+.settings form > article:has(> .setPart:last-child),
+.setSide {
+  padding-bottom: 6px;
 }
 .setSide {
   position: sticky;
@@ -93,9 +98,7 @@ details.setPart[open] > .setBody {
 .setBody h3 {
   margin-top: 6px;
 }
-.setBody > button,
-.setBody > .fields > button,
-.setBody details > button {
+:is(.setBody, .setBody .fields, .setBody article, .setBody details) > button {
   justify-self: start;
 }
 .setChecks {
@@ -230,6 +233,11 @@ details.setPart[open] > .setBody {
   stroke-width: 3 !important;
 }
 
+/* A label of two lines stands beside one of one line: the boxes are of one height. */
+.boxes .two {
+  align-items: stretch;
+}
+
 /* ---------------------------------------------------------------- Emails */
 .mailPage {
   display: grid;
@@ -241,7 +249,17 @@ details.setPart[open] > .setBody {
 }
 .mailPage article,
 .mailPane {
-  padding: 20px 14px;
+  padding: 20px;
+}
+.mailPage form > .primary,
+.mailPane form > .primary {
+  justify-self: start;
+}
+/* The steps of an announcement are read from top to bottom, so they are not as wide as a table. */
+.newsHead,
+.newsTitle,
+.newsTitle ~ .mailPane {
+  width: min(100%, 860px);
 }
 .mailPage article > h2 {
   padding-bottom: 14px;
@@ -318,7 +336,7 @@ input[role="switch"]:is([type="checkbox"]):checked::before {
 }
 .connection {
   gap: 14px;
-  padding: 20px 14px;
+  padding: 20px;
 }
 .connection > .row {
   align-items: center;
@@ -337,7 +355,7 @@ input[role="switch"]:is([type="checkbox"]):checked::before {
 
 /* ---------------------------------------------------------------- Visitors */
 .visitors article {
-  padding: 20px 14px;
+  padding: 20px;
 }
 .shares i {
   background: var(--tint-deep);
@@ -371,6 +389,11 @@ input[role="switch"]:is([type="checkbox"]):checked::before {
   flex: 1 1 100%;
 }
 
+.teamBox form > button,
+.teamBox > div > button {
+  justify-self: start;
+}
+
 /* ---------------------------------------------------------------- Sign-in */
 .entry article {
   width: min(100%, 460px);
@@ -389,6 +412,15 @@ input[role="switch"]:is([type="checkbox"]):checked::before {
   grid-column: 1/-1;
   justify-self: center;
   padding-block: 10px;
+}
+.entry .entryMore {
+  margin-top: 18px;
+}
+.recover form {
+  gap: 14px;
+}
+.recover img {
+  width: min(100%, 220px);
 }
 
 /* ---------------------------------------------------------------- Tablets and phones */
@@ -413,6 +445,17 @@ input[role="switch"]:is([type="checkbox"]):checked::before {
   }
 }
 @media (max-width: 720px) {
+  .settings form > article,
+  .setSide,
+  .mailPage article,
+  .mailPane,
+  .connection,
+  .visitors article {
+    padding-inline: 16px;
+  }
+  .entry article {
+    padding: 26px 20px;
+  }
   details.setPart[open] > .setBody {
     padding-left: 0;
   }

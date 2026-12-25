@@ -198,7 +198,7 @@ export default function Settings(props) {
     </>,
   );
   return (
-    <div className="settings">
+    <div className="settings boxes">
       <Parts>
         <Unsaved
           edits={edits}
