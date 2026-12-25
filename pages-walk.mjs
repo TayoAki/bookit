@@ -323,7 +323,6 @@ await step("bookingRequests", async () => {
     .first()
     .waitFor();
   await open("Overview");
-  await open("Overview");
   const reserved = [await rows(), (await the(near)).status, await counted()];
   await save({ op: "status", id: far, status: "Canceled", keep: "Keep" });
   await look();
