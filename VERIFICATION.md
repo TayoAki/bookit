@@ -257,7 +257,7 @@ delivery-test.py, in verify.sh, passed 174 checks:
 - Two crews and the office saving at the same time, an agreement that stays valid when a stop changes crew, a suspended store and a store whose trial is over.
 - Eleven rules on the server were broken on purpose. One was not caught at first and has a check of its own now.
 
-pages-test.py, also in verify.sh, walks over the dispatch board in Chromium: the numbers of the day, a stop that opens in its place with the call and the way there, a stop without a crew that gets one with two presses, another order by the keyboard alone, taken back and saved, "Split the day" that saves nothing by itself, all of it at 320 pixels, and a day without stops.
+pages-test.py, which agreement-qa.sh runs, walks over the dispatch board in Chromium: the numbers of the day, a stop that opens in its place with the call and the way there, a stop without a crew that gets one with two presses, another order by the keyboard alone, taken back and saved, "Split the day" that saves nothing by itself, all of it at 320 pixels, and a day without stops.
 
 In Chromium, a made-up party rental business in St. Petersburg with 14 stops on one day and two vans:
 
