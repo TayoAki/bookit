@@ -3,13 +3,12 @@
 // fields and of the server (restriction in lib.js, the limits in limit.js). `c` holds them:
 // {s, now, r, problem}: the settings, the store's date and time, the rental as it is so far
 // with its times, and what is wrong with one, or "".
-import { billDays, closedOn, date, dayText } from "./lib.js";
-import { clockText } from "./lib.js";
+import { closedOn, date } from "./lib.js";
 import { firstDates } from "./cart.js";
 import { daysText } from "./shop.js";
 
 // The first day a store may take at all. Open or not is another question.
-const firstDay = ({ s, now }) => {
+export const firstDay = ({ s, now }) => {
   const [today, time = ""] = now.split("T");
   return date(
     Math.max(s.lead || 0, s.closes && time >= s.closes ? 1 : 0),
@@ -101,22 +100,6 @@ export const together = (text) =>
   text
     .replace(/([A-Z][a-z]{2}) (\d)/g, "$1\u00a0$2")
     .replace(/ ([AP]M\b)/g, "\u00a0$1");
-// What the dates come to: "1 day: pickup Sat, Jan 2, 10 AM, back 4 PM", or for what the store
-// brings "2 days: Sat, Jan 2, 10 AM to Sun, Jan 3, 4 PM".
-export function meaning(r) {
-  const n = billDays(r),
-    time = (v) => clockText(v).replace(":00", ""),
-    at = (day, v) => dayText(day) + (r.timed ? ", " + time(v) : ""),
-    same = r.start === r.end;
-  return together(
-    n +
-      (n === 1 ? " day: " : " days: ") +
-      (r.delivery ? "" : "pickup ") +
-      at(r.start, r.fromTime) +
-      (r.delivery ? " to " : ", back ") +
-      (same ? time(r.toTime) : at(r.end, r.toTime)),
-  );
-}
 // The weeks of a month as rows of seven days, with "" for those of the months around it.
 // `from` is the day a week starts with, 0 for Sunday.
 export function weeksOf(month, from = 0) {

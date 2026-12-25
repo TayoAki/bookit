@@ -352,7 +352,7 @@
   padding-inline: var(--side);
 }
 .app .cartBar {
-  bottom: calc(var(--bar) + env(safe-area-inset-bottom));
+  bottom: calc(var(--bar) + var(--foot));
 }
 .app .cartBar .bottomBar {
   padding-bottom: 15px;
@@ -361,10 +361,14 @@
   padding-bottom: 84px;
 }
 .app:has(.cartBar) {
-  padding-bottom: calc(var(--bar) + 100px + env(safe-area-inset-bottom));
+  padding-bottom: calc(var(--bar) + 100px + var(--foot));
 }
-/* Seven digits and the button beside each other on the narrowest phones. */
+/* On the narrowest phones: both dates in one line, and seven digits beside the button. */
 @media (max-width: 350px) {
+  :is(.catalog, .itemPage) .dateLine {
+    gap: 9px;
+    padding-inline: 11px;
+  }
   .cartBar .bottomBar {
     column-gap: 10px;
   }
