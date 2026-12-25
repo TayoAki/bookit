@@ -260,6 +260,18 @@ In Chromium, a made-up party rental business in St. Petersburg with 14 stops on 
 
 The estimate of a distance was compared once with the roads on 3,186 random trips of 1.5 to 40 miles in five countries: half were within 1.8 miles and one in ten was more than 6.2 miles off.
 
+## Items that are only delivered
+
+The checks are in the suites of the parts they belong to. Those of the rules and the server were written first and failed on the version before.
+
+- cart-rules-test.mjs, checkout-rules-test.mjs, delivery-rules-test.mjs and desk-rules-test.mjs: the delivery that an item brings into a cart and the customer's own choice that comes back without it, a saved cart with such an item on a full day and in a store that stopped delivering, the sentences with one, three and more names, no advice to pick up what cannot be picked up, and the column in an imported list with yes, no, nothing and something else.
+- delivery-test.py: the setting on, off, left out by an older page and refused in a store that does not deliver; the item as a visitor sees it; a booking, a quote request, a held cart and a try of a coupon that ask for a pickup, each refused with the reason; the same with delivery, for the price that was shown; places outside the areas and too far away; an import, the variations of an item and the test booking of Setup; switching delivery off for the store, refused with the names; and staff who save, change, hand over and extend a pickup with such an item.
+- checkout-test.py: a day that is full for deliveries is full for the item and not for the others, and a quote that staff sent as a pickup is accepted by the customer and reserved.
+- pages-test.py, in Chromium: an owner ticks it in the form of the item while a customer has it in a cart to pick up. The booking is refused with the reason, and the page goes on as a delivery with everything that was typed. The choice is locked and names the item, is free again without it, also after a reload, and a recommendation brings it back. The booking has its delivery price, and the next cart is a pickup again. A place outside the areas, a month without deliveries, and an order by staff that becomes a delivery, is none without the item and stays the pickup they chose.
+- demo-test.py: the wedding tent of the test business is delivery only.
+
+At 390 and 1360 pixels the store, the cart, the list of items, the form of an item, the import and the order form were looked at.
+
 ## Customer value and sales tax
 
 money-test.py, in verify.sh, passed 94 checks:
