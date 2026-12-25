@@ -349,7 +349,8 @@ export const want = (book) =>
 // day it was typed on, and nobody noted it.
 const sentDay = (r, row) => r.day ?? row.first ?? row.day;
 // What is still to do so that QuickBooks holds `book`, in order. The invoice goes first:
-// payments need it, and it is never lower than what was paid on it.
+// payments need it, and it is never lower than what was paid on it. `maybe` is a change that got
+// no clear answer: it can be there, also when Relay is back to what it was before.
 export function todo(book, sent = {}) {
   if (!book) return [];
   const had = sent.invoice,
@@ -357,7 +358,8 @@ export function todo(book, sent = {}) {
     steps = [];
   if (book.invoice.void) there && steps.push({ kind: "void" });
   else if (!there) steps.push({ kind: "invoice" });
-  else if (had.hash !== mark(book.invoice)) steps.push({ kind: "change" });
+  else if (had.hash !== mark(book.invoice) || had.maybe)
+    steps.push({ kind: "change" });
   for (const [kind, rows] of [
     ["payment", book.payments],
     ["refund", book.refunds],
@@ -368,7 +370,7 @@ export function todo(book, sent = {}) {
       // QuickBooks has another amount or day than it was given.
       else if (r.bad || r.cents !== row.cents)
         steps.push({ kind: "look", of: kind, row });
-      else if (sentDay(r, row) !== row.day)
+      else if (sentDay(r, row) !== row.day || r.maybe)
         steps.push({ kind: "date", of: kind, row });
     }
   for (const i of book.remove) steps.push({ kind: "remove", i });

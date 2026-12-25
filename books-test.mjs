@@ -315,6 +315,16 @@ assert.deepEqual(
         s.row.date,
       ]);
   assert.deepEqual(asks(o()), []);
+  // A change without a clear answer may be there, also when Relay is back to what it was.
+  const unsure = (i) => ({ ...sent, [i]: { ...sent[i], maybe: {} } });
+  assert.deepEqual(asks(o(), unsure(0)), [
+    ["date", "payment", 0, "2026-05-15"],
+  ]);
+  assert.deepEqual(asks(o(), unsure(1)), [["date", "refund", 1, "2026-05-20"]]);
+  assert.deepEqual(
+    todo(look(o(), { sent: unsure("invoice") }), unsure("invoice")),
+    [{ kind: "change" }],
+  );
   assert.deepEqual(asks(o({ date: "2026-05-14", entered: "2026-05-15" })), [
     ["date", "payment", 0, "2026-05-14"],
   ]);

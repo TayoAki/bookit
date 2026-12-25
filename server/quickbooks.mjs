@@ -18,7 +18,7 @@
 //   lost, it is looked for by the mark of the booking in its note, whatever was changed since.
 //   Where that cannot tell, the owner is asked, and nothing is sent before they answered.
 import { randomUUID } from "node:crypto";
-import { currencyAmount, date } from "../app/lib.js";
+import { currencyAmount, date, typed } from "../app/lib.js";
 import { personKey } from "../app/figures.js";
 import {
   bookOf,
@@ -267,7 +267,8 @@ export async function refresh(x) {
 // After a backup of the database was restored (see the README), Relay's list is older than what
 // it sent. An invoice that says something else there than on the list is taken for changed, so
 // the owner gets to see it. One that went to another of the store's customers since is noted as
-// theirs. `compare` is the last booking that was looked at.
+// theirs. A payment or a refund that staff typed in can have got another day after the backup, so
+// that is looked at too. `compare` is the last booking that was looked at.
 async function compare(x) {
   const { q } = x,
     put = (sql, ...args) =>
@@ -310,7 +311,25 @@ async function compare(x) {
       moved = rows.map(payer).filter((id, i) => id && id !== rows[i].customer),
       customers =
         (moved.length && (await those("Customer", [...new Set(moved)]))) || [];
-    if (moved.length) x.w ??= await whole(q.space);
+    x.w ??= await whole(q.space);
+    const days = new Map(),
+      theirs = rows.flatMap((row) =>
+        (
+          x.w.data.orders.find((o) => o.id === row.booking)?.payments || []
+        ).flatMap((p, i) =>
+          row.docs[i]?.date && typed(p)
+            ? [{ row, i, of: p.amount < 0 ? "refund" : "payment" }]
+            : [],
+        ),
+      );
+    for (const kind of ["payment", "refund"]) {
+      const ids = theirs
+        .filter((v) => v.of === kind)
+        .map(({ row, i }) => row.docs[i].id);
+      while (ids.length)
+        for (const v of (await those(entity[kind], ids.splice(0, 100))) || [])
+          days.set(kind + v.Id, v.TxnDate);
+    }
     for (const row of rows) {
       const { invoice } = row.docs,
         v = there.get(invoice.id),
@@ -323,14 +342,19 @@ async function compare(x) {
                 customers.find((c) => String(c.Id) === payer(row)),
                 invoice.who,
               );
+      const docs = { ...row.docs };
       if (
         centsOf(v?.TotalAmt) !== invoice.total ||
         v.TxnDate !== invoice.date ||
         who !== invoice.who
       )
-        await save(x, row, {
-          docs: { ...row.docs, invoice: { ...invoice, who, hash: "" } },
-        });
+        docs.invoice = { ...invoice, who, hash: "" };
+      for (const { row: its, i, of } of theirs) {
+        const is = its === row && days.get(of + docs[i].id);
+        if (is && is !== docs[i].date) docs[i] = { ...docs[i], day: "" };
+      }
+      if (Object.keys(docs).some((k) => docs[k] !== row.docs[k]))
+        await save(x, row, { docs });
     }
     q.settings.compare = rows.at(-1).booking;
     await put(
@@ -735,13 +759,14 @@ async function there(x, row, { kind, body, set, i }, list) {
             (r) => r.i !== i && !row.docs[r.i],
           )
         : [];
-    doubt = maybe.filter(
-      (v) =>
-        centsOf(v.TotalAmt) === set.cents &&
-        !others.some((r) =>
-          alike(v, r.cents, { PrivateNote: r.note, TxnDate: r.date }),
-        ),
-    );
+    doubt = maybe.filter((v) => centsOf(v.TotalAmt) === set.cents);
+    // One for each: two of that amount are not both for one of them.
+    for (const r of others) {
+      const at = doubt.findIndex((v) =>
+        alike(v, r.cents, { PrivateNote: r.note, TxnDate: r.date }),
+      );
+      if (at >= 0) doubt.splice(at, 1);
+    }
   }
   const { ask } = row.docs,
     it =
@@ -1011,6 +1036,15 @@ async function read(x, kind, id) {
     throw e;
   }
 }
+// The memo that is there with the real day in it that `note` has, or none. What somebody added
+// to it stays.
+const realDay = /\. Real date \w+ \d+, \d{4}(\.$)?/,
+  reminded = (had, note) =>
+    had
+      ? had
+          .replace(realDay, "")
+          .replace(/\.?$/, realDay.exec(note)?.[0] || "$&")
+      : note;
 const steps = {
   async invoice(x, row, { book, o }) {
     const v = book.invoice,
@@ -1045,10 +1079,12 @@ const steps = {
         throw trouble("problem", { code: "hand", got: is, meant: v.date });
       // Somebody made it say just what Relay says. For another customer it is still to go to
       // the one Relay has now.
-      if (had.who === v.who)
+      if (had.who === v.who) {
+        const { maybe, ...rest } = had;
         return save(x, row, {
-          docs: { ...row.docs, invoice: { ...had, ...note(v) } },
+          docs: { ...row.docs, invoice: { ...rest, ...note(v) } },
         });
+      }
     }
     if (had.who === v.who) await follow(x, row, now);
     // For somebody else now, but with somebody's money on it.
@@ -1218,7 +1254,7 @@ const steps = {
             }
           : {}),
         TxnDate: v.date,
-        PrivateNote: v.note,
+        PrivateNote: reminded(now.PrivateNote, v.note),
         sparse: false,
       },
       set,

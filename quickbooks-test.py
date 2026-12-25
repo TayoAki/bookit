@@ -635,6 +635,22 @@ for n, mode in enumerate(("500after", "cutafter", "duplicate", "stale")):
     later()
     sync()
     check(f"{mode} on another day: it is there in the end, once", days(held(dated)[1]) == [day(-10 - n)] and right(dated) and row(dated)["status"] == "sent" and (first == "waiting" or mode == "stale"), (first, held(dated), row(dated)))
+# The answer is lost, and before Relay asks again staff put back what was before.
+chairs = lambda n: owner("order", id=dated, c=order(dated)["c"], start=day(2), end=day(3), lines=[{"id": chair, "qty": n}])
+says = lambda: (held(dated)[0][0]["TotalAmt"], days(held(dated)[1]))
+for part, change in (("an invoice", (lambda: chairs(12), lambda: chairs(10))), ("a payment", (lambda: redate(dated, 0, -15), lambda: redate(dated, 0, -13)))):
+    was = says()
+    change[0]()
+    worker()
+    later()
+    stand("mode", {"mode": "500after", "left": 1})
+    worker()
+    lost_ = says()
+    stand("mode", {"mode": "ok", "forget": True})
+    change[1]()
+    later()
+    sync()
+    check(f"{part} that was changed without an answer and put back in Relay is put back there", lost_ != was == says() and right(dated) and row(dated)["status"] == "sent", (was, lost_, held(dated), row(dated)))
 redate(dated, 1, -7)
 worker()
 later()
@@ -656,6 +672,13 @@ sql(f"update quickbooks set busy_until=now() where space='{space}'")
 later()
 sync()
 check("then the last day that was chosen is there", days(held(dated)[2]) == [day(-6)] and len(held(dated)[2]) == 1 and right(dated) and row(dated)["status"] == "sent", (held(dated), row(dated)))
+
+# What somebody added to the memo there stays.
+edit(dated, entity="Payment", PrivateNote=held(dated)[1][0]["PrivateNote"] + ". Check 1043")
+redate(dated, 0, -12)
+over(dated)
+[p] = held(dated)[1]
+check("another day leaves what was added to the memo", p["TxnDate"] == day(-12) and p["PrivateNote"].endswith(", cash. Check 1043"), p)
 
 # Somebody was there before.
 edit(dated, entity="Payment", TxnDate=day(-20))
@@ -1102,10 +1125,35 @@ sync()
 r = row(back)
 check("with it the booking needs a look, and the others do not", r["status"] == "problem" and r["code"] == "hand" and "Relay has $108.88" in r["problem"] and row(fine_)["status"] == "sent" and see()["counts"]["problem"] == 1, r)
 asked = [e["query"] for e in log() if " Id in (" in e.get("query", "")]
-check("which takes one question for up to 100 invoices", len(asked) == 1 and asked[0].count(",") > 10, asked)
+check("which takes one question for up to 100 invoices, payments or refunds", [q.split()[3] for q in asked] == ["Invoice", "Payment", "RefundReceipt"] and asked[0].count(",") > 10, asked)
 check("and is done once", sql(f"select settings ? 'compare' from quickbooks where space='{space}'") == "f")
 qb("replace", booking=back)
 check("Relay's version puts it right", right(back), row(back))
+
+# The day of a payment and of a refund that was changed after the backup.
+back, fine_ = book(first=2), book(first=2)
+for bk in (back, fine_):
+    pay(bk, 8000, date=day(-6))
+    pay(bk, 3000, refund=True, owed=False, date=day(-5))
+over(back)
+old = sql(f"select docs from quickbooks_bookings where space='{space}' and booking={back}")
+redate(back, 0, -9)
+redate(back, 1, -8)
+over(back)
+redate(back, 1, -5)
+redate(back, 0, -6)
+sql(f"update quickbooks_bookings set status='sent',due=null,docs='{old}' where space='{space}' and booking={back}")
+restored()
+over(back)
+r = row(back)
+check("a payment that has another day there than the backup is told", r["status"] == "problem" and r["problem"] == f"QuickBooks has the payment of $80 on {spelled(-9)}, and Relay has it on {spelled(-6)}. Correct the date there, then choose Try again." and row(fine_)["status"] == "sent" and changed() == [], (r, row(fine_), changed()))
+redate(back, 0, -9)
+over(back)
+r = row(back)
+check("the same day in Relay settles it, and the refund is told", days(held(back)[1]) == [day(-9)] and "the refund of $30 on " + spelled(-8) in (r["problem"] or ""), r)
+edit(back, entity="RefundReceipt", TxnDate=day(-5))
+qb("retry", booking=back)
+check("so does the day of Relay there", row(back)["status"] == "sent" and right(back), row(back))
 
 # ------------------------------------------------------------------ After a backup, by the mark
 # A backup comes back with everything Relay had: the bookings, the list and what it noted about
@@ -1264,6 +1312,26 @@ if r["code"] == "twin":
     check("and nothing more is asked", row(gave)["status"] == "sent" and amounts(held(gave)[1]) == [1000, 4000], state(gave))
     check("both answers are on the audit list", sql(f"select count(*) from audit where space='{space}' and (action like 'Matched booking {typed} %' or action like 'Sent booking {gave} %apart%')") == "2")
 
+# Two of the same amount, the first of which got the day of the second: when they are typed in
+# again as they were at first, one entry there is not both.
+pair = book("Cy Third", 3)
+backup()
+pay(pair, 2500, date=day(-4))
+pay(pair, 2500, date=day(-2))
+settle()
+owner("paidOn", id=pair, i=0, date=day(-2))
+settle()
+was = ids(pair)
+comes_back()
+pay(pair, 2500, date=day(-4))
+pay(pair, 2500, date=day(-2))
+settle()
+r = row(pair)
+check("two payments that have one day there are not taken for the same one", len(was[1]) == 2 and r["code"] == "twin" and r["twin"] in was[1] and ids(pair) == was, (was, ids(pair), r))
+if r["code"] == "twin":
+    qb("same", booking=pair, twin=r["twin"])
+    check("and both are the ones that are there", row(pair)["status"] == "sent" and ids(pair) == was, (was, ids(pair), row(pair)))
+
 # How often Relay asks, and for which time.
 backup()
 sql("update kept.b set sent=now()-interval '2 days'")
@@ -1289,7 +1357,7 @@ many_ = [stand("edit", {"realm": A, "entity": "Invoice", "id": "none", "set": {"
 comes_back()
 switch(early, "Bea Later", 0)
 pages = lambda: [e["query"] for e in log() if "from Invoice where MetaData" in e.get("query", "") and e.get("status") == 200]
-stand("mode", {"mode": "down", "after": 4})  # what is on the list, and a page or two
+stand("mode", {"mode": "down", "after": 6})  # what is on the list, and a page or two
 worker()
 part_ = len(pages())
 for id in many_[:10] + many_[-10:]:
