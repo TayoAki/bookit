@@ -29,7 +29,7 @@ function useEnd(until) {
   }, [until]);
 }
 export default function Received(props) {
-  const { d, s, busy, receipt, payCard, returned, browse, app, show } = props,
+  const { d, s, busy, receipt, payCard, returned, browse, app, toCart } = props,
     v = received(d, receipt, Date.now(), {
       returned,
       waiting: receipt.waiting,
@@ -46,13 +46,7 @@ export default function Received(props) {
           mark={s.siteDesign?.logo ? "/files?id=" + s.siteDesign.logo : ""}
           title={v.head}
         >
-          <button
-            className="iconButton"
-            aria-label="Cart"
-            onClick={() => show("Your rental")}
-          >
-            <I.ShoppingCart aria-hidden="true" />
-          </button>
+          {toCart}
         </ScreenHead>
       )}
       <section className={"answer received " + v.kind}>

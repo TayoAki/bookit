@@ -97,7 +97,7 @@ const waits = (o) => o.status === "Requested" && !o.paid;
 // Whether it does not even have a card page open. Until then its customer can still use its
 // code for another one, and codeGone() below sees to it that they pay with it once.
 const unpaid = (o) => waits(o) && !o.checkout && !o.authorization;
-const uses = (d, code, but) =>
+export const uses = (d, code, but) =>
   d.orders.filter(
     (o) =>
       o.id !== but &&

@@ -6,7 +6,7 @@
 const parts = {
   store: `
     app/AgreeTexts.jsx app/Art.jsx app/Cart.jsx app/Coupon.jsx app/DateBoxes.jsx app/Fields.jsx
-    app/Item.jsx app/Received.jsx app/Status.jsx app/Storefront.jsx app/Sum.jsx app/cartwork.jsx
+    app/Item.jsx app/listwork.jsx app/Received.jsx app/Status.jsx app/Storefront.jsx app/Sum.jsx app/cartwork.jsx
     app/lines.jsx app/parts.jsx app/written.js
     app/Dates.jsx app/Home.jsx app/Menu.jsx app/Rentals.jsx app/Tabs.jsx app/days.js app/screens.js
     app/KeepCart.jsx app/Modal.jsx app/Portal.jsx app/Questions.jsx app/Answer.jsx app/due.js app/Shelf.jsx
@@ -20,6 +20,7 @@ const parts = {
     app/CustomerForm.jsx app/Inventory.jsx app/ItemForm.jsx app/Office.jsx app/Order.jsx
     app/OrderForm.jsx app/Orders.jsx app/Overview.jsx app/Schedule.jsx app/Search.jsx
     app/SettingsForm.jsx app/Table.jsx app/pages.js
+    app/AccountSettings.jsx app/Coupons.jsx app/Part.jsx app/SettingsRules.jsx
     app/Between.jsx app/Pick.jsx app/ask.js app/staff.js app/draft.js app/find.js app/same.js
     app/Advanced.jsx app/Announcements.jsx app/Connections.jsx app/ContractEditor.jsx
     app/Count.jsx app/Crew.jsx app/Crews.jsx app/Customer.jsx app/Customers.jsx

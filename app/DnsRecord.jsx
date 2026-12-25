@@ -1,6 +1,7 @@
 // One DNS record an owner copies to the company their domain is with. `name` is the short
 // name most of them ask for, `full` the whole one. `found` is true, false, what the record
 // says instead, or left out when nobody has looked yet.
+import { Pill } from "./parts";
 import { Fragment, useEffect, useRef, useState } from "react";
 export function Value({ label, value, children }) {
   const [done, tell] = useState(""),
@@ -63,18 +64,15 @@ export default function DnsRecord({
       <div className="row between">
         <b>{type} record</b>
         {found != null && (
-          <span
-            className={
-              "mailState" +
-              (found === true ? " good" : found === false ? "" : " bad")
-            }
+          <Pill
+            kind={found === true ? "good" : found === false ? "quiet" : "bad"}
           >
             {found === true
               ? "Found"
               : found === false
                 ? "Not found yet"
                 : "Points somewhere else"}
-          </span>
+          </Pill>
         )}
       </div>
       {typeof found === "string" && <p>It says {found} now.</p>}

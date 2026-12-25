@@ -1,6 +1,6 @@
-// On a phone a store is an app of a few screens: Home, Rentals and Menu, with a bar at the
-// bottom to change between them. This is what they stand on: whether the page is one, which
-// screen the address names, how one turns into the next, and where each of them was left.
+// A store is a few screens: Home, the list, one item, and on a phone a menu, with a bar at the
+// bottom to change between them. This is what they stand on: whether the page is a phone's,
+// which screen the address names, how one turns into the next, and where each was left.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
@@ -48,11 +48,14 @@ export function glide(way, fn, after) {
   finished.finally(() => root.dataset.way === way && delete root.dataset.way);
 }
 
-const keyOf = ({ view, category }) => view + (category ? ":" + category : ""),
+const keyOf = ({ view, category, item }) =>
+    view + (category || item ? ":" + (category || item) : ""),
   kept = (slug) => "places-" + slug;
-// The screen that is open, {view, category}, and `go(screen, {way, keep, instead})` to another
-// one: `keep` to where it was left, and `instead` of this one, so that Back passes it over.
-// `on` is whether the page is an app, `ready` whether there is something on it.
+// The screen that is open, {view, category, item}, and `go(screen, {way, keep, instead})` to
+// another one: `keep` to where it was left, and `instead` of this one, so that Back passes it
+// over. `back(screen)` is the arrow at the top: a step back, or for whoever came by a link and
+// has none here, that screen instead. `on` is whether the page is a store, `ready` whether
+// there is something on it.
 export function useScreens(on, ready, slug) {
   const [at, set] = useState(() =>
       typeof window === "undefined"
@@ -61,6 +64,8 @@ export function useScreens(on, ready, slug) {
     ),
     now = useRef(at),
     places = useRef({}),
+    // How many steps back stay in the store, as far as this page knows.
+    steps = useRef(0),
     // The category somebody last looked at: the tab leads back to it.
     last = useRef(at.category);
   now.current = at;
@@ -76,6 +81,7 @@ export function useScreens(on, ready, slug) {
         way,
         () => {
           const url = screenUrl(location.href, next);
+          if (!instead) steps.current++;
           if (instead) renameStep(url);
           // The step of a dialog that closes with this becomes the step of the screen.
           else if (history.state === "")
@@ -86,12 +92,15 @@ export function useScreens(on, ready, slug) {
         },
         () => scrollTo({ top: y, behavior: "instant" }),
       );
-    };
+    },
+    back = (to) =>
+      steps.current > 0 ? history.back() : go(to, { way: "", instead: true });
   useEffect(() => {
     if (!on) return;
     const back = () => {
       const next = screenIn(location.search);
       if (keyOf(next) === keyOf(now.current)) return;
+      steps.current = Math.max(0, steps.current - 1);
       leave();
       flushSync(() => set(next));
       scrollTo({ top: places.current[keyOf(next)] || 0, behavior: "instant" });
@@ -126,5 +135,5 @@ export function useScreens(on, ready, slug) {
     addEventListener("pagehide", save);
     return () => removeEventListener("pagehide", save);
   }, [on, ready]);
-  return { ...at, last: last.current, go };
+  return { ...at, last: last.current, go, back };
 }
