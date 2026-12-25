@@ -97,7 +97,7 @@ const waits = (o) => o.status === "Requested" && !o.paid;
 // Whether it does not even have a card page open. Until then its customer can still use its
 // code for another one, and codeGone() below sees to it that they pay with it once.
 const unpaid = (o) => waits(o) && !o.checkout && !o.authorization;
-const uses = (d, code, but) =>
+export const uses = (d, code, but) =>
   d.orders.filter(
     (o) =>
       o.id !== but &&
@@ -311,6 +311,7 @@ export function checkTimes(d, r, was) {
     !l,
     l &&
       `${l.name} is charged by the hour. Set the start and end times of this ${words(d.settings).booking}.`,
+    { at: "times" },
   );
 }
 // The order in a form with the prices it will be saved with: those of `was`, the order as

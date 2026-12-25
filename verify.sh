@@ -41,6 +41,7 @@ node office-rules-test.mjs
 node books-test.mjs
 node checkout-rules-test.mjs
 node cart-rules-test.mjs
+node steps-test.mjs
 node store-rules-test.mjs
 node domains-rules-test.mjs
 node text-rules-test.mjs

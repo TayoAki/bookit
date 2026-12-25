@@ -11,7 +11,7 @@ import Modal from "./Modal";
 import { typedOrder } from "./same";
 import { workday } from "./cart";
 import Standing from "./Standing";
-import { Empty, Logo } from "./parts";
+import { Empty, Logo, PageHead } from "./parts";
 import Sum from "./Sum";
 import {
   AddCharge,
@@ -46,7 +46,8 @@ import Inventory from "./Inventory";
 import ItemForm from "./ItemForm";
 import CustomersPage, { CustomerForm } from "./CustomerForm";
 import SettingsPage from "./SettingsForm";
-import { daily, setup } from "./pages";
+import Coupons from "./Coupons";
+import { daily, intro, setup } from "./pages";
 import { mayLeave } from "./Unsaved";
 
 const icons = {
@@ -219,7 +220,7 @@ export default function Office(props) {
     price,
   };
   function content() {
-    if (["Coupons", "Documents", "Automations"].includes(tab))
+    if (["Documents", "Automations"].includes(tab))
       return (
         <Modules
           key={tab}
@@ -234,6 +235,7 @@ export default function Office(props) {
       Inventory,
       Customers: CustomersPage,
       Settings: SettingsPage,
+      Coupons,
     }[tab];
     if (Page) return <Page {...all} />;
     if (tab === "Emails")
@@ -332,6 +334,8 @@ export default function Office(props) {
     return <Order {...all} />;
   }
   const { workspace } = d,
+    // The head of a page that says in a sentence what it is for.
+    [eyebrow, about] = intro(our)[tab] || [],
     initials = workspace.email.slice(0, 2).toUpperCase(),
     // What the button at the top makes: on two pages something else than an order.
     make = {
@@ -464,8 +468,13 @@ export default function Office(props) {
             (tab === "Overview" && standing?.soon)) && (
             <Standing d={halted ? { workspace: halted } : d} />
           )}
-          {/* These two write their own head. */}
-          {!["Overview", "Orders"].includes(tab) && (
+          {about && (
+            <PageHead eyebrow={eyebrow} title={titled(tab)}>
+              {about}
+            </PageHead>
+          )}
+          {/* These write their own head. */}
+          {!about && !["Overview", "Orders", "Coupons"].includes(tab) && (
             <div className="row title between">
               <div>
                 <h1>{titled(tab)}</h1>
@@ -480,7 +489,7 @@ export default function Office(props) {
                     </button>
                   )
                 : daily.includes(tab) &&
-                  !["Documents", "Automations", "Settings"].includes(tab) &&
+                  !["Documents", "Automations"].includes(tab) &&
                   newOrder}
             </div>
           )}

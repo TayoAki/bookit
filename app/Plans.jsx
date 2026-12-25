@@ -1,6 +1,8 @@
 import { useState } from "react";
+import { LayoutTemplate, SlidersHorizontal } from "lucide-react";
 import { cleanPlan, charge, assignTemplate, endless } from "./pricing";
 import { byHour, date } from "./lib";
+import Part from "./Part.jsx";
 import { useNewer } from "./Unsaved";
 import { useSign, useWords } from "./useWords";
 const weekdays = "Sun Mon Tue Wed Thu Fri Sat".split(" ");
@@ -631,8 +633,15 @@ export function Templates({ d, money }) {
     [items, save] = useState(load);
   useNewer(d.templates, items, load, save);
   return (
-    <details>
-      <summary>Pricing templates</summary>
+    <Part
+      icon={LayoutTemplate}
+      title="Pricing templates"
+      now={
+        items.length
+          ? items.length + (items.length === 1 ? " template" : " templates")
+          : "None yet"
+      }
+    >
       <p>
         Use multipliers of each product’s base rate. Saving a template updates
         linked products for new bookings. Existing order prices stay unchanged.
@@ -708,7 +717,7 @@ export function Templates({ d, money }) {
       >
         New pricing template
       </button>
-    </details>
+    </Part>
   );
 }
 export function RuleLibrary({ d, money }) {
@@ -716,8 +725,15 @@ export function RuleLibrary({ d, money }) {
     [items, save] = useState(load);
   useNewer(d.rulesets, items, load, save);
   return (
-    <details>
-      <summary>Shared pricing rulesets</summary>
+    <Part
+      icon={SlidersHorizontal}
+      title="Shared pricing rulesets"
+      now={
+        items.length
+          ? items.length + (items.length === 1 ? " ruleset" : " rulesets")
+          : "None yet"
+      }
+    >
       <p>
         Link a ruleset to multiple products. You can preview adjustments against
         a $100 daily rate.
@@ -766,6 +782,6 @@ export function RuleLibrary({ d, money }) {
       >
         New pricing ruleset
       </button>
-    </details>
+    </Part>
   );
 }

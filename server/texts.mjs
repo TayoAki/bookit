@@ -188,11 +188,14 @@ export async function forgetTexts(c, w, { ids, orders, phones }) {
 export function tickedNumber(w, r, phone) {
   if (!asksTexts(w, r)) return "";
   const number = numberOf(w, phone);
-  need(number, "Check your phone number, or untick texts.", 400);
+  need(number, "Check your phone number, or untick texts.", 400, {
+    at: "texts",
+  });
   need(
     atHome(number, countryOf(w)),
     "Check your phone number. We only text numbers of our own country, so untick texts if yours is from another one.",
     400,
+    { at: "texts" },
   );
   return number;
 }
