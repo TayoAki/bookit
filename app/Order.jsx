@@ -206,11 +206,13 @@ function Details(props) {
             return (
               <tr key={l.id}>
                 <th scope="row">
-                  <Art p={d.products.find((p) => p.id === l.id) || l} />
-                  <span>
-                    {l.name}
-                    {l.keep && <small>Stays with the {our.person}</small>}
-                  </span>
+                  <div className="orderItem">
+                    <Art p={d.products.find((p) => p.id === l.id) || l} />
+                    <span>
+                      {l.name}
+                      {l.keep && <small>Stays with the {our.person}</small>}
+                    </span>
+                  </div>
                 </th>
                 <td>
                   <span className="orderTimes" aria-hidden="true">

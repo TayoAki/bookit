@@ -251,15 +251,17 @@
   border-top: 0;
 }
 .orderItems tbody th {
-  display: flex;
-  align-items: center;
-  gap: 10px;
   color: var(--ink);
   font-size: 14px;
   font-weight: 700;
   letter-spacing: 0;
   text-transform: none;
   background: none;
+}
+.orderItem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 .orderItems .gear {
   flex: none;
@@ -268,7 +270,7 @@
   object-fit: cover;
   border-radius: var(--small-r);
 }
-.orderItems tbody th > span {
+.orderItem > span {
   overflow-wrap: anywhere;
 }
 .orderTimes {
@@ -477,5 +479,10 @@
   }
   .orderTimes {
     display: inline;
+  }
+}
+@media (max-width: 350px) {
+  .orderSteps li {
+    font-size: 10.5px;
   }
 }
