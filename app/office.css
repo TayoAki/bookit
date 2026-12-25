@@ -412,6 +412,8 @@ aside nav button > i {
   /* The name of the button, for a screen reader. */
   .search span {
     position: absolute;
+    /* Its full width would make the page wider than the phone. */
+    width: 1px;
     clip-path: inset(50%);
   }
   .search {

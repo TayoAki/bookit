@@ -1,0 +1,152 @@
+/* The card "Route preview" of the delivery run (RouteMap.jsx). Its colors, and the one of each
+   crew, stand with the others in the first part of style.css. */
+.routeMap {
+  /* Also for what is only there for screen readers. */
+  position: relative;
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  min-width: 0;
+  padding: 16px;
+}
+.routeMap .routeHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+.routeMap h2 {
+  font-size: 21px;
+}
+.routeMap .routePill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--crew-tint);
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 650;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.routeMap .routePill svg {
+  flex: none;
+}
+.routeMap .routeDrawing {
+  /* The drawing is made for the width it finds here, so it must not hold the card open. */
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--map-ground);
+}
+.routeMap .routeDrawing > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.routeMap ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.routeMap .routeText {
+  display: grid;
+  gap: 6px;
+}
+.routeMap .routeText p {
+  font-size: 14px;
+}
+.routeMap .routeLinks,
+.routeMap .routeLinks ul {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 16px;
+}
+.routeMap .routeLinks a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.routeMap .grid {
+  stroke: var(--card);
+  stroke-width: 1.5;
+}
+.routeMap .spot {
+  fill: var(--map-green);
+}
+.routeMap .middle {
+  fill: var(--map-text);
+}
+.routeMap .way {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.routeMap .casing {
+  stroke: var(--card);
+  stroke-width: 9;
+}
+.routeMap .ink {
+  stroke: var(--crew);
+  stroke-width: 5;
+}
+.routeMap .mark {
+  fill: var(--crew);
+  stroke: var(--card);
+  stroke-width: 1.5;
+}
+.routeMap .open {
+  fill: var(--card);
+  stroke: var(--muted);
+  stroke-width: 2.5;
+}
+.routeMap .number {
+  fill: var(--card);
+  font-size: 11.5px;
+  font-weight: 700;
+  text-anchor: middle;
+}
+.routeMap .home {
+  fill: var(--card);
+  stroke: var(--ink);
+  stroke-width: 2.5;
+}
+.routeMap .homeIcon {
+  color: var(--ink);
+}
+.routeMap .name {
+  fill: var(--map-text);
+  stroke: var(--map-ground);
+  stroke-width: 3;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+.routeMap .scale {
+  fill: none;
+  stroke: var(--map-text);
+  stroke-width: 1.5;
+}
+@media print {
+  .routeMap {
+    break-inside: avoid;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .routeMap .routeLinks {
+    display: none;
+  }
+}

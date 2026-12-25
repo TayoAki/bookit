@@ -143,7 +143,7 @@ see = lambda name: went.get(name) or {}
 why = lambda name: failed.get(name) or went.get(name) or p.stderr[-400:]
 
 v = see("printed")
-check("the printed run has the phone numbers, the screen has its Call button instead", v == {"screen": False, "paper": True}, why("printed"))
+check("the printed run has the phone numbers and nothing to press, the screen has its Call button instead", v == {"screen": False, "paper": True, "rest": 0}, why("printed"))
 v = see("again")
 check("staff read on a guest's order where its email used the code before, and take it off there", v == {"note": f"SPRING15 was also used with this email on order #{orders['kept']}. It works once per customer.", "code": "", "off": [900, 0], "left": 0,
                                                                                                                     "next": "The code SPRING15 is taken off once you press Reserve order at the bottom. That confirms the order too."}, why("again"))
@@ -318,7 +318,7 @@ check("a viewer is not offered what the server would refuse",
       all(v.get("owner", {}).values()) and v and not any(v["viewer"].values()), why("viewer"))
 v = see("keyboard")
 check("after Add the keyboard goes on from the count", v.get("added", "") in ("BUTTON Add Tripod", "BUTTON Remove Tripod"), why("keyboard"))
-check("after booking it is on what became of the request", v.get("sent", "").startswith("H1 Request #"), why("keyboard"))
+check("after booking it is on what became of the request", v.get("sent", "").upper().startswith("H1 REQUEST #"), why("keyboard"))
 v = see("kept")
 form = ["12", "Gwen Hale", "gwen-kay-" + prefix + "@example.com", "+1 727 555 0140", "5 Bay St", "Ring twice"]
 check("the cart opens at its top", v.get("top") == [0, "BUTTON"], why("kept"))
@@ -350,9 +350,11 @@ check("an amount that was lowered says so until it is changed", v.get("after") =
 v = see("paying")
 check("Back from the card page shows the request and the button to pay it", v.get("request", "").startswith("Request #") and v["back"] == [v["request"], True], why("paying"))
 check("so does leaving that page the way Stripe offers, with what happened", v.get("canceled", [])[:2] == [v.get("request"), True] and "Your payment was not finished." in v["canceled"][2], why("paying"))
-check("once booked, the name is forgotten, and once paid the request is", v.get("name") is False and v["paid"] == 0, why("paying"))
+check("once booked, the name is forgotten", v.get("name") is False, why("paying"))
+check("back from paying, the request says that it is paid and asks for nothing more", v.get("paid") == [v.get("request"), 1, 0], why("paying"))
+check("going on ends it, also in the address", v.get("after") == [False, 0], why("paying"))
 v = see("moved")
-check("a request that was confirmed from somewhere else leaves the tab it was sent from", v == {"still": 1, "told": 1}, why("moved"))
+check("a request that was confirmed from somewhere else says so in the tab it was sent from, and has nothing to pay there", v == {"still": [1, 1, 0], "now": [0, 0]}, why("moved"))
 check("what the cart recommends has room between its buttons", see("advised") == 8, why("advised"))
 v = see("account")
 check("a new account starts with the name and email from the cart", v.get("known") == ["Gwen Hale", "new-kay-" + prefix + "@example.com"], why("account"))
@@ -485,6 +487,14 @@ check("a saved pickup stays one when another such item goes with it", v.get("sec
 v = see("marqueeAlways")
 check("an order in a store that delivers everything starts with the delivery price", v.get("fee") == "25", why("marqueeAlways"))
 check("such a store has to take the tick off its items before it stops delivering, and finds it in their form", v.get("stops") == 400 and v["forms"] == {"Chair": 0, "Marquee": [1, False], "Awning": [1, False]} and v["then"] == 200, why("marqueeAlways"))
+v = see("board")
+check("the dispatch board counts the stops of the day and says what each crew has",
+      v.get("line") == "3 assigned stops · 1 unassigned · 2 crews · Store-local times Change order Split the day" and v["pills"].split("\n") == ["4 deliveries", "1 unassigned"]
+      and v["seen"][0].startswith("G Green van 1 stop 13:00 · #3 Dev Deliver · 1 × Chair") and v["seen"][1] == "Unassigned · 1 stop 16:00 · #4 · Delivery not assigned Assign crew", why("board"))
+check("a stop opens in its place, with the call and the way there", v.get("opened", [])[:3] == [False, True, "tel:8135550123"] and v["opened"][3].startswith("https://www.google.com/maps/search/?api=1&query=4+Elm+St"), why("board"))
+check("a stop that nobody has goes to a crew with two presses", v.get("at") == "BUTTON Blue van" and v["given"] == [1, 2, 4], why("board"))
+check("the keyboard alone puts a run in another order, Cancel takes it back and Save keeps it", v.get("held") and v["turned"] and v["moved"] == [2, 4, 1] and v["back"] == [1, 2, 4] and v["kept"] == [2, 1, 4], why("board"))
+check("all of it fits a small phone, with nothing too small for a finger", v.get("small") == [0, []], why("board"))
 check("nothing failed and no page had an error", not failed and went.get("problems") == [], (failed, went.get("problems"), p.stderr[-300:]))
 
 # The store in Safari's engine, where that is installed. It says so itself where it is not.

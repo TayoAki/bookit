@@ -287,6 +287,26 @@ pats = {o["id"] for o in staff()["orders"] if o["c"] == person}
 check("only the customers of its own orders", {p["id"] for p in seen1["people"]} == {o["c"] for o in seen1["orders"]}, seen1["people"])
 stray = {int(k) for k in seen1["route"] if k != "start"} - ids(seen1)
 check("the route names no other order, except what a stop waits for", not stray, stray)
+# Where the stops are (the drawing of the route): as far as somebody sees the addresses.
+spots = lambda s: {int(k): v["at"] for k, v in staff(s)["route"].items() if k != "start" and v.get("at")}
+going = {o["id"] for o in staff()["orders"] if o["delivery"] and o["status"] in ("Requested", "Reserved", "Out", "Returned")}
+everywhere = spots(a)
+check("the office gets the place of every delivery", {near, far_, only1, only2} <= set(everywhere) <= going and everywhere[near] == everywhere[only2] != everywhere[far_], everywhere)
+check("which is the middle of the postal code, the same for each address in it", all(len(v) == 2 and v == [round(n, 3) for n in v] for v in everywhere.values()), everywhere)
+for name, s in [("a clerk", clerk), ("a viewer", viewer), ("a manager", manager)]:
+    check(f"so does {name}", spots(s) == everywhere, spots(s))
+for name, s, ours, others in [("Van 1", van1, {near, only1}, {far_, only2}), ("Big van", van2, {near, far_, only2}, {only1})]:
+    mine = spots(s)
+    check(f"{name} gets the places of its own stops and no other", ours <= set(mine) <= ids(staff(s)) and not others & set(mine) and
+          all(everywhere[k] == v for k, v in mine.items()), mine)
+numbers = {str(n) for at in [*everywhere.values(), staff()["route"]["start"]] for n in at}
+booked = guest.post(url + path, json=dict(op="request", lines=[dict(next(p for p in shop()["products"] if p["name"] == "Arch"), qty=1)], start=day(68), end=day(69),
+                                          name="Guest", email="guest@example.com", delivery=True, address="7 Elm St 33702", zip="33702"))
+for name, r in [("a guest", guest.get(url + path)), ("whoever just booked a delivery", booked), ("a signed-in customer", visitor.get(url + path)),
+                ("the owner's preview", a.get(url + path + "&preview"))]:
+    check(f"{name} is not told where anybody is", r.ok and "route" not in r.json() and not [n for n in numbers if n in r.text], (r.status_code, [n for n in numbers if n in r.text]))
+r = new().get(url + "/api")
+check("nor is somebody who is not signed in", r.status_code == 401 and not [n for n in numbers if n in r.text], r.text)
 for op, kw in [("status", dict(status="Out")), ("payment", dict(amount=100, method="Cash"))]:
     refused(f"another crew's order cannot be reached: {op}", "Order unavailable", call(van1, op, id=only2, **kw))
 split = book(0, 1, address="2 Bay St 33702", zip="33702")
@@ -343,6 +363,7 @@ check("a crew that is not the store's is refused", r.status_code == 400 and "Cho
 check("the activity log names the crew", sql(f"select count(*) from audit where space='{space}' and action like '%Crew Big van%'") != "0")
 setup(crews=json.dumps([crews[0]]))
 check("a removed crew's sign-in sees no jobs", staff(van2)["orders"] == [] and staff(van2)["people"] == [], ids(staff(van2)))
+check("and no places", spots(van2) == {} and spots(a) != {}, spots(van2))
 check("and its stops go to the crew for new jobs", {near, only2} <= ids(staff()) and member("crew" + v2)["crew"] == v2)
 tie("crew" + v2, role="Crew", crew="")
 check("all jobs again", {near, only2} <= ids(staff(van2)), ids(staff(van2)))

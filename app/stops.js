@@ -313,6 +313,11 @@ function insert(go, seq, v) {
 const busyFor = (go, seq) =>
   seq.reduce((n, v, i) => n + go.drive(seq[i - 1], v) + v.work, 0) +
   (seq.length ? go.drive(seq.at(-1)) : 0);
+// What is done lies behind the crew, whatever the plan was, so it stands before what is left.
+const doneFirst = (seq) => [
+  ...seq.filter((v) => v.done),
+  ...seq.filter((v) => !v.done),
+];
 // One crew's run: its stops in order, each with the latest arrival (`by`), when to leave
 // for it, the drive before it and how late the crew would be; and for the day when to set
 // out, the miles and the minutes of driving and work. `order` is an order chosen by hand.
@@ -327,8 +332,8 @@ export function planRun(d, list, order) {
       : // Without a single known place there is no distance to go by: the stops stay in
         // the order of their times.
         list.some((v) => v.at)
-        ? best(go, list)
-        : list,
+        ? doneFirst(best(go, list))
+        : doneFirst(list),
     { by, start } = go.latest(seq),
     { late } = go.walk(seq),
     base = { at: d.route?.start || null },
@@ -442,11 +447,11 @@ export function splitDay(d, list, crews) {
 // ---- For the run sheet: the same words on a phone, in the split and on paper.
 // "8:30 AM" from minutes of the day; a time before midnight belongs to the day before, or
 // to an earlier one when an item takes days to set up.
-export function clock(m) {
+export function clock(m, write = clockText) {
   const n = ((m % 1440) + 1440) % 1440,
     two = (v) => String(v).padStart(2, 0);
   return (
-    clockText(two(Math.floor(n / 60)) + ":" + two(n % 60)) +
+    write(two(Math.floor(n / 60)) + ":" + two(n % 60)) +
     (m < -1440
       ? " " + Math.ceil(-m / 1440) + " days before"
       : m < 0
@@ -456,9 +461,11 @@ export function clock(m) {
           : "")
   );
 }
+// The office's board writes "08:30", as its lists of times line up that way.
+export const clock24 = (m) => clock(m, String);
 // When to arrive or leave at the latest, a little early rather than to the minute: the
 // drive before it is an estimate.
-export const byAbout = (m) => clock(Math.floor(m / 5) * 5);
+export const byAbout = (m, say = clock) => say(Math.floor(m / 5) * 5);
 // "5 h 40 min" or "25 minutes": estimates, so in steps of five.
 export function aboutTime(m, round = Math.round) {
   const n = round(m / 5) * 5,
@@ -468,15 +475,23 @@ export function aboutTime(m, round = Math.round) {
     : n + " minutes";
 }
 // A crew's day in one line. Miles only when every drive is known.
-export function runLine(d, run) {
-  const { stops, lost, miles, busy, start } = run,
+export function runLine(d, run, say) {
+  const { stops } = run,
     count = (leg) => stops.filter((v) => v.leg === leg).length,
-    done = stops.filter((v) => v.done).length,
-    km = d.workspace?.postal?.unit === "km";
+    done = stops.filter((v) => v.done).length;
   return [
     count("out") && count("out") + " to deliver",
     count("back") && count("back") + " to collect",
     done && done + " done",
+    effort(d, run, say),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+// How far a crew drives, how long that takes with the work and when it sets out.
+export function effort(d, { stops, lost, miles, busy, start }, say) {
+  const km = d.workspace?.postal?.unit === "km";
+  return [
     d.route?.start &&
       !lost &&
       "about " +
@@ -485,7 +500,9 @@ export function runLine(d, run) {
     // Without any place or travel time there is nothing to add the work to.
     (lost < stops.length || d.settings.times?.travel > 0) &&
       "about " + aboutTime(busy) + " with the work",
-    start != null && !done && "leave by " + byAbout(start),
+    start != null &&
+      !stops.some((v) => v.done) &&
+      "leave by " + byAbout(start, say),
   ]
     .filter(Boolean)
     .join(" · ");
