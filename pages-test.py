@@ -340,6 +340,7 @@ check("a store that is paused or asks for a sign-in says so on top", went.get("s
 v = see("shelfFound")
 check("the search finds by name first, then by facts and description, and says how many", v.get("found") == [["Tent, 10 x 10 ft", "Tent, 20 x 20 ft", "Marble run"], "3 items for “tents”"] and v["facts"] == ["Chair"], why("shelfFound"))
 check("or that there is nothing, and it is easy to clear", v.get("none") == [[], "Nothing for “zebra”. Try another word."] and v["cleared"] == [21, "", "INPUT Search"] and v["left"] == 21, why("shelfFound"))
+check("the keyboard gets from the search to the categories", v.get("next") == ["BUTTON Seats", True], why("shelfFound"))
 v = see("itemPage")
 check("an item has a page of its own, which fills a phone, with all of its description and the button to add it in reach",
       v.get("box") == {"x": 0, "y": 0, "width": 390, "height": 664} and "$1,250 / day" in " ".join(v["text"].split()) and "Needs flat ground" in v["text"] and v["text"].count("Four sides") == 9

@@ -140,11 +140,12 @@ export default function Shelf({ sections }) {
       window.removeEventListener("touchmove", rested);
     };
   }, [headed, sections.length, !!asked]);
-  // Its button stays in view, also when the strip comes back after a search.
+  // Its button stays in view, also when the strip comes back after a search, unless the
+  // keyboard is on another one.
   const reveal = useRef();
   reveal.current = (behavior) => {
     const row = strip.current?.querySelector(".groupRow"),
-      on = row?.children[now];
+      on = row?.querySelector(":focus-visible") || row?.children[now];
     on?.offsetWidth &&
       row.scrollTo({
         left:

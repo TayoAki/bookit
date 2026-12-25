@@ -1885,7 +1885,18 @@ await step("shelfFound", async () => {
   await field.fill("darts");
   await names();
   await field.press("Escape");
-  return { found, facts, none, cleared, left: (await names()).length };
+  const left = (await names()).length;
+  // The field covers the categories, and the Tab key still comes to them from it.
+  await field.press("Tab");
+  await rested(shop);
+  const next = [
+    await focused(shop),
+    await shop.evaluate(() => {
+      const { left, right } = document.activeElement.getBoundingClientRect();
+      return left > 0 && right <= innerWidth;
+    }),
+  ];
+  return { found, facts, none, cleared, left, next };
 });
 // An item on a page of its own: opened from its photo or name, and by its address.
 await step("itemPage", async () => {

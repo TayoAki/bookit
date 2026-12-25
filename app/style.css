@@ -4357,7 +4357,12 @@ article > .files {
     border-color: var(--edge);
     cursor: text;
   }
-  .find:focus-within ~ .groupRow,
+  /* Out of sight, and still what the Tab key comes to next. */
+  .find:focus-within ~ .groupRow {
+    flex: 0 0 0;
+    margin-left: -4px;
+    opacity: 0;
+  }
   .typed .groupRow {
     display: none;
   }
