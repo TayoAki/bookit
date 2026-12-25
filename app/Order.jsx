@@ -520,7 +520,12 @@ function Paid({ o, money, may, open, show }) {
 function Deposit(props) {
   const { d, money, exact, o, may, open, busy, send, show, stripe } = props,
     how = deposit(d, o);
-  if (!o.deposit && !o.kept) return null;
+  // Once it is over nobody takes one any more: then there is only one that is held or was kept.
+  if (
+    !o.kept &&
+    !(o.held || (o.deposit && !["Returned", "Archived"].includes(o.status)))
+  )
+    return null;
   // The store kept it, or a part of it, and the rest is let go.
   const over = o.kept && !o.held,
     manual =
