@@ -572,8 +572,7 @@ export function OrderDelivery({ x, edit, d, person }) {
   useEffect(() => {
     const first = !onlyDelivered(had.current, d.products).length;
     had.current = x.lines;
-    if (only.length && first && !x.delivery && x.brought === undefined)
-      deliver(true, { brought: true });
+    if (only.length && first && !x.delivery) deliver(true, { brought: true });
     else if (!only.length && x.brought !== undefined)
       if (x.brought && x.delivery) deliver(false, { brought: undefined });
       else edit({ ...x, brought: undefined });
