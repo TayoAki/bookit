@@ -83,6 +83,8 @@ import PhoneAndTexts from "./AgreeTexts";
 import Connections from "./Connections";
 import Visitors from "./Visitors";
 import Todo from "./Todo";
+import Unmoved from "./Unmoved";
+import { mostByHand, stillOwed } from "./refunds";
 import { askedBy, requests, todo } from "./waits";
 import Fold from "./Fold";
 import { here, keepStep, onStep, storeSlug } from "./here";
@@ -4521,6 +4523,13 @@ export default function App({ shop: own }) {
           <p>
             {who(x).name} has paid {money(x.paid)}. What happens to it?
           </p>
+          {stillOwed(x) > 0 && (
+            <p>
+              A refund to the card failed, and {who(x).name} still waits for{" "}
+              {money(stillOwed(x))} of it. Whatever you choose here also settles
+              that.
+            </p>
+          )}
           {rain > 0 && (
             <label className="check">
               <input
@@ -4752,6 +4761,17 @@ export default function App({ shop: own }) {
           <p className="screenOnly">{placeNote(x)}</p>
         )}
         <OrderCrews {...{ d, busy, send }} id={x.id} />
+        <Unmoved
+          {...{ money, may, busy }}
+          o={x}
+          person={who(x)}
+          again={owner && atStripe("Refund it again")}
+          send={(b) =>
+            send(b, "Nothing is left to give back", true).then(
+              (v) => v && edit(v.orders.find((o) => o.id === x.id)),
+            )
+          }
+        />
         {price(
           x,
           x.status === "Canceled" ? (
@@ -4788,6 +4808,7 @@ export default function App({ shop: own }) {
                 p.note,
                 p.deposit && p.amount > 0 && "Deposit kept",
                 p.reason,
+                p.card > 0 && "For a card refund that failed",
                 p.waived != null && "Not owed again",
                 p.pending && "Stripe has not finished it yet",
               ]
@@ -4943,7 +4964,7 @@ export default function App({ shop: own }) {
                   ))}
               </>
             )}
-            {x.paid > byCard && (
+            {mostByHand(x) > 0 && (
               <button onClick={() => show("Refund", x)}>Refund</button>
             )}
             {byCard > 0 && owner && atStripe("Refund to the card")}

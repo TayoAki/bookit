@@ -13,6 +13,7 @@ import {
 } from "./lib";
 import { isOver, StillOwed } from "./OrderLife";
 import { cash } from "./areas";
+import { failedRefunds } from "./refunds";
 import { post } from "./same";
 import { storeSlug } from "./here";
 import { useWords } from "./useWords";
@@ -557,6 +558,9 @@ export function Cards({ d, o, total }) {
   );
   if (d.workspace.kind !== "Owner") return null;
   const canceled = o?.status === "Canceled",
+    waits = Object.fromEntries(
+      o ? failedRefunds(o).map((v) => [v.pi, v.left]) : [],
+    ),
     // The pieces that did not come back are paid for, so nothing is left to keep a deposit for.
     settled = o && missingCharge(o) > 0 && !missingDue(o),
     remind = o && !canceled && total(o) - o.paid >= 50 && (
@@ -690,7 +694,8 @@ export function Cards({ d, o, total }) {
               opens("Refund up to " + cash(d.settings, p.remaining), {
                 op: "refund",
                 max: p.remaining,
-                start: p.remaining,
+                // The one that failed is what most likely goes back now.
+                start: Math.min(p.remaining, waits[p.pi] || Infinity),
                 pi: p.pi,
                 deposit: p.deposit,
               }),

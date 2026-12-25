@@ -22,6 +22,7 @@ def check(name, ok, detail=""):
 
 # The store's own day, which is what can be handed over.
 today = datetime.datetime.now(ZoneInfo("America/New_York")).date()
+short_day = lambda d: f"{d:%b %-d, %Y}"
 
 
 publish(run("preflight"))
@@ -63,6 +64,13 @@ for change in (dict(status="Out"), dict(status="Returned", missing=[{"id": stool
 subprocess.run(["psql", "-XAtqc", f"update orders set f_start='{today - datetime.timedelta(days=3)}',f_end='{today - datetime.timedelta(days=2)}' where space='{space}' and id={orders['missed']}"], check=True)
 subprocess.run(["psql", "-XAtqc", "update orders set f_deposit=5000,f_paid=1000,record=(record-'__payments')||'{\"deposit\":5000,\"held\":true,\"authorization\":\"pi_pages\",\"cardPaid\":1000,"
                 f"\"payments\":[{{\"pi\":\"pi_paid\",\"date\":\"{today}\",\"amount\":1000,\"method\":\"Stripe\",\"remaining\":1000}}]}}' where space='{space}' and id={orders['held']}"], check=True)
+# Paid by card and refunded, and three weeks ago Stripe said that a part of that did not work.
+orders["failed"] = booked(ann, 60, qty=10)
+long_ago = today - datetime.timedelta(days=21)
+subprocess.run(["psql", "-XAtqc", "update orders set f_paid=5000,record=(record-'__payments')||'{\"cardPaid\":5000,"
+                f"\"payments\":[{{\"pi\":\"pi_failed\",\"date\":\"{long_ago}\",\"amount\":5000,\"method\":\"Stripe\",\"remaining\":5000}},"
+                f"{{\"pi\":\"pi_failed\",\"date\":\"{long_ago}\",\"amount\":-5000,\"method\":\"Stripe\",\"remaining\":0,\"refund\":\"re_failed\",\"reversed\":true}},"
+                f"{{\"pi\":\"pi_failed\",\"date\":\"{long_ago}\",\"amount\":5000,\"method\":\"Stripe\",\"remaining\":0,\"note\":\"Refund failed\"}}]}}' where space='{space}' and id={orders['failed']}"], check=True)
 # One order with more on it than a page holds, for the printer.
 pieces = [write(a, "product", name=f"Piece {n:02}", rate=100, stock=1, visible=False)["products"][-1]["id"] for n in range(1, 46)]
 bo = write(a, "customer", name="Bo", email="bo-" + prefix + "@example.com", phone="555 0177", address="9 Pine St, Tampa")["people"][-1]["id"]
@@ -152,6 +160,16 @@ check("one with money on it says how much and goes first, on the bell too", v.ge
 check("reserved from there, its row goes and the numbers go down", v.get("reserved") == [[far + " · paid $5"], "Reserved", ["Orders\n1", "Booking requests, 1 waiting"]], why("bookingRequests"))
 check("where a payment reserves a request by itself, one that is not paid is no work for the store: the bell names it below and does not count it",
       v.get("waits", [0])[:2] == [[], ["Orders", "Booking requests"]] and all(t in v["waits"][2] for t in ("No requests are waiting for you.", "Waiting for the customer", "Relay reserves these once they are paid", f"#{ids['itself']} · Ida Itself")), why("bookingRequests"))
+v = see("refundFailed")
+day_ = f"{long_ago:%b %-d}" + ("" if long_ago.year == today.year else f", {long_ago.year}")
+failed_row = f"Refund of $50 to Ann failed on {day_} · order #{orders['failed']}"
+check("a refund that failed stands on top of Needs attention, with whose money it is, how much and since when", v.get("listed") == [failed_row, [failed_row]] and max(v["narrow"]) <= 0, why("refundFailed"))
+check("its order says by the payments what happened and what to do, and a press leads to where it goes back to the card", all(t in v.get("told", "") for t in (
+    "Ann still waits for $50.", f"The refund of $50 to the card failed on {short_day(long_ago)}.", "Refund it to the card again.", "record that with “Refund”")) and v["at"] == ["Stripe payments", True] and v["again"] == "50.00", why("refundFailed"))
+check("given back in cash, the form starts with that amount and takes no more", v.get("asks") == ["A refund to the card failed, and Ann still waits for $50.", "50.00", 0] and v["most"] is True, why("refundFailed"))
+check("what is left of it is on Overview and on the order", v.get("part") == [f"$30 left to give back to Ann, a refund failed on {day_} · order #{orders['failed']}"] and "Ann still waits for $30." in v["since"] and "$20 of it went back since." in v["since"], why("refundFailed"))
+check("whoever only looks reads it and has no button", "Ann still waits for $30." in (v.get("looks") or [""])[0] and "The owner can refund it to the card again." in v["looks"][0] and "record that" not in v["looks"][0] and v["looks"][1] == 0, v.get("looks"))
+check("that nothing is to be given back any more asks first, and then the row is gone and no payment changed", "No money moves, and nobody gets an email." in (v.get("said") or "") and (v["kept"], v["same"], v["gone"]) == (1, True, []), why("refundFailed"))
 v = see("later")
 check("a charge says what the total becomes, and can be taken back on the order", "The total goes from $20 to $35. $35 is then left" in v.get("sum", "") and v["line"] == 1, why("later"))
 check("another end offers the new price and the old one", v.get("end") and "$55 for the new time" in v["prices"][0] and "$35, as it is now" in v["prices"][1], why("later"))
@@ -162,7 +180,7 @@ v = see("later")
 check("more cash than they owe: what to give back, and only what they owe is recorded",
       "$45 more than they owe. Give $45 back, and record $55" in v.get("change", "") and v["paid"] == 5500 and v["method"] == "Check", why("later"))
 v = see("paymentDayChosen")
-short_ = lambda d: f"{datetime.date.fromisoformat(d):%b %-d, %Y}"
+short_ = lambda d: short_day(datetime.date.fromisoformat(d))
 month = lambda d: f"{datetime.date.fromisoformat(d):%B %Y}"
 early, older = v.get("days") or (str(today), str(today))
 check("the day of a payment starts as the store's today, wherever the computer is, and left alone it is not sent",
