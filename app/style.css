@@ -2058,6 +2058,18 @@ dialog article > .result {
   min-height: 48px;
   font-weight: 500;
 }
+/* "More" and what stands for a word are for phones, where there is no room for all of it. */
+.more,
+.phoneOnly,
+.facts .sumUp {
+  display: none;
+}
+.whenSays:not(:has(p)) {
+  display: none;
+}
+.cut p {
+  white-space: pre-wrap;
+}
 .facts {
   display: flex;
   flex-wrap: wrap;
@@ -2108,10 +2120,118 @@ dialog article > .result {
 }
 .catalog {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
-  gap: 22px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 28px;
 }
-.catalog article {
+/* The headings, in one line that stays at the top while the list is on the screen. */
+.groups {
+  position: sticky;
+  top: 72px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  margin-bottom: -12px;
+  background: var(--page);
+  border-bottom: 1px solid var(--line);
+}
+.groupRow {
+  display: flex;
+  flex: 1;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.groupRow button {
+  display: block;
+  flex: none;
+  max-width: min(70vw, 340px);
+  padding-inline: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  background: none;
+  border: 0;
+}
+.groupRow button:hover {
+  color: var(--ink);
+}
+.groupRow [aria-current] {
+  color: var(--ink);
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+.groupRow button:focus-visible,
+.find :focus-visible {
+  outline-offset: -3px;
+}
+.find {
+  position: relative;
+  flex: 0 1 230px;
+}
+.find > svg {
+  position: absolute;
+  top: calc(50% - 10px);
+  left: 12px;
+  width: 20px;
+  height: 20px;
+  pointer-events: none;
+}
+.find input {
+  width: 100%;
+  min-height: 44px;
+  padding-inline: 40px;
+}
+.find input::-webkit-search-cancel-button {
+  display: none;
+}
+.find button {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+/* The page keeps its place while fewer and fewer items are left. */
+.catalog.searching {
+  align-content: start;
+  min-height: 100dvh;
+}
+.catalog > section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.catalog h2 {
+  font-size: 22px;
+  outline: 0;
+}
+.catalog h2,
+.catalog {
+  scroll-margin-top: 148px;
+}
+.howMany {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.shelf {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: 20px;
+}
+.shelf + .allOf {
+  justify-self: center;
+  min-height: 48px;
+  padding-inline: 28px;
+}
+.shelf article {
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -2119,43 +2239,82 @@ dialog article > .result {
     box-shadow 0.16s,
     border-color 0.16s;
 }
-.catalog article:hover {
+.shelf article:hover {
   border-color: #c3ccda;
   box-shadow: var(--lift);
 }
-.catalog article > .gear,
+/* What the keyboard reaches is not left under the headings, nor under the bar with the cart. */
+.shelf :is(button, input, select) {
+  scroll-margin-block: 150px 90px;
+}
+.shot {
+  cursor: pointer;
+}
+.shot > .gear,
 form > .gear {
   width: 100%;
   height: auto;
   aspect-ratio: 4/3;
   border-radius: 0;
 }
-.catalog article > svg.gear {
+.shot > svg.gear {
   padding: 26%;
 }
 form > .gear {
   border-radius: var(--r);
-}
-.catalog article > label {
-  padding: 14px 18px 0;
 }
 .offer {
   display: flex;
   flex: 1;
   flex-direction: column;
   gap: 8px;
-  padding: 18px;
+  padding: 16px;
 }
 .offer h3 {
-  font-size: 18px;
+  font-size: 17px;
 }
-.offer p {
+/* The name opens the item. It looks like a name, and all of it can be pressed. */
+.itemName {
+  justify-content: start;
+  width: 100%;
+  min-height: 0 !important;
+  padding: 0;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: 1.3;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  background: none;
+  border: 0;
+}
+.itemName:hover {
+  color: var(--blue);
+  background: none;
+}
+.offer > p {
+  display: -webkit-box;
+  overflow: hidden;
   font-size: 15px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.notes:empty {
+  display: none;
 }
 .offerEnd {
   flex-wrap: wrap;
   margin-top: auto;
   padding-top: 8px;
+}
+.price .dated {
+  display: block;
 }
 .price b {
   font-size: 22px;
@@ -2188,20 +2347,97 @@ form > .gear {
   width: auto;
   padding-inline: 18px;
 }
-.tenant.List .catalog {
-  grid-template-columns: 1fr;
+.offer .step .ask {
+  padding-inline: 10px;
 }
-.tenant.List .catalog article {
-  display: grid;
-  grid-template-columns: clamp(112px, 30%, 300px) minmax(0, 1fr);
+.tenant.List .shelf {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
 }
-.tenant.List .catalog article > label {
-  grid-column: 1/-1;
+.tenant.List .shelf article {
+  flex-direction: row;
 }
-.tenant.List .catalog article > .gear {
+.tenant.List .shot {
+  flex: 0 0 clamp(112px, 26%, 260px);
+}
+.tenant.List .shot > .gear {
   height: 100%;
   aspect-ratio: auto;
-  object-fit: cover;
+}
+/* One item, with everything about it: photos beside the text, and the way to add it always
+   in reach. On a phone it is a page of its own. */
+.itemPage {
+  width: min(94vw, 940px);
+  overscroll-behavior: contain;
+}
+.itemPage:not(:has(.shot)) {
+  width: min(94vw, 600px);
+}
+.itemBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+  outline: 0;
+}
+.itemBody:has(.shot) {
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+}
+.itemPage .shot > .gallery {
+  overflow: hidden;
+  border-radius: var(--card-r);
+}
+.itemPage .shot > .gear {
+  border-radius: var(--card-r);
+}
+.itemText {
+  display: grid;
+  gap: 14px;
+}
+.itemText .price small:not(.dated) {
+  display: inline;
+}
+.itemText .price b {
+  font-size: 26px;
+}
+.itemText .notes {
+  align-items: baseline;
+}
+.brief {
+  font-weight: 600;
+}
+.asTyped {
+  white-space: pre-wrap;
+}
+.share {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  overflow-wrap: anywhere;
+}
+.itemBar {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: end;
+  gap: 10px;
+  margin: 0 -24px -24px;
+  padding: 14px 24px;
+  background: var(--card);
+  border-top: 1px solid var(--line);
+}
+.itemBar :is(.primary, .ask) {
+  width: auto;
+  min-width: 180px;
+  min-height: 48px;
+}
+.itemBar .step:has(input) button {
+  width: 48px;
+  min-height: 48px;
 }
 .storeInfo {
   display: grid;
@@ -2221,6 +2457,11 @@ form > .gear {
   width: fit-content;
   padding: 6px 0;
   font-weight: 600;
+}
+/* In a sentence: easy to hit, and the lines keep their distance. */
+.storeInfo p a:not(.button) {
+  display: inline;
+  padding: 12px 0;
 }
 .shop > footer {
   padding: 20px 0 32px;
@@ -3007,13 +3248,15 @@ progress {
   font-size: 14px;
   border-radius: 22px;
 }
-.tenant.List .catalog article > .gallery .strip {
+.tenant.List .shot > .gallery {
   height: 100%;
-  aspect-ratio: auto;
 }
-/* Beside the text of the list layout there is no room for arrows; it can be swiped, and the
-   large view has them. */
-.tenant.List .catalog article > .gallery .turn {
+.tenant.List .shot .strip {
+  min-height: 100%;
+}
+/* Beside the text of the list layout there is no room for arrows. The page of the item has
+   them. */
+.tenant.List .shelf .turn {
   display: none;
 }
 .look {
@@ -3822,23 +4065,453 @@ article > .files {
   }
   .shop > header {
     position: static;
-    min-height: 64px;
+    gap: 4px;
+    min-height: 56px;
+    padding: 4px 6px 4px var(--side);
+  }
+  .shop > header img {
+    height: 36px;
+    max-width: 96px;
+    margin-right: 4px;
+  }
+  .storeName {
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: 18px;
+    overflow-wrap: break-word;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .phoneOnly {
+    display: inline-block;
+  }
+  /* Icons, with their names for a screen reader. */
+  .shop > header :is(button, a.button) {
+    position: relative;
+    flex: none;
+    width: 46px;
+    min-height: 46px;
+    padding: 0;
+    color: inherit;
+    background: none;
+    border-color: transparent;
+  }
+  .shop > header :is(.word, .number) {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .shop > header button svg,
+  .shop > header a svg {
+    width: 23px;
+    height: 23px;
+  }
+  .cart em {
+    position: absolute;
+    top: 3px;
+    right: 2px;
+    min-width: 19px;
+    padding: 0 5px;
+    font-size: 12px;
+    font-style: normal;
+    font-weight: 700;
+    line-height: 19px;
+    color: #fff;
+    text-align: center;
+    background: var(--blue);
+    border-radius: 10px;
+  }
+  .shop > .siteHero {
+    padding-block: 12px 13px;
+  }
+  .siteHero h1 {
+    max-width: 24ch;
+    font-size: 26px;
+    line-height: 1.12;
+    letter-spacing: -0.025em;
+    text-wrap: balance;
+  }
+  .siteHero p {
+    margin-top: 0;
+    font-size: 15px;
+    line-height: 1.4;
+  }
+  .siteHero .cut {
+    margin-top: 4px;
+  }
+  .cut .lines {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  /* A line of text that is easy to hit. */
+  .more {
+    display: flex;
+    flex: none;
+    padding: 0;
+    font-size: 14px;
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    background: none;
+    border: 0;
+  }
+  .more:hover {
+    background: none;
+  }
+  /* Beside the last line, where the text broke off. */
+  .cut {
+    display: flex;
+    align-items: end;
+    gap: 12px;
+  }
+  .cut p {
+    flex: 1;
+    min-width: 0;
+  }
+  .cut > .more {
+    margin-bottom: -12px;
+  }
+  .siteHero + .when {
+    margin-top: 8px;
   }
   .when {
-    padding: 18px 16px;
+    gap: 6px;
+    padding: 8px 12px;
+    border-radius: 14px;
+    box-shadow: none;
+  }
+  /* The names of the two fields say it on a phone. */
+  .when > h2,
+  .groups ~ section:first-of-type > h2 {
+    position: absolute;
+    clip-path: inset(50%);
   }
   .whenFields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px 10px;
+    gap: 8px 10px;
   }
   .whenFields input {
     padding-inline: 10px;
   }
+  /* The times, and the tick for them, until somebody asks for them. */
+  .whenFields:not(.times) > :nth-child(n + 2) {
+    display: none;
+  }
+  .whenFields label {
+    gap: 4px;
+  }
+  .whenSays:nth-child(n) {
+    display: flex;
+    font-size: 14px;
+    line-height: 1.35;
+  }
+  .when .more {
+    margin-block: -4px;
+  }
+  .factsBox {
+    align-items: center;
+    padding-top: 6px;
+    border-top: 1px solid var(--line);
+  }
   .facts {
     display: grid;
+    flex: 1;
+    gap: 2px;
+    font-size: 14px;
+    line-height: 1.35;
+  }
+  .facts svg {
+    width: 16px;
+  }
+  .facts li {
+    align-items: start;
+  }
+  .facts svg {
+    height: 19px;
+  }
+  .factsBox.open {
+    align-items: end;
+  }
+  .open .facts {
+    gap: 6px;
+  }
+  .factsBox:not(.open) .rest {
+    display: none;
+  }
+  .factsBox:not(.open) .sumUp {
+    display: flex;
+  }
+  .shop > .shopPart {
+    margin-block: 7px;
+    font-size: 14px;
+    line-height: 1.35;
+  }
+  .shop > .catalog {
+    margin-block: 4px 14px;
   }
   .catalog {
-    gap: 16px;
+    gap: 18px;
+  }
+  .groups {
+    top: 0;
+    gap: 4px;
+    min-height: 52px;
+    margin: 0 calc(-1 * var(--side)) -10px;
+    padding-inline: calc(var(--side) - 12px) 0;
+  }
+  .groupRow button {
+    font-size: 15px;
+  }
+  .catalog h2,
+  .catalog {
+    scroll-margin-top: 60px;
+  }
+  .catalog h2 {
+    font-size: 19px;
+  }
+  .catalog > section {
+    gap: 10px;
+  }
+  /* The search is its icon until somebody types. Then it takes the place of the headings. */
+  .find {
+    flex: 0 0 44px;
+  }
+  .find input {
+    padding-inline: 40px 0;
+    background: none;
+    border-color: transparent;
+    cursor: pointer;
+  }
+  .find:not(:last-child) input:not(:focus)::placeholder {
+    color: transparent;
+  }
+  .groups > .find:last-child,
+  .find:focus-within,
+  .typed .find {
+    flex: 1;
+    margin-right: var(--side);
+    margin-left: 12px;
+  }
+  .groups > .find:last-child input,
+  .find:focus-within input,
+  .typed .find input {
+    padding-inline: 40px;
+    background: #fff;
+    border-color: var(--edge);
+    cursor: text;
+  }
+  .find:focus-within ~ .groupRow,
+  .typed .groupRow {
+    display: none;
+  }
+  /* Two tiles side by side. Their lines share rows, so that prices and buttons stand at one
+     height, whatever else the two have to say. */
+  .shelf,
+  .tenant.List .shelf {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 10px;
+  }
+  .shelf article,
+  .tenant.List .shelf article {
+    --in: 9px;
+    display: grid;
+    grid-row: span 7;
+    grid-template-rows: repeat(6, auto) 1fr;
+    grid-template-rows: subgrid;
+    grid-template-columns: minmax(0, 1fr);
+    margin-bottom: 10px;
+    border-radius: 12px;
+    box-shadow: none;
+  }
+  .shelf :is(.offer, .offerEnd) {
+    display: contents;
+  }
+  .shelf .shot {
+    grid-row: 1;
+  }
+  .shelf h3 {
+    grid-row: 2;
+    margin: 8px var(--in) 0;
+    font-size: 15px;
+  }
+  .shelf .price {
+    grid-row: 3;
+    margin: 3px var(--in) 0;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+  .shelf .price b {
+    font-size: 18px;
+  }
+  .shelf .price small:not(.dated) {
+    display: inline;
+  }
+  .shelf .price small {
+    font-size: 13px;
+  }
+  .shelf .offer > p {
+    grid-row: 4;
+    margin: 4px var(--in) 0;
+    font-size: 14px;
+    line-height: 1.35;
+    -webkit-line-clamp: 2;
+  }
+  .shelf .notes {
+    grid-row: 5;
+    align-content: start;
+    gap: 0 8px;
+    margin: 4px var(--in) 0;
+  }
+  .shelf .stock {
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.35;
+  }
+  .shelf .gone {
+    font-weight: 600;
+  }
+  .shelf .stock:not(.gone) {
+    color: var(--muted);
+  }
+  .shelf .stock::before,
+  .shelf .plenty {
+    display: none;
+  }
+  .shelf .variation {
+    grid-row: 6;
+    margin: 8px var(--in) 0;
+  }
+  .shelf .variation select {
+    width: 100%;
+    padding-inline: 10px;
+  }
+  .shelf .step {
+    display: grid;
+    grid-row: 7;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    align-self: end;
+    gap: 6px;
+    margin: 10px var(--in) var(--in);
+  }
+  .shelf .step input {
+    width: 100%;
+    min-height: 44px;
+  }
+  .shelf .step :is(.primary, .ask) {
+    grid-column: 1/-1;
+    width: 100%;
+    padding-inline: 6px;
+    white-space: normal;
+  }
+  .shelf .step > :is(span, small) {
+    grid-column: 1/-1;
+    grid-row: 2;
+    text-align: center;
+  }
+  /* One photo, a tap away from the others. */
+  .shelf .strip {
+    overflow: hidden;
+  }
+  .shelf .strip > :is(.turn, .which, div + div) {
+    display: none;
+  }
+  /* The last one of an odd number has the whole row, and so has each one of a list: the photo
+     beside the text. */
+  .shelf article:last-child:nth-child(odd),
+  .tenant.List .shelf article {
+    grid-row: auto;
+    grid-column: 1/-1;
+    grid-template-rows: repeat(6, auto) 1fr;
+  }
+  .shelf article:last-child:nth-child(odd):has(.shot) {
+    grid-template-columns: calc(50% - 5px) minmax(0, 1fr);
+  }
+  .tenant.List .shelf article:has(.shot) {
+    grid-template-columns: 124px minmax(0, 1fr);
+  }
+  .shelf article:last-child:nth-child(odd) > .shot ~ .offer > *,
+  .shelf article:last-child:nth-child(odd) > .shot ~ .offer .offerEnd > *,
+  .tenant.List .shot ~ .offer > *,
+  .tenant.List .shot ~ .offer .offerEnd > * {
+    grid-column: 2;
+  }
+  .shelf article:last-child:nth-child(odd) .shot,
+  .tenant.List .shelf .shot {
+    grid-row: 1/-1;
+    min-height: 100%;
+  }
+  .shelf article:last-child:nth-child(odd) :is(.gallery, .strip, .shot > .gear),
+  .tenant.List .shelf :is(.gallery, .strip, .shot > .gear) {
+    height: 100%;
+    aspect-ratio: auto;
+  }
+  .shelf + .allOf {
+    justify-self: stretch;
+  }
+  .storeInfo {
+    gap: 22px;
+    padding-block: 24px;
+  }
+  dialog.itemPage:nth-child(n) {
+    width: 100vw;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    border-radius: 0;
+  }
+  .itemPage > div {
+    grid-template-rows: auto 1fr auto;
+    min-height: 100%;
+    gap: 0;
+    padding: 0 var(--side) 0;
+  }
+  dialog.itemPage > div > .row.between:first-child {
+    margin-inline: calc(-1 * var(--side));
+    padding: 6px 6px 6px var(--side);
+    border-radius: 0;
+  }
+  dialog.itemPage > div > .row.between:first-child h2 {
+    font-size: 17px;
+    line-height: 1.25;
+  }
+  .itemBody:nth-child(n) {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 14px;
+    padding-bottom: 20px;
+  }
+  .itemPage .shot {
+    margin-inline: calc(-1 * var(--side));
+  }
+  .itemText:first-child {
+    padding-top: 14px;
+  }
+  .itemPage .shot > :is(.gallery, .gear) {
+    border-radius: 0;
+  }
+  .itemBar {
+    margin: 0 calc(-1 * var(--side));
+    padding: 10px var(--side) calc(10px + env(safe-area-inset-bottom));
+  }
+  .itemBar > *,
+  .itemBar :is(.primary, .ask) {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .itemBar .step input {
+    width: 48px;
+  }
+  .itemBar .step {
+    justify-content: center;
+  }
+  .itemBar .step > .primary,
+  .itemBar .step > .ask {
+    width: 100%;
+  }
+  .itemBar .step:has(input) {
+    flex: 0 1 auto;
   }
   .payRow > button {
     flex: 1 1 100%;
@@ -3866,6 +4539,11 @@ article > .files {
   .cartBar > button {
     flex: none;
   }
+  /* Not over the keyboard, where the field and its results need the room. */
+  .shop:has(input:is([type="text"], [type="search"], [type="email"]):focus)
+    .cartBar {
+    display: none;
+  }
 }
 @media (max-width: 400px) {
   /* A long button, or one with a long word of the store's own, goes on to a second line. */
@@ -3880,9 +4558,66 @@ article > .files {
   .newsDay {
     grid-template-columns: 1fr;
   }
+  .whenFields input {
+    padding-inline: 6px;
+  }
   /* A time needs more than half of the smallest phones. */
   .two:has(input[type="time"]) {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* Half of the smallest phones, or of one that shows everything twice as large, is no width for
+   a tile: each has a row. */
+@media (max-width: 341px) {
+  .shelf article:nth-child(n) {
+    grid-row: auto;
+    grid-column: 1/-1;
+    grid-template-rows: repeat(6, auto) 1fr;
+  }
+  .shelf article:nth-child(n):has(.shot) {
+    grid-template-columns: 112px minmax(0, 1fr);
+  }
+  .shelf .shot ~ .offer > *,
+  .shelf .shot ~ .offer .offerEnd > * {
+    grid-column: 2;
+  }
+  .shelf article .shot {
+    grid-row: 1/-1;
+  }
+  .shelf article .shot :is(.gallery, .strip, .gear) {
+    height: 100%;
+    aspect-ratio: auto;
+  }
+}
+/* A phone that shows everything twice as large: one thing under the other. */
+@media (max-width: 260px) {
+  .shop > header {
+    flex-wrap: wrap;
+  }
+  .shop > header .storeName {
+    flex: 1 0 60%;
+  }
+  .whenFields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cut,
+  .whenSays,
+  .factsBox,
+  .cartBar {
+    flex-wrap: wrap;
+  }
+  .cut p {
+    flex: 1 0 100%;
+  }
+  .shelf article:nth-child(n):has(.shot) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .shelf article:nth-child(n) .shot {
+    grid-row: 1;
+  }
+  .shelf .shot ~ .offer > :nth-child(n),
+  .shelf .shot ~ .offer .offerEnd > :nth-child(n) {
+    grid-column: 1;
   }
 }
 /* The narrowest phones: page titles stay on one line, and so do the names in the bottom bar. */

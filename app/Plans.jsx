@@ -620,31 +620,6 @@ export function Variants({ x, patch, products, open }) {
     </details>
   );
 }
-export function Family({ items, render }) {
-  const [id, set] = useState(null),
-    p = items.find((v) => v.id === id) || items[0];
-  return (
-    <article>
-      {p.family && (
-        <label>
-          {p.familyName}
-          <select
-            aria-label={p.familyName + " variation"}
-            value={p.id}
-            onChange={(e) => set(+e.target.value)}
-          >
-            {items.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.option}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {render(p)}
-    </article>
-  );
-}
 export function Templates({ d, money }) {
   const sign = useSign();
   const load = () => d.templates || [],

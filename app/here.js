@@ -7,6 +7,10 @@ export const here = { slug: "" };
 // for a state that lacks it. It leaves an empty one alone: null, or 0 to tell a step apart.
 export const pushStep = (mark = null, url = location.href) =>
   History.prototype.pushState.call(history, mark, "", url);
+// Another address for the page as it is. Next.js would write its own state a moment later, and
+// by then over the step of a dialog that opened meanwhile.
+export const renameStep = (url) =>
+  History.prototype.replaceState.call(history, history.state, "", url);
 // Whether a reload came back to the step of an open dialog (Modal.jsx). Asked here, before
 // Next.js puts its own state over it, and keepStep() puts the mark back.
 export const onStep = typeof window !== "undefined" && history.state === "";

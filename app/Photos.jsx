@@ -92,9 +92,10 @@ const step = (strip) => {
 };
 // Pictures side by side, one in view: swiped, or turned with the arrows. `list` is
 // [{src, alt}], `at` the one in view. With `alone` it is all its dialog is about, and the
-// arrow keys turn it wherever the keyboard is in there.
-function Strip({ name, list, at, turn, eager, lost, alone, children }) {
-  const strip = useRef(),
+// arrow keys turn it wherever the keyboard is in there. `tap` hears a tap on one.
+function Strip(props) {
+  const { name, list, at, turn, eager, lost, alone, tap, children } = props,
+    strip = useRef(),
     // The one an arrow is sliding to, passing others.
     aim = useRef(null),
     press = useRef(),
@@ -162,6 +163,7 @@ function Strip({ name, list, at, turn, eager, lost, alone, children }) {
                 alt={v.alt}
                 loading={eager && !i ? "eager" : "lazy"}
                 draggable={false}
+                onClick={tap}
                 onError={() => lost(v)}
               />
             )}
@@ -229,42 +231,50 @@ function Look({ title, list: all, first, close }) {
     </Modal>
   );
 }
-// The photos of an item on the store page.
+// The photos of an item on the store page: small in the list, and `large` on its own page,
+// where each can be opened in full.
 // `opened` hears that somebody wants to see them larger.
-export function Gallery({ p, eager, opened }) {
+export function Gallery({ p, eager, large, opened }) {
   const [turned, turn] = useState(0),
     [open, look] = useState(false),
     [gone, lose] = useState([]),
-    all = pictures(p).filter((v) => !gone.includes(v.small)),
+    size = large ? "src" : "small",
+    all = pictures(p).filter((v) => !gone.includes(v[size])),
     at = Math.min(turned, all.length - 1),
+    several = all.length > 1,
     list = all.map((v, i) => ({
       ...v,
       alt:
         v.alt ||
-        (all.length > 1
-          ? `${p.name}, photo ${i + 1} of ${all.length}`
-          : p.name),
-    }));
+        (several ? `${p.name}, photo ${i + 1} of ${all.length}` : p.name),
+    })),
+    show = () => {
+      opened?.();
+      look(true);
+    };
   if (!list.length) return <Art p={{ ...p, photos: [], photo: "" }} />;
   return (
     <>
       <Strip
         name={p.name}
-        list={list.map((v) => ({ ...v, src: v.small }))}
-        lost={(v) => lose((old) => [...old, v.small])}
-        {...{ at, turn, eager }}
+        list={list.map((v) => ({ ...v, src: v[size] }))}
+        lost={(v) => lose((old) => [...old, v.src])}
+        tap={large ? show : undefined}
+        {...{ at, turn, eager: eager || large }}
       >
-        {list.length > 1 && (
+        {(several || large) && (
           <button
             type="button"
             className="which"
-            aria-label={`Photo ${at + 1} of ${list.length} of ${p.name}. Show it larger`}
-            onClick={() => {
-              opened?.();
-              look(true);
-            }}
+            aria-label={
+              several
+                ? `Photo ${at + 1} of ${list.length} of ${p.name}. Show it larger`
+                : `Show the photo of ${p.name} larger`
+            }
+            onClick={show}
           >
-            {at + 1} of {list.length}
+            {large && <I.Maximize2 />}
+            {several && at + 1 + " of " + list.length}
           </button>
         )}
       </Strip>

@@ -5,8 +5,9 @@
 // wording-test.mjs fails.
 const parts = {
   store: `
-    app/AgreeTexts.jsx app/Art.jsx app/Coupon.jsx app/Fields.jsx app/KeepCart.jsx
-    app/Modal.jsx app/Portal.jsx app/Questions.jsx app/Quotes.jsx app/Sign.jsx app/Signup.jsx
+    app/AgreeTexts.jsx app/Art.jsx app/Coupon.jsx app/Fields.jsx app/Item.jsx
+    app/KeepCart.jsx app/Modal.jsx app/Portal.jsx app/Questions.jsx app/Quotes.jsx app/Shelf.jsx
+    app/Short.jsx app/Sign.jsx app/Signup.jsx app/shop.js
     app/balance/page.jsx app/cart.js app/here.js app/layout.jsx app/lib.js app/limit.js
     app/phone.js app/policies/Choice.jsx app/policies/page.jsx app/pricing.js
     app/questions.js app/quotes.js app/store/lookup.js app/store/not-found.jsx
@@ -55,7 +56,7 @@ for (const part of names)
     listed.set(file, part);
   }
 // app/page.jsx is the store page and the staff's app in one. The store's part is everything
-// in App up to the end of `if (shop) {…}`, with the helpers both use (price, line, offer,
+// in App up to the end of `if (shop) {…}`, with the helpers both use (price, line, offered,
 // dates, bill, customerFields). The staff's part is what stands above App and below that.
 export const split = "app/page.jsx";
 export const known = (file) => file === split || listed.has(file);

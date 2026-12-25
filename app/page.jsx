@@ -18,7 +18,7 @@ import { useState as state, useEffect, useRef } from "react";
 import * as I from "lucide-react";
 import { Modules, ModuleForm, moduleForm, OrderTools } from "./Modules";
 import { Portal, Access, AccountSettings } from "./Portal";
-import { RuleLibrary, Templates, Plans, Variants, Family } from "./Plans";
+import { RuleLibrary, Templates, Plans, Variants } from "./Plans";
 import {
   codeNote,
   priceForm,
@@ -32,7 +32,7 @@ import { Reports, CsvImport, download } from "./Advanced";
 import { Options } from "./Advanced";
 import { deposit, restriction, tax, untaxedFee } from "./lib";
 import Art from "./Art";
-import { Gallery, ItemPhotos, OrderFiles, PhotosAndFiles } from "./Photos.jsx";
+import { ItemPhotos, OrderFiles, PhotosAndFiles } from "./Photos.jsx";
 import { filesOfCustomer, pictures } from "./photos";
 import { asksTimes, byHour, duration, howLong, spanEnd } from "./lib";
 import { terms, period, lineTotal, onlyDelivered } from "./lib";
@@ -87,7 +87,7 @@ import Unmoved from "./Unmoved";
 import { mostByHand, stillOwed } from "./refunds";
 import { askedBy, requests, todo } from "./waits";
 import Fold from "./Fold";
-import { here, keepStep, onStep, storeSlug } from "./here";
+import { here, keepStep, onStep, renameStep, storeSlug } from "./here";
 import { track } from "./track";
 import {
   answerCharge,
@@ -119,6 +119,11 @@ import KeepCart, { useKeptCart } from "./KeepCart";
 import { SignupForm, SignupPopup } from "./Signup";
 import { offersText } from "./emails";
 import { heading, ownHeading, words, worded } from "./words";
+import Shelf from "./Shelf";
+import { Entry, ItemPage, Lazy } from "./Item.jsx";
+import { Cut, DateFields, Facts } from "./Short";
+import { areasText, contacts, datesText, daysText } from "./shop";
+import { deliveryText, phoneIn, sectionsOf } from "./shop";
 import { Currency, Words, useSign } from "./useWords";
 import WordSettings from "./Words.jsx";
 import Standing, { Closed } from "./Standing";
@@ -352,6 +357,8 @@ export default function App({ shop: own }) {
     [receipt, confirm] = state(null),
     [moved, gone] = state(0), // the request that this tab showed until something became of it
     [mails, told] = state(false), // whether an email comes about what they just paid
+    // The variation that is chosen in each entry of the store that has some.
+    [picks, pick] = state({}),
     // The other fields of the checkout, for the next time it opens (tab.js).
     typed = useRef({});
   const edits = useRef(null);
@@ -427,12 +434,13 @@ export default function App({ shop: own }) {
         typed: typed.current,
         receipt,
         open: m,
+        item: m === "Item" ? x.id : undefined,
       });
     };
   // A reload, or Back from the card page, finds all of it again.
   useEffect(() => {
     if (shop && d) remember();
-  }, [shop, d, chosen, receipt, m]);
+  }, [shop, d, chosen, receipt, m, x.id]);
   // The request a tab shows may be paid, accepted or canceled from an email meanwhile. So it
   // asks when it opens and when somebody comes back to it.
   const mine = shop && receipt?.mine;
@@ -480,6 +488,11 @@ export default function App({ shop: own }) {
       modal(n);
       toggle(false);
     };
+  // The page of an item of the store. A link can lead to one of its variations.
+  const openItem = (p) => {
+    if (p.family) pick((old) => ({ ...old, [p.family]: p.id }));
+    show("Item", { id: p.id });
+  };
   const opened = useRef(false), // whether this page showed a store since it was loaded
     lost = useRef(null), // the save that got no answer, and the store it was sent to
     looking = useRef(""), // what to look for on the page that opens next
@@ -584,6 +597,17 @@ export default function App({ shop: own }) {
           show("Your rental", { hint: cartHint(link, words(data.settings)) });
         }
         history.replaceState(null, "", location.pathname + location.search);
+      }
+      // A link to one item. One that is gone or hidden just opens the store. Before a sign-in
+      // the link stays too.
+      const at = pub && new URL(location.href),
+        linked = pub && at.searchParams.get("item");
+      if (linked && (data.settings.accounts !== "Browse" || data.profile)) {
+        const p = data.products.find((p) => p.id === Number(linked));
+        if (p && data.settings.open && !document.querySelector("dialog"))
+          openItem(p);
+        at.searchParams.delete("item");
+        renameStep(at.pathname + at.search + at.hash);
       }
       set(data);
       lock(false);
@@ -799,9 +823,10 @@ export default function App({ shop: own }) {
     route();
     // The dialog that was open opens again, on the step it has in the browser's history.
     if (pub && onStep) {
-      const { open } = fromTab(storeSlug());
+      const { open, item } = fromTab(storeSlug());
       if (open) {
         keepStep();
+        if (item) edit({ id: item });
         modal(open);
       } else history.back();
     }
@@ -1262,7 +1287,8 @@ export default function App({ shop: own }) {
     p.plan
       ? [
           money(lineTotal({ ...p, qty: 1 }, r)),
-          (p.unit ? " / " + p.unit : "") + " for these times",
+          (p.unit ? " / " + p.unit : "") +
+            (shop ? " for your dates" : " for these times"),
         ]
       : [money(p.rate), period(p)];
   const steps = (r, p, change, { qty, max }) => (
@@ -1306,12 +1332,15 @@ export default function App({ shop: own }) {
       </div>
     );
   }
-  // An item on the public store.
-  function offer(r, p, change, eager) {
+  // An item on the public store: what it costs and how many there are on the dates of the
+  // cart, and the control that adds it. Its entry in the list and its own page (Item.jsx) say
+  // the same.
+  function offered(r, p, change) {
     const more = withMore(r, [p.id]),
       at = room({ ...r, delivery: more.delivery }, p),
       { qty, max, free } = at,
-      [cost, per] = priced(r, p),
+      [amount, per] = priced(r, p),
+      sum = duration(r) > 0 ? lineTotal({ ...p, qty: 1 }, r) : p.rate,
       // A day with no deliveries left has no room for what is only delivered.
       shut = p.deliveryOnly ? cartFull(d, more, asking) : full,
       // What cannot be booked can still be asked for, but not on a day the store is closed.
@@ -1320,70 +1349,68 @@ export default function App({ shop: own }) {
         !asking &&
         (!max || !!shut) &&
         !cartFull(d, p.deliveryOnly ? more : r, true);
-    return (
-      <>
-        <Gallery
-          key={p.id}
-          {...{ p, eager }}
-          opened={() => track(d.visits, "item_viewed", p.id)}
-        />
-        <div className="offer">
-          <h3>{p.name}</h3>
-          {p.description && <p>{p.description}</p>}
-          {p.keep && <span className="stock">Yours to keep</span>}
-          {alwaysBrought(p) && <span className="stock">Delivery only</span>}
-          {(!p.service || (shut && !full)) && (
-            <span className={"stock" + (max && !shut ? "" : " gone")}>
-              {max && !shut
-                ? s.hideQty
-                  ? "Available"
-                  : max + " available"
-                : // The rest of the store is there that day, to be picked up.
+    return {
+      cost: {
+        amount,
+        per,
+        // The rate says what a day costs, and not what these days do.
+        dated: !p.plan && sum !== p.rate && money(sum) + " for your dates",
+      },
+      notes: [
+        p.keep && { text: "Yours to keep" },
+        alwaysBrought(p) && { text: "Delivery only" },
+        (!p.service || (shut && !full)) &&
+          (max && !shut
+            ? {
+                text: s.hideQty ? "Available" : max + " available",
+                plenty: s.hideQty || max > 5,
+              }
+            : {
+                gone: true,
+                text:
+                  // The rest of the store is there that day, to be picked up.
                   max && !full
-                  ? "No delivery then"
-                  : "Not available then" +
-                    (free ? " · free from " + clockText(free) : "")}
-            </span>
-          )}
-          <div className="row between offerEnd" onClick={stay}>
-            <span className="price">
-              <b>{cost}</b>
-              <small>{per}</small>
-            </span>
-            {qty ? (
-              steps(r, p, change, at)
+                    ? "No delivery then"
+                    : "Not available then" +
+                      (free ? " · free from " + clockText(free) : ""),
+              }),
+      ].filter(Boolean),
+      seen: () => track(d.visits, "item_viewed", p.id),
+      control: qty ? (
+        steps(r, p, change, at)
+      ) : (
+        <div className="step">
+          <button
+            type="button"
+            className={ask ? "ask" : "primary"}
+            aria-label={ask ? "Ask for a quote for " + p.name : "Add " + p.name}
+            disabled={!ask && ((!max && !asking) || !!shut)}
+            onClick={() => {
+              change({
+                ...add(r, p, 1),
+                ...(ask ? { quote: true } : {}),
+              });
+              if (s.direct && (!m || m === "Item")) show("Your rental");
+            }}
+          >
+            {ask ? (
+              "Ask for a quote"
             ) : (
-              <div className="step">
-                <button
-                  type="button"
-                  className={ask ? "ask" : "primary"}
-                  aria-label={
-                    ask ? "Ask for a quote for " + p.name : "Add " + p.name
-                  }
-                  disabled={!ask && ((!max && !asking) || !!shut)}
-                  onClick={() => {
-                    change({
-                      ...add(r, p, 1),
-                      ...(ask ? { quote: true } : {}),
-                    });
-                    if (s.direct && !m) show("Your rental");
-                  }}
-                >
-                  {ask ? (
-                    "Ask for a quote"
-                  ) : (
-                    <>
-                      <I.Plus /> Add
-                    </>
-                  )}
-                </button>
-              </div>
+              <>
+                <I.Plus /> Add
+              </>
             )}
-          </div>
+          </button>
         </div>
-      </>
-    );
+      ),
+    };
   }
+  // The variations of an item, and the one that is chosen.
+  const variations = (p) =>
+      p.family ? products.filter((v) => v.family === p.family) : [p],
+    chosenOf = (items) =>
+      items.find((v) => v.id === picks[v.family]) || items[0],
+    picksIn = (items) => (id) => pick((v) => ({ ...v, [items[0].family]: id }));
   function dates(r, fn) {
     // On a delivered rental the customer picks when they use it, not a pickup.
     const words = r.delivery
@@ -1759,12 +1786,96 @@ export default function App({ shop: own }) {
       ]
         .filter(Boolean)
         .join(", "),
+      brings = deliveryText(s, money),
+      call = phoneIn(s.siteDesign?.contact),
+      // Relay filled in the first dates the store takes, and nobody changed them yet.
+      first = firstDates(s, storeNow, asksTimes(d)),
+      guessed =
+        !wrong && !full && first.start === cart.start && first.end === cart.end,
+      // Fields for the times that are out of sight on a phone come up when it is about them.
+      ofTimes =
+        !!cart.timed &&
+        !!wrong &&
+        (/\btimes?\b/.test(wrong) || !(duration(cart) > 0)),
       quoteNote = (
         <p role="status">
           Nothing is booked or charged. {s.name} checks your dates and sends you
           a price to accept.
         </p>
       );
+    // The list, with its headings. The first photos are on the first screen.
+    let soon = 4;
+    const entries = (items) => [
+        ...items
+          .reduce((all, p) => {
+            const key = p.family || p.id;
+            return all.set(key, [...(all.get(key) || []), p]);
+          }, new Map())
+          .values(),
+      ],
+      shelves = () =>
+        sectionsOf(products, s).map(({ name, items }) => ({
+          name,
+          list: entries(items).map((items) => {
+            const eager = soon-- > 0;
+            return {
+              name: items.map((p) => p.name).join(" "),
+              words: items
+                .map((p) => [p.name, p.category, p.brief, p.description])
+                .join(" "),
+              el: (
+                <Lazy
+                  key={items[0].family || items[0].id}
+                  draw={() => {
+                    const p = chosenOf(items);
+                    return (
+                      <Entry
+                        {...{ p, items, eager, stay }}
+                        {...offered(cart, p, basket)}
+                        bare={!pictured.length}
+                        pick={picksIn(items)}
+                        open={() => openItem(p)}
+                      />
+                    );
+                  }}
+                />
+              ),
+            };
+          }),
+        })),
+      itemPage = (linked) => {
+        const items = variations(linked),
+          p = chosenOf(items),
+          secures = deposit(
+            s,
+            { ...r, extras: [], lines: [{ ...p, qty: 1 }] },
+            products,
+            d.profile,
+          );
+        return (
+          <ItemPage
+            {...{ p, items, stay, close, slug }}
+            {...offered(cart, p, basket)}
+            pick={picksIn(items)}
+            dates={duration(cart) > 0 && datesText(cart)}
+            extra={
+              secures > 0 &&
+              `Plus a refundable security deposit of ${money(secures)}.`
+            }
+            go={
+              cart.lines.some((l) => l.id === p.id) && (
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() => show("Your rental")}
+                >
+                  {asking ? "Review request" : "Review booking"}
+                </button>
+              )
+            }
+          />
+        );
+      };
     return inWords(
       <main
         className={
@@ -1794,18 +1905,35 @@ export default function App({ shop: own }) {
             <img alt="" src={"/files?id=" + s.siteDesign.logo} />
           )}
           <b className="grow storeName">{s.name}</b>
+          {/* On a phone these are icons, and the words are there for a screen reader. */}
+          {call && (
+            <a className="button call" href={call.href}>
+              <I.Phone />
+              <span className="offscreen">Call {s.name} </span>
+              <span className="number">{call.text}</span>
+            </a>
+          )}
           {s.accounts && s.accounts !== "Off" && (
             <button onClick={() => show("Store account")}>
-              {d.profile ? "My account" : "Sign in"}
+              <I.CircleUserRound className="phoneOnly" />
+              <span className="word">
+                {d.profile ? "My account" : "Sign in"}
+              </span>
             </button>
           )}
           {!receipt && !(s.accounts === "Browse" && !d.profile) && (
             <button
               disabled={!s.open}
-              className={picked ? "primary" : ""}
+              className={"cart" + (picked ? " primary" : "")}
               onClick={() => show("Your rental")}
             >
-              <I.ShoppingBag /> Cart ({picked})
+              <I.ShoppingBag />
+              <span className="word">Cart ({picked})</span>
+              {picked > 0 && (
+                <em className="phoneOnly" aria-hidden="true">
+                  {picked}
+                </em>
+              )}
             </button>
           )}
         </header>
@@ -1814,7 +1942,7 @@ export default function App({ shop: own }) {
             <div>
               <h1>{s.siteDesign?.heading || ownHeading(s) || heading(our)}</h1>
               {(s.siteDesign?.hero || s.message) && (
-                <p>{s.siteDesign?.hero || s.message}</p>
+                <Cut>{s.siteDesign?.hero || s.message}</Cut>
               )}
             </div>
             {pictured.length > 2 && (
@@ -1975,27 +2103,59 @@ export default function App({ shop: own }) {
                     </div>
                   )}
                   <h2>Choose your date</h2>
-                  <div className="whenFields">{dates(cart, basket)}</div>
+                  <DateFields
+                    fields={dates(cart, basket)}
+                    timed={cart.timed}
+                    wrong={ofTimes && wrong}
+                    start={() =>
+                      basket({
+                        ...cart,
+                        timed: true,
+                        fromTime: cart.fromTime || "09:00",
+                        toTime: cart.toTime || "17:00",
+                      })
+                    }
+                    text={
+                      !wrong &&
+                      duration(cart) > 0 && (
+                        <>
+                          {!guessed
+                            ? "Prices and availability are for "
+                            : cart.start === cart.end
+                              ? "Prices are for our next open day, "
+                              : "Prices are for our next open dates, "}
+                          <b>{datesText(cart)}</b>.
+                        </>
+                      )
+                    }
+                  />
                   {shut}
-                  <ul className="facts">
-                    {[
+                  <Facts
+                    list={[
+                      brings && [brings, true, !!areasText(s, money)],
+                      areasText(s, money),
                       s.deliveryOnly
                         ? "We deliver, set up and collect"
-                        : s.pickup && "Pickup at " + s.pickup,
+                        : s.pickup && ["Pickup at " + s.pickup, !brings],
                       s.quotes === "Instead"
-                        ? "Ask for a quote: we send you a price to accept"
+                        ? [
+                            "Ask for a quote: we send you a price to accept",
+                            true,
+                          ]
                         : s.upfront === "Nothing"
-                          ? "Nothing to pay when you book"
+                          ? ["Nothing to pay when you book", true]
                           : ["Percentage", "Fixed amount"].includes(
                               s.upfront,
-                            ) &&
-                            (s.upfront === "Percentage"
-                              ? s.upfrontAmount / 100 + "%"
-                              : money(s.upfrontAmount)) +
-                              " deposit holds your date",
+                            ) && [
+                              (s.upfront === "Percentage"
+                                ? s.upfrontAmount / 100 + "%"
+                                : money(s.upfrontAmount)) +
+                                " deposit holds your date",
+                              true,
+                            ],
                       s.minimum > 1 && "Minimum " + s.minimum + " days",
                       hours && "Open " + hours,
-                      closure(s, today),
+                      closure(s, today) && [closure(s, today), true],
                       s.lead > 0 &&
                         "Book at least " +
                           s.lead +
@@ -2009,48 +2169,18 @@ export default function App({ shop: own }) {
                       ) && "Part of a day, week or hour counts as a whole one",
                     ]
                       .filter(Boolean)
-                      .map((text) => (
-                        <li key={text}>
-                          <I.Check size={18} /> {text}
-                        </li>
-                      ))}
-                  </ul>
+                      .map((v) => [v].flat())
+                      .map(([text, first, sum]) => ({ text, first, sum }))}
+                  />
                 </section>
                 {s.message &&
                   s.siteDesign?.hero &&
                   s.message !== s.siteDesign.hero && (
-                    <p className="shopPart">{s.message}</p>
+                    <Cut className="shopPart">{s.message}</Cut>
                   )}
-                <div className="catalog">
-                  {Array.from(
-                    [...products]
-                      .sort((a, b) =>
-                        s.sort === "Name"
-                          ? a.name.localeCompare(b.name)
-                          : s.sort === "Newest"
-                            ? b.id - a.id
-                            : s.sort === "Price ascending"
-                              ? a.rate - b.rate
-                              : s.sort === "Price descending"
-                                ? b.rate - a.rate
-                                : 0,
-                      )
-                      .reduce((groups, p) => {
-                        let key = p.family || p.id;
-                        if (!groups.has(key)) groups.set(key, []);
-                        groups.get(key).push(p);
-                        return groups;
-                      }, new Map())
-                      .values(),
-                  ).map((items, i) => (
-                    <Family
-                      key={items[0].family || items[0].id}
-                      items={items}
-                      render={(p) => offer(cart, p, basket, i < 3)}
-                    />
-                  ))}
-                </div>
+                {products.length > 0 && <Shelf sections={shelves()} />}
                 {!products.length && <Empty>No {our.things} listed yet.</Empty>}
+                {m === "Item" && prod(x.id) && itemPage(prod(x.id))}
                 {m === "Your rental" && (
                   <Modal
                     title={asking ? "Ask for a quote" : titled(m)}
@@ -2500,6 +2630,7 @@ export default function App({ shop: own }) {
                     extras: answerLines(answers, cart.lines),
                   }),
                 )}
+                {duration(cart) > 0 && <span> · {daysText(cart)}</span>}
               </b>
               <small>
                 {our.count(picked, "thing")}
@@ -2536,7 +2667,20 @@ export default function App({ shop: own }) {
           )}
           <div>
             <h2>Contact</h2>
-            {s.siteDesign?.contact && <p>{s.siteDesign.contact}</p>}
+            {s.siteDesign?.contact && (
+              <p>
+                {contacts(s.siteDesign.contact).map(({ text, href }, i) =>
+                  href ? (
+                    <a key={i} href={href}>
+                      {text}
+                    </a>
+                  ) : (
+                    text
+                  ),
+                )}
+              </p>
+            )}
+            {hours && <p>Open {hours}</p>}
             {s.email && <a href={"mailto:" + s.email}>{s.email}</a>}
           </div>
           <div>
