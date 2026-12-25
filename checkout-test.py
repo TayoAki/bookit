@@ -673,10 +673,17 @@ check("a declined quote cannot be accepted", accept(link, round=1, total=2200)[1
 mine = booked({"Chair": 2}, s=sam, first=41, quote=True)
 listed = lambda: next(v for v in shop(sam)["profile"]["orders"] if v["id"] == mine)
 steps = [(listed()["asking"], listed()["total"])]
+from_account = lambda s, oid: s.post(url + path, json=dict(op="payPage", id=oid))
+check("a request the store has not priced yet has no page to accept it on", not listed()["accept"] and from_account(sam, mine).status_code == 404, from_account(sam, mine).text)
 owner("sendQuote", id=mine)
 steps.append((listed()["asking"], listed()["total"]))
+r = from_account(sam, mine)
+seen = page(r.json().get("url", "#0.x")) if r.ok else {}
+check("the quote that came can be opened from the account, and the page of that link accepts it", listed()["accept"] and r.ok and seen["quote"]["state"] == "open" and seen["quote"]["total"] == listed()["total"] == sum(v["amount"] for v in listed()["lines"] + listed()["more"]), (r.text, seen, listed()))
+check("by nobody else", [from_account(v, mine).status_code for v in (guest, new())] == [404, 404])
 edit(mine, draft=True, lines=[{"id": chair, "qty": 50}])
 steps.append((listed()["asking"], listed()["total"]))
+check("not while the store changes it, and what it wrote there stays with it", not listed()["accept"] and from_account(sam, mine).status_code == 404 and "amount" not in json.dumps(listed()), listed())
 owner("declineQuote", id=mine)
 steps.append((listed()["asking"], listed()["status"]))
 check("the customer's own list follows it, with a price once there is one", steps == [("Quote requested", None), ("Quote sent, see your email", 440), ("The store is changing your quote", None), ("Declined", "Canceled")], steps)

@@ -61,15 +61,6 @@
   padding: 20px 0 32px;
   border-top: 1px solid var(--line);
 }
-.shop:has(.signupBar) {
-  padding-bottom: 72px;
-}
-.signupFoot {
-  margin-block: 32px;
-  padding: 28px;
-  background: var(--tint);
-  border-radius: 18px;
-}
 .cover {
   position: absolute;
   bottom: 6px;
@@ -79,14 +70,6 @@
   border-radius: 6px;
   color: var(--on-accent);
   background: var(--dark-glass);
-}
-@media (max-width: 960px) {
-  .signupFoot {
-    padding: 22px 20px;
-  }
-  .shop:has(.cartBar) .signupCard {
-    bottom: calc(76px + env(safe-area-inset-bottom));
-  }
 }
 @media (max-width: 720px) {
   .shop {
@@ -133,9 +116,6 @@
     margin-block: 7px;
     font-size: 14px;
     line-height: 1.35;
-  }
-  .shop > .signupFoot {
-    margin-block: 20px;
   }
   .storeInfo {
     gap: 18px;

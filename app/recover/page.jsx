@@ -1,7 +1,9 @@
 "use client";
 import { useState, useEffect } from "react";
 import "../field.css";
+import "../settings.css";
 import "../console/console.css";
+import { Logo } from "../parts";
 const flows = {
   request: ["Recover access", "Request verification", "recover"],
   verify: ["Verify your work email", "Send to support", "verifyRecovery"],
@@ -47,9 +49,9 @@ export default function Recover() {
     }
   }
   return (
-    <main className="biz" style={{ maxWidth: 580, margin: "6vh auto" }}>
-      <a href="/">← Relay sign in</a>
-      <article style={{ marginTop: 22 }}>
+    <main className="entry recover">
+      <article>
+        <Logo />
         {step === "done" ? (
           data.codes ? (
             <>
@@ -68,7 +70,7 @@ export default function Recover() {
             <p role="status">{data.message}</p>
           )
         ) : (
-          <form key={step} onSubmit={submit}>
+          <form key={step} className="boxes" onSubmit={submit}>
             <h1>{flows[step][0]}</h1>
             {step === "request" && (
               <>
@@ -149,6 +151,11 @@ export default function Recover() {
               {flows[step][1]}
             </button>
           </form>
+        )}
+        {!data.codes && (
+          <div className="entryMore">
+            <a href="/">Back to sign in</a>
+          </div>
         )}
       </article>
     </main>

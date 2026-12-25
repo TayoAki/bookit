@@ -881,7 +881,7 @@ body:has(dialog[open]) .storeTabs {
   background-color: var(--closed);
 }
 .month [data-state="full"] {
-  color: var(--full);
+  color: var(--bad);
   background-color: var(--full-tint);
 }
 .month [aria-current="date"] {
@@ -889,7 +889,7 @@ body:has(dialog[open]) .storeTabs {
   text-underline-offset: 4px;
 }
 .month .within:nth-child(n) {
-  color: var(--accent);
+  color: var(--link);
   background-color: var(--tint-deep);
 }
 .month .chosen:nth-child(n) {
