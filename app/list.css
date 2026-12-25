@@ -265,7 +265,7 @@
   padding: 3px 11px;
   font-size: 13px;
   font-weight: 700;
-  color: var(--accent);
+  color: var(--violet);
   background: var(--tint-button);
   border-color: transparent;
   border-radius: 9px;
@@ -362,6 +362,13 @@
 }
 .app:has(.cartBar) {
   padding-bottom: calc(var(--bar) + 100px + env(safe-area-inset-bottom));
+}
+/* Not over a phone's keyboard, where the field and its results need the room. */
+@media (max-width: 720px) {
+  .shop:has(input:is([type="text"], [type="search"], [type="email"]):focus)
+    .cartBar {
+    display: none;
+  }
 }
 /* What the keyboard reaches is not left under the bars. */
 .shelf :is(button, input) {
