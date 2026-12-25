@@ -319,7 +319,7 @@ export function QuestionSettings({ s, products }) {
 }
 
 // "$1.50 more for each Chair".
-const more = (charge, q, products, money) => {
+export const more = (charge, q, products, money) => {
   if (!charge?.amount) return "";
   const p = q.items.length === 1 && products.find((v) => v.id === q.items[0]);
   return (

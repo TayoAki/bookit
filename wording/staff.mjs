@@ -45,6 +45,12 @@ export const changed = [
     why: found,
   },
   {
+    file: "app/page.jsx",
+    was: "[…]New customer",
+    now: "New customer",
+    why: "The button in the head of the office has a drawn plus instead of a written one.",
+  },
+  {
     was: "Equipment performance",
     now: "Item performance",
     why: "“items performance” and “decor performance” do not read well, and the report has a line for each item.",

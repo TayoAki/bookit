@@ -276,8 +276,8 @@ export function Gallery({ p, eager, large, opened }) {
             }
             onClick={show}
           >
-            {large && <I.Maximize2 />}
-            {several && at + 1 + " of " + list.length}
+            {!several && <I.Maximize2 />}
+            {several && at + 1 + " / " + list.length}
           </button>
         )}
       </Strip>
