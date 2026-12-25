@@ -18,6 +18,10 @@
 .accountOther .link {
   min-height: 44px;
 }
+/* Signing out stays beside the name, also on a narrow phone. */
+.account > .pageHead {
+  flex-wrap: nowrap;
+}
 .accountNow {
   display: block;
   margin-top: 4px;
@@ -61,6 +65,13 @@
   width: 54px;
   height: 48px;
 }
+/* The amount stays beside the item, also on a narrow phone. */
+.myItems .listRow {
+  flex-wrap: nowrap;
+}
+.myItems .listRow > .grow {
+  flex: 1 1 0;
+}
 .myItems .amount {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -77,9 +88,10 @@
 .myActions:empty {
   display: none;
 }
-.myActions > * {
+.myActions > :is(a.button, button) {
   flex: 1 1 auto;
   min-height: 46px;
+  white-space: normal;
 }
 .myStore {
   gap: 4px;
@@ -355,4 +367,23 @@ body:has(dialog[open]) .signupBar {
 }
 .app .account > form > .bottomBar {
   margin: auto -18px 0;
+}
+/* A phone that shows everything twice as large. */
+@media (max-width: 260px) {
+  .account > .pageHead,
+  .myItems .listRow {
+    flex-wrap: wrap;
+  }
+  .myItems .listRow > .grow {
+    flex: 1 1 calc(100% - 70px);
+  }
+  .addresses .two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .accountOther .link {
+    text-align: center;
+  }
+  .beside h1 {
+    font-size: 22px;
+  }
 }
