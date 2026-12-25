@@ -265,7 +265,7 @@ export function Workspace({ d, go }) {
     act(op, { ...f, hours: Number(f.hours) });
   };
   return (
-    <div className="teamBox">
+    <div className="teamBox boxes">
       {message && <p role="status">{message}</p>}
       {w && (
         <>
@@ -294,7 +294,7 @@ export function Workspace({ d, go }) {
           </a>
           <details>
             <summary>Add a business</summary>
-            <form className="boxes" onSubmit={submit("create")}>
+            <form onSubmit={submit("create")}>
               {business}
               <button disabled={busy}>Create workspace</button>
             </form>
@@ -346,7 +346,7 @@ export function Workspace({ d, go }) {
                 ))}
               </div>
               <h3>Preferences</h3>
-              <form className="boxes" onSubmit={submit("prefs")}>
+              <form onSubmit={submit("prefs")}>
                 <div className="two">
                   <label>
                     Business time zone
@@ -451,7 +451,7 @@ export function Workspace({ d, go }) {
                   </article>
                 ))}
               </div>
-              <form className="boxes" onSubmit={submit("invite")}>
+              <form onSubmit={submit("invite")}>
                 <div className="two">
                   <label>
                     Invite by email

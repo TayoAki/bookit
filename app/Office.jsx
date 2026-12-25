@@ -13,7 +13,7 @@ import { requests, todo } from "./waits";
 import { workday } from "./cart";
 import Standing from "./Standing";
 import { fmt } from "./written";
-import { Empty, Logo, Pill } from "./parts";
+import { Empty, Logo, PageHead, Pill } from "./parts";
 import Sum from "./Sum";
 import {
   AddCharge,
@@ -45,7 +45,7 @@ import ItemForm from "./ItemForm";
 import CustomersPage, { CustomerForm } from "./CustomerForm";
 import SettingsPage from "./SettingsForm";
 import Coupons from "./Coupons";
-import { daily, setup } from "./pages";
+import { daily, intro, setup } from "./pages";
 import { mayLeave } from "./Unsaved";
 
 const icons = {
@@ -300,6 +300,8 @@ export default function Office(props) {
     return <Order {...all} />;
   }
   const { workspace } = d,
+    // The head of a page that says in a sentence what it is for.
+    [eyebrow, about] = intro(our)[tab] || [],
     initials = workspace.email.slice(0, 2).toUpperCase(),
     // What a visitor of the store meets now.
     [state, how] = workspace.privateStore
@@ -444,47 +446,54 @@ export default function Office(props) {
           {(halted || standing?.over || tab === "Overview") && (
             <Standing d={halted ? { workspace: halted } : d} />
           )}
-          <div className="row title between">
-            <div>
-              <h1>{titled(tab)}</h1>
-              {tab === "Overview" && (
-                <p>
-                  {fmt(today, {
-                    weekday: "long",
-                    month: "long",
-                    day: "numeric",
-                    year: "numeric",
-                  })}
-                </p>
+          {about && (
+            <PageHead eyebrow={eyebrow} title={titled(tab)}>
+              {about}
+            </PageHead>
+          )}
+          {!about && tab !== "Coupons" && (
+            <div className="row title between">
+              <div>
+                <h1>{titled(tab)}</h1>
+                {tab === "Overview" && (
+                  <p>
+                    {fmt(today, {
+                      weekday: "long",
+                      month: "long",
+                      day: "numeric",
+                      year: "numeric",
+                    })}
+                  </p>
+                )}
+              </div>
+              {tab === "Orders" && (
+                <button
+                  className="requests"
+                  aria-label={
+                    "Booking requests" +
+                    (pending ? ", " + pending + " waiting" : "")
+                  }
+                  onClick={() => show("Booking requests")}
+                >
+                  <I.Inbox />
+                  Booking requests
+                  {pending > 0 && <em>{pending}</em>}
+                </button>
               )}
+              {/* On a computer the button for an order stands in the head of every page. */}
+              {make
+                ? may(make[0]) &&
+                  (tab !== "Inventory" || inventory === "Products") && (
+                    <button className="primary" onClick={make[2]}>
+                      <I.Plus />
+                      {make[1]}
+                    </button>
+                  )
+                : daily.includes(tab) &&
+                  !["Documents", "Automations"].includes(tab) &&
+                  newOrder}
             </div>
-            {tab === "Orders" && (
-              <button
-                className="requests"
-                aria-label={
-                  "Booking requests" +
-                  (pending ? ", " + pending + " waiting" : "")
-                }
-                onClick={() => show("Booking requests")}
-              >
-                <I.Inbox />
-                Booking requests
-                {pending > 0 && <em>{pending}</em>}
-              </button>
-            )}
-            {/* On a computer the button for an order stands in the head of every page. */}
-            {make
-              ? may(make[0]) &&
-                (tab !== "Inventory" || inventory === "Products") && (
-                  <button className="primary" onClick={make[2]}>
-                    <I.Plus />
-                    {make[1]}
-                  </button>
-                )
-              : daily.includes(tab) &&
-                !["Documents", "Automations", "Settings"].includes(tab) &&
-                newOrder}
-          </div>
+          )}
           {!m && tab !== "Settings" && warning}
           {tab === "Inventory" && (
             <div className="segments invTabs">

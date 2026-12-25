@@ -233,6 +233,78 @@ details.setPart[open] > .setBody {
   stroke-width: 3 !important;
 }
 
+/* What somebody writes at length is lighter than a name or a number. */
+.boxes.boxes label:not(.check, .chip) > textarea {
+  font-weight: 500;
+}
+/* A length of time is one field, though it is typed as a number and a unit. A color and a file
+   have their label in the box too. */
+.boxes label:has(> .length),
+.boxes label:has(> :is([type="color"], [type="file"])) {
+  gap: 1px;
+  align-content: start;
+  padding: 9px 13px 7px;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  background: var(--card);
+  border: 1px solid var(--field);
+  border-radius: var(--field-r);
+}
+.boxes label > :is([type="color"], [type="file"]),
+.boxes .length > :is(input, select) {
+  min-height: 28px;
+  padding: 0;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink);
+  background-color: transparent;
+  border: 0;
+  border-radius: 4px;
+}
+.boxes .length > select {
+  flex: none;
+  padding-right: 26px;
+  background: var(--arrow) no-repeat right center / 18px;
+}
+.boxes label > [type="color"] {
+  height: 28px;
+}
+::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+::-webkit-color-swatch {
+  border: 1px solid var(--line);
+  border-radius: var(--day-r);
+}
+.boxes label > [type="file"] {
+  padding-block: 3px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.boxes [type="file"]::file-selector-button {
+  min-height: 32px;
+  margin-right: 10px;
+  padding: 4px 13px;
+  font: inherit;
+  font-weight: 700;
+  color: var(--accent);
+  background: var(--tint-button);
+  border: 0;
+  border-radius: var(--small-r);
+}
+.boxes label:has(> [type="file"]) > small {
+  font-size: 13px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
 /* A label of two lines stands beside one of one line: the boxes are of one height. */
 .boxes .two {
   align-items: stretch;
@@ -458,6 +530,34 @@ input[role="switch"]:is([type="checkbox"]):checked::before {
   }
   details.setPart[open] > .setBody {
     padding-left: 0;
+  }
+  /* Two numbers or two days fit side by side. What has words in it gets the whole width. */
+  :is(.settings, .mailPage, .mailPane, .teamBox, .couponForm) .two {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  :is(.settings, .mailPage, .mailPane, .teamBox, .couponForm) .two > * {
+    flex: 1 1 130px;
+  }
+  :is(.settings, .mailPage, .mailPane, .teamBox, .couponForm)
+    .two
+    > :is(
+      :not(label),
+      :has(
+        > :is(
+          .length,
+          select,
+          textarea,
+          input:not(
+            [type="number"],
+            [type="date"],
+            [type="hidden"],
+            [type="color"]
+          )
+        )
+      )
+    ) {
+    flex-basis: 100%;
   }
   .week label {
     flex: 1 0 40px;

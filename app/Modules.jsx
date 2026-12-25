@@ -534,7 +534,7 @@ export function ModuleForm({
     </label>
   );
   const selection = x.scope === "Specific collections" ? d.groups : d.products;
-  return form(
+  const page = form(
     (f) =>
       send(
         {
@@ -736,5 +736,10 @@ export function ModuleForm({
         </button>
       )}
     </>,
+  );
+  return k === "coupons" ? (
+    <div className="boxes couponForm">{page}</div>
+  ) : (
+    page
   );
 }

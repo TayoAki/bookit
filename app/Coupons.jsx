@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Plus, Search } from "lucide-react";
 import { date, fullDay, mayDo } from "./lib";
 import { has } from "./find";
+import { PageHead } from "./parts";
 import { moduleForm } from "./Modules";
 import { uses } from "./ops";
 import { useWords } from "./useWords";
@@ -15,7 +16,7 @@ const standing = (v) =>
     : v.end && v.end < date()
       ? ["Ended", "quiet"]
       : ["Active", "good"];
-export default function Coupons({ d, money, show, table }) {
+export default function Coupons({ d, money, show, table, titled }) {
   const our = useWords(),
     [q, find] = useState(""),
     [filter, choose] = useState("All"),
@@ -44,69 +45,81 @@ export default function Coupons({ d, money, show, table }) {
         .filter(Boolean)
         .join(", ") || "No limit";
   return (
-    <article>
-      <div className="head row between">
-        <label className="lookup">
-          <Search />
-          <input
-            type="search"
-            aria-label="Find Coupons"
-            placeholder="Find coupons"
-            value={q}
-            onChange={(e) => find(e.target.value)}
-          />
-        </label>
-        <select
-          aria-label="Show"
-          value={filter}
-          onChange={(e) => choose(e.target.value)}
-        >
-          {["All", "Active", "Inactive"].map((k) => (
-            <option key={k}>{k}</option>
-          ))}
-        </select>
-        {may && (
-          <button className="primary" onClick={() => open()}>
-            <Plus />
-            New coupon
-          </button>
+    <>
+      <PageHead
+        eyebrow="Store and tools"
+        title={titled("Coupons")}
+        action={
+          may && (
+            <button className="primary" onClick={() => open()}>
+              <Plus />
+              New coupon
+            </button>
+          )
+        }
+      >
+        Codes that take something off the price at checkout.
+      </PageHead>
+      <article>
+        <div className="head row between">
+          <label className="lookup">
+            <Search />
+            <input
+              type="search"
+              aria-label="Find Coupons"
+              placeholder="Find coupons"
+              value={q}
+              onChange={(e) => find(e.target.value)}
+            />
+          </label>
+          <select
+            aria-label="Show"
+            value={filter}
+            onChange={(e) => choose(e.target.value)}
+          >
+            {["All", "Active", "Inactive"].map((k) => (
+              <option key={k}>{k}</option>
+            ))}
+          </select>
+        </div>
+        {table(
+          ["Coupon", "Discount", "For", "Days", "Limits", "Used", "Status", ""],
+          rows.map((v) => {
+            const [text, tone] = standing(v);
+            return (
+              <tr key={v.id}>
+                <td>
+                  <button className="link" onClick={() => open(v)}>
+                    {v.name}
+                  </button>
+                </td>
+                <td>
+                  <b>
+                    {v.kind === "Percentage"
+                      ? v.value / 100 + "%"
+                      : money(v.value)}
+                  </b>
+                </td>
+                <td>{v.scope}</td>
+                <td className="wrap">{days(v)}</td>
+                <td className="wrap">{limits(v)}</td>
+                <td>{uses(d, v.name).length}</td>
+                <td>
+                  <span className={"pill " + tone}>{text}</span>
+                </td>
+                <td>
+                  <button onClick={() => open(v)}>
+                    {may ? "Edit" : "Open"}
+                  </button>
+                </td>
+              </tr>
+            );
+          }),
+          d.coupons.length
+            ? "No coupon fits this."
+            : `No coupons yet. Make one for a first ${our.booking} or a quiet week.`,
         )}
-      </div>
-      {table(
-        ["Coupon", "Discount", "For", "Days", "Limits", "Used", "Status", ""],
-        rows.map((v) => {
-          const [text, tone] = standing(v);
-          return (
-            <tr key={v.id}>
-              <td>
-                <button className="link" onClick={() => open(v)}>
-                  {v.name}
-                </button>
-              </td>
-              <td>
-                <b>
-                  {v.kind === "Percentage"
-                    ? v.value / 100 + "%"
-                    : money(v.value)}
-                </b>
-              </td>
-              <td>{v.scope}</td>
-              <td className="wrap">{days(v)}</td>
-              <td className="wrap">{limits(v)}</td>
-              <td>{uses(d, v.name).length}</td>
-              <td>
-                <span className={"pill " + tone}>{text}</span>
-              </td>
-              <td>
-                <button onClick={() => open(v)}>{may ? "Edit" : "Open"}</button>
-              </td>
-            </tr>
-          );
-        }),
-        d.coupons.length
-          ? "No coupon fits this."
-          : `No coupons yet. Make one for a first ${our.booking} or a quiet week.`,
-      )}
-    </article>
+      </article>
+    </>
   );
 }

@@ -711,14 +711,18 @@ export default function Console() {
   return (
     <div className="layout biz boxes">
       <aside>
-        <Logo />
+        <div className="row between">
+          <Logo />
+          <small className="eyebrow">Business</small>
+        </div>
         <a className="workspace" href="/">
-          <b>{s.name}</b>
+          <span className="grow">
+            <b>{s.name}</b>
+            <small>Back to the office</small>
+          </span>
           <ArrowLeft aria-hidden="true" />
-          <span className="offscreen">Back to the office</span>
         </a>
         <nav>
-          <small>Business</small>
           {pages.map(({ name, i, Icon }) => (
             <button
               key={name}
