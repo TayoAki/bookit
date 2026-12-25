@@ -555,6 +555,8 @@ check("a stop opens in its place, with the call and the way there", v.get("opene
 check("a stop that nobody has goes to a crew with two presses", v.get("at") == "BUTTON Blue van" and v["given"] == [1, 2, 4], why("board"))
 check("the keyboard alone puts a run in another order, Cancel takes it back and Save keeps it", v.get("held") and v["turned"] and v["moved"] == [2, 4, 1] and v["back"] == [1, 2, 4] and v["kept"] == [2, 1, 4], why("board"))
 check("all of it fits a small phone, with nothing too small for a finger", v.get("small") == [0, []], why("board"))
+v = see("tasks")
+check("a task that an automation wrote down is completed on a phone, and opened again", v == {"before": False, "high": True, "ticked": [True, False]}, why("tasks"))
 check("nothing failed and no page had an error", not failed and went.get("problems") == [], (failed, went.get("problems"), p.stderr[-300:]))
 
 # The store in Safari's engine, where that is installed. It says so itself where it is not.

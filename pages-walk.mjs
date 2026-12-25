@@ -1916,7 +1916,7 @@ await step("days", async () => {
     looks: await when
       .locator("input:is([type=date], [type=time])")
       .evaluateAll((all) => all.map((e) => getComputedStyle(e).appearance)),
-    facts: (await when.locator(".facts li").allInnerTexts()).map((t) =>
+    facts: (await shop.locator(".facts li").allInnerTexts()).map((t) =>
       t.trim(),
     ),
     tomorrow: tomorrow.toUTCString().slice(0, 3),
@@ -3592,6 +3592,40 @@ await step("board", async () => {
     ...{ line, pills, seen, opened, at, given },
     ...{ held, turned, moved, back, kept, small },
   };
+});
+// An automation writes a task down, and somebody at the event ticks it off on a phone.
+await step("tasks", async () => {
+  const day = new Date(Date.now() + 90 * 864e5).toISOString().slice(0, 10),
+    chair = (await load()).products.find((p) => p.name === "Chair").id;
+  await save({
+    op: "rules",
+    ...{ name: "Wash the chairs", enabled: true, event: "Reserved" },
+    ...{ action: "Create task", text: "Two buckets" },
+  });
+  await save({
+    op: "order",
+    ...{ c: people.dev, start: day, end: day },
+    lines: [{ id: chair, qty: 1 }],
+  });
+  const done = async () => (await load()).tasks[0]?.done,
+    before = await done(),
+    row = page.locator("tbody tr", { hasText: "Two buckets" }),
+    ticked = [];
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open("Automations");
+  const { height } = await row
+    .getByRole("button", { name: "Complete" })
+    .boundingBox();
+  for (const [name, then] of [
+    ["Complete", "Reopen"],
+    ["Reopen", "Complete"],
+  ]) {
+    await row.getByRole("button", { name }).click();
+    await row.getByRole("button", { name: then }).waitFor();
+    ticked.push(await done());
+  }
+  await page.setViewportSize({ width: 1360, height: 900 });
+  return { before, high: height >= 43.5, ticked };
 });
 await browser.close();
 console.log(JSON.stringify(out));

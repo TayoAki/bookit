@@ -825,6 +825,10 @@
 }
 /* Beside the title there is room for the dates or the search, not for both. */
 @media (min-width: 721px) and (max-width: 1039px) {
+  /* Its name and the sum stay in one line without the icon. */
+  .itemBar .itemMany + .primary svg {
+    display: none;
+  }
   .catalog > .dateLine ~ .find {
     flex: 1 0 100%;
   }
