@@ -5,64 +5,55 @@ import { nowIn } from "./lib";
 import { BookingFiles } from "./Photos.jsx";
 import { phoneIn } from "./shop";
 import { cardOf, sorted } from "./mine";
+import { CardHead, ListRow, MoneyRows, Note, Pill } from "./parts";
 import { useWords } from "./useWords";
 
-const Rows = ({ list }) =>
-  list.map((v, i) => (
-    <div key={i}>
-      <dt>{v.label}</dt>
-      <dd>{v.text}</dd>
-    </div>
-  ));
+const pairs = (list) => list.map((v) => [v.label, v.text]);
 function Booking({ d, o, today, busy, open, again }) {
   const our = useWords(),
     v = cardOf(d, o, today),
     Icon = { call: I.Phone, email: I.Mail }[v.main?.does];
   return (
-    <article className="myBooking" aria-label={v.name}>
-      <div className="myHead">
-        <h3>{v.title}</h3>
-        <span className={"pill " + v.pill.kind}>{v.pill.text}</span>
-      </div>
-      <p>{v.line}</p>
-      <ul className="myItems">
+    <article className="card myBooking" aria-label={v.name}>
+      <p className="eyebrow">{v.name}</p>
+      <CardHead
+        as="h3"
+        title={v.title}
+        note={v.line}
+        action={<Pill kind={v.pill.kind}>{v.pill.text}</Pill>}
+      />
+      <div className="myItems">
         {v.items.map((l) => (
-          <li key={l.id}>
-            <Art p={d.products.find((p) => p.id === l.id) || l} />
-            <span>
-              <b>{l.name}</b>
-              <small>{l.note}</small>
-            </span>
+          <ListRow
+            key={l.id}
+            image={<Art p={d.products.find((p) => p.id === l.id) || l} />}
+            title={l.name}
+            note={l.note}
+          >
             {l.text && <b className="amount">{l.text}</b>}
-          </li>
+          </ListRow>
         ))}
-      </ul>
+      </div>
       {v.total && (
-        <dl className="mySums">
-          <Rows list={v.rows} />
-          <div className="myTotal">
-            <dt>{v.total.label}</dt>
-            <dd>{v.total.text}</dd>
-          </div>
-          <Rows list={v.money} />
-        </dl>
+        <div className="mySums">
+          {v.rows.length > 0 && <MoneyRows rows={pairs(v.rows)} />}
+          <MoneyRows rows={[]} total={[v.total.label, v.total.text]} />
+          {v.money.length > 0 && <MoneyRows rows={pairs(v.money)} />}
+        </div>
       )}
       {v.notes.map((text) => (
         <p key={text}>{text}</p>
       ))}
       {v.hold && (
-        <div className="myHold">
-          <I.Clock aria-hidden="true" />
-          <p>
-            <b>{v.hold.title}</b> {v.hold.text}
-          </p>
-        </div>
+        <Note kind="warn" icon={I.Clock} title={v.hold.title}>
+          {v.hold.text}
+        </Note>
       )}
       <BookingFiles order={o.id} files={o.files} />
       <div className="myActions">
         {v.main?.href ? (
           <a className="button primary" href={v.main.href}>
-            <Icon aria-hidden="true" /> {v.main.text}
+            <Icon aria-hidden="true" size={18} /> {v.main.text}
           </a>
         ) : (
           v.main && (
@@ -93,6 +84,7 @@ export default function MyBookings({ d, busy, open, again, browse }) {
     our = useWords(),
     today = nowIn(d.zone).slice(0, 10),
     { next, past } = sorted(d.profile.orders, today),
+    both = next.length > 0 && past.length > 0,
     call = phoneIn(s.siteDesign?.contact),
     list = (orders) =>
       orders.map((o) => (
@@ -103,24 +95,27 @@ export default function MyBookings({ d, busy, open, again, browse }) {
           again={() => again(o)}
         />
       ));
+  if (!d.profile.orders.length)
+    return (
+      <div className="empty">
+        <I.CalendarDays aria-hidden="true" />
+        <div>
+          <b>No bookings yet.</b>
+          <p>What you book or ask for stands here.</p>
+        </div>
+        <button className="primary" onClick={browse}>
+          Browse {our.things}
+        </button>
+      </div>
+    );
   return (
     <>
-      {!next.length && !past.length && (
-        <div className="empty">
-          <I.CalendarDays aria-hidden="true" />
-          <div>
-            <b>No bookings yet.</b>
-            <p>What you book or ask for stands here.</p>
-          </div>
-          <button onClick={browse}>Browse {our.things}</button>
-        </div>
-      )}
-      {next.length > 0 && past.length > 0 && <h2>Current</h2>}
+      {both && <h2>Current</h2>}
       {list(next)}
-      {next.length > 0 && past.length > 0 && <h2>Past</h2>}
+      {both && <h2>Past</h2>}
       {list(past)}
-      {(call || s.email) && (next.length > 0 || past.length > 0) && (
-        <section className="myStore">
+      {(call || s.email) && (
+        <section className="card myStore">
           <h2>Questions about a booking?</h2>
           {call && (
             <a href={call.href}>

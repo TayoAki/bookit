@@ -11,8 +11,8 @@ export default async function NotFound() {
   return (
     <main className="beside">
       <div className="besideBody small">
-        <article className="besideCard">
-          <span className="besideIcon">
+        <article className="card">
+          <span className="besideMark">
             <I.SearchX aria-hidden="true" />
           </span>
           <h1>

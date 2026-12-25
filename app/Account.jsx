@@ -6,6 +6,7 @@ import { AddressBook } from "./Customer";
 import { offersText } from "./emails";
 import { endpoint, storeSlug } from "./here";
 import MyBookings from "./MyBookings";
+import { BottomBar, CardHead, Chip, Note, PageHead } from "./parts";
 import { useWords } from "./useWords";
 import "./account.css";
 
@@ -47,7 +48,7 @@ export default function Account(props) {
     s = d.settings,
     our = useWords();
   const [mode, set] = useState(u ? "bookings" : link ? "redeem" : "signin"),
-    [msg, tell] = useState(""),
+    [msg, say] = useState(null), // {text, bad}
     [busy, wait] = useState(false),
     [email, mail] = useState(link?.email || start.email || ""),
     [kind, setKind] = useState(link?.kind || "");
@@ -55,20 +56,22 @@ export default function Account(props) {
   const [title, confirm] = (mode === "redeem" && LINKS[link?.kind]) || [],
     // They just asked for a code, and it is on its way.
     sent = mode === "redeem" && !title && !!kind;
+  const tell = (text) => say({ text }),
+    fail = (text) => say({ text, bad: true });
   function go(m) {
     set(m);
-    tell("");
+    say(null);
   }
   async function act(op, f = {}) {
     if (busy) return;
     wait(true);
-    tell("");
+    say(null);
     try {
       if (op === "register" && s.captcha) {
         try {
           f.captchaToken = await challenge(s.siteKey);
         } catch {
-          return tell("Registration verification unavailable. Try again.");
+          return fail("Registration verification unavailable. Try again.");
         }
       }
       const r = await fetch(endpoint(true), {
@@ -81,7 +84,7 @@ export default function Account(props) {
           }),
         }),
         result = await r.json();
-      if (!r.ok) return tell(result.error);
+      if (!r.ok) return fail(result.error);
       // The page of a pay link. It does not open inside another site.
       if (result.url) {
         window.top.location.href = result.url;
@@ -107,32 +110,29 @@ export default function Account(props) {
       }
       close();
     } catch {
-      tell("Unable to reach the store.");
+      fail("Unable to reach the store.");
     } finally {
       wait(false);
     }
   }
   const said = msg && (
-      <p role="status" className="accountSaid">
-        {msg}
-      </p>
+      <div role="status">
+        <Note kind={msg.bad ? "bad" : "tint"}>{msg.text}</Note>
+      </div>
     ),
     tab = (to, text) => (
-      <button
-        key={to}
-        type="button"
-        className={"chip" + (mode === to ? " on" : "")}
-        aria-pressed={mode === to}
-        onClick={() => go(to)}
-      >
+      <Chip on={mode === to} onClick={() => go(to)}>
         {text}
-      </button>
+      </Chip>
     ),
     other = (to, text = labels[to]) => (
       <button key={to} type="button" className="link" onClick={() => go(to)}>
         {text}
       </button>
     );
+  // The other ways in. A link from an email has them only once it did not work.
+  const away = !u && (!title || msg),
+    code = other("redeem", "Got a code by email? Use code");
   const [heading, line] = {
     signin: ["Sign in", `See your ${our.bookings} and book again.`],
     register: [
@@ -153,14 +153,10 @@ export default function Account(props) {
     <div className="account">
       {u ? (
         <>
-          <div className="accountHead">
-            <small className="eyebrow">{s.name}</small>
-            <h1>{u.name || "My account"}</h1>
-            <div className="accountWho">
-              <p>
-                {u.loginName && u.loginName !== u.name && u.loginName + " · "}
-                {u.email}
-              </p>
+          <PageHead
+            eyebrow={s.name}
+            title={u.name || "My account"}
+            action={
               <button
                 type="button"
                 className="link"
@@ -168,8 +164,11 @@ export default function Account(props) {
               >
                 Sign out
               </button>
-            </div>
-          </div>
+            }
+          >
+            {u.loginName && u.loginName !== u.name && u.loginName + " · "}
+            {u.email}
+          </PageHead>
           <div className="chips" role="group" aria-label="My account">
             {tab("bookings", "Bookings")}
             {tab("profile", "Profile")}
@@ -178,21 +177,18 @@ export default function Account(props) {
           </div>
         </>
       ) : title ? (
-        <div className="accountHead">
-          <h1>{title + s.name}</h1>
-          <p>{link.email}</p>
+        <PageHead title={title + s.name}>
+          {link.email}
           {d.profile && d.profile.email !== link.email && (
-            <p>
+            <span className="accountNow">
               You are signed in as {d.profile.email} now. This changes that.
-            </p>
+            </span>
           )}
-        </div>
+        </PageHead>
       ) : (
-        <div className="accountHead">
-          <small className="eyebrow">{s.name}</small>
-          <h1>{heading}</h1>
-          {line && <p>{line}</p>}
-        </div>
+        <PageHead eyebrow={s.name} title={heading}>
+          {line}
+        </PageHead>
       )}
       {u && mode === "bookings" ? (
         <>
@@ -205,6 +201,7 @@ export default function Account(props) {
         </>
       ) : (
         <form
+          className="boxes"
           key={mode}
           onSubmit={(e) => {
             e.preventDefault();
@@ -220,7 +217,7 @@ export default function Account(props) {
           {mode === "profile" ? (
             <Profile {...{ d, u }} />
           ) : (
-            <article className="accountCard">
+            <article className="card">
               {mode === "register" && (
                 <label>
                   Full name
@@ -314,7 +311,12 @@ export default function Account(props) {
                 !(mode === "register" && s.verify) && (
                   <small>At least 10 characters.</small>
                 )}
-              {mode === "signin" && other("forgot", "Forgot password?")}
+              {mode === "signin" && (
+                <div className="accountOther">
+                  {other("forgot", "Forgot password?")}
+                  {code}
+                </div>
+              )}
               {s.terms &&
                 (mode === "register" ||
                   (mode === "redeem" &&
@@ -335,25 +337,23 @@ export default function Account(props) {
             </article>
           )}
           {!sent && said}
-          <button className="primary" disabled={busy}>
-            {confirm || labels[mode]}
-          </button>
+          {away && mode !== "signin" && (
+            <div className="accountOther">
+              {mode !== "redeem" && code}
+              {mode !== "forgot" && other("forgot", "Forgot password?")}
+            </div>
+          )}
+          <BottomBar>
+            <button className="primary" disabled={busy}>
+              {confirm || labels[mode]}
+            </button>
+            {away &&
+              (mode !== "signin"
+                ? other("signin", "Have an account already? Sign in")
+                : s.registration &&
+                  other("register", "New here? Create account"))}
+          </BottomBar>
         </form>
-      )}
-      {/* Of a link only once it did not work. */}
-      {!u && (!title || msg) && (
-        <div className="accountOther">
-          {mode !== "signin" && (
-            <p>Have an account already? {other("signin")}</p>
-          )}
-          {s.registration && mode !== "register" && (
-            <p>New here? {other("register")}</p>
-          )}
-          {mode !== "redeem" && <p>Got a code by email? {other("redeem")}</p>}
-          {mode !== "forgot" && mode !== "signin" && (
-            <p>{other("forgot", "Forgot password?")}</p>
-          )}
-        </div>
       )}
     </div>
   );
@@ -362,8 +362,8 @@ export default function Account(props) {
 function Profile({ d, u }) {
   return (
     <>
-      <article className="accountCard">
-        <h2>Contact</h2>
+      <article className="card">
+        <CardHead title="Contact" />
         <label>
           Full name
           <input
@@ -380,12 +380,12 @@ function Profile({ d, u }) {
           slug={storeSlug()}
         />
       </article>
-      <article className="accountCard addresses">
-        <h2>Addresses</h2>
+      <article className="card addresses">
+        <CardHead title="Addresses" />
         <AddressBook person={u} home={d.country} />
       </article>
-      <article className="accountCard">
-        <h2>Emails</h2>
+      <article className="card">
+        <CardHead title="Emails" />
         <label className="check">
           <input
             type="checkbox"

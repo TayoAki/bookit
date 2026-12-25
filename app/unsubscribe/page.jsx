@@ -44,11 +44,11 @@ export default function Unsubscribe() {
     Icon = done ? I.Check : I.Mail;
   return (
     <Beside look={v?.look} title={store || "Emails"} small>
-      <article className="besideCard">
+      <article className="card">
         {!v && !message && <p role="status">One moment…</p>}
         {v && (
           <>
-            <span className={"besideIcon" + (done ? " done" : "")}>
+            <span className={"besideMark" + (done ? " done" : "")}>
               <Icon aria-hidden="true" />
             </span>
             <h1>

@@ -22,17 +22,30 @@ export function sorted(orders, today) {
 const datesOf = (o, today) =>
   whenOf(o).short +
   (Math.abs(days(today, o.start)) < 183 ? "" : ", " + o.start.slice(0, 4));
-// "Pickup Jan 9 at 10 AM · Return Jan 10 at 4 PM". Of one that is brought it says so and when it
-// is for, because the crew comes before that.
+// "Pickup Jan 9 at 10 AM · Return Jan 10 at 4 PM". Of one that is brought it says so and what
+// hours it is for, because the crew comes before that.
 function waysOf(o) {
-  const at = (day, time) =>
-    whenOf({ start: day, end: day }).short +
-    (o.timed && time ? " at " + clockText(time).replace(":00", "") : "");
-  return o.delivery
-    ? "Delivery · " + whenOf(o).span
-    : "Pickup " +
-        at(o.start, o.fromTime) +
-        (o.back ? " · Return " + at(o.end, o.toTime) : "");
+  const hour = (time) => clockText(time).replace(":00", ""),
+    at = (day, time) =>
+      whenOf({ start: day, end: day }).short +
+      (o.timed && time ? " at " + hour(time) : "");
+  if (o.delivery)
+    return (
+      "Delivery" +
+      (o.timed
+        ? " · " +
+          (o.start === o.end
+            ? hour(o.fromTime)
+            : at(o.start, o.fromTime)) +
+          " to " +
+          (o.start === o.end ? hour(o.toTime) : at(o.end, o.toTime))
+        : "")
+    );
+  return (
+    "Pickup " +
+    at(o.start, o.fromTime) +
+    (o.back ? " · Return " + at(o.end, o.toTime) : "")
+  );
 }
 // "20 × $5", "1 × $125" or, where the amount is no whole number for each, "30 feet".
 function many(l, money) {
@@ -46,7 +59,7 @@ function many(l, money) {
 // What the card of one booking says, `today` being the store's day:
 //
 //   name, title    "Booking #12", and the days
-//   line           the number again, with how it gets there and when
+//   line           how it gets there and when
 //   items          [{id, name, note, text}], `text` being the amount or ""
 //   rows, total    what else is charged, and what it comes to, each {label, text}, or null
 //   money          the rows below the total
@@ -109,7 +122,7 @@ export function cardOf(d, o, today) {
   return {
     name,
     title: datesOf(o, today),
-    line: name + " · " + waysOf(o),
+    line: waysOf(o),
     pill: o.pill,
     items: o.lines.map((l) => ({
       id: l.id,

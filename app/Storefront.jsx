@@ -534,6 +534,8 @@ export default function Storefront(props) {
       {m === "Store account" && (
         <Modal
           title={d.profile && !x.link ? "My account" : "Account"}
+          className="accountPage"
+          aside={app ? null : undefined}
           close={close}
         >
           <Account

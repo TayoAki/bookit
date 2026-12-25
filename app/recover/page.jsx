@@ -49,14 +49,14 @@ export default function Recover() {
   }
   return (
     <main className="beside">
-      <header className="besideHead">
-        <a href="/" aria-label="Back to the sign-in">
+      <header className="screenHead">
+        <a className="iconButton" href="/" aria-label="Back to the sign-in">
           <I.ChevronLeft aria-hidden="true" />
         </a>
         <Logo />
       </header>
       <div className="besideBody small">
-        <article className="besideCard">
+        <article className="card">
           {step === "done" ? (
             data.codes ? (
               <>
@@ -73,7 +73,7 @@ export default function Recover() {
               </>
             ) : (
               <>
-                <span className="besideIcon done">
+                <span className="besideMark done">
                   <I.Check aria-hidden="true" />
                 </span>
                 <p role="status">{data.message}</p>

@@ -2,67 +2,35 @@
    the form for sign-ups (Signup.jsx), and the pages beside the store, such as its policies and
    the way out of its emails (Beside.jsx). Shared parts and the values are in style.css. */
 
-/* ---- The account */
+/* ---- The account, which fills the screen of a phone */
 .account,
 .account > form {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
+  align-content: start;
+  gap: 13px;
 }
-.accountHead {
-  display: grid;
-  gap: 4px;
-  margin-bottom: 4px;
-}
-.accountHead h1,
-.besideTop h1 {
+.account .pageHead h1 {
   font-size: 27px;
 }
-.accountWho {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0 16px;
-}
-.accountWho p {
-  min-width: 0;
-}
-.account .link {
+.account .pageHead > .link,
+.account .card .link,
+.accountOther .link {
   min-height: 44px;
 }
-.account .chips {
-  margin-bottom: 4px;
+.accountNow {
+  display: block;
+  margin-top: 4px;
 }
-.account > h2,
-.account .myStore h2 {
-  margin-top: 10px;
+.account .chip {
+  min-height: 44px;
 }
-.accountCard,
-.besideCard,
-.policies section {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
-  padding: 16px;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: var(--card-r);
-}
-/* What the server answered: a fault, or that it worked. */
-.accountSaid {
-  padding: 12px 14px;
-  color: var(--ink);
-  background: var(--tint);
-  border-radius: var(--card-r);
-}
-.account > form > .primary {
-  min-height: 49px;
+.account > h2 {
+  margin-top: 8px;
 }
 .accountOther {
   display: grid;
   justify-items: center;
-  margin-top: 4px;
 }
 .accountOther p {
   display: flex;
@@ -71,97 +39,30 @@
   justify-content: center;
   gap: 0 6px;
 }
+/* The other addresses, each with its own fields. */
+.addresses article {
+  display: grid;
+  gap: 10px;
+}
 
 /* ---- One booking in it */
-.myBooking {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-  padding: 16px;
-  scroll-margin-top: 80px;
-}
-.myHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 12px;
-}
-.myHead h3 {
-  font-size: 19px;
-}
-.myHead + p {
-  margin-top: -6px;
+.myBooking .cardHead p {
+  font-size: 14px;
 }
 .myItems {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.myItems li {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding-block: 11px;
-  border-top: 1px solid var(--line);
-}
-.myItems li:last-child {
-  border-bottom: 1px solid var(--line);
+  border-block: 1px solid var(--line);
 }
 .myItems .gear {
   width: 54px;
   height: 48px;
-  border-radius: var(--small-r);
 }
-.myItems span {
-  flex: 1;
-  min-width: 0;
-}
-.myItems .amount,
-.mySums dd {
+.myItems .amount {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .mySums {
   display: grid;
-  gap: 8px;
-}
-.mySums > div {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-}
-.mySums dt {
-  min-width: 0;
-}
-.mySums dd {
-  font-weight: 700;
-}
-.mySums .myTotal {
-  font-size: 18px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-.myHold {
-  display: flex;
-  gap: 12px;
-  padding: 12px 14px;
-  background: var(--note-tint);
-  border: 1px solid var(--note-line);
-  border-radius: var(--card-r);
-}
-.myHold,
-.myHold p {
-  color: var(--note);
-}
-.myHold b {
-  display: block;
-}
-.myHold svg {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  margin-top: 1px;
+  gap: 9px;
 }
 .myActions {
   display: flex;
@@ -176,7 +77,6 @@
   min-height: 46px;
 }
 .myStore {
-  display: grid;
   gap: 4px;
 }
 .myStore a {
@@ -196,34 +96,10 @@
 .beside {
   min-height: 100dvh;
 }
-.besideHead {
-  position: sticky;
-  top: 0;
-  z-index: 3;
-  gap: 4px;
-  min-height: 60px;
-  padding: 0 20px;
-  background: var(--page);
-  border-bottom: 1px solid var(--line);
-}
-.besideHead > a {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  margin-left: -14px;
-  color: var(--ink);
-}
-.besideHead > b {
-  min-width: 0;
-  font-size: 19px;
-  letter-spacing: -0.03em;
-  overflow-wrap: anywhere;
-}
 .besideBody {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 14px;
+  gap: 13px;
   width: min(100%, 800px);
   margin: 0 auto;
   padding: 20px 18px 56px;
@@ -231,21 +107,16 @@
 .besideBody.small {
   width: min(100%, 520px);
 }
-.besideTop {
-  display: grid;
-  gap: 4px;
+.beside h1 {
+  font-size: 27px;
 }
-.besideCard {
-  gap: 14px;
+.small > .card {
   padding: 24px 20px;
 }
-.besideCard h1 {
-  font-size: 25px;
+.beside .card .primary {
+  min-height: 48px;
 }
-.besideCard .primary {
-  min-height: 49px;
-}
-.besideIcon {
+.besideMark {
   display: grid;
   place-items: center;
   width: 60px;
@@ -254,7 +125,7 @@
   background: var(--tint-icon);
   border-radius: 50%;
 }
-.besideIcon.done {
+.besideMark.done {
   color: var(--good);
   background: var(--good-tint);
 }
@@ -271,17 +142,17 @@
   justify-self: center;
   max-width: 100%;
 }
-.besideCard code {
+.beside code {
   overflow-wrap: anywhere;
 }
 .policies {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
+  gap: 13px;
 }
 .policies section {
   gap: 8px;
-  scroll-margin-top: 76px;
+  scroll-margin-top: 72px;
 }
 .policies p {
   line-height: 1.6;
@@ -290,4 +161,23 @@
 .closedStore {
   display: grid;
   gap: 14px;
+}
+
+/* ---- On a phone the account is a screen, and its button stands at the bottom */
+.app > .accountPage > div {
+  grid-template-rows: auto 1fr;
+  gap: 0;
+  padding: 0;
+}
+.app .account {
+  padding: 18px 18px 28px;
+}
+.app .account:has(> form) {
+  padding-bottom: 0;
+}
+.account > form > .bottomBar {
+  margin: 8px -24px -24px;
+}
+.app .account > form > .bottomBar {
+  margin: 8px -18px 0;
 }
