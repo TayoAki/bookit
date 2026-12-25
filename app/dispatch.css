@@ -13,6 +13,14 @@
   font: inherit;
   letter-spacing: inherit;
   text-transform: inherit;
+  /* As high as the line it stands in, and larger than that for a finger. */
+  position: relative;
+  min-height: 0;
+}
+.board .eyebrow .link::after {
+  content: "";
+  position: absolute;
+  inset: -14px -10px;
 }
 .dayBar {
   display: flex;
@@ -400,6 +408,13 @@
 }
 
 /* ---------------------------------------------------------------- Schedule */
+/* Below the bar with the week the days are the first thing in the card, up to its corners. */
+.board > .schedule {
+  overflow: clip;
+}
+.board > .schedule .days {
+  border-top: 0;
+}
 .dayBar .lookup {
   flex: 1 1 200px;
   max-width: 320px;

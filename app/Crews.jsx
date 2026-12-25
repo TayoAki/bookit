@@ -394,6 +394,10 @@ export function CrewSettings({ d, start, setStart, hidden, unfolded, unfold }) {
       </p>
       {rows.map((c, i) => (
         <div className="row crewRow" key={c.key}>
+          {/* The color and letter it has on the dispatch board. */}
+          <span className="runMark" data-crew={i % 8} aria-hidden="true">
+            {[...(c.name.trim() || String(i + 1))][0].toUpperCase()}
+          </span>
           <input
             aria-label={"Crew name " + (i + 1)}
             required={!hidden}
