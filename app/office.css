@@ -200,35 +200,6 @@ em.dot {
 .tabbar {
   display: none;
 }
-
-/* ---------------------------------------------------------------- Overview */
-.stats {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
-}
-.stats > div {
-  position: relative;
-  padding: 18px 20px;
-  overflow: hidden;
-}
-.stats span {
-  gap: 8px;
-  font-size: 15px;
-  font-weight: 600;
-}
-.stats span svg {
-  color: var(--muted);
-}
-.stats strong {
-  display: block;
-  margin: 8px 0 2px;
-  font-size: 30px;
-  font-weight: 750;
-  line-height: 1.15;
-  letter-spacing: -0.03em;
-  overflow-wrap: anywhere;
-}
 /* Clear of a sum with cents above it. */
 .spark {
   position: absolute;
@@ -297,6 +268,9 @@ em.dot {
   width: calc(100% - 40px);
   text-align: center;
 }
+.filters > button[aria-expanded] {
+  display: none;
+}
 /* Somebody else may stand in front of the screen: nothing shows until they sign in. */
 .signedOut::backdrop {
   background: var(--navy);
@@ -327,12 +301,6 @@ em.dot {
   grid-template-columns: 76px auto 1fr;
   gap: 10px;
   align-items: center;
-}
-.todo {
-  display: grid;
-  gap: 8px;
-  width: 100%;
-  padding: 20px 24px;
 }
 
 /* ---------------------------------------------------------------- Tablets and phones */
@@ -411,13 +379,6 @@ em.dot {
   .body {
     padding: 20px 20px 116px;
   }
-  /* Four beside each other, each with room for "$12,345.67". */
-  .stats > div {
-    padding-inline: 16px;
-  }
-  .stats strong {
-    font-size: 25px;
-  }
   .tabbar {
     position: fixed;
     inset: auto 0 0;
@@ -468,13 +429,6 @@ em.dot {
     gap: 16px;
     padding-inline: 14px;
   }
-  .stats:not(.summary) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-  }
-  .stats > div {
-    padding: 14px 16px;
-  }
   /* A long status, such as a quote accepted and not reserved, leaves room for the name. */
   :is(table.orders, .orderHead) .status {
     white-space: normal;
@@ -484,6 +438,14 @@ em.dot {
   }
   .orderHead a {
     padding-block: 11px;
+  }
+  /* The rest of the order filters open with a button, so the orders come first. */
+  .filters > button[aria-expanded] {
+    display: flex;
+  }
+  .filters:not(.open) > :nth-child(n + 3),
+  .filters:not(.open) + .summary {
+    display: none;
   }
 }
 @media (max-width: 340px) {
