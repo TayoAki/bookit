@@ -1626,7 +1626,9 @@ await step("kept", async () => {
   await v.go("Back");
   await field("How many Chair").waitFor();
   const reload = await v.typed();
-  // The last step comes back too, and nobody agreed to anything meanwhile.
+  // The last step comes back too, and nobody agreed to anything meanwhile. A pickup needs no
+  // postal code, which this store may ask for by now.
+  await box.getByLabel(/^Pickup · /).check({ force: true });
   await v.last();
   await box.getByLabel(/I accept/).check();
   await shop.reload({ waitUntil: "networkidle" });
