@@ -561,9 +561,9 @@ export default function App({ shop: own }) {
       if (was.cart) basket(was.cart);
       typed.current = was.typed || {};
       if (paid) told(!!was.receipt?.card?.mails);
-      // One that ran out is over, unless it was just paid.
-      if (paid || !(was.receipt?.owes?.until < Date.now()))
-        confirm(was.receipt || null);
+      // One that ran out is over, unless it was just paid. Not every one runs out.
+      const until = was.receipt?.owes?.until;
+      if (paid || !until || until >= Date.now()) confirm(was.receipt || null);
     }
     if (!pub && location.hash.startsWith("#key=")) {
       bring().then(() => lock(true), unread);

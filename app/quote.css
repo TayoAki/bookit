@@ -9,7 +9,7 @@
   flex-direction: column;
   gap: 13px;
   width: 100%;
-  max-width: 1080px;
+  max-width: 1216px;
   margin: 0 auto;
   padding: 22px 18px 0;
 }
@@ -25,13 +25,12 @@
   padding: env(safe-area-inset-top) 12px 0 20px;
   border-bottom: 1px solid var(--line);
 }
+/* What they group stands side by side on a computer. Here the bar has the whole page to stay
+   at the bottom of. */
 .answerCards,
 .answerMain,
 .answerSide {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 13px;
-  align-content: start;
+  display: contents;
 }
 .headline {
   display: grid;
@@ -230,24 +229,32 @@
 .accepting .link {
   font-weight: 700;
 }
+.answer > p.note {
+  display: block;
+  font-size: 14px;
+}
 /* The bar covers what stands behind it. */
 .acceptCard input {
   scroll-margin-block: 120px 240px;
 }
-.answer > .bottomBar {
+.answer .bottomBar {
   gap: 4px;
   margin: auto -18px 0;
   text-align: center;
 }
-.answer > .bottomBar > .primary {
+.answer .bottomBar > .primary {
   justify-content: center;
   min-height: 48px;
   white-space: normal;
 }
-.answer > .bottomBar > small {
+.answer .bottomBar > .primary svg {
+  width: 18px;
+  height: 18px;
+}
+.answer .bottomBar > small {
   padding: 8px 0 2px;
 }
-.answer > .bottomBar > .reachBy {
+.answer .bottomBar > .reachBy {
   display: none;
 }
 .answerMore {
@@ -279,7 +286,7 @@
 }
 /* Little of the page is left beside a bar that stays: large letters, or a phone on its side. */
 @media (max-height: 520px) {
-  .answer > .bottomBar {
+  .answer .bottomBar {
     position: static;
   }
 }
@@ -328,32 +335,41 @@
   .answer .card h2 {
     font-size: 19px;
   }
-  .answerCards {
-    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-    align-items: start;
-  }
   .answerCards,
   .answerMain,
   .answerSide {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 20px;
+    align-content: start;
+  }
+  .answerCards:has(.card) {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  }
+  /* What is over has no cards, only the buttons. */
+  .answerCards:not(:has(.card)) .bottomBar {
+    justify-items: start;
+  }
+  /* The buttons stand below what they are about, and the small print below them. */
+  .answerSide > :is(.secure, .ask) {
+    order: 1;
   }
   .answer .onWide {
     display: inline;
   }
-  .answer > .bottomBar {
+  .answer .bottomBar {
     position: static;
-    justify-items: center;
     margin: 0;
     padding: 0;
     background: none;
     border: 0;
     box-shadow: none;
   }
-  .answer > .bottomBar > .primary {
-    min-width: 300px;
+  .answer .bottomBar > .primary {
+    min-width: min(300px, 100%);
     padding-inline: 32px;
   }
-  .answer > .bottomBar > .reachBy {
+  .answer .bottomBar > .reachBy {
     display: block;
   }
   .linkHead {
@@ -362,7 +378,7 @@
   .linkTop {
     display: flex;
     min-height: 68px;
-    padding: 0 28px;
+    padding: 0 max(28px, calc((100% - 1160px) / 2));
     border-bottom: 1px solid var(--line);
   }
   .linkTop b {

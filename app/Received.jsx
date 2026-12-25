@@ -4,7 +4,7 @@
 // same screen says later that it is paid, reserved or over.
 import * as I from "lucide-react";
 import { useEffect, useState } from "react";
-import { Act, Agreement, Headline, land, Steps } from "./Answer";
+import { Act, Agreement, Headline, land, Notice, Steps } from "./Answer";
 import {
   BottomBar,
   CardHead,
@@ -57,11 +57,7 @@ export default function Received(props) {
       )}
       <section className={"answer received " + v.kind}>
         <Headline v={v} good={!late} focus={land} />
-        {v.notice && (
-          <p role="status" className="payNote">
-            {v.notice}
-          </p>
-        )}
+        <Notice text={v.notice} back={returned} />
         <div className="answerCards">
           {v.steps.length > 0 && (
             <section className="card">
@@ -73,15 +69,15 @@ export default function Received(props) {
             </section>
           )}
           <div className="answerSide">
+            {v.sign && (
+              <Agreement v={v.sign} sign={receipt.sign} primary={!pays} />
+            )}
             {v.sums && (
               <section className="card">
                 <h2>Payment summary</h2>
                 <MoneyRows rows={v.sums.rows.map((r) => [r.label, r.text])} />
                 {v.sums.note && <p className="under">{v.sums.note}</p>}
               </section>
-            )}
-            {v.sign && (
-              <Agreement v={v.sign} sign={receipt.sign} primary={!pays} />
             )}
             {v.hold && (
               <Note
@@ -93,6 +89,7 @@ export default function Received(props) {
               </Note>
             )}
             {pays && <Secure store={s.name} />}
+            {v.later && <p className="ask">{v.later}</p>}
             {v.contact && (
               <p className="ask">
                 Questions?{" "}
@@ -102,16 +99,16 @@ export default function Received(props) {
                 </a>
               </p>
             )}
+            <BottomBar>
+              <Act main v={v.main} {...{ busy, act }} />
+              <div className="answerMore">
+                {v.more.map((b) => (
+                  <Act key={b.text} v={b} {...{ busy, act }} />
+                ))}
+              </div>
+            </BottomBar>
           </div>
         </div>
-        <BottomBar>
-          <Act main v={v.main} {...{ busy, act }} />
-          <div className="answerMore">
-            {v.more.map((b) => (
-              <Act key={b.text} v={b} {...{ busy, act }} />
-            ))}
-          </div>
-        </BottomBar>
       </section>
     </>
   );

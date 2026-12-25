@@ -1875,7 +1875,7 @@ await step("paying", async () => {
   const canceled = [
       await title.textContent(),
       await pay.isEnabled(),
-      await shop.locator(".payNote").innerText(),
+      await shop.locator('.received [role="status"]').innerText(),
     ],
     name = await shop.evaluate(() =>
       JSON.stringify(sessionStorage).includes("Gwen"),
@@ -1899,7 +1899,7 @@ await step("paying", async () => {
   await title.waitFor({ state: "detached" });
   const after = [
     /card=/.test(shop.url()),
-    await shop.locator(".payNote").count(),
+    await shop.locator('[role="status"]', { hasText: "payment" }).count(),
   ];
   return { request, back, canceled, name, paid, after };
 });

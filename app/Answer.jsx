@@ -24,6 +24,16 @@ export function Headline({ v, good, focus }) {
     </div>
   );
 }
+// What came of the card page they were on. `back` is how they left it.
+export const Notice = ({ text, back }) =>
+  text && (
+    <p
+      role="status"
+      className={"note " + (back === "canceled" ? "warn" : "good")}
+    >
+      {text}
+    </p>
+  );
 // Where it stands: what is done, what comes now and what comes then.
 export const Steps = ({ list }) => (
   <ol className="stands">

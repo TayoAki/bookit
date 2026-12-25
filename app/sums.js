@@ -340,7 +340,9 @@ export function reach(s) {
 // or turned down).
 //
 //   kind     "request" (the store has to confirm it), "reserved", "quote", "changed" or "over"
-//   head, eyebrow, title, text, notice   the words from top to bottom; `notice` may be ""
+//   head, eyebrow, title, text   the words from top to bottom
+//   notice   what came of the card page, or ""
+//   later    which email comes, or "". It stands below the rest.
 //   pill     {text, tone}, with a tone of the shared pills
 //   steps    three of {state: "done", "now" or "next", title, text}
 //   sums     {rows, note}, rows as above, or nothing
@@ -419,6 +421,7 @@ export function received(
         ? `Nothing is held for you any more. Contact ${s.name} if you still want these dates.`
         : `Request ${no} has changed since. Our emails to you say how it stands.`,
       notice: "",
+      later: "",
       pill: { text: over ? "Ended" : "Changed", tone: "quiet" },
       steps: [],
       sums: null,
@@ -440,7 +443,8 @@ export function received(
       eyebrow: `Quote request ${no} sent`,
       title: "Your price is on its way!",
       text: `Your request is in. ${s.name} checks your dates and sends you a price to accept.`,
-      notice: receipt.mailed
+      notice: "",
+      later: receipt.mailed
         ? `We email a copy to ${receipt.mailed}, at most ${COPIES} a day.`
         : "",
       pill: { text: "Quote requested", tone: "quiet" },
@@ -555,11 +559,13 @@ export function received(
     notice:
       returned === "canceled" && pays.length
         ? "Your payment was not finished. We are still holding your request for now."
-        : pays.length && receipt.mailed
-          ? `Not paying now? A link to pay also goes to ${receipt.mailed} by email.`
-          : returned === "received" && card?.mails
-            ? "Our email about your payment is on its way."
-            : "",
+        : returned === "received" && card?.mails
+          ? "Our email about your payment is on its way."
+          : "",
+    later:
+      pays.length && receipt.mailed
+        ? `Not paying now? A link to pay also goes to ${receipt.mailed} by email.`
+        : "",
     pill: reserved
       ? { text: "Reserved", tone: "violet" }
       : { text: "Requested", tone: "warn" },

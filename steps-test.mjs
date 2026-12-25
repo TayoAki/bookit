@@ -1018,7 +1018,7 @@ const cards = store({}, { requests: { hours: 24, cards: true, sign: true } }),
     text: "Read and sign the rental agreement here.",
   });
   assert.match(v.steps[2].text, /^Payment alone does not confirm it/);
-  assert.match(v.notice, /goes to pat@example\.com by email/);
+  assert.match(v.later, /goes to pat@example\.com by email/);
   assert.match(v.hold.text, /^Pay before then/);
   assert.match(
     got(cards, { card }, {}, { returned: "canceled" }).notice,

@@ -6,7 +6,7 @@
 import * as I from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import Art from "../Art";
-import { Act, Agreement, Headline, rowsOf } from "../Answer";
+import { Act, Agreement, Headline, Notice, rowsOf } from "../Answer";
 import { comesAndGoes, datesOf, linesOf, linkPage } from "../due";
 import { colorsOf } from "../look";
 import Modal from "../Modal";
@@ -302,7 +302,7 @@ export default function Balance() {
       >
         {d ? (
           <Page
-            {...{ d, link, busy, pay, accept, said, top }}
+            {...{ d, link, busy, pay, accept, said, top, back }}
             v={linkPage(d, { back, accepted })}
           />
         ) : (
@@ -332,7 +332,7 @@ export default function Balance() {
     </Words>
   );
 }
-function Page({ d, v, link, busy, pay, accept, said, top }) {
+function Page({ d, v, link, busy, pay, accept, said, top, back }) {
   const { quote: q } = d,
     our = useWords(),
     open = v.kind === "quote",
@@ -367,11 +367,7 @@ function Page({ d, v, link, busy, pay, accept, said, top }) {
       <Top d={d} title={v.head} />
       <section className={"answer " + v.kind}>
         <Headline v={v} good={v.good} focus={top} />
-        {v.notice && (
-          <p role="status" className="payNote">
-            {v.notice}
-          </p>
-        )}
+        <Notice text={v.notice} back={back} />
         {q?.message && (
           <Note icon={I.MessageSquareText} title={`From ${d.store}`}>
             <span className="asTyped">{q.message}</span>
@@ -446,32 +442,32 @@ function Page({ d, v, link, busy, pay, accept, said, top }) {
                 )}
               </p>
             )}
+            {(open || main) && (
+              <BottomBar>
+                {said}
+                {open ? (
+                  <>
+                    <button className="primary" form={ACCEPT} disabled={busy}>
+                      {busy ? "Sending…" : "Accept quote"}
+                    </button>
+                    <small>No charge is made here.</small>
+                  </>
+                ) : (
+                  <>
+                    <Act main v={main} {...{ busy, act }} />
+                    {more.length > 0 && (
+                      <div className="answerMore">
+                        {more.map((b) => (
+                          <Act key={b.text} v={b} {...{ busy, act }} />
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+              </BottomBar>
+            )}
           </div>
         </div>
-        {(open || main) && (
-          <BottomBar>
-            {said}
-            {open ? (
-              <>
-                <button className="primary" form={ACCEPT} disabled={busy}>
-                  {busy ? "Sending…" : "Accept quote"}
-                </button>
-                <small>No charge is made here.</small>
-              </>
-            ) : (
-              <>
-                <Act main v={main} {...{ busy, act }} />
-                {more.length > 0 && (
-                  <div className="answerMore">
-                    {more.map((b) => (
-                      <Act key={b.text} v={b} {...{ busy, act }} />
-                    ))}
-                  </div>
-                )}
-              </>
-            )}
-          </BottomBar>
-        )}
         {!open && !main && said}
       </section>
     </>
