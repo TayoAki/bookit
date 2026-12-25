@@ -668,6 +668,54 @@ await step("paper", async () => {
   await page.getByText("Finalized and emailed to").first().waitFor();
   return { says, sheets, status: await page.locator("td").last().innerText() };
 });
+// A table shows its last column without scrolling, also with a long name, two days with their
+// times and a long status in it, and on a phone the name stays beside the initials.
+await step("fits", async () => {
+  await open("Documents");
+  const sides = await page
+    .getByRole("table")
+    .evaluate((e) =>
+      [...e.querySelectorAll("tr")]
+        .slice(0, 2)
+        .map((row) => getComputedStyle(row.cells[4]).textAlign),
+    );
+  await open("Orders");
+  const table = page.locator("table.orders").first();
+  await table.waitFor();
+  const over = [];
+  for (const width of [1501, 1440, 1360, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    over.push(
+      await table.evaluate((e) => {
+        const row = e.tBodies[0].rows[0],
+          write = (cell, text) => {
+            const node = [...row.cells[cell].childNodes].filter(
+              (n) => n.nodeType === 3,
+            );
+            node.forEach((n, i) => (n.data = i ? "" : text));
+          };
+        write(1, "Old Palm Homeowners Association");
+        write(2, "Dec 23, 10:00 AM – Dec 24, 6:00 PM");
+        write(4, "$1,056.80");
+        write(5, "$1,056.80");
+        row.querySelector(".status").lastChild.data = "Checked out · Late";
+        return e.parentElement.scrollWidth - e.parentElement.clientWidth;
+      }),
+    );
+  }
+  await page.setViewportSize({ width: 340, height: 900 });
+  const beside = await table.evaluate((e) => {
+    const cell = e.tBodies[0].rows[0].cells[1],
+      name = document.createRange();
+    name.selectNodeContents(cell.lastChild);
+    return (
+      name.getBoundingClientRect().left >=
+      cell.querySelector(".avatar").getBoundingClientRect().right
+    );
+  });
+  await page.setViewportSize({ width: 1360, height: 900 });
+  return { sides, over, beside };
+});
 await step("over", async () => {
   const deposit = () => dialog.getByText("Plus a refundable deposit").count();
   await order(orders.done);
@@ -1027,7 +1075,7 @@ await step("halted", async () => {
 });
 // The store on a phone. Every step has a tab of its own, some of a store with other
 // `settings`, or at another moment, `now`.
-const visit = async (settings, now) => {
+const visit = async (settings, now, change = () => {}) => {
     const { page: shop, context } = await start({
       viewport: { width: 390, height: 844 },
     });
@@ -1038,6 +1086,7 @@ const visit = async (settings, now) => {
         const response = await route.fetch(),
           d = await response.json();
         Object.assign(d.settings, settings);
+        change(d);
         await route.fulfill({ response, json: d });
       });
     await shop.goto(store, { waitUntil: "networkidle" });
@@ -1271,11 +1320,32 @@ await step("moved", async () => {
     told: await shop.getByText(`Request #${id} has changed since.`).count(),
   };
 });
-await step("account", async () => {
-  const v = await visit({ terms: "Keep it clean." }),
-    who = "new-" + email;
+// What the store recommends with an item: a second item and a bundle, with room between them.
+await step("advised", async () => {
+  const v = await visit({ crossSell: true }, undefined, (d) => {
+    const { id } = d.products.find((p) => p.name === "Ladder");
+    d.kits = [{ id: "seats", name: "Seats", ids: [id] }];
+    Object.assign(
+      d.products.find((p) => p.name === "Chair"),
+      { related: [id], relatedKits: ["seats"] },
+    );
+  });
   await v.add();
   await v.review();
+  const [first, second] = await Promise.all(
+    ["Include Ladder", "Include bundle"].map((name) =>
+      v.cart.getByRole("button", { name }).boundingBox(),
+    ),
+  );
+  return second.y - first.y - first.height;
+});
+await step("account", async () => {
+  const v = await visit({ terms: "1. Keep it clean.\n2. Bring it back." }),
+    who = "new-" + email,
+    terms = () => v.cart.locator("p", { hasText: "Keep it" }).innerText();
+  await v.add();
+  await v.review();
+  const rules = [await terms()];
   await v.field("Full name").fill(mine.name);
   await v.field("Email").fill(who);
   await v.cart
@@ -1286,6 +1356,7 @@ await step("account", async () => {
     await v.field("Full name").inputValue(),
     await v.field("Email").inputValue(),
   ];
+  rules.push(await terms());
   await v.cart.getByLabel(/I accept/).check();
   await v.cart
     .locator("form")
@@ -1312,6 +1383,7 @@ await step("account", async () => {
   await v.shop.reload({ waitUntil: "networkidle" });
   return {
     known,
+    rules,
     text,
     fields,
     buttons: buttons.filter(Boolean),

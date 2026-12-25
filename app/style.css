@@ -1767,6 +1767,10 @@ dialog article {
   padding: 16px;
   box-shadow: none;
 }
+/* What goes with the rental: one button under the other, not edge to edge. */
+dialog article > .result {
+  margin-top: 8px;
+}
 .line {
   padding: 12px 0;
   border-bottom: 1px solid var(--line);
@@ -3262,7 +3266,7 @@ article > .files {
   }
 }
 /* Two days with their times, and the longest states, go on two lines before a table scrolls. */
-@media (min-width: 721px) and (max-width: 1340px) {
+@media (min-width: 721px) and (max-width: 1500px) {
   table.orders td:is(:nth-child(3), :nth-child(4)) {
     min-width: 158px;
     white-space: normal;
@@ -3632,8 +3636,11 @@ article > .files {
   table.orders td::before {
     display: none;
   }
+  /* A long name goes on beside the initials, not under them. */
   table.orders td:nth-child(2) {
+    display: flex;
     order: 1;
+    align-items: center;
     font-weight: 650;
   }
   table.orders td:nth-child(4) {

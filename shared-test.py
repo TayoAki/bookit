@@ -47,6 +47,8 @@ codes = [wrong(10 + n, slug="shop" + str(n)) for n in range(13)]
 check("signing in stays limited for each address, wherever the tries come from", codes == [401] * 12 + [429], codes)
 codes = [call(new(), "signup", "/team", ip=ip(30 + n), email="none-" + prefix, name="", slug="shop" + str(n))[0] for n in range(13)]
 check("and so does opening an account, whatever store name is typed", codes[:12].count(429) == 0 and codes[12] == 429, codes)
+codes = [call(a, "signup", "/emails", space=space, popup=False, footer=False, coupon="", title="Join", text="Our news", button="Join", delay=20)[0] for _ in range(13)]
+check("an owner who saves the sign-up form of the store is not counted as somebody who signs up", codes == [200] * 13, codes)
 r = guest.post(url + "/pay", json=dict(op="balance", slug=prefix, id=1, key="x"), headers={"Origin": "https://example.invalid", "X-Forwarded-For": ip(3)})
 check("another site's request is refused", r.status_code == 403, r.status_code)
 

@@ -107,7 +107,7 @@ export function Modules({ tab, d, money, send, show, detail, table, who }) {
               #{v.order.id}
             </button>
           </td>
-          <td>{money(total(v.order))}</td>
+          <td className="num">{money(total(v.order))}</td>
           <td>{state(v)}</td>
         </tr>
       )),

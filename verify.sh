@@ -58,6 +58,7 @@ python3 together-test.py
 python3 access.py
 python3 billingfixture.py
 python3 shared-test.py
+python3 demo-test.py
 RELAY_RUNTIME=1 node shared-test.mjs
 RELAY_RUNTIME=1 node visitors-rules-test.mjs
 RELAY_RUNTIME=1 node boundary.mjs
