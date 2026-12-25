@@ -1,0 +1,305 @@
+/* The cart and the way to book it, what a customer reads afterwards, and the pages that open from
+   an email. Shared parts and the values are in style.css. */
+
+.secure {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.secure svg {
+  flex: none;
+  color: var(--good);
+}
+.payRow {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+/* The total stays in view beside the booking button. */
+.payBar {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin: 0 -24px -24px;
+  padding: 14px 24px calc(14px + env(safe-area-inset-bottom));
+  background: var(--card);
+  border-top: 1px solid var(--line);
+}
+.payBar b {
+  display: block;
+  font-size: 20px;
+  line-height: 1.25;
+}
+/* A question is seen above its choices. */
+.answer input {
+  scroll-margin-top: 50px;
+}
+.balance {
+  display: grid;
+  gap: 14px;
+}
+.balance h1 + p {
+  margin-top: -8px;
+}
+.policies {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 40px 20px 72px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+}
+.policies h1 {
+  margin: 20px 0 8px;
+}
+.policies section {
+  padding: 20px 0;
+  border-top: 1px solid var(--line);
+}
+.policies p + p {
+  margin-top: 10px;
+}
+.policies h2 {
+  margin-bottom: 6px;
+}
+.receipt {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  width: min(100% - 28px, 600px);
+  margin: 48px auto !important;
+  padding: 36px 24px;
+  text-align: center;
+}
+.receipt > svg {
+  width: 48px;
+  height: 48px;
+  color: var(--good);
+}
+/* As wide as the card, so an amount still fits on one line of a narrow phone. */
+.balance > button {
+  padding-inline: 12px;
+}
+/* The box to agree to texts takes the whole width below the phone number. */
+.two > .agree {
+  grid-column: 1/-1;
+}
+.agree > small {
+  display: block;
+  margin-top: 4px;
+}
+
+/* ---------------------------------------------------------------- Checkout */
+/* Something after the bar with the booking button: it comes into view at the end. */
+.payBar:not(:last-child) {
+  margin-bottom: 0;
+}
+button.other {
+  width: 100%;
+}
+/* One question with choices, all of them in sight. */
+fieldset.answer {
+  max-height: none;
+}
+fieldset.answer legend {
+  font-weight: 600;
+}
+.answer > label {
+  margin-block: 0;
+  min-height: 44px;
+}
+.answer > .link {
+  min-height: 44px;
+}
+.staffAnswers,
+.quotePanel,
+.quoteSum {
+  display: grid;
+  gap: 14px;
+}
+.staffAnswers > div {
+  display: grid;
+  gap: 10px;
+}
+.answerCharge {
+  padding-left: 16px;
+  border-left: 3px solid var(--line);
+}
+/* What was asked in small print, and below it the answer. */
+.answers {
+  display: grid;
+  gap: 12px;
+}
+.answers dt {
+  font-size: 14px;
+  color: var(--muted);
+}
+.answers dd {
+  overflow-wrap: anywhere;
+}
+.quotePanel {
+  padding: 16px;
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+.quoteSum > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+.quoteSum dt {
+  color: var(--muted);
+}
+.quoteSum dd {
+  min-width: 0;
+  font-weight: 600;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.quoteLink {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: end;
+}
+.quoteLink > small {
+  grid-column: 1/-1;
+}
+.quoteNote,
+.quoteTerms {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.signup {
+  gap: 12px;
+}
+.signup h2 {
+  font-size: 22px;
+  line-height: 1.2;
+}
+.signup > div p {
+  margin-top: 6px;
+}
+.signupDone {
+  display: flex;
+  gap: 10px;
+  color: var(--ink);
+}
+.signupDone svg {
+  flex: none;
+  color: var(--good);
+}
+/* On a phone (Signup.jsx). One fixed bar at the bottom is enough, and none where the keyboard
+   or a dialog takes the screen. */
+.signupBar {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 4px 4px calc(4px + env(safe-area-inset-bottom)) 16px;
+  background: var(--card);
+  border-top: 1px solid var(--line);
+  box-shadow: 0 -10px 28px -14px #0f1b3059;
+  animation: signupIn 0.25s ease-out;
+}
+.signupBar > b,
+.signupBar > .primary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Where both do not fit, the button is cut off before the offer. */
+.signupBar > b {
+  flex: 1 0 auto;
+  max-width: 50%;
+}
+.signupBar > button {
+  flex: none;
+  min-width: 48px;
+  min-height: 44px;
+}
+.signupBar > .primary {
+  display: block;
+  flex: 0 1 auto;
+  margin-left: auto;
+  padding-inline: 14px;
+}
+.signupBar > .primary + button {
+  justify-content: center;
+  padding: 0;
+  background: none;
+  border-color: transparent;
+}
+.signupClose {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  justify-content: center;
+  background: none;
+  border-color: transparent;
+}
+/* The box at checkout under the email field. */
+.keepCart {
+  display: grid;
+  gap: 4px;
+}
+.keepCart p:empty {
+  display: none;
+}
+@media (max-width: 720px) {
+  .payBar {
+    margin: 0 -16px -24px;
+    padding-inline: 16px;
+  }
+  .payRow > button {
+    flex: 1 1 100%;
+  }
+}
+.app > .signupBar {
+  bottom: calc(var(--bar) + 8px + env(safe-area-inset-bottom));
+  right: 10px;
+  left: 10px;
+  padding-bottom: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--tile);
+}
+.app.app:has(.signupBar) {
+  padding-bottom: calc(var(--bar) + 84px + env(safe-area-inset-bottom));
+}
+.app .payBar {
+  border-top: 1px solid var(--line);
+}
+.cartDates {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 6px 6px 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--tile);
+}
+.cartDates svg {
+  flex: none;
+  color: var(--blue);
+}
+.cartDates b {
+  flex: 1;
+  min-width: 0;
+}
+.cartDates button {
+  min-height: 44px;
+}
+@media (max-width: 260px) {
+  .cartDates b {
+    flex: 1 1 calc(100% - 40px);
+  }
+  .app .payBar button {
+    flex: 1 0 100%;
+  }
+}

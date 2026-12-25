@@ -2,6 +2,7 @@
 // Where the unsubscribe link of an offer leads. It takes one press rather than happening
 // on its own, because mail scanners open every link in an email before people do.
 import { useEffect, useState } from "react";
+import "../checkout.css";
 const ask = async (b) => {
   const r = await fetch("/list", {
     method: "POST",

@@ -13,6 +13,7 @@ import {
   Activity,
   ChevronRight,
 } from "lucide-react";
+import "../field.css";
 import "./console.css";
 import { cash } from "../areas";
 import { clockText, fullDay, fullTime } from "../lib";

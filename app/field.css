@@ -1,0 +1,1283 @@
+/* The crew's app and every other page of the staff. A visitor of a store does not get it
+   (staff.js). Shared parts and the values are in style.css. */
+
+/* A whole form that some roles can only read, laid out like any other form. */
+fieldset.sheet {
+  display: grid;
+  gap: 18px;
+  max-height: none;
+  padding: 0;
+  border: 0;
+}
+.sheet label {
+  margin-block: 0;
+}
+.sheet legend {
+  margin-bottom: 12px;
+  padding: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+.length input {
+  flex: 1;
+}
+.length select {
+  width: auto;
+}
+.week {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  margin-block: 14px;
+}
+.week label {
+  justify-items: center;
+}
+.kind {
+  justify-self: start;
+  padding: 3px 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #1b44ad;
+  background: #e4ecfe;
+  border-radius: 7px;
+}
+.kind.Collect {
+  color: #7d430a;
+  background: #fdecd2;
+}
+
+/* The Visitors page */
+.visitors {
+  display: grid;
+  gap: 16px;
+}
+.visitors article {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  padding: 20px;
+}
+.stats.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.stats .few {
+  font-size: 22px;
+}
+@media (min-width: 800px) {
+  .visitors .cbcharts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.visits .bars {
+  margin: 0 0 24px;
+}
+.visits :is(th, td) {
+  padding: 8px 10px;
+  white-space: normal;
+}
+.visits tbody th {
+  white-space: nowrap;
+  font-size: 15px;
+  color: inherit;
+  background: none;
+}
+@media (max-width: 380px) {
+  .visits tbody th {
+    white-space: normal;
+  }
+}
+.visits .bars > div {
+  flex: 1;
+  width: auto;
+  padding-inline: min(3px, 12%);
+}
+.shares {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.shares li {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  background: var(--sunken);
+  border-radius: 8px;
+}
+.shares i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  height: auto;
+  background: #d6e2fc;
+  border-radius: 8px;
+}
+.shares :is(span, b) {
+  position: relative;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.shares b {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+/* A field that finds one of many while somebody types. */
+.chooser {
+  position: relative;
+}
+.chooser > small {
+  display: block;
+  margin-top: 4px;
+}
+.chooser > small:empty {
+  display: none;
+}
+.chooser > [role="listbox"] {
+  position: absolute;
+  z-index: 5;
+  top: 100%;
+  right: 0;
+  left: 0;
+  max-height: 300px;
+  overflow: auto;
+  padding: 6px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  box-shadow: var(--lift);
+}
+.chooser [role="option"] {
+  padding: 9px 12px;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.chooser [role="option"] small {
+  display: block;
+}
+.chooser [role="option"]:hover,
+.chooser [role="option"].on {
+  background: var(--page);
+}
+.dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  align-items: center;
+}
+.dates label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  white-space: nowrap;
+}
+.dates input[type="date"] {
+  width: 148px;
+}
+.wrap {
+  min-width: 200px;
+  white-space: normal;
+}
+.criterion {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr 1fr auto;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.presets {
+  margin-top: 14px;
+}
+.tableNote {
+  display: block;
+  padding: 14px 20px;
+  border-top: 1px solid var(--line);
+}
+/* A report's two export buttons stay together, on the first line where there is room. */
+.reportHead > .row {
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+/* The sales tax report: how to count, then what was taxed beside what was not. */
+.taxReport {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  padding: 4px 20px 20px;
+}
+.taxReport .two {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  max-width: 560px;
+}
+.taxBlocks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  align-items: start;
+  gap: 16px;
+}
+.allRow {
+  font-weight: 650;
+}
+
+/* ---------------------------------------------------------------- Schedule */
+.controls {
+  gap: 8px;
+}
+.controls b {
+  padding: 0 6px;
+}
+.grid {
+  --col: 230px;
+  min-width: 860px;
+}
+.track {
+  display: grid;
+  grid-template-columns: var(--col) repeat(7, minmax(0, 1fr));
+  border-top: 1px solid var(--line);
+}
+.track > :first-child {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  padding: 0 16px 0 20px;
+  background: var(--card);
+  border-right: 1px solid var(--line);
+  border-radius: 0;
+}
+.track > .asset:hover {
+  background: var(--sunken);
+}
+.asset {
+  gap: 12px;
+  font-weight: 600;
+}
+.track .asset span {
+  display: -webkit-box;
+  overflow: hidden;
+  line-height: 1.3;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.days {
+  height: 44px;
+}
+.days > div {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--muted);
+  background: var(--sunken);
+}
+.days > div:first-child {
+  justify-content: start;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+  background: var(--sunken);
+}
+.days b {
+  color: var(--ink);
+}
+.days .today {
+  font-weight: 600;
+  color: var(--blue);
+  background: var(--tint);
+}
+.days .today b {
+  padding: 1px 8px;
+  color: #fff;
+  background: var(--blue);
+  border-radius: 99px;
+}
+.time {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  grid-column: 2/-1;
+}
+.time > button:not(.event) {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-right: 1px solid var(--line);
+  border-radius: 0;
+}
+.time > button:not(.event).today {
+  background: #f3f7ff;
+}
+.time > button:not(.event):hover {
+  background: var(--tint);
+}
+.time > button:not(.event):focus-visible {
+  z-index: 3;
+  outline-offset: -3px;
+}
+.event {
+  position: absolute;
+  display: block;
+  height: 34px;
+  min-height: 0;
+  padding: 0 10px;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  text-overflow: ellipsis;
+  color: var(--fg);
+  background: var(--tone);
+  border: 0;
+  border-left: 4px solid var(--dot);
+  border-radius: 7px;
+}
+.event:hover {
+  z-index: 1;
+  background: var(--tone);
+  box-shadow: inset 0 0 0 2px var(--dot);
+}
+.event i {
+  display: none;
+}
+/* Setup, travel and cleaning around a booking, behind its bar. */
+.prep {
+  position: absolute;
+  height: 34px;
+  background: repeating-linear-gradient(
+    135deg,
+    #cfd7e4 0 5px,
+    #eef1f6 5px 11px
+  );
+  border-radius: 7px;
+}
+.legend {
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  padding: 12px 20px;
+  font-size: 14px;
+  color: var(--muted);
+  border-top: 1px solid var(--line);
+}
+.legend .row {
+  flex-wrap: wrap;
+  gap: 6px 18px;
+}
+.legend i {
+  width: 12px;
+  height: 12px;
+  margin-right: 7px;
+  vertical-align: -1px;
+  border-radius: 4px;
+}
+.legend .prepKey i {
+  background: repeating-linear-gradient(135deg, #aebace 0 2px, #eef1f6 2px 4px);
+}
+
+/* ---------------------------------------------------------------- Delivery run */
+.sheet {
+  width: min(100%, 980px);
+  padding: 24px;
+}
+.sheet > .row {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.sheet > .row + .row {
+  margin-top: 14px;
+}
+.sheet > small {
+  margin-top: 10px;
+}
+.sheet > p {
+  margin-top: 14px;
+}
+.sheet input[type="date"] {
+  width: 160px;
+}
+.stops {
+  display: grid;
+  gap: 12px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.stops li {
+  display: flex;
+  gap: 20px;
+  padding: 18px;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--line);
+  border-left: 4px solid #2f63e6;
+  border-radius: 12px;
+}
+.stops li:has(.Collect) {
+  border-left-color: #d97a0d;
+}
+.stops li.done {
+  background: var(--sunken);
+  border-left-color: #9aa6b9;
+}
+.stops li.done .kind {
+  color: var(--good);
+  background: var(--good-tint);
+}
+.stops p {
+  margin: 6px 0;
+  color: var(--ink);
+}
+.stops p.danger {
+  color: var(--bad);
+}
+.stops .actions {
+  margin-top: 14px;
+}
+/* What is owed goes under a long name instead of squeezing it. */
+.stops .between {
+  flex-wrap: wrap;
+  gap: 0 10px;
+}
+.stops .between > b {
+  white-space: nowrap;
+}
+.stops .between > .link {
+  gap: 5px;
+}
+.stops .paid {
+  font-weight: 600;
+  color: var(--good);
+}
+.stopTime {
+  display: grid;
+  flex-shrink: 0;
+  align-content: start;
+  gap: 8px;
+  width: 140px;
+  white-space: nowrap;
+}
+.stopTime b {
+  font-size: 18px;
+}
+.stops small {
+  display: block;
+  margin-top: 2px;
+}
+.sheet .crewShown {
+  width: auto;
+  min-width: 200px;
+}
+/* One crew's day: its own title, its line of totals and its stops. */
+.run {
+  display: grid;
+  gap: 10px;
+  margin-top: 22px;
+}
+.run + .run {
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
+}
+.run h3 {
+  font-size: 19px;
+}
+.run .stops {
+  margin-top: 8px;
+}
+.runTop {
+  flex-wrap: wrap;
+}
+.runTop > .grow {
+  flex-basis: 300px;
+  color: var(--ink);
+  text-wrap: pretty;
+}
+.byHand {
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+/* The buttons to save a new order stay in reach however long the day is. */
+.orderBar {
+  position: sticky;
+  z-index: 4;
+  top: 68px;
+  margin-inline: -8px;
+  padding: 10px 8px;
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+}
+.sheet .crewPick {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 12px;
+}
+.crewPick select {
+  width: auto;
+}
+.crewTicks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+}
+.sheet .crewTicks legend {
+  margin: 0;
+  padding: 0 6px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.splitRun {
+  display: grid;
+  gap: 4px;
+}
+.splitRun ul {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.splitRun li {
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+  border-top: 1px solid var(--line);
+}
+.splitRun select {
+  flex-shrink: 0;
+  width: auto;
+  max-width: 42%;
+}
+.lateList {
+  display: grid;
+  gap: 6px;
+}
+.lateList:empty {
+  display: none;
+}
+.crewRow {
+  margin-top: 10px;
+}
+.crewRow input {
+  flex: 1;
+}
+.teamRow {
+  flex-wrap: wrap;
+}
+/* The headings of the store in Settings, each with a button up and one down. */
+.headings {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+.headings li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 48px 48px;
+  gap: 8px;
+  align-items: center;
+  min-height: 64px;
+  padding: 8px 8px 8px 16px;
+}
+.headings li + li {
+  border-top: 1px solid var(--line);
+}
+.headings span {
+  min-width: 0;
+}
+.headings button {
+  height: 48px;
+  padding: 0;
+}
+.teamRow select {
+  flex: 1 1 140px;
+  width: auto;
+}
+
+/* ---------------------------------------------------------------- Dialogs */
+/* A crew member's whole app: the jobs, in one column that works with one hand. */
+.crew > header {
+  position: sticky;
+  z-index: 5;
+  top: 0;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 10px max(16px, (100% - 820px) / 2);
+  color: #fff;
+  background: var(--navy);
+}
+.crew > header b {
+  overflow-wrap: anywhere;
+}
+.crew > header button {
+  color: #fff;
+  background: transparent;
+  border-color: #ffffff66;
+}
+.crew > main {
+  display: grid;
+  gap: 18px;
+  width: min(100% - 28px, 820px);
+  margin: 22px auto 60px;
+}
+/* Counting an order back in: one item, then what to charge if some are missing. */
+.countRow {
+  display: grid;
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.countRow small {
+  display: block;
+}
+.kitCount {
+  width: 84px;
+  min-height: 40px;
+  margin-left: auto;
+}
+.teamBox {
+  display: grid;
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+.teamBox article,
+.teamBox details {
+  padding: 16px;
+}
+.teamBox form {
+  gap: 14px;
+  padding: 12px 0;
+}
+.teamBox [role="status"] {
+  position: sticky;
+  top: 72px;
+  z-index: 1;
+  padding: 12px 14px;
+  background: var(--tint);
+  border-radius: var(--r);
+}
+.customerPaper {
+  display: grid;
+  gap: 18px;
+}
+.customerPaper > section,
+.paper header,
+.customerPaper > header {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  align-items: start;
+  gap: 14px 24px;
+  overflow-wrap: anywhere;
+}
+.customerPaper h1,
+.customerPaper > header h2 {
+  font-size: 20px;
+}
+.customerPaper > section b,
+.customerPaper > section small {
+  display: block;
+}
+
+/* ---------------------------------------------------------------- Connections */
+.connections {
+  display: grid;
+  gap: 18px;
+}
+.connection {
+  display: grid;
+  gap: 14px;
+  scroll-margin-top: 80px;
+}
+.connection h2 svg {
+  flex: none;
+  color: var(--muted);
+}
+/* On a narrow phone how it stands goes below the name, which is not broken in two. */
+.connection > .between {
+  flex-wrap: wrap;
+}
+.connection h2 {
+  overflow-wrap: break-word;
+}
+/* One DNS record. Its values are long and have no spaces, so they wrap anywhere. */
+.record {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  box-shadow: none;
+}
+/* On a narrow phone what was found goes below the name of the record. */
+.record > .row {
+  flex-wrap: wrap;
+}
+.record > .row b {
+  white-space: nowrap;
+}
+.record dl,
+.record dl > div {
+  display: grid;
+  gap: 12px;
+}
+.record dl > div {
+  gap: 4px;
+}
+.record dt {
+  font-size: 14px;
+  color: var(--muted);
+}
+.record dd {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0;
+}
+.record code {
+  overflow-wrap: anywhere;
+}
+.record small {
+  grid-column: 1/-1;
+  overflow-wrap: anywhere;
+}
+/* Sentences to copy, not names. */
+.words {
+  padding: 0;
+  border: 0;
+}
+.words code {
+  font: inherit;
+}
+.words dd {
+  align-items: start;
+}
+@media (max-width: 720px) {
+  .words dd {
+    grid-template-columns: 1fr;
+    justify-items: start;
+  }
+}
+/* What an owner does elsewhere before a card can work, step by step. */
+.steps {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding-left: 24px;
+}
+.steps li > :is(details, small) {
+  display: block;
+  margin-top: 10px;
+}
+.moments {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.moment {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+@media (pointer: fine) and (min-width: 721px) {
+  .moment > .link {
+    min-height: 32px;
+  }
+}
+.moment > form {
+  width: 100%;
+}
+/* A text as it reads on their phone. */
+.reads {
+  max-width: 440px;
+  padding: 10px 14px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  background: var(--sunken);
+  border-radius: var(--card-r);
+}
+.choices {
+  display: grid;
+  gap: 4px;
+}
+.texted {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* QuickBooks: the bookings that go over. What a booking needs is said below its name, and its
+   buttons are a line of their own. */
+.books,
+.books .fields {
+  grid-template-columns: minmax(0, 1fr);
+}
+.books .fields {
+  max-width: 560px;
+}
+.books button {
+  white-space: normal;
+}
+.booksSum {
+  flex-wrap: wrap;
+}
+.booksFind {
+  flex-wrap: wrap;
+}
+.booksFind .lookup {
+  flex: 3 1 200px;
+}
+.booksFind select {
+  flex: 1 1 180px;
+  width: auto;
+  max-width: 100%;
+}
+.booksList {
+  scroll-margin-top: 80px;
+}
+.booksList > .row {
+  margin-bottom: 12px;
+}
+.booksList > .between {
+  margin: 12px 0 0;
+}
+.booksRow {
+  flex-wrap: wrap;
+}
+.booksRow .grow {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.booksWhy {
+  flex: 1 0 100%;
+  overflow-wrap: anywhere;
+}
+.booksDo {
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+}
+.imageButton {
+  padding: 0;
+  background: none;
+  border: 0;
+}
+.imageButton img {
+  display: block;
+  height: 44px;
+}
+.signupCard.still {
+  position: static;
+  z-index: auto;
+  max-height: none;
+  width: 100%;
+  animation: none;
+}
+.signupPreview {
+  display: grid;
+  gap: 10px;
+  padding: 20px;
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--card-r);
+}
+.mailRow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.mailRow small,
+.mail summary small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.mailRow .kind {
+  margin-left: 8px;
+  padding: 1px 8px;
+  font-size: 13px;
+}
+.mails {
+  display: grid;
+  gap: 10px;
+}
+.mail {
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+.mail summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  font-weight: 400;
+}
+.mail pre {
+  margin: 0 0 14px;
+  padding: 14px 16px;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--sunken);
+  border-radius: var(--r);
+}
+.mail > button {
+  margin-bottom: 14px;
+}
+.mailState.good {
+  color: var(--good);
+  background: var(--good-tint);
+}
+.mailWhy {
+  margin-bottom: 10px;
+  color: var(--ink);
+}
+.offersBox {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px;
+  background: var(--sunken);
+  border-radius: var(--r);
+}
+.offersBox small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.offersBox .row {
+  flex-wrap: wrap;
+}
+.offersBox .row input {
+  flex: 1 1 260px;
+}
+.mailPane {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.mailPane > .row {
+  flex-wrap: wrap;
+}
+.mailPane > .row .lookup {
+  flex: 1 1 220px;
+}
+.mailPane > div:has(> :is(.mail, .mailRow)) {
+  border-bottom: 1px solid var(--line);
+}
+.newsHead {
+  flex-wrap: wrap;
+}
+.newsTitle {
+  overflow-wrap: anywhere;
+}
+.newsText {
+  display: -webkit-box;
+  overflow: hidden;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+}
+.newsRow {
+  flex-wrap: wrap;
+}
+.newsRow .grow {
+  flex-basis: 220px;
+}
+.newsRow small:empty {
+  display: none;
+}
+.newsCount {
+  display: grid;
+  gap: 8px;
+}
+.newsFilters {
+  display: grid;
+  gap: 18px;
+  padding-left: 16px;
+  border-left: 2px solid var(--line);
+}
+fieldset:is(.newsWhen, .newsPick, .choice) {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+:is(.newsWhen, .newsPick, .choice) > legend {
+  padding: 0;
+}
+.newsPick .picker {
+  margin-top: 8px;
+}
+.newsPick .picker small {
+  display: inline;
+}
+.newsMonths input {
+  max-width: 120px;
+}
+.atDomain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.atDomain > input {
+  flex: 1 1 130px;
+  width: 0;
+}
+.atDomain > span {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* ---------------------------------------------------------------- Your words */
+.wordPair {
+  max-height: none;
+  overflow: visible;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.wordPair > legend {
+  padding: 0 0 8px;
+}
+.wordPair .two {
+  align-items: start;
+}
+.wordPair label {
+  margin: 0;
+  font-weight: 500;
+}
+.wordPair .danger {
+  margin-top: 6px;
+}
+.wordTry {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+.wordTry dl,
+.wordTry dl > div {
+  display: grid;
+  gap: 10px 16px;
+}
+.wordTry dl > div {
+  grid-template-columns: minmax(0, 230px) minmax(0, 1fr);
+}
+.wordTry dt {
+  color: var(--muted);
+}
+.wordTry dd {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 960px) {
+  /* The whole width of the phone, above the bar with the cart when that shows. */
+  .signupCard:not(.still) {
+    inset: auto 0 0;
+    width: 100%;
+    max-height: 80dvh;
+    padding: 22px 20px calc(20px + env(safe-area-inset-bottom));
+    border-radius: 18px 18px 0 0;
+  }
+}
+@media (max-width: 720px) {
+  .wordTry dl > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .dates,
+  .dates label {
+    width: 100%;
+  }
+  .dates label {
+    display: grid;
+    grid-template-columns: 100px 1fr;
+  }
+  .dates input[type="date"] {
+    width: 100%;
+  }
+  .controls {
+    justify-content: space-between;
+    width: 100%;
+  }
+  .visits .bars > div small {
+    display: inline;
+  }
+  .stats.three {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .stats.three > :last-child {
+    grid-column: 1/-1;
+  }
+  /* A tap anywhere on the card opens it. */
+  table.cards td:first-child > :is(.link, .asset)::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+
+  .grid {
+    --col: 122px;
+    min-width: 980px;
+  }
+  .track > :first-child {
+    padding: 0 8px 0 12px;
+  }
+  .track .asset .gear {
+    display: none;
+  }
+  .track .asset {
+    font-size: 14px;
+  }
+  .sheet {
+    padding: 16px;
+  }
+  .sheet .controls input[type="date"] {
+    flex: 1;
+    width: auto;
+  }
+  .sheet > .row + .row > * {
+    flex: 1 1 auto;
+  }
+  .sheet .actions > * {
+    flex: 1 1 auto;
+  }
+  .sheet > .row > span:empty {
+    display: none;
+  }
+  .runTop > .actions {
+    flex: 1 1 100%;
+  }
+  .orderBar {
+    top: 60px;
+  }
+  .orderBar > button {
+    flex: 1;
+  }
+  .stops li {
+    flex-direction: column;
+    gap: 8px;
+    padding: 14px;
+  }
+  .stopTime {
+    grid-auto-flow: column;
+    align-items: center;
+    justify-content: space-between;
+    width: auto;
+  }
+  .stops .actions > * {
+    flex: 1 1 auto;
+    max-width: 100%;
+    padding-inline: 12px;
+    white-space: normal;
+  }
+  .criterion {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .two:has(.length) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .viewBar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .viewBar .lookup {
+    max-width: none;
+  }
+  .reportHead > .row {
+    flex: 1 1 100%;
+  }
+  /* The longest name fits, and the two dates stay side by side. */
+  .reportHead > select {
+    flex-basis: 100%;
+  }
+  .taxReport {
+    padding: 4px 14px 16px;
+  }
+  .allRow td::before {
+    font-weight: 400;
+  }
+  .allRow td:empty {
+    display: none;
+  }
+  table.cards td:is([data-label="Email"], .wrap) {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 360px) {
+  /* Side by side the year of the day would be cut off. */
+  .newsDay {
+    grid-template-columns: 1fr;
+  }
+}
+@media print {
+  .printOnly {
+    display: block;
+  }
+  body:has(> .paper) > :not(.paper) {
+    display: none !important;
+  }
+  /* Blocks, because a grid does not break well between pages. */
+  .paper,
+  .paper .customerPaper {
+    display: block;
+    background: white;
+  }
+  .paper > * + *,
+  .paper .customerPaper > * + * {
+    margin-top: 12px;
+  }
+  .paper .sum {
+    display: block;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .paper .sum > * + * {
+    margin-top: 10px;
+  }
+  .paper .sum dl {
+    display: block;
+  }
+  .paper .sum dl > div,
+  .paper .sumTotal,
+  .paper .check {
+    min-height: 0;
+    padding: 4px 0;
+    break-inside: avoid;
+  }
+  .paper .check + .check {
+    margin-top: 0;
+  }
+  span.printOnly {
+    display: inline;
+  }
+  .run + .run {
+    padding-top: 0;
+    border-top: 0;
+    break-before: page;
+  }
+  .stops li {
+    break-inside: avoid;
+  }
+  .layout:not(:has(dialog)):has(.sheet) > main {
+    display: block !important;
+  }
+  .layout:has(.sheet) > main > header,
+  .sheet button:not(.link),
+  .sheet .button,
+  .sheet input,
+  .layout:has(.sheet) .segments {
+    display: none !important;
+  }
+}

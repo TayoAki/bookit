@@ -1,0 +1,455 @@
+/* The staff's app: the menu, the head, Overview, the orders and one order. A visitor of a store
+   does not get it (staff.js). Shared parts and the values are in style.css. */
+
+/* Behind a payment on an order, not on a line of its own. */
+.paidRow .link {
+  display: inline-flex;
+}
+
+/* ---------------------------------------------------------------- Workspace frame */
+.layout {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  min-height: 100dvh;
+}
+aside {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  padding: 0 14px 14px;
+  overflow: auto;
+  color: #fff;
+  background: var(--navy);
+  scrollbar-width: thin;
+  scrollbar-color: #3a4a68 transparent;
+}
+aside .logo {
+  flex: none;
+  padding-left: 10px;
+}
+aside .logo svg {
+  color: #7ea2ff;
+}
+aside button {
+  justify-content: flex-start;
+  width: 100%;
+  text-align: left;
+  color: #c9d3e6;
+  background: none;
+  border-color: transparent;
+}
+aside button:hover {
+  color: #fff;
+  background: #ffffff12;
+  border-color: transparent;
+}
+aside :focus-visible {
+  outline-color: #9db8ff;
+}
+.workspace {
+  min-height: 48px;
+  padding: 8px 10px;
+  background: #ffffff0d;
+  border-color: #ffffff26;
+}
+.workspace > span {
+  display: none;
+}
+.workspace b {
+  flex: 1;
+  min-width: 0;
+  color: #fff;
+  line-height: 1.3;
+  text-align: left;
+  white-space: normal;
+}
+aside nav small {
+  margin: 20px 12px 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #92a0ba;
+}
+aside nav button {
+  gap: 12px;
+  min-height: 42px;
+  margin-bottom: 2px;
+  padding-inline: 12px;
+  font-weight: 500;
+}
+aside nav button.selected {
+  font-weight: 650;
+  color: #fff;
+  background: #ffffff1f;
+}
+aside nav button.selected svg {
+  color: #9db8ff;
+}
+/* The name of a page can be a long word of the store's own. */
+aside nav button > span {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+aside nav button > :nth-child(3) {
+  margin-left: auto;
+}
+em.dot {
+  position: relative;
+  min-width: 10px;
+  height: 10px;
+  padding: 0;
+}
+.profile {
+  margin-top: 14px;
+  padding: 10px;
+}
+.profile .avatar {
+  margin: 0;
+}
+.profile .grow {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 14px;
+}
+.profile small {
+  color: #92a0ba;
+}
+.layout > main > header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  height: 68px;
+  padding: 0 32px;
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+}
+.identity {
+  display: none;
+}
+.search {
+  justify-content: flex-start;
+  width: min(420px, 46vw);
+  font-weight: 400;
+  color: var(--muted);
+  background: var(--sunken);
+}
+.bell,
+.portrait {
+  position: relative;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-color: transparent;
+}
+.bell i {
+  position: absolute;
+  top: 9px;
+  right: 10px;
+  width: 10px;
+  height: 10px;
+  background: #d92d20;
+  border: 2px solid #fff;
+}
+.portrait {
+  font-size: 14px;
+  color: #fff;
+  background: var(--navy);
+  border-radius: 50%;
+}
+.portrait:hover {
+  background: #24365a;
+}
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  max-width: 1480px;
+  margin: auto;
+  padding: 28px 32px 56px;
+}
+.title {
+  flex-wrap: wrap;
+}
+.title > div {
+  flex: 1 1 0;
+  min-width: 108px;
+}
+.title > .primary {
+  flex: none;
+  max-width: 100%;
+  white-space: normal;
+}
+.title p {
+  margin-top: 2px;
+}
+.veil {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  width: 100%;
+  min-height: 0;
+  background: #0f1b3080;
+  border: 0;
+  border-radius: 0;
+}
+.veil:hover {
+  background: #0f1b3080;
+}
+.tabbar {
+  display: none;
+}
+/* Clear of a sum with cents above it. */
+.spark {
+  position: absolute;
+  right: 18px;
+  bottom: 16px;
+  width: 26%;
+  max-width: 96px;
+}
+.ringrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  gap: 16px;
+  margin-top: 18px;
+}
+.ring {
+  display: grid;
+  place-content: center;
+  width: 144px;
+  height: 144px;
+  text-align: center;
+  background:
+    radial-gradient(circle, var(--card) 58%, transparent 59%),
+    conic-gradient(#0f8f69 var(--ratio), #b9cbf8 0);
+  border-radius: 50%;
+}
+.ring strong {
+  font-size: 32px;
+  line-height: 1.1;
+}
+.ring span {
+  font-size: 14px;
+  color: var(--muted);
+}
+.ringrow div > strong {
+  display: block;
+  font-size: 22px;
+}
+.ringrow b {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+}
+.ringrow b::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 7px;
+  background: #0f8f69;
+  border-radius: 3px;
+}
+.ringrow b:last-of-type {
+  margin-top: 12px;
+}
+.ringrow b:last-of-type::before {
+  background: #b9cbf8;
+}
+.trend {
+  position: relative;
+  padding-bottom: 44px !important;
+}
+.trend p {
+  position: absolute;
+  top: 48%;
+  width: calc(100% - 40px);
+  text-align: center;
+}
+.filters > button[aria-expanded] {
+  display: none;
+}
+/* Somebody else may stand in front of the screen: nothing shows until they sign in. */
+.signedOut::backdrop {
+  background: var(--navy);
+}
+.orderHead {
+  align-items: start;
+}
+.orderHead .link {
+  font-size: 17px;
+}
+.orderHead a {
+  display: block;
+  width: fit-content;
+  padding-block: 1px;
+}
+.going {
+  gap: 14px;
+}
+/* On a phone the button goes below. */
+.going .row {
+  flex-wrap: wrap;
+}
+.going .grow {
+  flex-basis: 260px;
+}
+.bundleRow {
+  display: grid;
+  grid-template-columns: 76px auto 1fr;
+  gap: 10px;
+  align-items: center;
+}
+
+/* ---------------------------------------------------------------- Tablets and phones */
+@media (max-width: 1180px) {
+  .spark {
+    display: none;
+  }
+}
+@media (max-width: 960px) {
+  .layout {
+    display: block;
+  }
+  aside {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 91;
+    display: none;
+    width: calc(min(300px, 86vw) + env(safe-area-inset-left));
+    height: auto;
+    padding-left: calc(14px + env(safe-area-inset-left));
+  }
+  aside.open {
+    display: flex;
+  }
+  .layout > main > header {
+    height: 60px;
+    padding: 0 8px 0 16px;
+    gap: 4px;
+  }
+  .identity {
+    display: flex;
+    min-width: 0;
+    padding: 0;
+    font-size: 17px;
+    font-weight: 700;
+    text-align: left;
+    background: none;
+    border: 0;
+  }
+  .identity svg {
+    display: none;
+  }
+  .identity span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .identity small,
+  .search kbd,
+  .portrait {
+    display: none;
+  }
+  /* The name of the button, for a screen reader. */
+  .search span {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .search {
+    justify-content: center;
+    order: 1;
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+    color: inherit;
+    background: none;
+    border-color: transparent;
+  }
+  .bell {
+    order: 2;
+  }
+  .search svg,
+  .bell svg {
+    width: 22px;
+    height: 22px;
+  }
+  .body {
+    padding: 20px 20px 116px;
+  }
+  .tabbar {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 6;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    padding: 4px max(6px, env(safe-area-inset-right))
+      calc(4px + env(safe-area-inset-bottom))
+      max(6px, env(safe-area-inset-left));
+    background: var(--card);
+    border-top: 1px solid var(--line);
+    box-shadow: 0 -6px 20px -12px #0f1b3040;
+  }
+  .tabbar button {
+    position: relative;
+    flex-direction: column;
+    gap: 3px;
+    min-height: 54px;
+    padding: 4px 2px;
+    font-size: 13px;
+    color: var(--muted);
+    background: none;
+    border: 0;
+  }
+  /* On the narrowest phones "Customers" is a little wider than its place. */
+  .tabbar button > span {
+    max-width: calc(100% + 8px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .tabbar button svg {
+    width: 23px;
+    height: 23px;
+  }
+  .tabbar button[aria-current] {
+    color: var(--blue);
+  }
+  .tabbar em {
+    position: absolute;
+    top: 2px;
+    left: calc(50% + 6px);
+    min-width: 20px;
+    padding: 0 5px;
+  }
+}
+@media (max-width: 720px) {
+  .body {
+    gap: 16px;
+    padding-inline: 14px;
+  }
+  /* A long status, such as a quote accepted and not reserved, leaves room for the name. */
+  :is(table.orders, .orderHead) .status {
+    white-space: normal;
+  }
+  .orderHead .status {
+    max-width: 55%;
+  }
+  .orderHead a {
+    padding-block: 11px;
+  }
+  /* The rest of the order filters open with a button, so the orders come first. */
+  .filters > button[aria-expanded] {
+    display: flex;
+  }
+  .filters:not(.open) > :nth-child(n + 3),
+  .filters:not(.open) + .summary {
+    display: none;
+  }
+}
+@media (max-width: 340px) {
+  .tabbar button {
+    font-size: 12px;
+  }
+}
