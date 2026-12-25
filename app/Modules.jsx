@@ -484,7 +484,7 @@ export function Modules(props) {
                 );
               }),
               "No tasks yet.",
-              "modules",
+              "modules tasks",
               null,
             )}
           </article>

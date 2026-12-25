@@ -524,9 +524,14 @@ input[type="file"]::file-selector-button {
   .report .allRow td:empty {
     display: none;
   }
-  /* The whole card opens what it is about. */
-  .listing table:is(.goods, .people, .papers, .modules) td:last-child {
+  /* The whole card opens what it is about. A task has nothing to open: its button stays. */
+  .listing
+    table:is(.goods, .people, .papers, .modules):not(.tasks)
+    td:last-child {
     display: none;
+  }
+  .listing .tasks td:last-child {
+    margin-left: auto;
   }
   .criterion {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px;

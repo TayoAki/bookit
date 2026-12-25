@@ -2316,6 +2316,10 @@ article > .files {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
   }
+  /* "$12,345.67" stays on one line on the narrowest phone too. */
+  .stats strong {
+    font-size: min(25px, 6.2vw);
+  }
   .stats > div {
     padding: 14px 16px;
   }
