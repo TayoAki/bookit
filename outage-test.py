@@ -35,6 +35,7 @@ clear = lambda: sql("delete from limits")
 order = lambda oid: next(o for o in get(a, "/api")["orders"] if o["id"] == oid)
 owner = lambda op, oid, **kw: ask(a, "POST", "/pay", dict(op=op, space=space, id=oid, rev=get(a, "/api")["rev"], **kw))
 at_stripe = lambda pi: [r["amount"] for r in stripe()["refunds"] if r["payment_intent"] == pi and r["status"] != "failed"]
+rows_of = lambda oid: [t for i, t in attention(a) if i == oid]
 told = lambda oid, what: int(sql(f"select count(*) from jobs where space='{space}' and subject like '%{what} · booking #{oid}'"))
 
 
@@ -242,10 +243,22 @@ def meanwhile_again():
 n = len(stripe()["log"])
 during(round_, asked, meanwhile_again)
 check("the owners read once that a refund did not go out", told(oid, "Refund did not go out") == 1, told(oid, "Refund did not go out"))
+check("while Relay asks for it again, it is nothing for anybody to do", rows_of(oid) == [], rows_of(oid))
 check("and the one they asked for since is not forgotten", (order(oid).get("awaiting") or {}).get("amount") == 1000, order(oid))
 later(oid)
 round_()
 check("it is made once", at_stripe(pi) == [1000] and order(oid)["paid"] == amount - 1000, (at_stripe(pi), order(oid)))
+check("and then nobody waits for it", rows_of(oid) == [], rows_of(oid))
+
+oid, amount, pi = paid()
+world(STRIPE, mode="dead", only="POST /v1/refunds")
+owner("refund", oid, amount=1000, pi=pi)
+world(STRIPE)
+later(oid)
+round_()
+check("a refund that never reached Stripe stands under Needs attention", len(rows_of(oid)) == 1 and rows_of(oid)[0].startswith("Refund of $10 to Vera failed on ") and order(oid)["paid"] == amount, (rows_of(oid), order(oid)))
+owner("refund", oid, amount=1000, pi=pi)
+check("until it is made", at_stripe(pi) == [1000] and rows_of(oid) == [], (at_stripe(pi), rows_of(oid)))
 
 oid, amount, pi = paid()
 world(STRIPE, becomes="pending")
@@ -305,6 +318,7 @@ check("for an hour Relay goes on asking", bool(order(oid).get("awaiting")), orde
 later(oid, 70)
 round_()
 check("then the order is free, and the owners read that nobody knows", not order(oid).get("awaiting") and order(oid)["paid"] == amount and told(oid, "Look at a payment in Stripe") == 1, order(oid))
+check("which Overview says too", len(rows_of(oid)) == 1 and rows_of(oid)[0].startswith("Refund of $10 to Vera may have failed on "), rows_of(oid))
 world(STRIPE)
 oid, card, s = book("Frame tent")
 world(STRIPE)

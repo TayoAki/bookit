@@ -719,6 +719,142 @@ owner("refund", c["id"], amount=2500, pi="pi_again_1", owed=False)
 o = order(c["id"])
 check("one after it that has not leaves the first to pay", (o["paid"], balance(o)) == (5000, 2500), (o["paid"], balance(o)))
 
+# ------------------------------------------------------------------ Whose card refund failed stands under Needs attention
+def became(status, rid, amount, pi, oid):
+    v = copy.deepcopy(REFUND)
+    v.update(id=rid, status=status, amount=amount, payment_intent=pi, metadata=meta(oid))
+    return deliver("/hooks", RENTAL_SECRET, event("refund.failed" if status == "failed" else "refund.updated", v, acct))
+
+
+on_card = lambda oid, pi: sum(p.get("remaining", 0) for p in order(oid)["payments"] if p.get("pi") == pi)
+staff = lambda op, oid, who=a, **kw: call(who, op, "/api", workspace=space, rev=get(who, "/api")["rev"], id=oid, **kw)
+last_log = lambda: sql(f"select action||' by '||actor from audit where space='{space}' order by id desc limit 1")
+rows_of = lambda oid: [t for i, t in attention(a) if i == oid]
+failed_on = its_day(zone).strftime("%b %-d")
+REFUNDS = {"method": "POST", "path": r"^/v1/refunds$"}
+c = book(60, "waits@example.com")
+pays(c, 10000, "pi_wait_1")
+w = c["id"]
+owner("refund", w, amount=5000, pi="pi_wait_1")
+check("a refund that went out is nothing to look at", rows_of(w) == [], rows_of(w))
+rid = order(w)["payments"][-1]["refund"]
+became("failed", rid, 5000, "pi_wait_1", w)
+check("one that fails later is listed, with whose money it is, how much and since when", rows_of(w) == [f"Refund of $50 to Rent failed on {failed_on} · order #{w}"], attention(a))
+check("and the email about it says so", "Needs attention" in mail(email, f"%Refund failed%#{w}"), mail(email, f"%Refund failed%#{w}"))
+# In cash, a part of it.
+code, body = staff("payment", w, refund=True, amount=6000, method="Cash")
+check("card money still goes back to the card, but for what failed", code == 409 and "Card payments are refunded under" in body["error"] and order(w)["paid"] == 10000, (code, body.get("error")))
+code, body = staff("payment", w, refund=True, amount=2000, method="Cash", owed=False)
+o = order(w)
+check("that much can be typed in as given back, and can no longer go back to the card too", code == 200 and (o["paid"], o["cardPaid"], on_card(w, "pi_wait_1"), balance(o)) == (8000, 8000, 8000, 0), (code, body.get("error"), o["payments"]))
+check("what is left of it stays", rows_of(w) == [f"$30 left to give back to Rent, a refund failed on {failed_on} · order #{w}"], attention(a))
+# The rest to the card again. That one is not finished, fails, and then works.
+overlay({**REFUNDS, "fields": {"status": "pending", "id": "re_wait_2"}})
+code, body = owner("refund", w, amount=3000, pi="pi_wait_1")
+check("one that is on its way again is nothing to do", code == 200 and rows_of(w) == [], (code, body, attention(a)))
+became("failed", "re_wait_2", 3000, "pi_wait_1", w)
+check("if that fails too, the row is back with the same amount", rows_of(w) == [f"Refund of $30 to Rent failed on {failed_on} · order #{w}"], attention(a))
+overlay({**REFUNDS, "fields": {"status": "succeeded", "id": "re_wait_3"}})
+owner("refund", w, amount=3000, pi="pi_wait_1")
+overlay()
+o = order(w)
+check("and once it went through, the row is gone", rows_of(w) == [] and (o["paid"], o["cardPaid"], on_card(w, "pi_wait_1")) == (5000, 5000, 5000) and sum(p["amount"] for p in o["payments"]) == 5000, (attention(a), o["payments"]))
+became("failed", "re_wait_3", 3000, "pi_wait_1", w)
+check("also a refund that had gone through can fail", rows_of(w) == [f"Refund of $30 to Rent failed on {failed_on} · order #{w}"], attention(a))
+
+# Declined on the screen of whoever pressed. The customer waits all the same.
+c = book(61, "declined@example.com")
+pays(c, 10000, "pi_wait_4")
+no = c["id"]
+overlay({**REFUNDS, "fields": {"status": "failed", "id": "re_no_1"}})
+told_owners = jobs(email, "%Refund%")
+code, body = owner("refund", no, amount=2500, pi="pi_wait_4")
+check("one that Stripe declines at once is listed too", code == 409 and body["error"] == "Refund declined." and rows_of(no) == [f"Refund of $25 to Rent failed on {failed_on} · order #{no}"], (code, body, attention(a)))
+check("the latest stands first", [i for i, _ in attention(a)][:2] == [no, w], attention(a))
+overlay({**REFUNDS, "error": {"type": "invalid_request_error", "message": "Insufficient funds in your Stripe balance."}})
+code, body = owner("refund", no, amount=2500, pi="pi_wait_4")
+o = order(no)
+check("one that Stripe refuses as well, and the second try does not double it", code == 409 and rows_of(no) == [f"Refund of $25 to Rent failed on {failed_on} · order #{no}"], (code, body, attention(a)))
+check("no money moved, and nobody is emailed about what the screen said", o["paid"] == 10000 and len(o["payments"]) == 1 and not o.get("awaiting") and jobs(email, "%Refund%") == told_owners, o)
+overlay()
+
+# Nothing is to be given back any more, says whoever may give money back.
+helpers = {}
+for role in ("Viewer", "Crew", "Clerk"):
+    address = f"{role.lower()}-{prefix}@example.com"
+    post(a, "invite", email=address, space=space, role=role)
+    helpers[role] = new()
+    post(helpers[role], "accept", key=key(address), password=pw)
+check("a viewer sees the row", attention(helpers["Viewer"]) == attention(a), attention(helpers["Viewer"]))
+for role in ("Viewer", "Crew"):
+    code, body = staff("noRefund", no, helpers[role], pi="pi_wait_4")
+    check(f"but a {role.lower()} cannot settle it", code == 403 and "Your role" in body["error"] and rows_of(no), (code, body))
+# One of today, which a crew delivers.
+write(a, "order", c=order(no)["c"], lines=[{"id": tent["id"], "qty": 1}], start=str(today), end=str(today + datetime.timedelta(days=1)), delivery=True, address="4 Elm St, Tampa", zip="33602")
+van = get(a, "/api")["orders"][0]["id"]
+owner("charge", van, amount=5000)
+deliver("/hooks", RENTAL_SECRET, event("checkout.session.completed", completed(van, order(van)["checkout"]["id"], 5000, "pi_wait_van"), acct))
+overlay({**REFUNDS, "fields": {"status": "failed", "id": "re_no_2"}})
+owner("refund", van, amount=5000, pi="pi_wait_van")
+overlay()
+sent = get(helpers["Crew"], "/api")
+check("a crew that brings the order is told nothing about it", rows_of(van) and van in [o["id"] for o in sent["orders"]] and not any(t in json.dumps(sent) for t in ("undone", "pi_wait", '"payments"')), ([t for t in ("undone", "pi_wait", '"payments"') if t in json.dumps(sent)], attention(a), sent["orders"]))
+before, letters = order(no), int(sql(f"select count(*) from jobs where space='{space}'"))
+code, body = staff("noRefund", no, helpers["Clerk"], pi="pi_wait_4")
+o = order(no)
+check("a clerk can: the row goes, no money moves and nobody is emailed", code == 200 and rows_of(no) == [] and {**o, "undone": 0} == {**before, "undone": 0} and int(sql(f"select count(*) from jobs where space='{space}'")) == letters, (code, body.get("error"), o))
+check("the log says who, and how much", last_log() == f"noRefund #{no}: $25 is not given back any more by clerk-{prefix}@example.com", last_log())
+code, body = staff("noRefund", no)
+check("there is nothing to settle twice", code == 400 and "No refund that failed" in body["error"], (code, body))
+code, body = staff("payment", no, refund=True, amount=100, method="Cash")
+check("and its card money goes back to the card only, as before", code == 409, (code, body))
+code, body = owner("refund", no, amount=2500, pi="pi_wait_4")
+check("they can still get it", code == 200 and order(no)["paid"] == 7500 and rows_of(no) == [], (code, body))
+
+# Cash and card on one booking: what goes back in cash may be the cash.
+c = book(62, "mixed@example.com")
+pays(c, 5000, "pi_wait_5")
+both = c["id"]
+staff("payment", both, amount=5000, method="Cash")
+owner("refund", both, amount=5000, pi="pi_wait_5")
+became("failed", order(both)["payments"][-1]["refund"], 5000, "pi_wait_5", both)
+code, body = staff("payment", both, refund=True, amount=4000, method="Cash", apart=True)
+o = order(both)
+check("cash that staff say is for something else leaves the refund to give back", code == 200 and rows_of(both) == [f"Refund of $50 to Rent failed on {failed_on} · order #{both}"] and (o["paid"], o["cardPaid"], on_card(both, "pi_wait_5")) == (6000, 5000, 5000), (code, body.get("error"), attention(a)))
+code, body = staff("status", both, status="Canceled", keep="Rain check")
+check("canceled with a rain check for the money, nobody waits any more", code == 200 and rows_of(both) == [], (code, body.get("error"), attention(a)))
+
+# The owner of a store erases a customer who still waits.
+gone = book(63, "erase@example.com")
+pays(gone, 10000, "pi_wait_6")
+owner("refund", gone["id"], amount=10000, pi="pi_wait_6")
+rid = order(gone["id"])["payments"][-1]["refund"]
+staff("status", gone["id"], status="Canceled")
+became("failed", rid, 10000, "pi_wait_6", gone["id"])
+check("a canceled booking is listed as well", rows_of(gone["id"]) == [f"Refund of $100 to Rent failed on {failed_on} · order #{gone['id']}"], attention(a))
+them = order(gone["id"])["c"]
+code, body = staff("erase", them)
+check("a customer who waits for money is not erased", code == 409 and f"order #{gone['id']}" in body["error"], (code, body))
+staff("noRefund", gone["id"])
+check("and once that is settled, they are", staff("erase", them)[0] == 200 and rows_of(gone["id"]) == [], attention(a))
+
+# A deposit that was kept goes back to its card only, and one on hold can be stuck there.
+c = book(64, "deposit2@example.com")
+kept = c["id"]
+owner("hold", kept, amount=5000)
+deliver("/hooks", RENTAL_SECRET, event("checkout.session.completed", completed(kept, order(kept)["checkout"]["id"], 5000, "pi_wait_7", paid=False), acct))
+overlay({"method": "POST", "path": r"/cancel$", "error": REFUSED})
+code, body = owner("release", kept)
+check("a deposit that Stripe did not let go of is listed", code == 409 and rows_of(kept) == [f"Deposit of $50 was not released on {failed_on} · Rent · order #{kept}"], (code, body, attention(a)))
+overlay()
+owner("capture", kept, amount=5000, reason="Stains")
+check("until it is released or kept", rows_of(kept) == [] and order(kept)["kept"] == 5000, attention(a))
+owner("refund", kept, amount=5000, pi="pi_wait_7")
+became("failed", order(kept)["payments"][-1]["refund"], 5000, "pi_wait_7", kept)
+code, body = staff("payment", kept, refund=True, amount=5000, method="Cash")
+check("money of a kept deposit is listed when it fails, and cannot be typed in", code == 409 and rows_of(kept) == [f"Refund of $50 to Rent failed on {failed_on} · order #{kept}"] and order(kept)["kept"] == 5000, (code, body, attention(a)))
+staff("noRefund", kept)
+
 # A broken piece that was paid by card turns up whole.
 goods = lambda **kw: dict(lines=[{"id": tent["id"], "qty": 1}], start=str(today), end=str(today + datetime.timedelta(days=1)), **kw)
 write(a, "customer", name="Turn Up", email="turnup@example.com")

@@ -292,6 +292,11 @@ export const changed = [
     now: 'inline; filename="[…]"',
     why: "Only the code changed: the file has the same name as before, and the store's word where it chose one.",
   },
+  {
+    was: "Stripe could not refund […] for booking #[…]. The customer has not been refunded; the amount is back on the order and can be refunded again.",
+    now: "Stripe could not refund […] for booking #[…]. The customer has not been refunded; the amount is back on the order and can be refunded again. Until that is settled the order stands under “Needs attention” on Overview.",
+    why: "A card refund that failed is listed on Overview until it is settled, and the email says where to look.",
+  },
 ];
 
 // Usual words that stay for every store: {file, text, why}, without `text` for a whole file.

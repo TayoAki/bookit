@@ -59,6 +59,7 @@ import { emailSetup } from "../app/emails.js";
 import { codeGone, codeNote } from "../app/ops.js";
 import { answersOf } from "../app/questions.js";
 import { quoteState, waiting } from "../app/quotes.js";
+import { note } from "../app/refunds.js";
 import { words } from "../app/words.js";
 export function gateway() {
   const key = process.env.STRIPE_SECRET_KEY;
@@ -148,7 +149,7 @@ async function refundFailed(c, w, o, pi, amount) {
       money(w, amount) +
       " for booking #" +
       o.id +
-      `. The ${words(w.data.settings).person} has not been refunded; the amount is back on the order and can be refunded again.`,
+      `. The ${words(w.data.settings).person} has not been refunded; the amount is back on the order and can be refunded again. Until that is settled the order stands under “Needs attention” on Overview.`,
   );
 }
 // The deposit hold is gone at Stripe: it lapsed, or was canceled outside Relay.
@@ -955,6 +956,16 @@ async function found(w, { op, id, pi }) {
   const intent = await stripe.paymentIntents.retrieve(pi, {}, connected(w));
   return ["succeeded", "canceled"].includes(intent.status) && { intent };
 }
+// Stripe did not do what the store asked for, or nobody can know (`unsure`). That stands on the
+// order, for Overview: whoever pressed may have read it on the screen and gone home, and a
+// customer waits for their money all the same.
+const undone = (w, o, { op, pi, amount }, unsure) =>
+  note(o, clock(w).today, {
+    op,
+    pi,
+    ...(amount ? { amount } : {}),
+    ...(unsure ? { unsure } : {}),
+  });
 // A refund that Stripe made goes on the order, once, whoever hears of it first. Of one that it
 // did not make the owners hear, unless they pressed the button just now.
 async function refunded(c, w, o, refund, ask, actor) {
@@ -971,6 +982,7 @@ async function refunded(c, w, o, refund, ask, actor) {
     ]);
   // Older news of a refund can come after the news that it failed.
   if (failed || (await one(c, "select 1 from events where id=$1", id))) {
+    if (asked) undone(w, o, asked);
     if (asked && actor === "Stripe") await notDone(c, w, o, asked);
     return "declined";
   }
@@ -1049,7 +1061,8 @@ const notDone = (c, w, o, asked, unknown) =>
       ", and Stripe did not answer then. " +
       (unknown
         ? "Now it does not let Relay look at this payment any more, so Relay does not know whether that worked. Look in your Stripe dashboard before you do it again."
-        : "Now it is certain that it did not happen. Do it again from the order if you still want to."),
+        : "Now it is certain that it did not happen. Do it again from the order if you still want to.") +
+      " Until that is settled the order stands under “Needs attention” on Overview.",
   );
 async function moveMoney(req, b) {
   const { op, amount } = b,
@@ -1168,6 +1181,7 @@ async function moveMoney(req, b) {
     await change(w.id, o.id, async (c, w, o) => {
       if (o?.awaiting?.id !== asked.id) return;
       delete o.awaiting;
+      undone(w, o, asked);
       await save(c, w, o, "Stripe refused to " + op, s.email);
     });
     need(false, REFUSED, 409);
@@ -1215,6 +1229,7 @@ export async function askAgain(list, signal) {
           // Answered or pressed again meanwhile.
           if (o?.awaiting?.at !== asked.at) return;
           delete o.awaiting;
+          undone(w, o, asked, unknown);
           await notDone(c, w, o, asked, unknown);
           await save(c, w, o, "Stripe did not " + asked.op, "Stripe");
         });

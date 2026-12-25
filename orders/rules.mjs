@@ -17,9 +17,10 @@ import {
 } from "../app/lib.js";
 import { priceForm } from "../app/ops.js";
 import { answerLines, answersOf, readAnswers } from "../app/questions.js";
+import { failedRefunds, mostByHand, stillOwed } from "../app/refunds.js";
 import { data, db, keep, money, staff, tells } from "./store.mjs";
 import { form, offered, steps } from "./steps.mjs";
-import { failRefund, holds } from "./stripe.mjs";
+import { failRefund, holds, S } from "./stripe.mjs";
 
 const sum = (list, of = (v) => v) => list.reduce((n, v) => n + of(v), 0),
   cents = (v) => Math.round(Number(v) * 100),
@@ -107,15 +108,20 @@ export function moment(say) {
       } catch (e) {
         say("form", "refuses the order as it is: " + e.message);
       }
-    for (const pi of new Set(o.payments.flatMap((p) => p.pi || []))) {
-      const back = sum(
-        d.orders.flatMap((o) => o.payments),
-        (p) => (p.pi === pi ? p.remaining || 0 : 0),
-      );
-      if (back !== holds(pi))
-        say("card", `can get back ${back}, not ${holds(pi)}`);
-    }
+    if (o.status !== "Canceled" && mostByHand(o) > o.paid)
+      say("card", `${mostByHand(o)} can go back by hand, of ${o.paid}`);
   }
+  // What is still at Stripe can go back to the card, but for what was given back by hand when
+  // that had failed.
+  const rows = d.orders.flatMap((o) => o.payments);
+  let less = 0;
+  for (const pi of new Set(rows.flatMap((p) => p.pi || []))) {
+    const back = sum(rows, (p) => (p.pi === pi ? p.remaining || 0 : 0));
+    less += holds(pi) - back;
+    if (back > holds(pi)) say("card", `can get back ${back}, not ${holds(pi)}`);
+  }
+  if (less !== sum(rows, (p) => p.card || 0))
+    say("card", `${less} cannot go back to the card`);
   const { lines, outside } = figures.taxReport(d, { basis: "Rental date" }),
     booked = d.orders.filter(figures.counted);
   if (
@@ -332,8 +338,43 @@ export async function tries(id, say) {
         }),
         (v) => ({ send: () => tells(failRefund(v.payments.at(-1).refund)) }),
       );
+  // Somebody waits for a refund that failed: another one settles it, and if that fails too they
+  // wait for the same amount, as they do when Stripe declines it at once.
+  for (const v of free ? failedRefunds(o).filter((v) => v.left) : []) {
+    const all = stillOwed(o),
+      rest = () => stillOwed(order(id)),
+      there = sum(o.payments, (p) => (p.pi === v.pi ? p.remaining || 0 : 0)),
+      to = { op: "refund", id, amount: v.left, pi: v.pi },
+      waits = (what, want) =>
+        rest() !== want && say("waits", `${what}: for ${rest()}, not ${want}`);
+    if (there < v.left)
+      say("waits", `for ${v.left}, and ${there} can go back to the card`);
+    S.next = "failed";
+    await money(to);
+    S.next = "";
+    waits("declined", all);
+    if ((await money(to)).status !== 200) say("waits", "cannot be refunded");
+    waits("refunded", all - v.left);
+    await tells(failRefund(order(id).payments.at(-1).refund));
+    waits("failed again", all);
+    if (!v.deposit) {
+      const r = await staff({
+        op: "payment",
+        id,
+        amount: v.left,
+        method: "Cash",
+        refund: true,
+      });
+      if (r.status !== 200) say("waits", "cash is refused: " + r.error);
+      waits("given back in cash", all - v.left);
+      moment(say);
+    }
+    await staff({ op: "noRefund", id });
+    waits("settled", 0);
+    back();
+  }
   // Every button on the order does something.
-  for (const name of ["notOwed", "back", "reserve", "cancel", "keep"])
+  for (const name of ["notOwed", "back", "reserve", "cancel", "keep", "forget"])
     for (const v of offered(name).filter((v) => v.id === id)) {
       const made = steps[name][2](
           { chance: () => 0.9, int: (a) => a, pick: ([v]) => v },
