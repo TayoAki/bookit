@@ -6,6 +6,7 @@ import {
   billRows,
   cover,
   firstDue,
+  lapse,
   missingCharge,
   settleBack,
   total,
@@ -101,15 +102,6 @@ export async function notifyOwners(c, w, subject, body, owners) {
   for (const email of owners || (await ownerEmails(c, w.id)))
     await mail(c, w.id, email, w.data.settings.name + " · " + subject, body);
 }
-// When an unpaid request runs out of time.
-const lapse = (o) =>
-  o.status === "Requested" &&
-  o.until &&
-  !o.paid &&
-  !o.checkout &&
-  !o.authorization
-    ? o.until
-    : Infinity;
 // When sweep() has something to do.
 export const lapses = (d) =>
   Math.min(

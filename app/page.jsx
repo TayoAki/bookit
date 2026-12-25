@@ -81,6 +81,7 @@ import PhoneAndTexts from "./AgreeTexts";
 import Connections from "./Connections";
 import Visitors from "./Visitors";
 import Todo from "./Todo";
+import { askedBy, requests, todo } from "./waits";
 import Fold from "./Fold";
 import { here, keepStep, onStep, storeSlug } from "./here";
 import { track } from "./track";
@@ -1153,14 +1154,13 @@ export default function App({ shop: own }) {
     who = (o) => people.find((p) => p.id === o.c),
     prod = (id) => products.find((p) => p.id === id),
     activeOrders = orders.filter(active),
-    queued = activeOrders.filter((o) => o.status === "Requested"),
-    // Quote requests nobody answered yet, the oldest first.
-    unanswered = shop
-      ? []
-      : orders
-          .filter((o) => waiting(o))
-          .sort((a, b) => a.asked.localeCompare(b.asked)),
-    pending = queued.length + unanswered.length;
+    // What waits for the store, here and in "Needs attention". Neither a visitor nor a crew
+    // sees any of it.
+    waits =
+      shop || d.workspace.kind === "Crew"
+        ? { store: [], customer: [], quotes: [] }
+        : requests(d),
+    pending = waits.store.length + waits.quotes.length;
   // A new order, set up the way this store works.
   const blank = (start, c = "") => ({
     c,
@@ -3045,91 +3045,10 @@ export default function App({ shop: own }) {
         <>
           {stats()}
           <Todo
-            rows={[
-              ...trouble.map((n) => ({
-                rank: 1,
-                text:
-                  n +
-                  (n === "Texts" ? " need" : " needs") +
-                  " attention. Open Connections.",
-                open: () => go("Connections"),
-              })),
-              ...(d.workspace.priceless
-                ? [
-                    {
-                      rank: 1,
-                      text:
-                        `${our.People} get no delivery price. ` +
-                        d.workspace.priceless,
-                      open: () => go("Settings"),
-                    },
-                  ]
-                : []),
-              // They think they have a booking.
-              ...orders
-                .filter(
-                  (o) =>
-                    o.start >= today &&
-                    quoteText(o) === "Quote accepted, not reserved",
-                )
-                .map((o) => ({
-                  rank: 2,
-                  text:
-                    "Quote #" +
-                    o.id +
-                    " accepted, not reserved · " +
-                    who(o).name +
-                    " · " +
-                    fmt(o.start).replace(" ", "\u00a0"),
-                  open: () => detail(o),
-                })),
-              ...unanswered.map((o) => ({
-                rank: 2,
-                text:
-                  "Quote request #" +
-                  o.id +
-                  " · " +
-                  who(o).name +
-                  " · " +
-                  fmt(o.start).replace(" ", "\u00a0"),
-                open: () => detail(o),
-              })),
-              // What nobody will be able to hand over, and what nobody marked.
-              ...[...new Set(short.map((v) => v.o))]
-                .filter((o) => !notHanded(o))
-                .map((o) => ({
-                  rank: 2,
-                  text:
-                    "Order #" +
-                    o.id +
-                    " is short of stock · " +
-                    who(o).name +
-                    " · " +
-                    fmt(o.start).replace(" ", "\u00a0"),
-                  open: () => detail(o),
-                })),
-              ...activeOrders
-                .filter((o) => notHanded(o))
-                .sort((a, b) => b.start.localeCompare(a.start))
-                .map((o) => ({
-                  rank: 3,
-                  text:
-                    "Order #" +
-                    o.id +
-                    " was never marked as " +
-                    (o.delivery ? "delivered" : "picked up") +
-                    " · " +
-                    who(o).name +
-                    " · " +
-                    fmt(o.start).replace(" ", "\u00a0"),
-                  open: () => detail(o),
-                })),
-              ...(d.expiring || []).map(({ order, expires }) => ({
-                rank: 3,
-                text: `Certificate for #${order} runs out ${fmt(expires)}, before the ${our.booking} ends. Add a new one.`,
-                open: () => detail(d.orders.find((o) => o.id === order)),
-              })),
-            ]}
+            rows={todo(d, { short, trouble }).map(({ text, tab, o }) => ({
+              text,
+              open: () => (tab ? go(tab) : detail(o)),
+            }))}
           />
           <article>
             <div className="row between head">
@@ -3525,28 +3444,41 @@ export default function App({ shop: own }) {
         </>
       );
     }
-    if (m === "Booking requests")
+    if (m === "Booking requests") {
+      const rows = (list) =>
+        list.map((o) => (
+          <button className="result" key={o.id} onClick={() => detail(o)}>
+            #{o.id} · {askedBy(d, o)}
+          </button>
+        ));
       return (
         <>
-          {queued.length
-            ? queued.map((o) => (
-                <button className="result" key={o.id} onClick={() => detail(o)}>
-                  #{o.id} · {who(o).name} · {fmt(o.start)}
-                </button>
-              ))
-            : !unanswered.length && <Empty>No pending requests.</Empty>}
-          {unanswered.length > 0 && (
+          {pending > 0 ? (
+            rows(waits.store)
+          ) : (
+            <Empty>No requests are waiting for you.</Empty>
+          )}
+          {waits.quotes.length > 0 && (
             <>
               <h3>Quote requests</h3>
-              {unanswered.map((o) => (
-                <button className="result" key={o.id} onClick={() => detail(o)}>
-                  #{o.id} · {who(o).name} · {fmt(o.start)}
-                </button>
-              ))}
+              {rows(waits.quotes)}
+            </>
+          )}
+          {waits.customer.length > 0 && (
+            <>
+              <h3>Waiting for the {our.person}</h3>
+              <small>
+                {s.autoReserve
+                  ? "Relay reserves these once they are paid, and cancels them if their time runs out first."
+                  : "The card page is open, and nobody can change these until it closes."}{" "}
+                There is nothing to do for you, so they are not counted.
+              </small>
+              {rows(waits.customer)}
             </>
           )}
         </>
       );
+    }
     if (m.startsWith("Photos #"))
       return (
         <OrderFiles

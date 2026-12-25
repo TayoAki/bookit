@@ -51,6 +51,16 @@ export const days = (a, b) =>
   Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
 export const active = (o) =>
   ["Requested", "Reserved", "Out"].includes(o.status);
+// When a booking request that nobody paid runs out by itself (sweep in server/jobs.mjs). One
+// that was paid stays, and so does one with a card page or a deposit that is held.
+export const lapse = (o) =>
+  o.status === "Requested" &&
+  o.until &&
+  !o.paid &&
+  !o.checkout &&
+  !o.authorization
+    ? o.until
+    : Infinity;
 // Who may send which change. The server goes by it, and the pages leave out what it would
 // refuse. What a crew may do depends on more than the name of the change (app/api/route.js).
 const OWNERS = ["settings", "access", "invite", "cancelInvite"],
