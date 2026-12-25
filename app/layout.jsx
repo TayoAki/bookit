@@ -5,7 +5,9 @@ export const metadata = {
   title: "Relay · Rental management",
   formatDetection: { telephone: false },
 };
-export const viewport = { themeColor: "#0f1d36", viewportFit: "cover" };
+// Around the page a phone shows the color of the head of the staff's app (--accent in
+// style.css); a store sets its own (look.js).
+export const viewport = { themeColor: "#34215d", viewportFit: "cover" };
 export default function Layout({ children }) {
   return (
     <html lang="en" suppressHydrationWarning>

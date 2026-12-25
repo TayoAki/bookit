@@ -21,6 +21,31 @@ export const postalIn = (address) => {
     ? ""
     : end[2];
 };
+// The town in an address, where a small line has room for no more: "Atlanta" of
+// "2190 Foundry Way NW, Atlanta, GA 30318". It stands before the state and the postal code, or
+// beside the code. Nothing when that is not clear.
+export const townIn = (address) => {
+  const code =
+      /\b(\d{5}(?:-\d{4})?|\d{4}|[A-Z]\d[A-Z] ?\d[A-Z]\d|[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2})\b/i,
+    parts = String(address || "")
+      .split(/[,\n]/)
+      .map((v) => v.trim())
+      .filter(Boolean),
+    at = parts.findLastIndex(
+      (v, i) =>
+        i > 0 &&
+        (/^[A-Z]{2,3}$/.test(v) ||
+          code.test(v.replace(/^(suite|unit|apt|floor)\b.*/i, ""))),
+    ),
+    beside = (parts[at] || "").replace(code, "").trim(),
+    before = parts[at - 1] || "",
+    // "Springfield, Illinois 62701" and "Atlanta 30318" differ by what stands before.
+    town =
+      /^\d/.test(parts[at] || "") || (beside.length > 3 && /\d/.test(before))
+        ? beside
+        : before;
+  return /^[^\d]{2,40}$/.test(town) ? town : "";
+};
 // The postal code of a customer's address: the one in it or, as the store asks for the two
 // apart, the one their latest order to that address had.
 export const zipOf = (person, orders) => {

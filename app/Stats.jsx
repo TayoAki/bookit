@@ -4,7 +4,7 @@ import { counted, moneyByDay } from "./figures";
 import * as I from "lucide-react";
 import { date, spanEnd } from "./lib";
 
-function Spark({ values, color }) {
+function Spark({ values }) {
   let peak = Math.max(1, ...values),
     points = values.map((v, i) => [
       2 + (i * 92) / (values.length - 1),
@@ -32,19 +32,14 @@ function Spark({ values, color }) {
       )
       .join("");
   return (
-    <svg
-      className="spark"
-      viewBox="0 0 96 36"
-      aria-hidden="true"
-      style={{ color }}
-    >
+    <svg className="spark" viewBox="0 0 96 36" aria-hidden="true">
       <defs>
-        <linearGradient id={color.slice(1)} x2="0" y2="1">
+        <linearGradient id="sparkShade" x2="0" y2="1">
           <stop stopColor="currentColor" stopOpacity=".18" />
           <stop offset="1" stopColor="currentColor" stopOpacity="0" />
         </linearGradient>
       </defs>
-      <path d={d + " L94 36H2Z"} fill={"url(" + color + ")"} />
+      <path d={d + " L94 36H2Z"} fill="url(#sparkShade)" />
       <path d={d} fill="none" stroke="currentColor" strokeWidth="2" />
     </svg>
   );
@@ -102,7 +97,6 @@ export default function Stats(props) {
           <strong>{v}</strong>
           <small>{desc}</small>
           <Spark
-            color="#1d4fd7"
             values={Array.from({ length: 14 }, (_, j) => {
               let a = date(j - 13);
               if (!i) return Math.max(0, cameIn(a, 1));
