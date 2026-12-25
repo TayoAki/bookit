@@ -599,42 +599,6 @@ fieldset.sheet {
 }
 
 /* ---------------------------------------------------------------- Dialogs */
-/* A crew member's whole app: the jobs, in one column that works with one hand. */
-.crew > header {
-  position: sticky;
-  z-index: 5;
-  top: 0;
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  padding: 10px max(16px, (100% - 820px) / 2);
-  color: var(--on-accent);
-  background: var(--accent);
-}
-.crew > header b {
-  overflow-wrap: anywhere;
-}
-.crew > header button {
-  background: transparent;
-  color: var(--on-accent);
-  border-color: var(--second);
-}
-.crew > main {
-  display: grid;
-  gap: 18px;
-  width: min(100% - 28px, 820px);
-  margin: 22px auto 60px;
-}
-/* Counting an order back in: one item, then what to charge if some are missing. */
-.countRow {
-  display: grid;
-  gap: 12px;
-  padding: 14px 0;
-  border-bottom: 1px solid var(--line);
-}
-.countRow small {
-  display: block;
-}
 .kitCount {
   width: 84px;
   min-height: 40px;

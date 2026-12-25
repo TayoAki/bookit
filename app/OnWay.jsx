@@ -38,15 +38,33 @@ export async function askTexts(path, body) {
   return result;
 }
 export const went = (v) => ["sending", "sent", "delivered"].includes(v?.state);
+const keyOf = (d, o, leg) => [d.workspace.space, o.id, leg, date()].join("/"),
+  // What this page sent, or what the server knows, whichever got further.
+  newest = (d, o, leg, sent) => {
+    const known = d.onway?.sent[o.id]?.[leg];
+    return sent && !(far[known?.state] >= far[sent.state]) ? sent : known;
+  },
+  trouble = (v) =>
+    v.state === "queued"
+      ? "The text has not gone out yet."
+      : "The text did not arrive.";
+// What became of the text about a stop, where the button itself is not: {text, bad} or null.
+export function said(d, o, leg) {
+  const now = newest(d, o, leg, told.get(keyOf(d, o, leg)));
+  return went(now)
+    ? { text: "Texted " + now.at }
+    : now
+      ? { text: trouble(now), bad: true }
+      : null;
+}
 export default function OnWay({ d, o, leg, person, phone }) {
   const our = useWords(),
-    key = [d.workspace.space, o.id, leg, date()].join("/"),
+    key = keyOf(d, o, leg),
     [sent, set] = useState(() => told.get(key)),
     [asked, count] = useState(0),
     [busy, wait] = useState(false),
     [error, fail] = useState(""),
-    known = d.onway?.sent[o.id]?.[leg],
-    now = sent && !(far[known?.state] >= far[sent.state]) ? sent : known,
+    now = newest(d, o, leg, sent),
     can =
       d.workspace.kind !== "Viewer" && d.onway?.can.includes(o.id + "/" + leg);
   const ask = async (more) => {
@@ -114,9 +132,7 @@ export default function OnWay({ d, o, leg, person, phone }) {
       ) : now ? (
         <>
           <span className="texted danger" role="status">
-            {now.state === "queued"
-              ? "The text has not gone out yet."
-              : "The text did not arrive."}
+            {trouble(now)}
           </span>
           {byHand("Text them yourself")}
         </>

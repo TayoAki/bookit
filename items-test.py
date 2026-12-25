@@ -2,7 +2,7 @@
 Crew role, through the running app. Runs with the core suite (verify.sh). The arithmetic is
 in operations-rules-test.mjs, and a captured deposit that pays for missing pieces is in
 payments-test.py."""
-import json, sys
+import json, re, sys
 from zoneinfo import ZoneInfo
 
 exec(open("publishing.py").read().split("if __name__")[0])
@@ -196,6 +196,9 @@ check("the customer is not told yet", "Missing" not in emails("pat@example.com",
 owner("count", id=run1, missing=[{"id": chair["id"], "qty": 3, "amount": 1250}])
 check("the owner sets the charge afterwards, without taking the chairs out twice", balance(order(run1)) == 3750 and item("Chair")["stock"] == 147,
       (balance(order(run1)), item("Chair")["stock"]))
+stop = next(o for o in get(crew, "/api")["orders"] if o["id"] == run1)
+check("the crew sees when a stop was done, and still nobody's email", all(re.match(r"\d{4}-\d\d-\d\dT", stop["when"].get(leg) or "") for leg in ("out", "back"))
+      and all(set(p) == {"id", "name", "phone", "mail"} for p in body["people"]), stop["when"])
 other = [crew.get(url + p) for p in ("/business", "/team", "/contracts", "/agreement", "/pay")]
 # "plan" there is the business's Relay plan, by name, not an item's pricing plan.
 check("the other pages tell a crew member nothing about money or volume", all(not (keys(r.json()) & (MONEY - {"plan"} | {"orders", "count", "team", "activity"})) for r in other if r.ok and "json" in r.headers.get("content-type", "")),
