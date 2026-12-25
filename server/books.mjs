@@ -159,21 +159,15 @@ export function bookOf(
 ) {
   const list = o.payments || [],
     out = skipped(list, sent),
-    // Without them, as a refund takes back what the money before it had paid.
-    rowsOf = (change) =>
-      moneyParts({
-        ...o,
-        payments: list.map((p, i) => ({
-          ...p,
-          ...(out.has(i) ? { amount: 0 } : {}),
-          ...change,
-        })),
-      }),
-    all = rowsOf(),
-    // In the order it was typed, which another day for a payment does not change.
-    asTyped = list.some((p) => p.entered)
-      ? rowsOf({ entered: undefined })
-      : all,
+    // Without them, as a refund takes back what the money before it had paid. In the order it
+    // was typed, not by the days that staff chose: then another day for a payment changes that
+    // day there and nothing else, neither what a refund took back nor the invoice.
+    all = moneyParts({
+      ...o,
+      payments: list.map(({ entered, ...p }, i) =>
+        out.has(i) ? { ...p, amount: 0 } : p,
+      ),
+    }),
     rows = all.filter((r) => r.i !== null && r.amount && !out.has(r.i)),
     canceled = o.status === "Canceled",
     // Given away, for all Relay knows: it does not ask for that either (asks in lib.js).
@@ -190,8 +184,7 @@ export function bookOf(
       .filter((r) => r.amount < 0)
       .map((r) => {
         const had = sent[r.i]?.split,
-          now = share(r),
-          same = (v) => had.every((n, k) => n === v[k]);
+          now = share(r);
         return {
           i: r.i,
           cents: -r.amount,
@@ -202,7 +195,7 @@ export function bookOf(
           // the customer owes, and the price says it too.
           given:
             gifts.includes(list[r.i]) &&
-            (!had || same(now) || same(share(asTyped.find((v) => v.i === r.i))))
+            (!had || had.every((n, k) => n === now[k]))
               ? openOf(list[r.i])
               : 0,
         };
@@ -264,7 +257,11 @@ export function bookOf(
     line("refunds", text, taxed, true);
     line("refunds", text, extra - more - taxed);
   }
-  const day = canceled ? o.canceledOn || rows.at(-1)?.date || o.start : o.start,
+  const last = rows.at(-1),
+    // Canceled before Relay noted when: on the day the last money was typed in.
+    day = canceled
+      ? o.canceledOn || list[last?.i]?.entered || last?.date || o.start
+      : o.start,
     when = sent.invoice?.day === day ? sent.invoice.date : on(day);
   return {
     invoice: {

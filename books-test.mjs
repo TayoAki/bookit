@@ -2,7 +2,7 @@
 // are lived through one event at a time and sent at random moments to a small set of books,
 // which must then say what Relay says, to the cent. Then exact examples.
 import assert from "node:assert/strict";
-import { date } from "./app/lib.js";
+import { date, typed } from "./app/lib.js";
 import {
   bookOf,
   centsOf,
@@ -20,7 +20,7 @@ import {
   tookBack,
   want,
 } from "./server/books.mjs";
-import { born, compare, deliver, dice, happen } from "./books-life.mjs";
+import { born, compare, deliver, dice, happen, redate } from "./books-life.mjs";
 const sum = (list, of = (v) => v) => list.reduce((n, v) => n + of(v), 0);
 
 const seen = {},
@@ -70,11 +70,24 @@ for (let n = 1; n <= LIVES; n++) {
     });
     assert.deepEqual(todo(later, sent), [], say());
     assert.equal(want(later), want(book));
+    // Staff put a day right once all is there: that day changes, and nothing else does. Only what
+    // was taken back on the same day, and so never sent, can go over now.
+    const at = o.payments.flatMap((p, i) => (typed(p) ? [i] : []));
+    if (!at.length || !redate(d, o, d.pick(at), "2026-12-30")) return;
+    const next = todo(bookOf(o, { today: "2026-12-31", closed, sent }), sent),
+      kinds = next.map((s) => s.kind);
+    assert.ok(
+      kinds.includes("payment") || kinds.every((kind) => kind === "date"),
+      kinds + say(),
+    );
+    seen.days = (seen.days || 0) + kinds.length;
+    send(k);
+    compare(o, books, say);
   });
 }
 for (const how of [
   ...["canceled", "open", "paid", "given", "fails", "credit"],
-  ...["late", "redate"],
+  ...["late", "redate", "days"],
 ])
   assert.ok(seen[how] > 50, how + " " + JSON.stringify(seen));
 console.log(JSON.stringify(seen));
@@ -351,6 +364,19 @@ assert.deepEqual(
     todo(look(moved, { sent }), sent).map((s) => s.kind),
     ["date"],
   );
+}
+// A booking canceled before Relay noted when has its invoice on the day the last money was typed
+// in, whatever day that money has now.
+{
+  const day = (date, more) =>
+    look(
+      order({
+        status: "Canceled",
+        ...paid(["2026-05-02", 10800], [date, -5800, "Cash", more]),
+      }),
+    ).invoice.day;
+  assert.equal(day("2026-05-20"), "2026-05-20");
+  assert.equal(day("2026-05-11", { entered: "2026-05-20" }), "2026-05-20");
 }
 // A rain check: no money moves, and both sides say so.
 {
