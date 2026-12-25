@@ -129,7 +129,9 @@ function faults() {
     if (!moves(e) && (size(e).left < -1 || size(e).right > wide + 1))
       found.push(name(e) + " is outside of the page");
   for (const e of fields) {
-    if (size(e).height < 43.5) found.push(name(e) + " is too low for a finger");
+    // A box around a field is its label: a finger anywhere in it is in the field.
+    if (size(e.closest("label.box, .boxes label") || e).height < 43.5)
+      found.push(name(e) + " is too low for a finger");
     if (
       style(e).position !== "absolute" &&
       size(e).right > size(e.parentElement).right + 1.5
@@ -225,6 +227,8 @@ try {
     await look("item");
     await click(".itemBar .primary");
     await look("item in the cart");
+    // Pressed again within a moment, it takes the second press for one by mistake (Item.jsx).
+    await wait(600);
     await click(".itemBar .primary");
     const step = (name) =>
       until(
