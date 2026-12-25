@@ -540,6 +540,8 @@ export default function Office(props) {
         <Modal
           key={m + "-" + x.id}
           title={titled(m)}
+          // What is asked about an order has its fields in boxes, like the checkout.
+          className={/ order$|^(Payment|Refund)$| #\d+$/.test(m) ? "boxes" : ""}
           close={close}
           typed={
             m.endsWith(" order")

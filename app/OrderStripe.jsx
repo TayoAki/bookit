@@ -55,6 +55,7 @@ export function useStripe({ d, o, load }) {
     },
     dialog: v && (
       <Modal
+        className="boxes"
         title={v.title}
         close={() => !busy && open(null)}
         // Asks before it closes once an amount or a reason was typed.
