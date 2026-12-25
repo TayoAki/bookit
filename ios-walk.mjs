@@ -199,23 +199,33 @@ try {
       seen.push(name);
       for (const v of await page(faults)) wrong.push(`${width} ${name}: ${v}`);
     };
-    // The list of the store, where its phone screens have one of their own.
-    await call("POST", session + "/url", { url: address + "&view=rentals" });
-    await until(
-      () => page(() => !!document.querySelector(".shelf article")),
-      "the items",
-    );
+    const there = (what, name) =>
+      until(() => page((v) => !!document.querySelector(v), what), name);
+    await call("POST", session + "/url", { url: address });
+    await there(".askDates", "the first screen");
     const is = await page(() => innerWidth);
     if (is !== width) throw Error(`The window is ${is} wide and not ${width}.`);
-    await look("list");
-    await click("Change times", ".when button");
-    await look("days and times");
-    await click(".shelf article .itemName", ".shelf article button");
+    await look("home");
+    await click(".askDates");
     await dialog(true);
-    await look("item");
-    await click("Close");
+    await look("days and times");
+    // With a day pressed it says what comes next.
+    await click(".month .chosen");
+    await click("See available");
     await dialog(false);
-    await click(".step [aria-label^='Add ']", ".step [aria-label^='Ask ']");
+    await call("POST", session + "/url", { url: address + "&view=menu" });
+    await there(".menu", "the menu");
+    await look("menu");
+    // The list of the store, where its phone screens have one of their own.
+    await call("POST", session + "/url", { url: address + "&view=rentals" });
+    await there(".shelf article", "the items");
+    await look("list");
+    await click(".shelf article .itemName");
+    await there(".itemPage", "the page of an item");
+    await look("item");
+    await click("Back");
+    await there(".shelf article", "the items");
+    await click(".shelf [aria-label^='Add ']");
     await click("Cart");
     const step = (name) =>
       until(

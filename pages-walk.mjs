@@ -1889,7 +1889,7 @@ await step("days", async () => {
     looks: await when
       .locator("input:is([type=date], [type=time])")
       .evaluateAll((all) => all.map((e) => getComputedStyle(e).appearance)),
-    facts: (await when.locator(".facts li").allInnerTexts()).map((t) =>
+    facts: (await shop.locator(".facts li").allInnerTexts()).map((t) =>
       t.trim(),
     ),
     tomorrow: tomorrow.toUTCString().slice(0, 3),
@@ -3128,6 +3128,10 @@ await step("signup", async () => {
   await bar.waitFor();
   seen.bar = (await bar.innerText()).split(/\s*\n\s*/).filter(Boolean);
   seen.size = await bar.evaluate((e) => [e.offsetWidth, e.offsetHeight]);
+  // Once it has come up.
+  await bar.evaluate((e) =>
+    Promise.all(e.getAnimations().map((v) => v.finished)),
+  );
   // It stands on the bar with the screens, not over it.
   seen.over = await bar.evaluate(
     (e) =>
