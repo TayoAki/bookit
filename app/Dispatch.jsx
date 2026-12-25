@@ -694,7 +694,7 @@ export default function Dispatch(props) {
             <RouteMap d={d} day={day} runs={onMap} />
             {some && <Free {...{ d, day, act }} free={some} />}
             {!crews.length && (
-              <article className="runCard freeCard">
+              <article className="runCard freeCard screenOnly">
                 <h2>No crews yet</h2>
                 <p>
                   Every stop is on one run. Add a crew for each van or team that

@@ -232,7 +232,7 @@ assert.equal(new Set(looks.slice(0, 8).map((l) => l.color)).size, 8);
 assert.equal(crewLook(settings, null), null);
 assert.equal(crewLook({}, null).color, 0);
 // The numbers are readable on every color, the color on its tint, and the line on the ground.
-const css = readFileSync("app/routemap.css", "utf8"),
+const css = readFileSync("app/style.css", "utf8"),
   shine = (hex) => {
     const [r, g, b] = [1, 3, 5].map((i) => {
       const c = parseInt(hex.slice(i, i + 2), 16) / 255;

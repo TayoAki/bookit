@@ -529,29 +529,65 @@
     width: 100%;
   }
 }
+/* On paper the run stands alone, each crew on a page of its own, with all there is to know of
+   every stop and without a button. An open dialog is printed instead (style.css). */
 @media print {
-  .board {
-    display: block;
+  .layout:not(:has(dialog)):has(.runStops, .freeCard) > main {
+    display: block !important;
   }
+  .layout:has(.board) > main > header,
+  .layout:has(.board) .body > :not(.board),
   .board > .pageHead,
   .dayBar,
   .boardNotes,
   .routeMap,
-  .board button:not(.link) {
+  .board .stopIcon,
+  .board .stopCrew,
+  .board .actions,
+  .board .runFoot a,
+  .board button:not(.stopText .link) {
     display: none;
   }
+  .layout:has(.board) .body {
+    padding: 0;
+  }
+  .board,
   .boardCols,
   .boardRuns,
-  .boardSide {
+  .boardSide,
+  .runCard,
+  .runStops {
     display: block;
   }
   .runCard {
-    display: block;
     padding: 0;
     border: 0;
   }
-  /* Each crew takes its own page along. */
-  .runCard + .runCard {
+  .board h2 .printOnly {
+    display: inline;
+  }
+  .runCard ~ .runCard,
+  .boardRuns:has(.runCard) + .boardSide > .runCard {
     break-before: page;
+  }
+  .runHead {
+    margin-bottom: 6px;
+  }
+  .stop,
+  .freeCard li {
+    break-inside: avoid;
+  }
+  .stop {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .stopMore,
+  .stopMore[hidden] {
+    display: grid;
+    grid-column: 1 / -1;
+    gap: 4px;
+    margin-top: 6px;
+    padding: 0;
+    background: none;
+    border: 0;
   }
 }
