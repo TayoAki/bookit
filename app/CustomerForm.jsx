@@ -6,7 +6,6 @@ import { Access } from "./Portal";
 import { filesOfCustomer } from "./photos";
 import { findPeople } from "./find";
 import PhoneAndTexts from "./AgreeTexts";
-import { labels } from "./Status";
 import { Avatar, PageHead } from "./parts";
 import {
   CustomerList,
@@ -178,7 +177,7 @@ export function CustomerForm(props) {
           <div>
             {x.id && (
               <OrderHistory
-                {...{ orders, ids, labels, money }}
+                {...{ d, ids, money }}
                 id={x.id}
                 open={detail}
                 start={may("order") ? () => order(x.id) : null}

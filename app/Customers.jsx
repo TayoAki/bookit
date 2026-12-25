@@ -4,8 +4,8 @@ import { useMemo, useState } from "react";
 import { customerValues } from "./figures";
 import { accountElsewhere } from "./find";
 import { rainCheck } from "./lib";
-import { quoteText } from "./quotes";
 import { Pill } from "./parts";
+import { fulfillment } from "./states";
 import { useWords } from "./useWords";
 // Made once: a list of thousands of customers is drawn again on every click.
 const dayText = new Intl.DateTimeFormat("en-US", {
@@ -82,8 +82,8 @@ export function OtherRecord({ d, p, open }) {
   );
 }
 // Every booking of this person, also those kept under another record of theirs.
-export function OrderHistory({ orders, id, ids, labels, money, open, start }) {
-  const theirs = orders
+export function OrderHistory({ d, id, ids, money, open, start }) {
+  const theirs = d.orders
     .filter((o) => ids.includes(o.c))
     .sort((a, b) => b.start.localeCompare(a.start) || b.id - a.id);
   return (
@@ -112,9 +112,11 @@ export function OrderHistory({ orders, id, ids, labels, money, open, start }) {
                 {o.c !== id && " · on another record"}
               </small>
             </span>
-            <span className={"status " + o.status}>
-              {quoteText(o) || labels[o.status]}
-            </span>
+            {[fulfillment(d, o)].map(({ kind, text }) => (
+              <Pill key={text} kind={kind}>
+                {text}
+              </Pill>
+            ))}
           </button>
         ))}
       </div>
