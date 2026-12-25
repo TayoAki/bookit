@@ -102,19 +102,19 @@
   background: var(--violet-tint);
   border-radius: 50%;
 }
-.orderSteps .done i {
+.orderSteps [data-step="done"] i {
   color: var(--good);
   background: var(--good-tint);
 }
-.orderSteps .done svg {
+.orderSteps [data-step="done"] svg {
   width: 11px;
   height: 11px;
 }
-.orderSteps .now i {
+.orderSteps [data-step="now"] i {
   color: var(--on-accent);
   background: var(--accent);
 }
-.orderSteps .now {
+.orderSteps [data-step="now"] {
   color: var(--ink);
   font-weight: 600;
 }

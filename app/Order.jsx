@@ -678,7 +678,7 @@ function Steps({ d, o }) {
       {steps(d, o).map(({ text, state }, i) => (
         <li
           key={text}
-          className={state}
+          data-step={state}
           aria-current={state === "now" ? "step" : undefined}
         >
           <i aria-hidden="true">
