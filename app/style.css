@@ -913,12 +913,13 @@ kbd {
   letter-spacing: -0.03em;
   overflow-wrap: anywhere;
 }
+/* Clear of a sum with cents above it. */
 .spark {
   position: absolute;
   right: 18px;
-  bottom: 20px;
-  width: 30%;
-  max-width: 104px;
+  bottom: 16px;
+  width: 26%;
+  max-width: 96px;
 }
 .summary {
   gap: 0;
