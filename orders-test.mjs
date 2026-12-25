@@ -986,6 +986,19 @@ assert.deepEqual(
 );
 await to("Archived");
 assert.equal(stillOwed(order()), 0);
+// All of it was on its way back, so the order could become a draft again, and then it failed.
+shop();
+await book();
+await card(22000);
+await back(22000);
+await save({ draft: true });
+await fails();
+assert.deepEqual(
+  [order().status, order().paid, stillOwed(order())],
+  ["Draft", 22000, 22000],
+);
+await back(22000);
+assert.deepEqual([order().paid, stillOwed(order())], [0, 0]);
 
 // ---- At random
 const from = performance.now();

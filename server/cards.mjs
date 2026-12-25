@@ -620,10 +620,9 @@ async function current(c, req, b) {
   need(!o || w.data.rev === b.rev, refreshOrder, 409, { changed: true });
   need(
     o &&
-      // A canceled booking may still hold a kept payment or a rain check to refund.
-      (b.op === "refund"
-        ? o.status !== "Draft"
-        : !["Canceled", "Draft"].includes(o.status)),
+      // A canceled booking may still hold a kept payment or a rain check to refund, and a draft
+      // the money of a refund that failed after it was one again.
+      (b.op === "refund" || !["Canceled", "Draft"].includes(o.status)),
     refreshOrder,
     409,
   );
