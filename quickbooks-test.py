@@ -579,6 +579,175 @@ stand("edit", {"realm": A, "entity": "RefundReceipt", "id": held(dead)[2][0]["Id
 qb("retry", booking=dead)
 check("and nothing more is done once it is gone", row(dead)["status"] == "sent" and held(dead)[2] == [])
 
+# ------------------------------------------------------------------ The day of a payment
+
+
+def redate(oid, i, n, **kw):
+    owner("paidOn", id=oid, i=i, date=day(n), **kw)
+
+
+def over(oid):
+    """What was changed goes over."""
+    worker()
+    later()
+    stand("log")
+    sync()
+
+
+days = lambda list: sorted(v["TxnDate"] for v in list)
+changed = lambda: [r for r in writes() if r["path"] in ("payment", "refundreceipt")]
+dated = book(first=2)
+pay(dated, 8000, date=day(-6))
+pay(dated, 3000, refund=True, owed=False, date=day(-5))
+over(dated)
+inv, pays, refs = held(dated)
+check("a payment and a refund of another day go over with that day", days(pays) == [day(-6)] and days(refs) == [day(-5)] and "Real date" not in pays[0]["PrivateNote"] and right(dated), (pays, refs))
+kept_ = [{k: v for k, v in e.items() if k not in ("TxnDate", "SyncToken", "MetaData", "sparse")} for e in (inv[0], pays[0], refs[0])]
+redate(dated, 0, -9)
+redate(dated, 1, -8)
+over(dated)
+inv, pays, refs = held(dated)
+check("another day later changes both there and makes nothing new", days(pays) == [day(-9)] and days(refs) == [day(-8)] and len(changed()) == 2 and right(dated), (pays, refs, writes()))
+check("and nothing but the day", kept_ == [{k: v for k, v in e.items() if k not in ("TxnDate", "SyncToken", "MetaData", "sparse")} for e in (inv[0], pays[0], refs[0])], (kept_, inv, pays, refs))
+over(dated)
+check("once", changed() == [], writes())
+twice = book(first=2)
+pay(twice, 4000)
+pay(twice, 4000, refund=True)
+over(twice)
+check("typed by mistake and taken back on the same day is not sent", held(twice)[1:] == ([], []), held(twice))
+redate(twice, 0, -4)
+over(twice)
+check("until one of the two gets another day", days(held(twice)[1]) == [day(-4)] and days(held(twice)[2]) == [day(0)], held(twice))
+redate(twice, 1, -4)
+over(twice)
+check("and then both stay", days(held(twice)[1]) == days(held(twice)[2]) == [day(-4)], held(twice))
+
+# Every request in turn gets no answer although it was done, or the worker dies with it.
+for n, mode in enumerate(("500after", "cutafter", "duplicate", "stale")):
+    redate(dated, 0, -10 - n)
+    worker()
+    later()
+    stand("mode", {"mode": mode, "left": 1})
+    worker()
+    first = row(dated)["status"]
+    ok()
+    later()
+    sync()
+    check(f"{mode} on another day: it is there in the end, once", days(held(dated)[1]) == [day(-10 - n)] and right(dated) and row(dated)["status"] == "sent" and (first == "waiting" or mode == "stale"), (first, held(dated), row(dated)))
+redate(dated, 1, -7)
+worker()
+later()
+stand("log")
+stand("mode", {"mode": "hang", "left": 1})
+p = subprocess.Popen(["node", "--no-warnings", "server/worker.mjs", "--once"], env=env(), stderr=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+for _ in range(100):
+    time.sleep(0.1)
+    if any(r.get("status") == "hung" for r in log()):
+        break
+p.send_signal(signal.SIGKILL)
+p.wait()
+flight = json.loads(sql(f"select flight from quickbooks_bookings where space='{space}' and booking={dated}"))
+check("a worker killed at it leaves its note", (flight["kind"], flight["op"], flight["i"]) == ("refund", "change", 1), flight)
+# Staff choose yet another day before the next worker comes.
+ok()
+redate(dated, 1, -6)
+sql(f"update quickbooks set busy_until=now() where space='{space}'")
+later()
+sync()
+check("then the last day that was chosen is there", days(held(dated)[2]) == [day(-6)] and len(held(dated)[2]) == 1 and right(dated) and row(dated)["status"] == "sent", (held(dated), row(dated)))
+
+# Somebody was there before.
+edit(dated, entity="Payment", TxnDate=day(-20))
+redate(dated, 0, -10)
+over(dated)
+r = row(dated)
+spelled = lambda n: f"{today + datetime.timedelta(days=n):%B %-d, %Y}"
+check("a payment that was put on a day of its own there is left alone", r["status"] == "problem" and r["problem"] == f"QuickBooks has the payment of $80 on {spelled(-20)}, and Relay has it on {spelled(-10)}. Correct the date there, then choose Try again." and days(held(dated)[1]) == [day(-20)], r)
+edit(dated, entity="Payment", TxnDate=day(-10))
+qb("retry", booking=dated)
+check("and once it has that day there, all is well", row(dated)["status"] == "sent" and days(held(dated)[1]) == [day(-10)], row(dated))
+edit(dated, entity="Payment", TotalAmt=79)
+redate(dated, 0, -11)
+over(dated)
+check("one with another amount is not touched", row(dated)["status"] == "problem" and row(dated)["problem"].startswith("QuickBooks has $79 for") and days(held(dated)[1]) == [day(-10)], row(dated))
+edit(dated, entity="Payment", TotalAmt=80)
+qb("retry", booking=dated)
+check("until it is right again", row(dated)["status"] == "sent" and days(held(dated)[1]) == [day(-11)], row(dated))
+stand("edit", {"realm": A, "entity": "RefundReceipt", "id": held(dated)[2][0]["Id"], "set": {"deposited": True}})
+redate(dated, 1, -5)
+over(dated)
+r = row(dated)
+check("one in a bank deposit there is the owner's to change", r["status"] == "problem" and f"another date for the refund of $30" in r["problem"] and f"Change the date of the refund of $30 there to {spelled(-5)}, then choose Try again." in r["problem"], r)
+edit(dated, entity="RefundReceipt", TxnDate=day(-5))
+qb("retry", booking=dated)
+check("which Relay sees", row(dated)["status"] == "sent", row(dated))
+edit(dated, entity="RefundReceipt")
+redate(dated, 1, -4)
+over(dated)
+check("one that was removed there is not made again", row(dated)["problem"] == "The refund of $30 was removed in QuickBooks. Choose Leave it out if that is right." and held(dated)[2] == [], row(dated))
+qb("leave", booking=dated)
+check("and can be left out", row(dated)["status"] == "left", row(dated))
+without = dated
+
+odd = book(first=2)
+pay(odd, 5000, date=day(-2))
+over(odd)
+redate(odd, 0, -3)
+worker()
+later()
+stand("mode", {"mode": "wrongday"})
+worker()
+r = row(odd)
+ok()
+check("another day than Relay's in the answer is told", r["status"] == "problem" and "Correct the date there, then choose Try again." in r["problem"], r)
+edit(odd, entity="Payment", TxnDate=day(-3))
+qb("retry", booking=odd)
+check("and seen once it is right", row(odd)["status"] == "sent" and len(held(odd)[1]) == 1, (row(odd), held(odd)))
+# Closed books: the first open day, with the real one beside it.
+shut_ = book(first=2)
+pay(shut_, 5000, date=day(-2))
+over(shut_)
+stand("prefs", {"realm": A, "closed": day(-6)})
+sql(f"update quickbooks set choices=choices||'{{\"closed\":\"{day(-6)}\"}}' where space='{space}'")
+redate(shut_, 0, -9)
+over(shut_)
+[p] = held(shut_)[1]
+check("into closed books it goes on the first open day, with its real day", p["TxnDate"] == day(-5) and f"Real date {spelled(-9)}." in p["PrivateNote"] and right(shut_), p)
+over(shut_)
+check("which is not done again", changed() == [], changed())
+redate(shut_, 0, -10)
+over(shut_)
+[p] = held(shut_)[1]
+check("also when only the real day changes", p["TxnDate"] == day(-5) and f"Real date {spelled(-10)}." in p["PrivateNote"] and len(changed()) == 1, (p, changed()))
+redate(shut_, 0, -3)
+over(shut_)
+[p] = held(shut_)[1]
+check("and out of them it is as if it had always been so", p["TxnDate"] == day(-3) and "Real date" not in p["PrivateNote"], p)
+stand("prefs", {"realm": A, "closed": day(-1)})
+redate(shut_, 0, -2)
+over(shut_)
+r = row(shut_)
+check("what is in closed books is the owner's to change", r["status"] == "problem" and r["problem"].startswith("Your books are closed up to ") and r["problem"].endswith(f"Change the date of the payment of $50 there to {spelled(-2)}, then choose Try again."), r)
+edit(shut_, entity="Payment", TxnDate=day(-2))
+qb("retry", booking=shut_)
+check("and Try again sees that it was done", row(shut_)["status"] == "sent" and held(shut_)[1][0]["TxnDate"] == day(-2), row(shut_))
+stand("prefs", {"realm": A, "closed": ""})
+sql(f"update quickbooks set choices=choices||'{{\"closed\":\"\"}}' where space='{space}'")
+# What Relay noted before staff could choose a day has no day of its own.
+old_ = book(first=2)
+pay(old_, 5000)
+over(old_)
+sql(f"update quickbooks_bookings set docs=docs#-'{{0,day}}' where space='{space}' and booking={old_}")
+stand("log")
+redo(old_, 11)
+check("an entry from before this is left as it is", writes() and changed() == [] and days(held(old_)[1]) == [day(0)] and right(old_), (writes(), held(old_)))
+sql(f"update quickbooks_bookings set docs=docs#-'{{0,day}}' where space='{space}' and booking={old_}")
+redate(old_, 0, -1)
+over(old_)
+check("and gets another day all the same", days(held(old_)[1]) == [day(-1)] and right(old_), held(old_))
+check("nothing went wrong in those books", books()["wrong"] == [] and see()["counts"]["problem"] == 0, (books()["wrong"], see()["counts"]))
+
 # ------------------------------------------------------------------ The connection needs the owner
 for mode, code, words, back in (("denied", "rights", "The person who connected QuickBooks cannot make changes", "go"), ("ended", "ended", "Its subscription may have ended", "check")):
     oid = book()
@@ -1355,7 +1524,7 @@ check("and the books hold nothing that must not happen", books()["wrong"] == [],
 
 # ------------------------------------------------------------------ The list
 v = see(status="left")
-check("the list by state", [r["booking"] for r in v["rows"]] == [gone] and v["found"] == 1)
+check("the list by state", sorted(r["booking"] for r in v["rows"]) == sorted([gone, without]) and v["found"] == 2, v["rows"])
 check("by number", [r["booking"] for r in see(q="#" + str(dead))["rows"]] == [dead])
 check("by name, any letters of it", {r["booking"] for r in see(q="paper m")["rows"]} == {two_})
 check("a percent sign is a percent sign", {r["booking"] for r in see(q="100%")["rows"]} == {three, lone, oid} and see(q="1_0")["rows"] == [])

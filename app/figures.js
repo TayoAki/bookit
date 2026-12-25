@@ -123,10 +123,15 @@ export function itemFigures(orders) {
   return all;
 }
 
-// Every payment and refund of an order, also from before they were listed one by one.
+// Every payment and refund of an order by its day, also from before they were listed one by
+// one, which comes first. `i` is the place in o.payments: that list stays in the order it was
+// typed, as a row goes by its place in QuickBooks. The two orders only differ where staff
+// chose a day (`entered`), so every other booking reads as it always did.
 export function paymentsOf(o) {
   const list = (o.payments || []).map((p, i) => ({ ...p, i })),
     short = (o.paid || 0) - add(list, (p) => p.amount);
+  if (list.some((p) => p.entered))
+    list.sort((a, b) => a.date.localeCompare(b.date));
   if (short > 0)
     list.unshift({
       i: -1,

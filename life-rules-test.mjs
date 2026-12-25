@@ -28,9 +28,11 @@ import {
   askAnyway,
   clashes,
   init,
+  moneyDay,
   operate,
   priceForm,
   priceOrder,
+  putOn,
   setStatus,
   shortages,
   withEnd,
@@ -942,6 +944,161 @@ assert.deepEqual(
   ),
   ["$", "£", "€", "CA$", ""],
 );
+// ---- The day of a payment that staff typed in
+{
+  const today = "2027-05-20",
+    at = (rows, more) => {
+      const o = order(1, "2027-05-22", "2027-05-23", {
+        payments: rows.map(([date, amount, x]) => ({
+          date,
+          amount,
+          method: "Cash",
+          ...x,
+        })),
+        paid: rows.reduce((n, [, amount]) => n + amount, 0),
+        ...more,
+      });
+      return store(today + "T12:00", [o]);
+    },
+    days = (d) => d.orders[0].payments.map((p) => p.date.slice(5)),
+    to = (rows, i, date, more) => {
+      const d = at(rows, more);
+      operate(d, { op: "paidOn", id: 1, i, date });
+      return d;
+    };
+  // The store's today without a day, and any day from ten years ago up to it.
+  const d = at([]);
+  for (const v of [undefined, null, "", today])
+    assert.equal(moneyDay(d, v), today);
+  for (const v of ["2027-04-30", "2017-01-01", "2024-02-29"])
+    assert.equal(moneyDay(d, v), v);
+  says(
+    () => moneyDay(d, "2027-05-21"),
+    "The date cannot be after today, May 20, 2027.",
+  );
+  says(
+    () => moneyDay(d, "0202-05-20"),
+    "Check the year of the date. It cannot be before Jan 1, 2017.",
+  );
+  for (const v of [
+    "2027-02-30",
+    "20/05/2027",
+    "yesterday",
+    20270520,
+    ["2027-05-19"],
+  ])
+    says(() => moneyDay(d, v), "Check the date.");
+  // A refund cannot be from before the money it gives back. What was paid by then is said.
+  const back = (rows, amount, date) => () => {
+    const d = at([...rows, [today, -amount]]),
+      [o] = d.orders;
+    putOn(d, o, o.payments.at(-1), date);
+    return d;
+  };
+  says(
+    back([["2027-05-10", 5000]], 2000, "2027-05-09"),
+    "Nothing was paid on this order by May 9, 2027, so $20 cannot have gone back then.",
+  );
+  says(
+    back(
+      [
+        ["2027-05-01", 1500],
+        ["2027-05-10", 5000],
+      ],
+      2000,
+      "2027-05-09",
+    ),
+    "Only $15 was paid on this order by May 9, 2027, so $20 cannot have gone back then.",
+  );
+  says(
+    back(
+      [
+        ["2027-05-01", 1500],
+        ["2027-05-02", -500],
+        ["2027-05-10", 5000],
+      ],
+      2000,
+      "2027-05-09",
+    ),
+    "Only $10 was left of what was paid on this order by May 9, 2027, so $20 cannot have gone back then.",
+  );
+  assert.deepEqual(days(back([["2027-05-10", 5000]], 2000, "2027-05-10")()), [
+    "05-10",
+    "05-10",
+  ]);
+  // Nor so that it leaves too little for one that went back later.
+  says(
+    back(
+      [
+        ["2027-05-01", 5000],
+        ["2027-05-05", -4000],
+        ["2027-05-10", 5000],
+      ],
+      2000,
+      "2027-05-02",
+    ),
+    "$40 left this order on May 5, 2027, and only $30 would have been there by then.",
+  );
+  // Another day for one that is there. It keeps its place in the list, and the day it was
+  // typed on, until it has that day again.
+  const rows = [
+      ["2027-05-10", 5000],
+      ["2027-05-12", -2000],
+      ["2027-05-15", 1000],
+    ],
+    moved = to(rows, 2, "2027-05-01");
+  assert.deepEqual(days(moved), ["05-10", "05-12", "05-01"]);
+  assert.equal(moved.orders[0].payments[2].entered, "2027-05-15");
+  assert.equal(moved.orders[0].paid, 4000);
+  operate(moved, { op: "paidOn", id: 1, i: 2, date: "2027-05-03" });
+  assert.equal(moved.orders[0].payments[2].entered, "2027-05-15");
+  operate(moved, { op: "paidOn", id: 1, i: 2, date: "2027-05-15" });
+  assert.deepEqual(moved.orders[0].payments, at(rows).orders[0].payments);
+  says(
+    () => to(rows, 0, "2027-05-13"),
+    "$20 left this order on May 12, 2027, and nothing would have been there by then.",
+  );
+  says(() => to(rows, 1, "2027-05-09"), "Nothing was paid on this order by");
+  says(() => to(rows, 1, "2027-05-12"), "It has that date already.");
+  says(() => to(rows, 1), "Choose a date.");
+  says(() => to(rows, 1, "2027-05-21"), "cannot be after today");
+  // Not what Relay wrote by itself: a card, its refund, a deposit that was kept, a rain check,
+  // and nothing that is not there.
+  for (const x of [
+    { pi: "pi_1" },
+    { method: "Stripe" },
+    { refund: "re_1" },
+    { deposit: true },
+    { method: "Rain check from #7" },
+    { method: "Moved to #7" },
+    { note: "Refund failed" },
+  ])
+    says(
+      () => to([["2027-05-10", 5000, x]], 0, "2027-05-09"),
+      "Only a payment or refund that was typed in",
+    );
+  for (const i of [undefined, 3, -1, "0", "length", 0.5])
+    says(() => to(rows, i, "2027-05-09"), "Only a payment or refund that");
+  // Where the store's clock once went back a day, a refund can stand before its payment. That
+  // is no fault of a change to another row.
+  const odd = to(
+    [
+      ["2027-05-10", 5000],
+      ["2027-05-09", -5000],
+      ["2027-05-15", 1000],
+    ],
+    2,
+    "2027-05-14",
+  );
+  assert.deepEqual(days(odd), ["05-10", "05-09", "05-14"]);
+  // Money the store holds as a deposit gets a day the same way.
+  const held = at([], { deposit: 5000 });
+  says(
+    () =>
+      operate(held, { op: "deposit", id: 1, amount: 5000, date: "2027-06-01" }),
+    "cannot be after today",
+  );
+}
 
 console.log(
   "Late, handed over late, back in part, another end, later charges and shortages: assertions passed",

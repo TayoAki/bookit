@@ -334,6 +334,133 @@ await step("given", async () => {
     gone: await dialog.getByText("You refunded").count(),
   };
 });
+// The day of a payment that is typed in later than it was paid, and another one for it after
+// that. The computer in front of staff is somewhere else than the store.
+await step("paymentDayChosen", async () => {
+  const id = orders.paidLate,
+    there = "America/New_York",
+    at = (timeZone) => new Date().toLocaleDateString("sv-SE", { timeZone }),
+    timezoneId = ["Pacific/Kiritimati", "Pacific/Pago_Pago"].find(
+      (z) => at(z) !== at(there),
+    ),
+    { context: away, page: desk } = await start({
+      viewport: { width: 390, height: 844 },
+      extraHTTPHeaders: { Origin: url },
+      timezoneId,
+    }),
+    box = desk.locator("dialog[open]").last(),
+    sent = [];
+  await away.addCookies(cookies);
+  desk.on("request", (r) => {
+    const b =
+      r.url().endsWith("/api") && r.method() === "POST" && r.postDataJSON();
+    if (["payment", "paidOn", "deposit"].includes(b?.op))
+      sent.push([b.op, b.date ?? null]);
+  });
+  const show = async () => {
+      await desk.goto("about:blank");
+      await desk.goto(url + "/#Orders");
+      await desk.getByRole("button", { name: "#" + id, exact: true }).click();
+      await box.getByText("Order #" + id).waitFor();
+    },
+    tap = (name) => box.getByRole("button", { name }).click(),
+    shut = () => box.waitFor({ state: "detached" }),
+    date = box.getByLabel("Date", { exact: true }),
+    note = box.getByText("This changes the figures"),
+    listed = async () =>
+      (await box.locator("small").allInnerTexts()).filter((t) =>
+        / · (Cash|Check) · /.test(t),
+      ),
+    pay = async (button, amount, day, save) => {
+      await show();
+      await tap(button);
+      await box.getByLabel("Amount ($)").fill(amount);
+      if (day) await date.fill(day);
+      const said = await note.allInnerTexts();
+      await tap(save);
+      return said;
+    };
+  await show();
+  await tap("Add payment");
+  const field = [
+      await date.inputValue(),
+      await date.getAttribute("max"),
+      await date.getAttribute("min"),
+    ],
+    today = field[0],
+    // The last day of the month before, and the last of the one before that.
+    over = (day) =>
+      new Date(Date.parse(day.slice(0, 8) + "01") - 86400000)
+        .toISOString()
+        .slice(0, 10),
+    early = over(today),
+    older = over(early);
+  const none = await pay("Add payment", "5", "", "Record payment");
+  await shut();
+  const past = await pay("Add payment", "10", early, "Record payment");
+  await shut();
+  // A refund that is dated before it: refused, and what was typed is still there.
+  await pay("Refund", "8", older, "Record refund");
+  const refused = await box
+      .getByText("so $8 cannot have gone back then")
+      .innerText(),
+    typed = [
+      await date.inputValue(),
+      await box.getByLabel("Amount ($)").inputValue(),
+    ];
+  await date.fill(today);
+  await tap("Record refund");
+  await shut();
+  await show();
+  const before = await listed();
+  // The payment of today was of the month before that one, too.
+  await box.getByRole("button", { name: "Change date of $5," }).click();
+  const asks = await box.innerText(),
+    save = box.getByRole("button", { name: "Change the date" }),
+    off = await save.isDisabled();
+  await date.fill(older);
+  const both = await note.innerText();
+  await save.click();
+  await shut();
+  await show();
+  const after = await listed();
+  await tap("Record deposit");
+  await date.fill(early);
+  const held = await note.count();
+  await tap("Record deposit");
+  await shut();
+  await show();
+  const deposit = await box.getByText("you hold").innerText();
+  if (process.env.PAGES_SHOTS)
+    await desk.screenshot({
+      path: process.env.PAGES_SHOTS + "/pages-paymentDayChosen.png",
+    });
+  await away.close();
+  return {
+    field,
+    store: at(there),
+    here: at(timezoneId),
+    days: [early, older],
+    none,
+    past,
+    refused,
+    typed,
+    before,
+    asks,
+    off,
+    both,
+    after,
+    held,
+    deposit,
+    sent,
+    rows: (await the(id)).payments.map((p) => [p.date, p.amount]),
+    // Nobody who only looks can change it, and a card payment has no such button.
+    card: await (async () => {
+      await order(orders.held);
+      return dialog.getByRole("button", { name: /^Change date/ }).count();
+    })(),
+  };
+});
 await step("partly", async () => {
   await order(orders.later);
   await press("Return equipment");

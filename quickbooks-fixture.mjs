@@ -360,6 +360,33 @@ const accountFor = (c, ref) => {
   const v = live(c, "Account", ref);
   must(["Bank", "Other Current Asset"].includes(v.AccountType), 6430);
 };
+// The one change Relay makes to a payment or a refund receipt: another day, and the note with
+// the real one. Everything else has to come back as it was, as what is left out is wiped.
+function redated(c, entity, body) {
+  const old = fresh(c, entity, body),
+    rest = ({
+      TxnDate,
+      PrivateNote,
+      SyncToken,
+      MetaData,
+      domain,
+      sparse,
+      TxnTaxDetail: tax,
+      ...v
+    }) => same([v, tax?.TotalTax, tax?.TxnTaxCodeRef]);
+  day(body.TxnDate);
+  open(c, body.TxnDate, old.TxnDate);
+  must(!c.deposited.has(old.Id), 6540);
+  if (body.sparse !== false || rest(body) !== rest(old))
+    c.wrong.push("a " + entity + " changed in more than its day");
+  if (body.TxnDate === old.TxnDate && body.PrivateNote === old.PrivateNote)
+    c.wrong.push("a " + entity + " changed to what it was");
+  return put(c, entity, {
+    ...body,
+    ...(entity === "RefundReceipt" ? sale(c, body) : {}),
+    ...(mode.mode === "wrongday" ? { TxnDate: "2020-01-01" } : {}),
+  });
+}
 const write = {
   customer(c, body) {
     must(!body.Id, 6000, "Relay never changes a customer");
@@ -464,7 +491,8 @@ const write = {
     });
   },
   payment(c, body, operation) {
-    must(!operation && !body.Id, 6000, "Relay never changes a payment");
+    must(!operation, 6000);
+    if (body.Id) return redated(c, "Payment", body);
     const who = live(c, "Customer", body.CustomerRef);
     day(body.TxnDate);
     open(c, body.TxnDate);
@@ -505,7 +533,8 @@ const write = {
         time: new Date().toISOString(),
       };
     }
-    must(!operation && !body.Id, 6000, "Relay never changes a refund receipt");
+    must(!operation, 6000);
+    if (body.Id) return redated(c, "RefundReceipt", body);
     live(c, "Customer", body.CustomerRef);
     day(body.TxnDate);
     open(c, body.TxnDate);

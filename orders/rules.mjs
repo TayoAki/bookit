@@ -79,6 +79,10 @@ export function moment(say) {
       say("adds up", "the lines are not the total");
     if (sum(o.payments, (p) => p.amount) !== o.paid)
       say("adds up", "the payments are not what is paid");
+    let there = 0;
+    for (const p of figures.paymentsOf(o))
+      if ((there += p.amount) < 0)
+        say("days", `on ${p.date} more had gone back than had come in`);
     if (
       sum(parts.pieces, (p) => p.net) +
         parts.tax +

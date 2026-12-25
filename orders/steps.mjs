@@ -19,6 +19,7 @@ import {
   savable,
   terms,
   total,
+  typed,
 } from "../app/lib.js";
 import { withEnd, withoutCharge } from "../app/ops.js";
 import {
@@ -239,6 +240,11 @@ const free = (o) => !o.checkout && !o.awaiting,
   says = (owed) =>
     owed === undefined ? "no word on it" : owed ? "still owed" : "not owed",
   part = ({ chance, int }, most) => (chance() < 0.5 ? int(1, most) : most),
+  // The day staff choose for money that changed hands, and mostly they leave it alone.
+  dayOf = ({ chance, int }) =>
+    chance() < 0.3 ? date(-int(0, 9), today()) : "",
+  on = (day) => (day ? " on " + day : ""),
+  tooEarly = /cannot have gone back then|would have been there by then/,
   prices =
     /is paid\. Refund|needs at least|is for dates|cannot be combined|No eligible items|not active|Release the current deposit|Prices, tax or discounts changed/,
   countOf = ({ chance, int, pick }, o) =>
@@ -438,7 +444,7 @@ export const steps = {
     },
   ],
   notOwed: [
-    2,
+    8,
     (o) => live(o) && due(o) > 0 && !asks(o),
     (d, o) => ({
       say: "They do not owe that any more",
@@ -464,9 +470,10 @@ export const steps = {
     4,
     (o) => free(o) && o.status !== "Canceled" && due(o) > 0,
     (d, o) => {
-      const amount = part(d, due(o));
+      const amount = part(d, due(o)),
+        day = dayOf(d);
       return {
-        say: `Add payment ${cash(amount)} cash`,
+        say: `Add payment ${cash(amount)} cash${on(day)}`,
         same: true,
         paid: amount,
         send: () =>
@@ -476,7 +483,23 @@ export const steps = {
             amount,
             method: "Cash",
             refund: false,
+            ...(day && { date: day }),
           }),
+      };
+    },
+  ],
+  redate: [
+    2,
+    (o) => free(o) && o.payments.some(typed),
+    (d, o) => {
+      const i = d.pick(o.payments.flatMap((p, i) => (typed(p) ? [i] : []))),
+        { amount, date: was } = o.payments[i],
+        day = date(-d.int(0, 9), today());
+      return {
+        say: `Change date of ${cash(amount)} from ${was} to ${day}`,
+        same: true,
+        may: day === was ? /has that date already/ : tooEarly,
+        send: () => staff({ op: "paidOn", id: o.id, i, date: day }),
       };
     },
   ],
@@ -485,11 +508,13 @@ export const steps = {
     (o) => free(o) && o.paid > (o.cardPaid || 0) && o.status !== "Canceled",
     (d, o) => {
       const amount = part(d, o.paid - (o.cardPaid || 0)),
-        owed = said(d);
+        owed = said(d),
+        day = dayOf(d);
       return {
-        say: `Refund ${cash(amount)} cash, ${says(owed)}`,
+        say: `Refund ${cash(amount)} cash${on(day)}, ${says(owed)}`,
         refund: amount,
         owed,
+        may: tooEarly,
         send: () =>
           staff({
             op: "payment",
@@ -498,6 +523,7 @@ export const steps = {
             method: "Cash",
             refund: true,
             owed,
+            ...(day && { date: day }),
           }),
       };
     },

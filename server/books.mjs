@@ -4,13 +4,22 @@
 // A booking is one invoice, one payment for each time money came in and one refund receipt
 // for each time money went back. What was sent is never sent again: `sent` is what
 // QuickBooks has of the booking,
-//   {invoice: {id, who, total, date, day, hash}, 0: {id, cents, date}, 3: {…, split}}
+//   {invoice: {id, who, total, date, day, hash}, 0: {id, cents, date, day}, 3: {…, split}}
 // with the payments and refund receipts under the place of their row in o.payments, which
-// never changes, as rows are only ever added.
+// never changes, as rows are only ever added. `day` is the row's own and `date` the one it was
+// put on there. Only that day can change later, by staff.
 import { createHash } from "node:crypto";
 import { validEmail } from "../app/emails.js";
 import { counted, moneyParts, taxParts } from "../app/figures.js";
-import { date, lineText, openOf, openRefunds, total } from "../app/lib.js";
+import {
+  date,
+  lineText,
+  moved,
+  openOf,
+  openRefunds,
+  total,
+  typed,
+} from "../app/lib.js";
 import { hiddenAnswer } from "../app/questions.js";
 import { words, worded } from "../app/words.js";
 const add = (list, of) => list.reduce((n, v) => n + of(v), 0),
@@ -60,10 +69,12 @@ const dayText = (day) =>
     timeZone: "UTC",
   });
 
-const moved = /^(Rain check from|Moved to) #(\d+)$/,
-  typed = (p) => !p.pi && !p.refund && !p.deposit && !moved.test(p.method);
 // Rows that are nothing for the books: a refund that failed and the row that puts it back,
-// and a payment that somebody typed and took back the same day.
+// and a payment that somebody typed and took back on the same day. The same day is that of the
+// rows, not the one they were typed on: Relay's own reports have a payment of last Friday that
+// was taken back today on both days, and so do the books. Whoever wants no trace of a mistake
+// gives the refund the day of the payment. Once one of the two is there, both go; and when one
+// gets another day later, they are a pair no more and go too.
 function skipped(list, sent) {
   const out = new Set();
   list.forEach((p, i) => {
@@ -134,7 +145,8 @@ function share(r) {
 // books that are closed: what falls in them goes on the day after.
 //   invoice   {who, total, tax, day, date, note, lines: [{item, text, cents, taxed}]}, with
 //             lines + tax = total, or {void: true}
-//   payments  [{i, cents, day, date, note}]
+//   payments  [{i, cents, day, date, note, first}], `first` being the day it was typed on if
+//             staff gave it another
 //   refunds   the same with `lines`, `tax` and `split`, see share()
 //   remove    places of refund receipts that have to go, as the refund failed later
 //
@@ -148,10 +160,20 @@ export function bookOf(
   const list = o.payments || [],
     out = skipped(list, sent),
     // Without them, as a refund takes back what the money before it had paid.
-    all = moneyParts({
-      ...o,
-      payments: list.map((p, i) => (out.has(i) ? { ...p, amount: 0 } : p)),
-    }),
+    rowsOf = (change) =>
+      moneyParts({
+        ...o,
+        payments: list.map((p, i) => ({
+          ...p,
+          ...(out.has(i) ? { amount: 0 } : {}),
+          ...change,
+        })),
+      }),
+    all = rowsOf(),
+    // In the order it was typed, which another day for a payment does not change.
+    asTyped = list.some((p) => p.entered)
+      ? rowsOf({ entered: undefined })
+      : all,
     rows = all.filter((r) => r.i !== null && r.amount && !out.has(r.i)),
     canceled = o.status === "Canceled",
     // Given away, for all Relay knows: it does not ask for that either (asks in lib.js).
@@ -168,7 +190,8 @@ export function bookOf(
       .filter((r) => r.amount < 0)
       .map((r) => {
         const had = sent[r.i]?.split,
-          now = share(r);
+          now = share(r),
+          same = (v) => had.every((n, k) => n === v[k]);
         return {
           i: r.i,
           cents: -r.amount,
@@ -179,7 +202,7 @@ export function bookOf(
           // the customer owes, and the price says it too.
           given:
             gifts.includes(list[r.i]) &&
-            (!had || had.every((n, k) => n === now[k]))
+            (!had || same(now) || same(share(asTyped.find((v) => v.i === r.i))))
               ? openOf(list[r.i])
               : 0,
         };
@@ -264,6 +287,7 @@ export function bookOf(
       i: r.i,
       cents: r.amount,
       day: r.date,
+      first: list[r.i]?.entered,
       date: on(r.date),
       note: memo(o, r, list[r.i], on(r.date)),
     })),
@@ -277,6 +301,7 @@ export function bookOf(
         tax,
         split,
         day: row.date,
+        first: list[i].entered,
         date: on(row.date),
         note: memo(o, row, list[i], on(row.date)),
         lines: [
@@ -323,6 +348,9 @@ export const want = (book) =>
     [...book.payments, ...book.refunds].map((r) => [r.i, r.cents, r.day]),
   ]);
 
+// The day a payment or a refund had when it went over. Until staff could choose one that was the
+// day it was typed on, and nobody noted it.
+const sentDay = (r, row) => r.day ?? row.first ?? row.day;
 // What is still to do so that QuickBooks holds `book`, in order. The invoice goes first:
 // payments need it, and it is never lower than what was paid on it.
 export function todo(book, sent = {}) {
@@ -343,6 +371,8 @@ export function todo(book, sent = {}) {
       // QuickBooks has another amount or day than it was given.
       else if (r.bad || r.cents !== row.cents)
         steps.push({ kind: "look", of: kind, row });
+      else if (sentDay(r, row) !== row.day)
+        steps.push({ kind: "date", of: kind, row });
     }
   for (const i of book.remove) steps.push({ kind: "remove", i });
   return steps;

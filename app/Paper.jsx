@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { PrintedFields } from "./Fields";
 import { fullDay, spanText } from "./lib";
 import { place } from "./areas";
+import { paymentsOf } from "./figures";
 import { useWords } from "./useWords";
 export const Printed = ({ children }) =>
   createPortal(<div className="paper">{children}</div>, document.body);
@@ -24,9 +25,12 @@ export function PaperHead({ d, title, day, name }) {
     </header>
   );
 }
-// A refund that did not go through is left out, with the entry that takes it back.
+// By the day they were paid. A refund that did not go through is left out, with the entry that
+// takes it back, and so is what is only a sum, from before each was listed.
 const paidRows = (o) =>
-  (o.payments || []).filter((p) => !p.reversed && p.note !== "Refund failed");
+  paymentsOf(o).filter(
+    (p) => p.i >= 0 && !p.reversed && p.note !== "Refund failed",
+  );
 // An invoice, a quote or a contract as the customer gets it: nothing in it that the store
 // writes for itself, such as notes and tags. `person` and `billing` are their name and
 // address as a document kept them, `paid` and `due` are as of now, and `less` is what came

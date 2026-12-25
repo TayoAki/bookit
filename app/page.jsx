@@ -12,7 +12,7 @@ import {
   OtherRecord,
   others,
 } from "./Customers";
-import { counted, customerValues, moneyByDay } from "./figures";
+import { counted, customerValues, moneyByDay, paymentsOf } from "./figures";
 import { Fields, PrintedFields } from "./Fields";
 import { useState as state, useEffect, useRef } from "react";
 import * as I from "lucide-react";
@@ -47,7 +47,7 @@ import { closure, fullDay, fullTime, nowIn, openDays } from "./lib";
 import { comesBack, lineText, returnable, unitText } from "./lib";
 import { isLate, lateFree, mayDo, stillOut } from "./lib";
 import { freeFrom, handedOver, lateBy, markedLate, notHanded } from "./lib";
-import { deliveryOnlyText, nowStamp } from "./lib";
+import { deliveryOnlyText, nowStamp, typed as typedRow } from "./lib";
 import { Children, cloneElement, useMemo } from "react";
 import { byPlace, deliveryQuote, farText, place, placeNote } from "./areas";
 import { noTrip } from "./areas";
@@ -70,6 +70,7 @@ import {
   LowerPrice,
   ClashList,
   HandOver,
+  ChangeDate,
   Money,
   NotHandedOver,
   RecordDeposit,
@@ -856,7 +857,7 @@ export default function App({ shop: own }) {
   });
   // The dialogs people type in or count in, and the list that has what they change.
   const typedIn =
-    /^(New|Edit) order$|^(Payment|Refund)$|^(Count back in|Cancel order|Check out|Mark delivered|Not handed over|Add a charge|Lower the price|Change the return|Record deposit) #/.test(
+    /^(New|Edit) order$|^(Payment|Refund)$|^(Count back in|Cancel order|Check out|Mark delivered|Not handed over|Add a charge|Lower the price|Change the return|Record deposit|Change the date) #/.test(
       m,
     )
       ? "orders"
@@ -1541,7 +1542,11 @@ export default function App({ shop: own }) {
               <span className="screenOnly">
                 {r.holding
                   ? ": you hold " +
-                    [money(r.holding.amount), r.holding.method]
+                    [
+                      money(r.holding.amount),
+                      r.holding.method,
+                      r.holding.date && "since " + fullDay(r.holding.date),
+                    ]
                       .filter(Boolean)
                       .join(", ")
                   : ": you hold it"}
@@ -4468,6 +4473,7 @@ export default function App({ shop: own }) {
       "Lower the price": LowerPrice,
       "Change the return": ChangeReturn,
       "Record deposit": RecordDeposit,
+      "Change the date": ChangeDate,
     }[m.split(" #")[0]];
     if (Ask)
       return (
@@ -4770,22 +4776,45 @@ export default function App({ shop: own }) {
           ),
           true,
         )}
-        {x.payments?.map((p, i) => (
-          <small key={i}>
-            {[
-              fullDay(p.date),
-              p.method,
-              money(p.amount),
-              p.note,
-              p.deposit && p.amount > 0 && "Deposit kept",
-              p.reason,
-              p.waived != null && "Not owed again",
-              p.pending && "Stripe has not finished it yet",
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </small>
-        ))}
+        {/* By the day, like the reports. What came before there was a list is only a sum. */}
+        {paymentsOf(x)
+          .filter((p) => p.i >= 0)
+          .map((p) => (
+            <small className="paidRow" key={p.i}>
+              {[
+                fullDay(p.date),
+                p.method,
+                money(p.amount),
+                p.note,
+                p.deposit && p.amount > 0 && "Deposit kept",
+                p.reason,
+                p.waived != null && "Not owed again",
+                p.pending && "Stripe has not finished it yet",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+              {typedRow(p) && may("paidOn") && (
+                <>
+                  {" "}
+                  <button
+                    type="button"
+                    className="link screenOnly"
+                    aria-label={
+                      "Change date of " +
+                      money(p.amount) +
+                      ", " +
+                      fullDay(p.date)
+                    }
+                    onClick={() =>
+                      show("Change the date #" + x.id, { ...x, row: p.i })
+                    }
+                  >
+                    Change date
+                  </button>
+                </>
+              )}
+            </small>
+          ))}
         {openBalance(x) > 0 && givenBack(x) > 0 && (
           <small className="screenOnly">
             You refunded {money(givenBack(x))}, so that much is open again.{" "}

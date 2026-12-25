@@ -312,6 +312,10 @@ a.button.primary:hover {
 .link {
   color: var(--blue);
 }
+/* Behind a payment on an order, not on a line of its own. */
+.paidRow .link {
+  display: inline-flex;
+}
 .link:hover,
 .asset:hover {
   background: none;

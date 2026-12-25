@@ -84,6 +84,10 @@ r = guest.post(url + path, json=dict(op="request", name="Tess", email="tess-" + 
                                      lines=[dict(next(p for p in get(guest, path)["products"] if p["id"] == chair), qty=12)], code="SPRING15"))
 assert r.ok, r.text
 orders["again"] = r.json()["receipt"]
+# Somebody who pays and whose payments are typed in later.
+lou = write(a, "customer", name="Lou Friday", email="lou-" + prefix + "@example.com")["people"][-1]["id"]
+booth = write(a, "product", name="Booth", rate=10000, stock=1, visible=False, deposit=5000)["products"][-1]["id"]
+orders["paidLate"] = booked(lou, 40, booth, 1)
 # Two items of which one is back, and an order with a deposit that is over.
 rope, flag = (write(a, "product", name=name, rate=500, stock=4, visible=False, deposit=2000)["products"][-1]["id"] for name in ("Rope", "Flag"))
 orders["done"] = booked(dev, 0, flag, 1)
@@ -157,6 +161,20 @@ check("after a refund nobody said a word about and a charge, the store can still
 v = see("later")
 check("more cash than they owe: what to give back, and only what they owe is recorded",
       "$45 more than they owe. Give $45 back, and record $55" in v.get("change", "") and v["paid"] == 5500 and v["method"] == "Check", why("later"))
+v = see("paymentDayChosen")
+short_ = lambda d: f"{datetime.date.fromisoformat(d):%b %-d, %Y}"
+month = lambda d: f"{datetime.date.fromisoformat(d):%B %Y}"
+early, older = v.get("days") or (str(today), str(today))
+check("the day of a payment starts as the store's today, wherever the computer is, and left alone it is not sent",
+      v and v["store"] != v["here"] and v["field"] == [v["store"], v["store"], f"{today.year - 10}-01-01"] and v["none"] == [] and v["sent"][0] == ["payment", None], why("paymentDayChosen"))
+check("a day of an earlier month is recorded, and one sentence says what that changes", v and v["past"] == [f"This changes the figures of {month(early)}, also those for sales tax."] and v["sent"][1] == ["payment", early], why("paymentDayChosen"))
+check("a refund from before the payment is refused, and what was typed stays", v and v["refused"].startswith(f"Nothing was paid on this order by {short_(older)}, so $8") and v["typed"] == [older, "8"], why("paymentDayChosen"))
+check("the order lists them by day, each with a button for its date", v and [t.split(" · ")[0] for t in v["before"]] == [short_(early), short_(v["store"]), short_(v["store"])] and all("Change date" in t for t in v["before"]), v.get("before"))
+check("another day later: the dialog says which payment, and that nobody gets an email", v and "Payment of $5 · Cash" in v["asks"] and "No money moves, and Lou Friday gets no email." in v["asks"] and v["off"] is True, v.get("asks"))
+check("it names the month, and the list goes by the new day while every row keeps its place", v and v["both"] == f"This changes the figures of {month(older)}, also those for sales tax." and v["after"][0].startswith(short_(older))
+      and v["rows"] == [[older, 500], [early, 1000], [v["store"], -800]] and v["sent"][-2] == ["paidOn", older], (v.get("both"), v.get("after"), v.get("rows"), v.get("sent")))
+check("a deposit gets its day as well, which is in no figures", v and v["held"] == 0 and v["sent"][-1] == ["deposit", early] and f"since {short_(early)}" in v["deposit"], (v.get("held"), v.get("deposit")))
+check("a payment by card has no such button", v and v["card"] == 0, v.get("card"))
 v = see("partly")
 longer = [v.pop(k, None) for k in ("prices", "kept")]
 check("counting back asks where the rest is, keeps the order out with what comes later, and a second count ends it",

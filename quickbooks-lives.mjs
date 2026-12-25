@@ -2,7 +2,7 @@
 // (books-life.mjs) live in a real store and go to the stand-in (quickbooks-fixture.mjs) while
 // everything goes wrong: the server dies at any step, answers are lost, QuickBooks hangs after
 // it wrote, forgets request ids, bookings change while they are sent, also to another
-// customer, the owner puts invoices on other customers or makes one customer of two over
+// customer, payments that are there get another day, the owner puts invoices on other customers or makes one customer of two over
 // there, two servers work at once. A backup of some days ago is restored, and then bookings have
 // both another customer and another day, a different booking has the number of one that is gone,
 // and money is typed in again on a later day. In the end the stand-in's books are compared with Relay's
@@ -353,6 +353,13 @@ async function audit(s, list, say) {
       money.map(([, d]) => [d.id, d.cents, d.date]).sort(),
       why(),
     );
+    // On the day it has in Relay by now. After a backup the owner may have said "Yes, use it" to
+    // one of another day.
+    if (!s.restored)
+      for (const [i, d] of money)
+        // What came before payments were listed (-1) has the day of the booking.
+        if (i !== "-1")
+          assert.equal(d.date, o.payments[i].date, "on another day " + why());
     for (const p of payments) {
       assert.equal(p.Line[0].LinkedTxn[0].TxnId, v.Id, why());
       assert.equal(p.CustomerRef.value, v.CustomerRef.value, why());
@@ -396,6 +403,12 @@ async function audit(s, list, say) {
         invoice: v ? as(v) : null,
         payments: Object.fromEntries(payments.map((p) => [p.Id, cents(p)])),
         refunds: Object.fromEntries(refunds.map((p) => [p.Id, as(p)])),
+        // See above for after a backup.
+        days:
+          !s.restored &&
+          Object.fromEntries(
+            [...payments, ...refunds].map((p) => [p.Id, p.TxnDate]),
+          ),
       },
       why,
     );

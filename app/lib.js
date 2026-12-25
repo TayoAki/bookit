@@ -74,6 +74,7 @@ const OWNERS = ["settings", "access", "invite", "cancelInvite"],
     "charge",
     "extend",
     "waive",
+    "paidOn",
     "assign",
     "sequence",
     "distance",
@@ -506,6 +507,21 @@ export function cover(o, most = Infinity) {
   o.covered = Math.min(o.covered || 0, kept, missingCharge(o));
   o.covered += Math.max(0, Math.min(most, kept - o.covered, missingOpen(o)));
 }
+// A row of o.payments that a rain check made, on the booking it left or the one it went to.
+export const moved = /^(Rain check from|Moved to) #(\d+)$/;
+// Whether staff typed `p` (a row of o.payments) themselves, so that its day is theirs to say:
+// not what went by card, what was kept of a deposit or what moved with a rain check.
+export const typed = (p) =>
+  !p.pi &&
+  !p.refund &&
+  !p.deposit &&
+  p.method !== "Stripe" &&
+  p.note !== "Refund failed" &&
+  !moved.test(p.method);
+// The first day that such a row can have. A booking is often typed in long after it was paid,
+// but a year like 0202 is a slip.
+export const firstMoneyDay = (today) =>
+  Number(today.slice(0, 4)) - 10 + "-01-01";
 // Whether `p` (a row of o.payments) is a deposit that was kept, or money that went back from
 // one: the bill goes up and down with it, and nothing about it is left to say.
 const ofDeposit = (o, p) =>

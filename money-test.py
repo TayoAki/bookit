@@ -1,8 +1,9 @@
 """Customer value and sales tax through the running app: tax rates with three decimals, the
 store's answer on taxing delivery, old bookings that keep their totals, one booking through
-everything that can change its price, the day money and cancellations count on, importing an
-exported list, and erasing a person. Runs with the core suite (verify.sh). The arithmetic of
-the reports is in figures-test.mjs, and the days of card payments are in payments-test.py."""
+everything that can change its price, the day money and cancellations count on, another day for
+money that was typed in, importing an exported list, and erasing a person. Runs with the core
+suite (verify.sh). The arithmetic of the reports is in figures-test.mjs, and the days of card
+payments are in payments-test.py."""
 import json, re, sys
 from zoneinfo import ZoneInfo
 
@@ -350,13 +351,89 @@ owner("customer", name="Walk-in", email="")
 new_one = next(p for p in get(a, "/api")["people"] if p["name"] == "Walk-in")
 check("a new customer is never taken for a removed one", new_one["id"] == max(lees) and value()[str(max(lees))]["ids"] == [max(lees)], (lees, value()[str(max(lees))]))
 
+# ------------------------------------------------------------------ The day of a payment that was typed in
+spelled = lambda n, form="%b %-d, %Y": f"{today + datetime.timedelta(days=n):{form}}"
+last_said = lambda: sql(f"select action from audit where space='{space}' order by id desc limit 1")
+said_to = lambda oid: sql(f"select subject||chr(10)||body from jobs where space='{space}' and booking='{oid}' and kind in ('paid','refund') order by created desc,ctid desc limit 1")
+letters = lambda oid: int(sql(f"select count(*) from jobs where space='{space}' and booking='{oid}'"))
+rows = lambda oid: [(p["date"], p["amount"]) for p in order(oid)["payments"]]
+in_all = lambda: js("return Object.fromEntries(figures.moneyByDay(v))", get(a, "/api"))
+owner("customer", name="Lou Friday", email="lou@example.com")
+people["Lou Friday"] = next(p for p in get(a, "/api")["people"] if p["name"] == "Lou Friday")
+dated = book("Lou Friday", 12)
+was = in_all()
+owner("payment", id=dated, amount=5000, method="Check", date=day(-3))
+check("a payment gets the day that staff chose", rows(dated) == [(day(-3), 5000)] and order(dated)["payments"][0]["entered"] == day(0), order(dated)["payments"])
+check("and counts on that day in the reports", in_all().get(day(-3), 0) - was.get(day(-3), 0) == 5000 and in_all().get(day(0)) == was.get(day(0)), (was, in_all()))
+check("the activity log says which day", last_said() == f"payment #{dated}: payment of $50 dated {spelled(-3)}", last_said())
+check("and so does the email", said_to(dated).count(f"Payment received: USD 50.00 on {spelled(-3, '%B %-d, %Y')}") == 2, said_to(dated))
+owner("payment", id=dated, amount=1000, method="Cash")
+check("without a day it is the store's today, as from a page that was open before", rows(dated)[-1] == (day(0), 1000) and "entered" not in order(dated)["payments"][-1] and last_said() == f"payment #{dated}", (rows(dated), last_said()))
+check("and the email names none", "Payment received: USD 10.00\n" in said_to(dated) and " on " + spelled(0, "%B") not in said_to(dated), said_to(dated))
+owner("payment", id=dated, amount=1000, method="Cash", date=day(0))
+check("today chosen by hand is no different", "entered" not in order(dated)["payments"][-1] and last_said() == f"payment #{dated}", order(dated)["payments"])
+kept = rows(dated)
+for what, date_, words in (("tomorrow", day(1), f"The date cannot be after today, {spelled(0)}."), ("the year 202", "0202-05-20", "Check the year of the date. It cannot be before Jan 1,"), ("February 30", f"{today.year - 1}-02-30", "Check the date."), ("no day", "yesterday", "Check the date."), ("a list", [day(-1)], "Check the date.")):
+    refused(f"{what} is refused", words, a, "payment", id=dated, amount=100, method="Cash", date=date_)
+refused("a refund cannot be from before the payment", f"Nothing was paid on this order by {spelled(-4)}, so $20 cannot have gone back then.", a, "payment", id=dated, amount=2000, method="Cash", refund=True, owed=True, date=day(-4))
+refused("nor more than was paid by then", f"Only $50 was paid on this order by {spelled(-2)}, so $60 cannot have gone back then.", a, "payment", id=dated, amount=6000, method="Cash", refund=True, owed=True, date=day(-2))
+check("and nothing of that is kept", rows(dated) == kept and order(dated)["paid"] == 7000, order(dated))
+owner("payment", id=dated, amount=2000, method="Cash", refund=True, owed=True, date=day(-2))
+check("a refund gets its day too", rows(dated)[-1] == (day(-2), -2000) and last_said() == f"payment #{dated}: refund of $20 dated {spelled(-2)}" and f"Refund: USD 20.00 on {spelled(-2, '%B %-d, %Y')}" in said_to(dated), (rows(dated), last_said(), said_to(dated)))
+# Another day later on.
+sent, had = letters(dated), order(dated)
+owner("paidOn", id=dated, i=1, date=day(-6))
+check("a payment gets another day later on, in its old place", rows(dated) == [(day(-3), 5000), (day(-6), 1000), (day(0), 1000), (day(-2), -2000)], rows(dated))
+check("which the log says, with both days", last_said() == f"paidOn #{dated}: payment of $10 moved from {spelled(0)} to {spelled(-6)}", last_said())
+check("nobody is written to, and nothing else changes", letters(dated) == sent and {**order(dated), "payments": 0} == {**had, "payments": 0}, (letters(dated), sent))
+check("people read them by day", js("return figures.paymentsOf(v).map((p) => p.i)", order(dated)) == [1, 0, 3, 2], order(dated)["payments"])
+refused("a payment cannot go behind its refund", f"$20 left this order on {spelled(-2)}, and only $10 would have been there by then.", a, "paidOn", id=dated, i=0, date=day(-1))
+refused("nor a refund before what it gives back", f"Nothing was paid on this order by {spelled(-7)}", a, "paidOn", id=dated, i=3, date=day(-7))
+refused("nor either of them after today", "The date cannot be after today", a, "paidOn", id=dated, i=0, date=day(1))
+refused("no day is no answer", "Choose a date.", a, "paidOn", id=dated, i=0)
+refused("the same day is no change", "It has that date already.", a, "paidOn", id=dated, i=0, date=day(-3))
+for i in (9, -1, "0", None, 0.5):
+    refused(f"there is nothing at {i}", "Only a payment or refund that was typed in", a, "paidOn", id=dated, i=i, date=day(-1))
+check("a rain check that moved keeps its day", all(p["method"].startswith(("Rain", "Moved")) for v in (paid, spend) for p in order(v)["payments"][-1:]) and all(
+    "that was typed in" in call(a, "paidOn", id=v, i=len(order(v)["payments"]) - 1, date=day(-1))[1].get("error", "") for v in (paid, spend)), (order(paid)["payments"], order(spend)["payments"]))
+owner("paidOn", id=dated, i=1, date=day(0))
+check("back on its first day it is as if nothing had been", order(dated)["payments"][1] == had["payments"][1], order(dated)["payments"][1])
+# Whoever may record a payment may say its day. A crew does not see what was paid.
+check("a clerk may too", call(helper, "paidOn", id=dated, i=1, date=day(-5))[0] == 200 and rows(dated)[1][0] == day(-5))
+for role, may in (("Viewer", 403), ("Crew", 403)):
+    sql(f"update roles set kind='{role}' where space='{space}' and who=(select id from staff where email='{helper_mail}')")
+    post(helper, "login", email=helper_mail, password=pw)
+    refused(f"a {role.lower()} cannot", "Your role", helper, "paidOn", id=dated, i=1, date=day(-4))
+code, answer = call(helper, "payment", id=dated, amount=500, method="Cash", date=day(-1))
+check("a crew can still say on which day it was paid", code == 200 and rows(dated)[-1] == (day(-1), 500) and get(helper, "/api")["workspace"]["zone"] == "America/New_York", (code, answer))
+sql(f"update roles set kind='Clerk' where space='{space}' and who=(select id from staff where email='{helper_mail}')")
+post(helper, "login", email=helper_mail, password=pw)
+# Money that is held as a deposit has a day as well. It is in no report.
+sql(f"update orders set f_deposit=10000 where space='{space}' and id={dated}")
+refused("a deposit cannot be from tomorrow", "The date cannot be after today", a, "deposit", id=dated, amount=10000, method="Cash", date=day(1))
+was = in_all()
+owner("deposit", id=dated, amount=10000, method="Cash", date=day(-2))
+check("a deposit is held since the day that was chosen", order(dated)["holding"] == {"amount": 10000, "method": "Cash", "date": day(-2)} and last_said() == f"deposit #{dated}: $100 dated {spelled(-2)}" and in_all() == was, (order(dated).get("holding"), last_said()))
+owner("deposit", id=dated)
+owner("deposit", id=dated, amount=10000, method="Cash")
+check("and since today without one", order(dated)["holding"]["date"] == day(0) and last_said() == f"deposit #{dated}", (order(dated)["holding"], last_said()))
+owner("deposit", id=dated)
+# In a place where it is another day than on the server and in front of staff.
+sql(f"update spaces set prefs=prefs||'{{\"zone\":\"{zone}\"}}' where id='{space}'")
+here = now(zone)
+away = book("Lou Friday", 14)
+owner("payment", id=away, amount=1000, method="Cash")
+code, answer = call(a, "payment", id=away, amount=1000, method="Cash", date=js("return lib.date(1, v)", here))
+check("today is the store's, wherever staff are", rows(away) == [(here, 1000)] and code == 400 and get(a, "/api")["workspace"]["zone"] == zone, (rows(away), here, code, answer))
+sql(f"update spaces set prefs=prefs||'{{\"zone\":\"America/New_York\"}}' where id='{space}'")
+
 # ------------------------------------------------------------------ An invoice made by a payment
 store(delivery=True)
 owner("rules", name="Bill it", event="Payment", action="Finalize invoice", enabled=True)
 bill = book("Pat Rivera", 30, extras=[dict(name="Setup", qty=2, amount=750)], pct=1000)
-owner("payment", id=bill, amount=4000, method="Cash")
+owner("payment", id=bill, amount=4000, method="Cash", date=day(-2))
 copy, o = get(a, "/api")["documents"][0]["order"], order(bill)
-check("an invoice made by a payment has that payment on it", copy["id"] == bill and copy["paid"] == 4000 == sum(p["amount"] for p in copy["payments"]), copy)
+check("an invoice made by a payment has that payment on it, with its day", copy["id"] == bill and copy["paid"] == 4000 == sum(p["amount"] for p in copy["payments"]) and copy["payments"][0]["date"] == day(-2), copy)
 text = sql(f"select body from jobs where space='{space}' and kind='invoice' and booking='{bill}'")
 listed = [(name, (-1 if minus else 1) * round(float(v) * 100)) for name, minus, v in re.findall(r"^(.+) · (-?)USD ([\d.]+)$", text, re.M)]
 check("the invoice email lists all that makes up its total", [n for n, _ in listed] == ["50 × Chair", "2 × Setup", "Delivery", "Discount", "Tax"] and sum(v for _, v in listed) == total(o)
