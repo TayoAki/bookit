@@ -1840,7 +1840,12 @@ await step("iphone", async () => {
     tab = async (name) => {
       await blank(p);
       await p.goto(url + "/#" + name);
-      await p.getByRole("heading", { name, level: 1 }).waitFor();
+      await p
+        .getByRole("heading", {
+          name: name === "Overview" ? /^Good / : name,
+          level: 1,
+        })
+        .waitFor();
     },
     wrong = [],
     // Lists, days and times that still have the iPhone's own look, or are too low for a finger.
