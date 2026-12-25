@@ -1,5 +1,5 @@
 """How a store looks, and the store on a phone's home screen, through the running app: the
-theme and the letters an owner chooses, the photo of the home screen from the upload to a
+theme and the letters an owner chooses, the small line above the headline, the photo of the home screen from the upload to a
 visitor's phone, and the manifest and the icon a phone asks for. A store that is private,
 closed or not there gives none of it away. Runs with the core suite (verify.sh). The same on a
 store's own address is in domains-test.py, and photos in S3 are in files-s3-test.py."""
@@ -35,11 +35,11 @@ kept = v.json()
 check("the manifest has the name as it is, and the address of this store", v.headers["Content-Type"] == "application/manifest+json" and kept["name"] == name and
       kept["id"] == kept["start_url"] == "/store?shop=" + prefix and kept["scope"] == "/" and kept["display"] == "standalone", kept)
 check("a short name for the space under an icon", kept["short_name"] == "Zoë & Söhne", kept["short_name"])
-check("and white around it", kept["theme_color"] == kept["background_color"] == "#ffffff", kept)
+check("and the color of the page around it", kept["theme_color"] == kept["background_color"] == "#f5f4f8", kept)
 page = guest.get(url + "/store?shop=" + prefix).text
 head = lambda text, tag: next((v for v in re.findall(r"<(?:link|meta)[^>]*>", text) if tag in v), "")
 check("the page names both, for an iPhone too", 'href="' + manifest + '"' in head(page, 'rel="manifest"') and "size=180" in head(page, 'rel="apple-touch-icon"') and
-      'content="Zoë &amp; Söhne"' in head(page, "apple-mobile-web-app-title") and '"#ffffff"' in head(page, "theme-color"), re.findall(r"<(?:link|meta)[^>]*>", page))
+      'content="Zoë &amp; Söhne"' in head(page, "apple-mobile-web-app-title") and '"#f5f4f8"' in head(page, "theme-color"), re.findall(r"<(?:link|meta)[^>]*>", page))
 check("it still fills a phone up to its edges", "viewport-fit=cover" in head(page, 'name="viewport"') and "width=device-width" in head(page, 'name="viewport"'), head(page, 'name="viewport"'))
 check("nothing of the name is read as part of the page", "<b>" not in page.split("<script")[0] and "Söhne <b>" not in page)
 got = {v["sizes"]: look(guest.get(url + v["src"]).content) for v in kept["icons"]}
@@ -57,16 +57,27 @@ check("and there is a new address for it", get(guest, manifest)["icons"][0]["src
 # ------------------------------------------------------------------ The theme and the letters
 draft = design(theme="Party", font="Playful")
 check("Party and Playful are kept in the draft", (draft["theme"], draft["font"]) == ("Party", "Playful"), draft)
-check("and nobody sees them yet", shown().get("theme") != "Party" and get(guest, manifest)["theme_color"] == "#ffffff")
+check("and nobody sees them yet", shown().get("theme") != "Party" and get(guest, manifest)["theme_color"] == "#f5f4f8")
 seen = get(a, path + "&preview")["settings"]["siteDesign"]
 check("but the owner does in the preview", (seen["theme"], seen["font"]) == ("Party", "Playful"), seen)
 live()
 page = guest.get(url + "/store?shop=" + prefix).text
-check("then the store has them, and a phone the color of the page", (shown()["theme"], shown()["font"]) == ("Party", "Playful") and get(guest, manifest)["theme_color"] == "#fff6e9" and '"#fff6e9"' in head(page, "theme-color"))
+check("then the store has them, and a phone the color of the page", (shown()["theme"], shown()["font"]) == ("Party", "Playful") and get(guest, manifest)["theme_color"] == "#f9f7f2" and '"#f9f7f2"' in head(page, "theme-color"))
 check("the letters of the headline come along with the page", "titan-one.woff2" in head(page, 'as="font"') and guest.get(url + "/titan-one.woff2").ok and guest.get(url + "/titan-one-ext.woff2").ok)
 check("and for no store that did not choose them", (design(theme="Ink", font="Editorial")["font"], live(), "titan-one" in guest.get(url + "/store?shop=" + prefix).text.split("<body")[0])[::2] == ("Editorial", False))
 draft = design(theme="x shelf\" onclick", font="Comic", layout="Grid")
 check("no other name gets into the page", (draft["theme"], draft["font"]) == ("Studio", "Modern"), draft)
+
+# ------------------------------------------------------------------ The small line above the headline
+line = "Zelte · Köln <i>&"
+check("the small line above the headline is kept in the draft, and nobody sees it yet", design(eyebrow=line)["eyebrow"] == line and not shown().get("eyebrow"), shown())
+check("the preview has it", get(a, path + "&preview")["settings"]["siteDesign"]["eyebrow"] == line)
+live()
+check("once it is live every visitor reads it", shown()["eyebrow"] == line, shown())
+code, body = call(a, "site", "/business", space=space, heading="Photos", accent="#5b2ad1", eyebrow="x" * 41)
+check("one of more than 40 characters is refused, and says why", code == 400 and "40 characters" in body["error"] and shown()["eyebrow"] == line, (code, body))
+check("one of 40 is not", design(eyebrow="x" * 40)["eyebrow"] == "x" * 40)
+check("a store may have none", design(eyebrow=" ")["eyebrow"] == "" and (live(), shown().get("eyebrow"))[1] == "", shown())
 
 # ------------------------------------------------------------------ The photo of the home screen
 lawn = added(a, "lawn.jpg", purpose="brand", kind="cover")["id"]
@@ -103,7 +114,7 @@ dot = lambda data: subprocess.run(["node", "-e", "require('sharp')(require('fs')
 design(theme="Party", logo=logo)
 live()
 r = guest.get(url + icon + "192")
-check("a logo without a background stands on the color of the store", dot(r.content)[0] == "255,246,233" and r.content != letter, dot(r.content))
+check("a logo without a background stands on the color of the store", dot(r.content)[0] == "249,247,242" and r.content != letter, dot(r.content))
 square = added(a, "square.png")["id"]
 design(theme="Party", logo=logo, icon=square)
 live()
