@@ -193,6 +193,10 @@ check("Visitors see the items, each with a photo that is described", len(shop["p
 bad = [i for i in set(photos) for small in ("", "&s=1") if not (lambda r: r.ok and r.headers["Content-Type"].startswith("image/"))(guest.get(f"{url}/files?id={i}{small}"))]
 check("Every photo opens for them, large and small", photos and not bad, bad)
 check("The store page and its policies open", guest.get(f"{url}/store?shop={slug}").ok and "Your booking" in guest.get(f"{url}/policies?store={slug}").text)
+site = shop["settings"]["siteDesign"]
+check("It has a look of its own: a theme, a headline with a small line above it, a photo, and a mark as logo and icon that all open",
+      site["theme"] == "Party" and site["heading"] and site["eyebrow"] and
+      all(guest.get(f"{url}/files?id={site[k]}").headers["Content-Type"].startswith("image/") for k in ("cover", "logo", "icon")), site)
 check("Nothing on the store makes a promise the owner did not make, or talks about an example",
       not re.search(r"licensed|insured|award|review|rating|stars|testimonial|legal advice|\bdemo\b|\bexample\b(?!\.com)", re.sub(r"owner@[\w.-]+", "", json.dumps([shop["settings"], shop["products"]])), re.I),
       re.findall(r".{30}(?:licensed|insured|award|review|rating|stars|testimonial|legal advice|demo|example).{30}", json.dumps([shop["settings"], shop["products"]]), re.I))
