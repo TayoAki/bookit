@@ -12,7 +12,6 @@ import {
   duration,
   lineTotal,
   openDays,
-  readable,
   restriction,
   sectionsOf,
   subtotal,
