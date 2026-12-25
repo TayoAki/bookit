@@ -147,7 +147,7 @@ export function forOffice(d, o, at = Date.now()) {
 const first = ([v, ...rest]) => ({ ...v, also: rest.map((r) => r.text) });
 // {text, kind, also}: `kind` is the color, good, warn, bad, quiet or violet, and `also` what is
 // true besides, for the page of the order.
-export function fulfillment(d, o, at) {
+export function fulfillment(d, o, at = Date.now()) {
   const { now, today } = clockOf(d, at),
     list = [],
     add = (when, text, kind) => when && list.push({ text, kind }),
@@ -177,7 +177,7 @@ export function fulfillment(d, o, at) {
 }
 
 // What there is to say of the security deposit, or null without one: {text, kind}.
-export function deposit(d, o, at, rights = rightsOf(d)) {
+export function deposit(d, o, at = Date.now(), rights = rightsOf(d)) {
   if (!rights.money) return null;
   const { today } = clockOf(d, at),
     stuck = stuckHold(o),
@@ -213,7 +213,7 @@ export function deposit(d, o, at, rights = rightsOf(d)) {
 // {text, kind, also, word, due, left}, or null for who sees no money. `word` says it without
 // the amount, where that stands beside it. `due` is what the customer is asked for now, and
 // `left` all that is not paid.
-export function payment(d, o, at, rights = rightsOf(d)) {
+export function payment(d, o, at = Date.now(), rights = rightsOf(d)) {
   if (!rights.money) return null;
   const { today } = clockOf(d, at),
     { status } = o,
@@ -303,7 +303,7 @@ export const orderAt = (o, at = "") => ({
 });
 // The button of an order in a list: {words, main, open}. `main` is for what waits for an answer
 // of the store. It only offers what this person can do and the order takes now.
-export function nextAction(d, o, at, rights = rightsOf(d)) {
+export function nextAction(d, o, at = Date.now(), rights = rightsOf(d)) {
   const { may, owner } = rights,
     { today } = clockOf(d, at),
     step = (words, place, main = false) => ({
@@ -341,7 +341,7 @@ export function nextAction(d, o, at, rights = rightsOf(d)) {
 
 // The five steps on the page of an order: [{text, state}], done, now or later. The one that is
 // `now` is what comes next. A canceled one has none.
-export function steps(d, o, at) {
+export function steps(d, o, at = Date.now()) {
   const { status } = o,
     quote = quoteText(o, clockOf(d, at).today),
     been = {
@@ -375,7 +375,7 @@ export function steps(d, o, at) {
 
 // Why the store's own rules would refuse this status now, or "". They are asked, not copied:
 // the change is made on a copy of the order that is thrown away.
-export function refusal(d, o, status, at) {
+export function refusal(d, o, status, at = Date.now()) {
   const { today, now } = clockOf(d, at),
     copy = structuredClone(o);
   try {

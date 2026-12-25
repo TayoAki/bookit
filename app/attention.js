@@ -52,7 +52,7 @@ const crewName = (d, o, leg) =>
       ?.name) ||
   "";
 // What stands below the name in the table of orders: "2 items · Pickup", "1 item · Blue van".
-export function under(d, o, at) {
+export function under(d, o, at = Date.now()) {
   const our = words(d.settings),
     { today } = clockOf(d, at),
     leg = o.status === "Out" || o.status === "Returned" ? "back" : "out",

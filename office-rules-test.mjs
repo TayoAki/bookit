@@ -492,6 +492,17 @@ for (const [name, o, pills, settings] of [
     ).also,
     ["Card page open"],
   );
+  // Without a moment it is now.
+  assert.deepEqual(
+    payment(
+      d,
+      order(1, {
+        status: "Requested",
+        checkout: { until: Date.now() + HOUR },
+      }),
+    ).also,
+    ["Card page open"],
+  );
   // Other money in its own sign.
   assert.equal(
     payment(shop([], { currency: "GBP" }), order(1, { status: "Out" }), at)
