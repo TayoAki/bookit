@@ -42,6 +42,7 @@ import Live from "./Live";
 import { attention } from "./attention";
 import { rightsOf } from "./states";
 import { SchedulePage } from "./Schedule";
+import Dispatch from "./Dispatch";
 import Inventory from "./Inventory";
 import ItemForm from "./ItemForm";
 import CustomersPage, { CustomerForm } from "./CustomerForm";
@@ -231,7 +232,7 @@ export default function Office(props) {
       Overview,
       Orders: OrdersPage,
       Schedule: SchedulePage,
-      "Delivery run": SchedulePage,
+      "Delivery run": Dispatch,
       Inventory,
       Customers: CustomersPage,
       Settings: SettingsPage,
@@ -473,27 +474,30 @@ export default function Office(props) {
               {about}
             </PageHead>
           )}
-          {/* These write their own head. */}
-          {!about && !["Overview", "Orders", "Coupons"].includes(tab) && (
-            <div className="row title between">
-              <div>
-                <h1>{titled(tab)}</h1>
+          {/* These write their own head, with their buttons. */}
+          {!about &&
+            !["Overview", "Orders", "Delivery run", "Coupons"].includes(
+              tab,
+            ) && (
+              <div className="row title between">
+                <div>
+                  <h1>{titled(tab)}</h1>
+                </div>
+                {/* On a computer the button for an order stands in the head of every page. */}
+                {make
+                  ? may(make[0]) &&
+                    (tab !== "Inventory" || inventory === "Products") && (
+                      <button className="primary" onClick={make[2]}>
+                        <I.Plus />
+                        {make[1]}
+                      </button>
+                    )
+                  : daily.includes(tab) &&
+                    !["Documents", "Automations"].includes(tab) &&
+                    newOrder}
               </div>
-              {/* On a computer the button for an order stands in the head of every page. */}
-              {make
-                ? may(make[0]) &&
-                  (tab !== "Inventory" || inventory === "Products") && (
-                    <button className="primary" onClick={make[2]}>
-                      <I.Plus />
-                      {make[1]}
-                    </button>
-                  )
-                : daily.includes(tab) &&
-                  !["Documents", "Automations"].includes(tab) &&
-                  newOrder}
-            </div>
-          )}
-          {!m && tab !== "Settings" && warning}
+            )}
+          {!m && !["Settings", "Delivery run"].includes(tab) && warning}
           {tab === "Inventory" && (
             <div className="segments invTabs">
               {["Products", "Bundles", "Collections", "Downtime"].map((k) => (
