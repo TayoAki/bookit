@@ -25,6 +25,14 @@ export const forStore = ({ id, small }) => ({
     sizes: "(max-width: 720px) 46vw, 800px",
   }),
 });
+// The photo of the store's home screen: at most 120 KB for a phone and 300 KB for a computer
+// (server/media.mjs). The sizes are not the true ones: with those, a sharp phone would take
+// the large copy.
+export const forCover = (id) => ({
+  src: photoUrl(id, true),
+  srcSet: `${photoUrl(id, true)} 1200w, ${photoUrl(id)} 1800w`,
+  sizes: "(max-width: 720px) 300px, 1400px",
+});
 // The pictures of an item, the cover first. An older item has one inside its own record.
 export const pictures = (p) =>
   p.photos?.length
