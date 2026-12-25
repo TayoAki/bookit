@@ -185,32 +185,52 @@ export default function App({ shop: own }) {
     if (shop && d) remember();
   }, [shop, d, chosen, receipt, m]);
   // The request a tab shows may be paid, accepted or canceled from an email meanwhile. So it
-  // asks when it opens and when somebody comes back to it.
-  const mine = shop && receipt?.mine;
-  useEffect(() => {
-    if (!mine?.key) return;
-    const look = async () => {
-      if (document.visibilityState !== "visible") return;
-      const r = await fetch("/pay", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            op: "waiting",
-            key: mine.key,
-            slug: mine.slug,
-            id: mine.id,
-          }),
-        }).catch(() => null),
-        v = r?.ok && (await r.json().catch(() => null));
-      if (v?.waiting !== false) return;
+  // asks when it opens and when somebody comes back to it, and says how it stands now.
+  const mine = shop && receipt?.mine,
+    paying = shop && /[?&]card=received/.test(location.search);
+  const askHow = async () => {
+    const r = await fetch("/pay", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          op: "waiting",
+          key: mine.key,
+          slug: mine.slug,
+          id: mine.id,
+        }),
+      }).catch(() => null),
+      v = r?.ok && (await r.json().catch(() => null));
+    if (v?.sent)
+      confirm((old) => old && { ...old, sent: v.sent, waiting: v.waiting });
+    else if (v?.waiting === false) {
       confirm(null);
       gone(mine.id);
-      load(true);
+    }
+    return v;
+  };
+  useEffect(() => {
+    if (!mine?.key) return;
+    let timer,
+      tries = 0,
+      was;
+    const look = async () => {
+      if (document.visibilityState !== "visible") return;
+      const v = await askHow();
+      // Stripe tells the store about a payment a moment after it sent the customer back.
+      clearTimeout(timer);
+      if (paying && v?.sent && !v.sent.paid && tries++ < 20)
+        timer = setTimeout(look, 3000);
+      // What is free for others changed with it.
+      if (v?.waiting === false && was !== v.sent?.status) {
+        was = v.sent?.status;
+        load(true);
+      }
     };
     look();
     const back = ["focus", "pageshow", "visibilitychange"];
     for (const k of back) window.addEventListener(k, look);
     return () => {
+      clearTimeout(timer);
       for (const k of back) window.removeEventListener(k, look);
     };
   }, [mine?.key]);
@@ -446,6 +466,7 @@ export default function App({ shop: own }) {
           const { receipt: id, asked, mailed, mine, card, owes, sign } = data;
           confirm({
             ...{ id, asked, mailed, mine, card, owes, sign },
+            sent: data.sent,
             delivery: cart.delivery,
           });
           typed.current = {};
@@ -497,7 +518,7 @@ export default function App({ shop: own }) {
       else {
         // It is paid already.
         alert(result.message);
-        confirm(null);
+        if (!(await askHow())?.sent) confirm(null);
         await load();
       }
     } catch (e) {
@@ -545,8 +566,9 @@ export default function App({ shop: own }) {
       if (was.cart) basket(was.cart);
       typed.current = was.typed || {};
       if (paid) told(!!was.receipt?.card?.mails);
-      else if (!(was.receipt?.owes?.until < Date.now()))
-        confirm(was.receipt || null);
+      // One that ran out is over, unless it was just paid. Not every one runs out.
+      const until = was.receipt?.owes?.until;
+      if (paid || !until || until >= Date.now()) confirm(was.receipt || null);
     }
     if (!pub && location.hash.startsWith("#key=")) {
       bring().then(() => lock(true), unread);

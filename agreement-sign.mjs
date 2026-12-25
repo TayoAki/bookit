@@ -58,7 +58,9 @@ try {
     await page.getByRole("button", { name: "Review & confirm" }).click();
     await page.getByRole("button", { name: "Request booking" }).click();
     out.receipt = (
-      await page.getByText(/Request #\d+ received/).textContent()
+      await page
+        .getByRole("heading", { name: /Request #\d+ received/ })
+        .textContent()
     ).match(/#(\d+)/)[1];
     await page
       .getByRole("button", { name: "Sign the rental agreement" })

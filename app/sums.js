@@ -341,17 +341,22 @@ export function reach(s) {
 }
 // What the screen after sending says. `receipt` is what the page kept of the server's answer:
 // {id, asked, mailed, card, sign, sent}, with the newest `sent` (sentOf above). `now` is the
-// time in milliseconds, `returned` how somebody came back from the card page ("canceled"), and
-// `waiting` what the server said last (false once a quote was sent, accepted or turned down).
+// time in milliseconds, `returned` how somebody came back from the card page ("received" or
+// "canceled"), and `waiting` what the server said last (false once a quote was sent, accepted
+// or turned down).
 //
 //   kind     "request" (the store has to confirm it), "reserved", "quote", "changed" or "over"
-//   head, eyebrow, title, text, notice   the words from top to bottom; `notice` may be ""
+//   head, eyebrow, title, text   the words from top to bottom
+//   notice   what came of the card page, or ""
+//   later    which email comes, or "". It stands below the rest.
 //   pill     {text, tone}, with a tone of the shared pills
 //   steps    three of {state: "done", "now" or "next", title, text}
 //   sums     {rows, note}, rows as above, or nothing
 //   hold     {title, text} until when the items are held, or null
-//   main     {does, text, amount?, href?}: "pay", "sign", "call", "email" or "continue"
-//   more     the other buttons, in the order they stand
+//   sign     {title, text} of the agreement that is still to be signed, or null
+//   main     {does, text, amount?, href?}: "pay", "call", "email" or "continue"
+//   more     the buttons below it, in the order they stand
+//   contact  how to reach the store, where none of the buttons does it, or null
 export function received(
   d,
   receipt,
@@ -382,14 +387,16 @@ export function received(
     reserved = ["Reserved", "Out", "Returned", "Archived"].includes(
       sent.status,
     ),
+    // The card page took it, and Stripe tells the store in a moment.
+    came = returned === "received" && !paid && !reserved,
     late = !!sent.until && sent.until <= now,
-    over = sent.status === "Canceled" || (late && !paid && !reserved),
+    over = sent.status === "Canceled" || (late && !paid && !reserved && !came),
     { short, way } = whenOf(sent),
     days = [short, way].filter(Boolean).join(" · "),
     no = `#${receipt.id}`,
     // What a card can pay now, the smaller amount first.
     pays =
-      over || asked || paid || reserved || !card
+      over || asked || paid || came || reserved || !card
         ? []
         : [card.amount, card.full].filter(Boolean),
     part = pays.length > 1,
@@ -405,8 +412,7 @@ export function received(
       text: i
         ? `Pay all ${money(amount)} now`
         : `Pay ${money(amount)}${part ? " deposit" : ""} by card`,
-    })),
-    toSign = signs && { does: "sign", text: `Sign the ${agreement}` };
+    }));
   // Their emails know more than this page: a quote that was sent, or that they accepted.
   const changed = !over && receipt.asked && !reserved && waiting === false;
   if (over || changed)
@@ -421,12 +427,15 @@ export function received(
         ? `Nothing is held for you any more. Contact ${s.name} if you still want these dates.`
         : `Request ${no} has changed since. Our emails to you say how it stands.`,
       notice: "",
+      later: "",
       pill: { text: over ? "Ended" : "Changed", tone: "quiet" },
       steps: [],
       sums: null,
       hold: null,
+      sign: null,
       main: contact || browse,
       more: contact ? [browse] : [],
+      contact: null,
     };
   const step = (state, title, text) => ({ state, title, text }),
     row = (label, amount) => ({ label, amount, text: list(amount) }),
@@ -440,7 +449,8 @@ export function received(
       eyebrow: `Quote request ${no} sent`,
       title: "Your price is on its way!",
       text: `Your request is in. ${s.name} checks your dates and sends you a price to accept.`,
-      notice: receipt.mailed
+      notice: "",
+      later: receipt.mailed
         ? `We email a copy to ${receipt.mailed}, at most ${COPIES} a day.`
         : "",
       pill: { text: "Quote requested", tone: "quiet" },
@@ -471,8 +481,10 @@ export function received(
         title: `Your ${our.items} are not held yet`,
         text: "A quote request holds no dates.",
       },
+      sign: null,
       main: browse,
       more: contact ? [contact] : [],
+      contact: null,
     };
   const owes = first && first < all,
     confirms = !!s.autoReserve,
@@ -485,54 +497,58 @@ export function received(
             ? `${money(left)} is due before your ${our.booking}.`
             : "Nothing is left to pay.",
         )
-      : reserved
+      : came
         ? step(
             "done",
-            "Nothing to pay now",
-            left ? `${money(left)} is due before your ${our.booking}.` : "",
+            "Payment received",
+            "It can take a minute until it shows here.",
           )
-        : pays.length
+        : reserved
           ? step(
-              "now",
-              `Pay ${money(pays[0])}${part ? " deposit" : ""} by card`,
-              part
-                ? `The other ${money(all - pays[0])} is due before your ${our.booking}.`
-                : "Your payment holds the date.",
+              "done",
+              "Nothing to pay now",
+              left ? `${money(left)} is due before your ${our.booking}.` : "",
             )
-          : !first
+          : pays.length
             ? step(
                 "now",
-                "The store checks your request",
-                all
-                  ? `Nothing to pay now. The total is due before your ${our.booking}.`
-                  : "Nothing to pay.",
+                `Pay ${money(pays[0])}${part ? " deposit" : ""} by card`,
+                part
+                  ? `The other ${money(all - pays[0])} is due before your ${our.booking}.`
+                  : "Your payment holds the date.",
               )
-            : step(
-                "now",
-                owes
-                  ? `Contact the store to pay ${money(first)} deposit`
-                  : "Contact the store to pay and confirm",
-                cards
-                  ? "This amount is too small for a card."
-                  : "Card payments are not available here yet.",
-              ),
+            : !first
+              ? step(
+                  "now",
+                  "The store checks your request",
+                  all
+                    ? `Nothing to pay now. The total is due before your ${our.booking}.`
+                    : "Nothing to pay.",
+                )
+              : step(
+                  "now",
+                  owes
+                    ? `Contact the store to pay ${money(first)} deposit`
+                    : "Contact the store to pay and confirm",
+                  cards
+                    ? "This amount is too small for a card."
+                    : "Card payments are not available here yet.",
+                ),
     third = reserved
       ? step("done", "Reservation confirmed", "The date is yours.")
       : step(
-          paid ? "now" : "next",
+          paid || came ? "now" : "next",
           "Reservation confirmed",
           !paid && pays.length && confirms
             ? "Your payment confirms it, if everything is still free."
-            : pays.length || paid
+            : pays.length || paid || came
               ? "Payment alone does not confirm it. Wait for our confirmation."
               : "Wait for confirmation before relying on the date.",
         ),
     actions = [
-      ...pay.slice(0, 1),
-      toSign,
-      ...pay.slice(1),
+      ...pay,
       // Whoever has nothing else to do here gets the store itself.
-      !reserved && contact,
+      !reserved && !pay.length && contact,
       browse,
       reserved && contact,
     ].filter(Boolean);
@@ -543,17 +559,19 @@ export function received(
     title: reserved ? "Your date is reserved!" : "You\u2019re one step closer!",
     text: reserved
       ? `${s.name} has your ${our.booking} for these dates.`
-      : paid
+      : paid || came
         ? `Your payment is in. ${s.name} still needs to confirm your booking.`
         : `Your request is in. ${s.name} still needs to confirm your booking.`,
     notice:
       returned === "canceled" && pays.length
         ? "Your payment was not finished. We are still holding your request for now."
-        : pays.length && receipt.mailed
-          ? `Not paying now? A link to pay also goes to ${receipt.mailed} by email.`
-          : signs && (paid || reserved)
-            ? `One thing is left: your ${agreement}.`
-            : "",
+        : returned === "received" && card?.mails
+          ? "Our email about your payment is on its way."
+          : "",
+    later:
+      pays.length && receipt.mailed
+        ? `Not paying now? A link to pay also goes to ${receipt.mailed} by email.`
+        : "",
     pill: reserved
       ? { text: "Reserved", tone: "violet" }
       : { text: "Requested", tone: "warn" },
@@ -563,7 +581,7 @@ export function received(
         row(`${our.Booking} total`, all),
         ...(paid
           ? [row("Paid", paid), ...(left ? [row("Left to pay", left)] : [])]
-          : owes
+          : owes && !came
             ? [
                 row("Booking deposit due first", first),
                 row("Remaining balance", all - first),
@@ -573,7 +591,7 @@ export function received(
       note: about,
     },
     hold:
-      sent.until && !paid && !reserved
+      sent.until && !paid && !reserved && !came
         ? {
             title: "Hold expires " + momentAt(d.zone, sent.until),
             text: pays.length
@@ -581,7 +599,17 @@ export function received(
               : "Contact the store before expiration.",
           }
         : null,
+    sign: signs
+      ? {
+          title: `${our.Booking} agreement`,
+          text:
+            paid || came || reserved
+              ? `One thing is left: your ${agreement}.`
+              : `Read and sign the ${agreement} here.`,
+        }
+      : null,
     main: actions[0],
     more: actions.slice(1),
+    contact: pay.length ? contact : null,
   };
 }

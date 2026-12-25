@@ -525,6 +525,7 @@ check("and the message is text, not markup", "&lt;b&gt;ramp" in html and "<b>ram
 check("nothing in it calls the quote a booking", f"Quote #{oid}" in text and f"Booking #{oid}" not in text and f"Quote request #{oid}" in mail("asked", oid), text)
 seen = page(link)
 check("the page shows the quote line by line", seen["quote"]["state"] == "open" and seen["quote"]["terms"] == "Keep it clean." and seen["quote"]["now"] == 12100 and sum(r["amount"] for r in seen["rows"]) == seen["total"] == 24200 and seen["options"] == [], seen)
+check("with the items beside their lines, in the store's colors and with a way to reach it", [(v["name"], v["qty"]) for v in seen["items"]] == [("Chair", 10), ("Tent", 1)] and seen["rows"][1]["text"].endswith("Tent") and sorted(seen["look"]) == ["accent"] and seen["reach"]["does"] in ("call", "email") and seen["shop"].endswith("?store=" + prefix) and seen["zone"], seen)
 settings(quotes="Beside", questions=json.dumps([QUESTIONS[4]]), tax=1000, terms="Keep it clean.", upfront="Percentage", upfrontAmount=5000)
 asked_id, asked_link = quote(first=37, answers=[dict(q="colors", value="Coral and gold")])
 check("the page also shows what they asked for in words", page(asked_link)["quote"].get("answers") == [{"text": QUESTIONS[4]["ask"], "answer": "Coral and gold"}], page(asked_link)["quote"])
@@ -540,6 +541,7 @@ code, body = accept(link)
 o = order(oid)
 check("accepting reserves it at the quoted price", code == 200 and body["status"] == "Reserved" and o["status"] == "Reserved" and total(o) == 24200, (code, body))
 check("with who, when, how much and which terms on record", o["quote"]["status"] == "accepted" and o["quote"]["name"] == "Dana Doe" and o["quote"]["at"][:4] == day(0)[:4] and o["quote"]["terms"] == "Keep it clean.", o["quote"])
+check("the page then has the deposit that is still to come, and nothing that runs out", body["deposit"] == 5000 and body["until"] is None and body["confirms"] is False, body)
 check("and offers the first payment and the whole", body["options"] == [12100, 24200] and o["upfront"] == 12100, body["options"])
 again = [accept(link) for _ in range(2)]
 check("tapping again gives the same answer: one booking, one email each", all(c == 200 and v["status"] == "Reserved" for c, v in again) and mails("reserved", oid) == 1 and told(f"Quote accepted · booking #{oid}") == 1 and order(oid)["quote"]["at"] == o["quote"]["at"],
@@ -589,7 +591,7 @@ check("a note does not change what was quoted", page(link)["quote"]["state"] == 
 edit(oid, draft=True, lines=[{"id": chair, "qty": 12}])
 seen = page(link)
 check("another number of chairs does, and the page keeps the store's draft to itself", seen["quote"]["state"] == "changed" and seen["rows"] == [] and "2640" not in json.dumps(seen), seen)
-check("the page says no dates either while the store works on it", not seen.get("start") and not seen.get("end"), seen)
+check("the page says no dates or items either while the store works on it", not seen.get("start") and not seen.get("end") and seen["items"] == [], seen)
 refused("so the old price cannot be accepted", "This quote changed. Refresh to see the new one.", accept(link, round=1, total=2200), (409,))
 second = owner("sendQuote", id=oid)["quoteLink"]
 refused("nor from a page that was open when the new one came", "This quote changed.", accept(link, round=1, total=2200), (409,))
