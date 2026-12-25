@@ -539,8 +539,18 @@ emailed = link(request_mail)
 code, body = public("balance", id=emailed["id"], key=emailed["key"])
 check("pay page: shows the balance left", code == 200 and body["options"] == [5000] and body["paid"] == 5000 and body["total"] == 10000, (code, body))
 check("pay page: shows nothing private", set(body) == {"store", "email", "currency", "id", "status", "start", "end", "fromTime", "toTime", "rows",
-                                                        "timed", "total", "paid", "options", "sign", "held"}
-      and all(set(r) == {"text", "amount"} for r in body["rows"]), body)
+                                                        "timed", "total", "paid", "options", "sign", "held",
+                                                        # What the page looks like, and how to reach the store.
+                                                        "look", "reach", "shop", "zone", "delivery", "items", "until", "confirms", "deposit"}
+      and all(set(r) == {"text", "amount"} for r in body["rows"]) and set(body["look"]) == {"theme", "font", "accent", "logo"}
+      # An item is what the store page shows of it as well: no stock, cost or barcode.
+      and [i["name"] for i in body["items"]] == [tent["name"]] and all(set(i) <= {"id", "name", "qty", "unit", "art", "photo", "photos"} for i in body["items"])
+      and body["reach"]["to"] == body["email"] == email and "deposit@example.com" not in json.dumps(body), body)
+# The store page and what stands there after a request call the number a store has in its contact text.
+sql(f"update spaces set config=jsonb_set(config,'{{live,contact}}','\"Call us at (555) 010-0142\"') where id='{space}'")
+reach = public("balance", id=emailed["id"], key=emailed["key"])[1]["reach"]
+sql(f"update spaces set config=config#-'{{live,contact}}' where id='{space}'")
+check("pay page: a store with a phone number is called, as everywhere else in its store", reach == {"does": "call", "href": "tel:5550100142", "to": "(555) 010-0142"}, reach)
 heard = sql(f"select string_agg(body, '|') from jobs where space='{space}' and recipient='{email}' and subject like '%Payment received%booking #{c['id']}'")
 check("the owner is emailed the payment and what is still due", "USD 50.00 paid by card, USD 50.00 still due." in heard, heard)
 check("pay page: a wrong key is refused", public("balance", id=emailed["id"], key="0" * 64)[0] == 404)
@@ -743,7 +753,7 @@ check("one that fails later is listed, with whose money it is, how much and sinc
 check("and the email about it says so", "Needs attention" in mail(email, f"%Refund failed%#{w}"), mail(email, f"%Refund failed%#{w}"))
 # In cash, a part of it.
 code, body = staff("payment", w, refund=True, amount=6000, method="Cash")
-check("card money still goes back to the card, but for what failed", code == 409 and "Card payments are refunded under" in body["error"] and order(w)["paid"] == 10000, (code, body.get("error")))
+check("card money still goes back to the card, but for what failed", code == 409 and body["error"] == "What came by card goes back to the card. The owner does that under Payment on the order." and order(w)["paid"] == 10000, (code, body.get("error")))
 code, body = staff("payment", w, refund=True, amount=2000, method="Cash", owed=False)
 o = order(w)
 check("that much can be typed in as given back, and can no longer go back to the card too", code == 200 and (o["paid"], o["cardPaid"], on_card(w, "pi_wait_1"), balance(o)) == (8000, 8000, 8000, 0), (code, body.get("error"), o["payments"]))
