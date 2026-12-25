@@ -42,6 +42,7 @@ export const brand = (w) =>
       "layout",
       "font",
       "heading",
+      "eyebrow",
       "privacy",
       "conditions",
       "refund",

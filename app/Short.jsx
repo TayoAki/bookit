@@ -1,6 +1,6 @@
 // The top of a store page on a phone, where every line stands between a visitor and the first
 // item: long texts, the times and what applies to a booking show their first part, and the
-// rest opens in place. A wide screen has room for all of it (style.css).
+// rest opens in place. A wide screen has room for all of it (shop.css).
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as I from "lucide-react";
 

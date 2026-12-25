@@ -8,7 +8,7 @@ import {
   ShieldCheck,
   Store,
 } from "lucide-react";
-import { asksTimes, clockText, fullDay } from "./lib";
+import { ACCENT, asksTimes, clockText, fullDay } from "./lib";
 import { LimitSettings } from "./Limit.jsx";
 import Part from "./Part.jsx";
 import { QuestionSettings } from "./Questions.jsx";
@@ -150,11 +150,7 @@ export function StoreRules({ s, products }) {
       <div className="two">
         <label>
           Brand color
-          <input
-            type="color"
-            name="brand"
-            defaultValue={s.brand || "#285ae1"}
-          />
+          <input type="color" name="brand" defaultValue={s.brand || ACCENT} />
         </label>
         <label>
           Sort products

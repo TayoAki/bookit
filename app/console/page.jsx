@@ -21,9 +21,9 @@ import "../settings.css";
 import "./console.css";
 import { Chip, Figure, Logo, Onward, PageHead, Pill } from "../parts";
 import { cash } from "../areas";
-import { clockText, fullDay, fullTime } from "../lib";
+import { ACCENT, clockText, fullDay, fullTime } from "../lib";
 import { currencies, currencyIn } from "../currencies";
-import { fonts, themes } from "../look";
+import { EYEBROW, fonts, themes } from "../look";
 import { LIBRARY, photoUrl, shrink, upload } from "../photos";
 import { outdated } from "../Outdated";
 import { mayLeave, useAsking } from "../Unsaved";
@@ -514,7 +514,7 @@ export default function Console() {
                 k="accent"
                 label="Accent"
                 type="color"
-                value={site.accent || "#285ae1"}
+                value={site.accent || ACCENT}
               />
               <Field
                 k="font"
@@ -537,6 +537,13 @@ export default function Console() {
               "Home screen photo",
               "Your store opens with it on a phone. A wide, bright photo works best, with the rental in the right or lower half, because your headline stands at the top left.",
             )}
+            <Field
+              k="eyebrow"
+              label="Small line above the headline"
+              value={site.eyebrow}
+              maxLength={EYEBROW}
+              note={`Where you are or what you do, such as "Atlanta party rentals". ${EYEBROW} characters at most. Leave it empty to show none.`}
+            />
             {[
               ["heading", "Headline"],
               ["hero", "Introduction"],
