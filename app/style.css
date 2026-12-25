@@ -4521,9 +4521,15 @@ article > .files {
   .shelf + .allOf {
     justify-self: stretch;
   }
+  .shop > .signupFoot {
+    margin-block: 20px;
+  }
   .storeInfo {
-    gap: 22px;
-    padding-block: 24px;
+    gap: 18px;
+    padding-block: 20px;
+  }
+  .shop > footer {
+    padding-block: 16px 24px;
   }
   dialog.itemPage:nth-child(n) {
     width: 100vw;
