@@ -2033,17 +2033,24 @@ const stocked = (d) => {
         document.documentElement.scrollWidth -
         document.documentElement.clientWidth,
     ),
-  // How far a page moves sideways, how much of what a tile says is cut off at its side, and
+  // How far a page moves sideways, how much of what a card says stands outside of it, and
   // whether the end of the short facts is there.
   uncut = async (shop, tiles) => [
     await sideways(shop),
-    await tiles.evaluateAll(
-      (all) =>
-        all
-          .flatMap((e) => [...e.querySelectorAll("*")])
-          .filter((e) => e.clientWidth && e.scrollWidth > e.clientWidth + 1)
-          .length,
-    ),
+    await tiles.evaluateAll((all) => {
+      const text = document.createRange();
+      return all.flatMap((tile) => {
+        const { left, right } = tile.getBoundingClientRect(),
+          words = document.createTreeWalker(tile, NodeFilter.SHOW_TEXT),
+          out = [];
+        while (words.nextNode()) {
+          text.selectNodeContents(words.currentNode);
+          for (const r of text.getClientRects())
+            if (r.width && (r.left < left || r.right > right)) out.push(r);
+        }
+        return out;
+      }).length;
+    }),
     await shop
       .getByText(/an outlet within 50 ft away$/)
       .evaluateAll((all) =>

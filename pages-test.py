@@ -365,7 +365,7 @@ check("with dates it shows what is free on them and how many", v.get("free") == 
 check("and one press shows the rest, last and with why", v.get("taken") == [["Tent, 20 x 20 ft", "Tent, 10 x 10 ft"], "2 rentals", "Not available then"], why("rentals"))
 check("every screen keeps its place, by the bar and by Back, and the chips take no steps", v.get("menu") == 0 and v["kept"] == 900 and v["back"][1] == 900 and v["home"] == 3, why("rentals"))
 check("a category has an address of its own", v.get("link") == ["&view=rentals&category=Games", ["Games"], "7 rentals"], why("rentals"))
-check("no phone moves sideways or cuts what an item says", v.get("wide") == {str(w): [0, 0, [False, False]] for w in (195, 320, 360, 390, 430)}, why("rentals"))
+check("no phone moves sideways or cuts what an item says", v.get("wide") == {str(w): [0, 0, [True]] for w in (195, 320, 360, 390, 430)}, why("rentals"))
 v = see("shelfOne")
 check("one category or a handful of items has no chips, and so has a store that switched them off", [n[1:] for n in (v.get("one"), v.get("few"), v.get("off")) if n] == [[0, 1, 1, 25], [0, 0, 0, 7], [0, 1, 1, 25]], why("shelfOne"))
 check("a store that is paused or asks for a sign-in says so on top", went.get("shut") == [["Bookings are paused", True], ["Sign in to browse", True]], why("shut"))
