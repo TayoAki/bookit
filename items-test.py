@@ -2,7 +2,7 @@
 Crew role, through the running app. Runs with the core suite (verify.sh). The arithmetic is
 in operations-rules-test.mjs, and a captured deposit that pays for missing pieces is in
 payments-test.py."""
-import json, sys
+import json, re, sys
 from zoneinfo import ZoneInfo
 
 exec(open("publishing.py").read().split("if __name__")[0])
