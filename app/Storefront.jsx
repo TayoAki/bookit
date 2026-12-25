@@ -55,6 +55,8 @@ import DateBoxes from "./DateBoxes";
 import { cartWork } from "./cartwork";
 import Cart from "./Cart.jsx";
 import Received from "./Received";
+import "./shop.css";
+import "./checkout.css";
 
 // What was pressed is gone, such as Add, which turns into a counter: whoever works with the
 // keyboard goes on from the button that came in its place, not from the top of the page.

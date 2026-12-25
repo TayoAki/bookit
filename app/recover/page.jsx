@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect } from "react";
+import "../field.css";
 import "../console/console.css";
 const flows = {
   request: ["Recover access", "Request verification", "recover"],

@@ -1,0 +1,2256 @@
+/* The store page: its home screen, the list, an item, the calendar, the menu and the bar at the
+   bottom, and the frame around them. Shared parts and the values are in style.css. */
+
+.filters > button[aria-expanded] {
+  display: none;
+}
+
+/* ---------------------------------------------------------------- Public store */
+.shop {
+  /* The full width of the window, with everything inside held to a readable column. */
+  --side: max(20px, calc((100% - 1160px) / 2));
+  display: flow-root;
+  min-height: 100dvh;
+}
+.shop > :where(:not(dialog)) {
+  margin-inline: var(--side);
+}
+.shop > header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  min-height: 72px;
+  margin-inline: 0;
+  padding: 10px var(--side);
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+}
+.shop > header img {
+  width: auto;
+  height: 44px;
+  max-width: 180px;
+  object-fit: contain;
+}
+.storeName {
+  font-size: 20px;
+  font-weight: 750;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+.shop > .siteHero {
+  margin-inline: 0;
+  padding: clamp(32px, 4vw, 40px) var(--side) clamp(84px, 8vw, 96px);
+  color: #fff;
+  background: var(--blue);
+}
+.siteHero:has(.heroItems) {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 48px;
+}
+/* The store's own photos: one large, two beside it. */
+.heroItems {
+  display: grid;
+  grid-template: repeat(2, 1fr) / 1.62fr 1fr;
+  gap: 12px;
+  aspect-ratio: 2.25;
+}
+.heroItems .gear {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border-radius: 16px;
+  box-shadow: 0 18px 40px -22px #0f1b3099;
+}
+.heroItems .gear:first-child {
+  grid-row: 1/-1;
+}
+.siteHero h1 {
+  max-width: 17ch;
+  font-size: clamp(32px, 5.4vw, 54px);
+  font-weight: 800;
+  line-height: 1.06;
+  letter-spacing: -0.035em;
+}
+.siteHero p {
+  max-width: 54ch;
+  margin-top: 14px;
+  font-size: clamp(16px, 1.6vw, 19px);
+  color: inherit;
+  white-space: pre-wrap;
+}
+.tenant.Ink .siteHero {
+  background: var(--navy);
+}
+.tenant.Meadow .siteHero {
+  color: #0c3a2c;
+  background: #d5eadf;
+}
+.tenant.Party > header {
+  background: var(--ground);
+}
+.tenant.Party .siteHero {
+  color: var(--headline);
+  background: #ffe3ab;
+}
+.tenant.Party .shelf article:hover {
+  border-color: var(--edge);
+}
+.tenant.Playful :is(.storeName, .siteHero h1) {
+  font-family: var(--head);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+/* They are wider than the others. A long German word still fits on the narrowest phone. */
+.tenant.Playful .siteHero h1 {
+  font-size: clamp(28px, max(min(8.4vw, 33px), 4.9vw), 50px);
+  line-height: 1.1;
+}
+/* The owner's photo for the home screen, behind the banner of a computer. It fades into the
+   color of the banner where the words are. */
+.siteHero.photo {
+  position: relative;
+}
+.siteHero.photo > div {
+  position: relative;
+  max-width: min(620px, 54%);
+}
+/* Its longest word fits beside the photo (--long letters). */
+.tenant .siteHero.photo h1 {
+  font-size: min(
+    clamp(28px, 4.9vw, 52px),
+    calc(min(620px, 52vw) / (var(--long) * 0.64))
+  );
+}
+.heroCover {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 52%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 70%;
+  mask-image: linear-gradient(to right, transparent, #000 44%);
+}
+/* What a store offers, as tiles: a photo with the name and the lowest price on its foot
+   (Home.jsx). */
+.categories {
+  display: grid;
+  grid-template-columns: repeat(var(--across), minmax(0, 280px));
+  gap: 14px;
+}
+@media (max-width: 1099px) {
+  .categories {
+    grid-template-columns: repeat(var(--tablet), minmax(0, 280px));
+  }
+}
+/* A store in a small window of another website has its strip of headings, as before. */
+@media (max-width: 720px) {
+  .shop:not(.app) .categories {
+    display: none;
+  }
+}
+.category {
+  position: relative;
+  display: flex;
+  align-items: end;
+  min-height: 132px;
+  aspect-ratio: 1.24;
+  overflow: hidden;
+  color: #fff;
+  text-decoration: none;
+  /* Without a photo it is a calm block in the store's own color. */
+  background: color-mix(in srgb, var(--headline) 78%, var(--blue));
+  border-radius: var(--tile);
+  isolation: isolate;
+}
+.category img {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: scale 0.3s;
+}
+.category:hover img {
+  scale: 1.03;
+}
+/* The words stand on a dark foot, as high as they are and then gone. White keeps 4.5:1 on it
+   over any photo. */
+.category > span {
+  --foot: color-mix(in srgb, var(--headline) 62%, #000);
+  flex: 1;
+  min-width: 0;
+  padding: 30px 12px 11px;
+  line-height: 1.2;
+}
+.category:has(img) > span {
+  background: linear-gradient(
+    to top,
+    var(--foot) 12px,
+    color-mix(in srgb, var(--foot) 78%, transparent) calc(100% - 30px),
+    transparent
+  );
+}
+.category b {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.category small {
+  min-height: 1.4em;
+  margin-top: 1px;
+  padding-right: 22px;
+  font-size: 15px;
+  color: inherit;
+}
+.category > svg {
+  position: absolute;
+  right: 8px;
+  bottom: 11px;
+  width: 23px;
+  height: 23px;
+  stroke-width: 2.4;
+}
+.when {
+  position: relative;
+  display: grid;
+  gap: 16px;
+  padding: 22px 24px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--lift);
+}
+.siteHero + .when {
+  margin-top: -64px;
+}
+/* What the dates mean stands beside the heading, where it takes no line of its own. */
+@media (min-width: 721px) {
+  section.when {
+    grid-template-columns: auto 1fr;
+  }
+  section.when > * {
+    grid-column: 1/-1;
+    order: 2;
+  }
+  section.when > .payNote {
+    order: 0;
+  }
+  section.when > h2 {
+    grid-column: 1;
+    order: 1;
+  }
+  section.when > .whenSays {
+    grid-column: 2;
+    justify-content: end;
+    align-self: center;
+    order: 1;
+  }
+  /* The store's message belongs to the card above it. */
+  .shop > .when + .cut {
+    margin-block: 20px 14px;
+  }
+}
+.whenFields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 14px;
+}
+.whenFields .two {
+  display: contents;
+}
+.whenFields .check {
+  grid-column: 1/-1;
+  order: 1;
+}
+.whenFields input {
+  min-height: 48px;
+  font-weight: 500;
+}
+/* "More" and what stands for a word are for phones, where there is no room for all of it. */
+.more,
+.phoneOnly,
+.facts .sumUp {
+  display: none;
+}
+.whenSays:not(:has(p)) {
+  display: none;
+}
+.cut p {
+  white-space: pre-wrap;
+}
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.facts li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.facts svg {
+  flex: none;
+  color: var(--good);
+}
+.shop > :is(.catalog, .shopPart, .payNote, [role="alert"], .empty) {
+  margin-block: 28px;
+}
+.shopPart > h2,
+.shop > h2 {
+  font-size: 22px;
+}
+/* A button with a long word of the store takes two lines, not more than its card. */
+:is(.receipt, .empty, .balance, .shop form) > button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.catalog {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 28px;
+}
+/* The headings, in one line that stays at the top while the list is on the screen. */
+.groups {
+  position: sticky;
+  top: 72px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  margin-bottom: -12px;
+  background: var(--page);
+  border-bottom: 1px solid var(--line);
+}
+.groupRow {
+  display: flex;
+  flex: 1;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.groupRow button {
+  display: block;
+  flex: none;
+  max-width: min(70vw, 340px);
+  padding-inline: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  background: none;
+  border: 0;
+}
+.groupRow button:hover {
+  color: var(--ink);
+}
+.groupRow [aria-current] {
+  color: var(--ink);
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+.groupRow button:focus-visible,
+.find :focus-visible {
+  outline-offset: -3px;
+}
+.find {
+  position: relative;
+  flex: 0 1 230px;
+}
+.find > svg {
+  position: absolute;
+  top: calc(50% - 10px);
+  left: 12px;
+  width: 20px;
+  height: 20px;
+  pointer-events: none;
+}
+.find input {
+  width: 100%;
+  min-height: 44px;
+  padding-inline: 40px;
+}
+.find input::-webkit-search-cancel-button {
+  display: none;
+}
+.find button {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+/* The page keeps its place while fewer and fewer items are left. */
+.catalog.searching {
+  align-content: start;
+  min-height: 100dvh;
+}
+.catalog > section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.catalog h2 {
+  font-size: 22px;
+  outline: 0;
+}
+.catalog h2,
+.catalog {
+  scroll-margin-top: 148px;
+}
+.howMany {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.shelf {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: 20px;
+}
+.shelf + .allOf {
+  justify-self: center;
+  min-height: 48px;
+  padding-inline: 28px;
+}
+.shelf article {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition:
+    box-shadow 0.16s,
+    border-color 0.16s;
+}
+.shelf article:hover {
+  border-color: #c3ccda;
+  box-shadow: var(--lift);
+}
+/* What the keyboard reaches is not left under the headings, nor under the bar with the cart. */
+.shelf :is(button, input, select) {
+  scroll-margin-block: 140px 20px;
+}
+.shot {
+  cursor: pointer;
+}
+.shot > svg.gear {
+  padding: 26%;
+}
+.offer {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+}
+.offer h3 {
+  font-size: 17px;
+}
+/* The name opens the item. It looks like a name, and all of it can be pressed. */
+.itemName {
+  justify-content: start;
+  width: 100%;
+  min-height: 0 !important;
+  padding: 0;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: 1.3;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  background: none;
+  border: 0;
+}
+.itemName:hover {
+  color: var(--blue);
+  background: none;
+}
+.offer > p {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 15px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+/* The owner's short facts are 80 characters at most, and what the item needs often comes
+   last in them. Only the start of a description is cut. */
+.shelf .offer > .whole {
+  -webkit-line-clamp: none;
+}
+.notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.notes:empty {
+  display: none;
+}
+.offerEnd {
+  flex-wrap: wrap;
+  margin-top: auto;
+  padding-top: 8px;
+}
+.price .dated {
+  display: block;
+}
+.price b {
+  font-size: 22px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+.stock {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--good);
+}
+.stock::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  background: currentColor;
+  border-radius: 50%;
+}
+.stock.gone {
+  color: var(--warn);
+}
+.offer .step button {
+  width: 44px;
+  min-height: 44px;
+}
+.offer .step :is(.primary, .ask) {
+  width: auto;
+  padding-inline: 18px;
+}
+.offer .step .ask {
+  padding-inline: 10px;
+}
+.tenant.List .shelf {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.tenant.List .shelf article {
+  flex-direction: row;
+}
+.tenant.List .shot {
+  flex: 0 0 clamp(112px, 26%, 260px);
+}
+.tenant.List .shot > .gear {
+  height: 100%;
+  aspect-ratio: auto;
+}
+/* One item, with everything about it: photos beside the text, and the way to add it always
+   in reach. On a phone it is a page of its own. */
+.itemPage {
+  width: min(94vw, 940px);
+  overscroll-behavior: contain;
+}
+.itemPage:not(:has(.shot)) {
+  width: min(94vw, 600px);
+}
+.itemBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+  outline: 0;
+}
+.itemBody:has(.shot) {
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+}
+.itemPage .shot > .gallery {
+  overflow: hidden;
+  border-radius: var(--card-r);
+}
+.itemPage .shot > .gear {
+  border-radius: var(--card-r);
+}
+.itemText {
+  display: grid;
+  gap: 14px;
+}
+.itemText .price small:not(.dated) {
+  display: inline;
+}
+.itemText .price b {
+  font-size: 26px;
+}
+.itemText .notes {
+  align-items: baseline;
+}
+.brief {
+  font-weight: 600;
+}
+.share {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  overflow-wrap: anywhere;
+}
+.itemBar {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: end;
+  gap: 10px;
+  margin: 0 -24px -24px;
+  padding: 14px 24px;
+  background: var(--card);
+  border-top: 1px solid var(--line);
+}
+.itemMany {
+  display: contents;
+}
+.itemBar :is(.primary, .ask) {
+  width: auto;
+  min-width: 180px;
+  min-height: 48px;
+}
+.itemBar .step:has(input) button {
+  width: 48px;
+  min-height: 48px;
+}
+.storeInfo {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 28px;
+  padding-block: 32px;
+  border-top: 1px solid var(--line);
+}
+.storeInfo h2 {
+  margin-bottom: 6px;
+}
+.storeInfo p {
+  white-space: pre-wrap;
+}
+.storeInfo a {
+  display: block;
+  width: fit-content;
+  padding: 6px 0;
+  font-weight: 600;
+}
+/* In a sentence: easy to hit, and the lines keep their distance. */
+.storeInfo p a:not(.button) {
+  display: inline;
+  padding: 12px 0;
+}
+.shop > footer {
+  padding: 20px 0 32px;
+  border-top: 1px solid var(--line);
+}
+.cartBar {
+  display: none;
+}
+.shop:has(.signupBar) {
+  padding-bottom: 72px;
+}
+.signupFoot {
+  margin-block: 32px;
+  padding: 28px;
+  background: var(--tint);
+  border-radius: 18px;
+}
+.tenant.List .shot > .gallery {
+  height: 100%;
+}
+.tenant.List .shot .strip {
+  min-height: 100%;
+}
+/* Beside the text of the list layout there is no room for arrows. The page of the item has
+   them. */
+.tenant.List .shelf .turn {
+  display: none;
+}
+.cover {
+  position: absolute;
+  bottom: 6px;
+  left: 6px;
+  padding: 2px 8px;
+  font-size: 13px;
+  color: #fff;
+  background: #0f1b30d9;
+  border-radius: 6px;
+}
+@media (max-width: 1000px) {
+  .siteHero:has(.heroItems) {
+    display: block;
+  }
+  .heroItems {
+    display: none;
+  }
+}
+@media (max-width: 960px) {
+  .signupFoot {
+    padding: 22px 20px;
+  }
+  .shop:has(.cartBar) .signupCard {
+    bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 720px) {
+  /* The rest of the order filters open with a button, so the orders come first. */
+  .filters > button[aria-expanded] {
+    display: flex;
+  }
+  .filters:not(.open) > :nth-child(n + 3),
+  .filters:not(.open) + .summary {
+    display: none;
+  }
+  .filters > button {
+    flex: 1 1 40%;
+  }
+
+  .shop {
+    --side: 16px;
+  }
+  .shop > header {
+    position: static;
+    gap: 4px;
+    min-height: 56px;
+    padding: 4px 6px 4px var(--side);
+  }
+  .shop > header img {
+    height: 36px;
+    max-width: 96px;
+    margin-right: 4px;
+  }
+  .storeName {
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: 18px;
+    overflow-wrap: break-word;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .phoneOnly {
+    display: inline-block;
+  }
+  /* Icons, with their names for a screen reader. */
+  .shop > header :is(button, a.button) {
+    position: relative;
+    flex: none;
+    width: 46px;
+    min-height: 46px;
+    padding: 0;
+    color: inherit;
+    background: none;
+    border-color: transparent;
+  }
+  .shop > header :is(.word, .number) {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .shop > header button svg,
+  .shop > header a svg {
+    width: 23px;
+    height: 23px;
+  }
+  .cart em {
+    position: absolute;
+    top: 3px;
+    right: 2px;
+    min-width: 19px;
+    padding: 0 5px;
+    font-size: 12px;
+    font-style: normal;
+    font-weight: 700;
+    line-height: 19px;
+    color: #fff;
+    text-align: center;
+    background: var(--blue);
+    border-radius: 10px;
+  }
+  .shop > .siteHero {
+    padding-block: 12px 13px;
+  }
+  .siteHero h1 {
+    max-width: 24ch;
+    font-size: 26px;
+    line-height: 1.12;
+    letter-spacing: -0.025em;
+    text-wrap: balance;
+  }
+  .siteHero p {
+    margin-top: 0;
+    font-size: 15px;
+    line-height: 1.4;
+  }
+  .siteHero .cut {
+    margin-top: 4px;
+  }
+  .cut .lines {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  /* A line of text that is easy to hit. */
+  .more {
+    display: flex;
+    flex: none;
+    padding: 0;
+    font-size: 14px;
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    background: none;
+    border: 0;
+  }
+  .more:hover {
+    background: none;
+  }
+  /* Beside the last line, where the text broke off. */
+  .cut {
+    display: flex;
+    align-items: end;
+    gap: 12px;
+  }
+  .cut p {
+    flex: 1;
+    min-width: 0;
+  }
+  .cut > .more {
+    margin-bottom: -12px;
+  }
+  .siteHero + .when {
+    margin-top: 8px;
+  }
+  .when {
+    gap: 6px;
+    padding: 8px 12px;
+    border-radius: 14px;
+    box-shadow: none;
+  }
+  /* The names of the two fields say it on a phone. */
+  section.when > h2,
+  .groups ~ section:first-of-type > h2 {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .whenFields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 10px;
+  }
+  .whenFields input {
+    padding-inline: 10px;
+  }
+  /* The times, and the tick for them, until somebody asks for them. */
+  .whenFields:not(.times) > :nth-child(n + 2) {
+    display: none;
+  }
+  .whenFields label {
+    gap: 4px;
+  }
+  .whenSays:nth-child(n) {
+    display: flex;
+    font-size: 14px;
+    line-height: 1.35;
+  }
+  .when .more {
+    margin-block: -4px;
+  }
+  .factsBox {
+    align-items: center;
+    padding-top: 6px;
+    border-top: 1px solid var(--line);
+  }
+  .facts {
+    display: grid;
+    flex: 1;
+    gap: 2px;
+    font-size: 14px;
+    line-height: 1.35;
+  }
+  .facts svg {
+    width: 16px;
+  }
+  .facts li {
+    align-items: start;
+  }
+  .facts svg {
+    height: 19px;
+  }
+  .factsBox.open {
+    align-items: end;
+  }
+  .open .facts {
+    gap: 6px;
+  }
+  .factsBox:not(.open) .rest {
+    display: none;
+  }
+  .factsBox:not(.open) .sumUp {
+    display: flex;
+  }
+  .shop > .shopPart {
+    margin-block: 7px;
+    font-size: 14px;
+    line-height: 1.35;
+  }
+  .shop > .catalog {
+    margin-block: 4px 14px;
+  }
+  .catalog {
+    gap: 18px;
+  }
+  .groups {
+    top: 0;
+    gap: 4px;
+    min-height: 52px;
+    margin: 0 calc(-1 * var(--side)) -10px;
+    padding-inline: calc(var(--side) - 12px) 0;
+  }
+  .groupRow button {
+    font-size: 15px;
+  }
+  .catalog h2,
+  .catalog {
+    scroll-margin-top: 60px;
+  }
+  .catalog h2 {
+    font-size: 19px;
+  }
+  .catalog > section {
+    gap: 10px;
+  }
+  /* The search is its icon until somebody types. Then it takes the place of the headings. */
+  .find {
+    flex: 0 0 44px;
+  }
+  .find input {
+    padding-inline: 40px 0;
+    background: none;
+    border-color: transparent;
+    cursor: pointer;
+  }
+  .find:not(:last-child) input:not(:focus)::placeholder {
+    color: transparent;
+  }
+  .groups > .find:last-child,
+  .find:focus-within,
+  .typed .find {
+    flex: 1;
+    margin-right: var(--side);
+    margin-left: 12px;
+  }
+  .groups > .find:last-child input,
+  .find:focus-within input,
+  .typed .find input {
+    padding-inline: 40px;
+    background: #fff;
+    border-color: var(--edge);
+    cursor: text;
+  }
+  /* Out of sight, and still what the Tab key comes to next. */
+  .find:focus-within ~ .groupRow {
+    flex: 0 0 0;
+    margin-left: -4px;
+    opacity: 0;
+  }
+  .typed .groupRow {
+    display: none;
+  }
+  /* Two tiles side by side. Their lines share rows, so that prices and buttons stand at one
+     height, whatever else the two have to say. */
+  .shelf,
+  .tenant.List .shelf {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 10px;
+  }
+  .shelf article,
+  .tenant.List .shelf article {
+    --in: 9px;
+    display: grid;
+    grid-row: span 7;
+    grid-template-rows: repeat(6, auto) 1fr;
+    grid-template-rows: subgrid;
+    grid-template-columns: minmax(0, 1fr);
+    margin-bottom: 10px;
+    border-radius: 12px;
+    box-shadow: none;
+  }
+  .shelf :is(button, input, select) {
+    scroll-margin-block: 60px 90px;
+  }
+  .shelf :is(.offer, .offerEnd) {
+    display: contents;
+  }
+  .shelf .shot {
+    grid-row: 1;
+  }
+  .shelf h3 {
+    grid-row: 2;
+    margin: 8px var(--in) 0;
+    font-size: 15px;
+  }
+  .shelf .price {
+    grid-row: 3;
+    margin: 3px var(--in) 0;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+  .shelf .price b {
+    font-size: 18px;
+  }
+  .shelf .price small:not(.dated) {
+    display: inline;
+  }
+  .shelf .price small {
+    font-size: 13px;
+  }
+  .shelf .offer > p {
+    grid-row: 4;
+    margin: 4px var(--in) 0;
+    font-size: 14px;
+    line-height: 1.35;
+    -webkit-line-clamp: 2;
+  }
+  .shelf .notes {
+    grid-row: 5;
+    align-content: start;
+    gap: 0 8px;
+    margin: 4px var(--in) 0;
+  }
+  .shelf .stock {
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.35;
+  }
+  .shelf .gone {
+    font-weight: 600;
+  }
+  .shelf .stock:not(.gone) {
+    color: var(--muted);
+  }
+  .shelf .stock::before,
+  .shelf .plenty {
+    display: none;
+  }
+  .shelf .variation {
+    grid-row: 6;
+    margin: 8px var(--in) 0;
+  }
+  .shelf .variation select {
+    width: 100%;
+    padding-left: 10px;
+  }
+  .shelf .step {
+    display: grid;
+    grid-row: 7;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    align-self: end;
+    gap: 6px;
+    margin: 10px var(--in) var(--in);
+  }
+  .shelf .step input {
+    width: 100%;
+    min-height: 44px;
+  }
+  .shelf .step :is(.primary, .ask) {
+    grid-column: 1/-1;
+    width: 100%;
+    padding-inline: 6px;
+    white-space: normal;
+  }
+  .shelf .step > :is(span, small) {
+    grid-column: 1/-1;
+    grid-row: 2;
+    text-align: center;
+  }
+  .shelf .step > small {
+    grid-row: 3;
+  }
+  /* One photo, a tap away from the others. */
+  .shelf .strip {
+    overflow: hidden;
+  }
+  .shelf .strip > :is(.turn, .which, div + div) {
+    display: none;
+  }
+  /* The last one of an odd number has the whole row, and so has each one of a list: the photo
+     beside the text. */
+  .shelf article:last-child:nth-child(odd),
+  .tenant.List .shelf article {
+    grid-row: auto;
+    grid-column: 1/-1;
+    grid-template-rows: repeat(6, auto) 1fr;
+  }
+  .shelf article:last-child:nth-child(odd):has(.shot) {
+    grid-template-columns: calc(50% - 5px) minmax(0, 1fr);
+  }
+  .tenant.List .shelf article:has(.shot) {
+    grid-template-columns: 124px minmax(0, 1fr);
+  }
+  .shelf article:last-child:nth-child(odd) > .shot ~ .offer > *,
+  .shelf article:last-child:nth-child(odd) > .shot ~ .offer .offerEnd > *,
+  .tenant.List .shot ~ .offer > *,
+  .tenant.List .shot ~ .offer .offerEnd > * {
+    grid-column: 2;
+  }
+  .shelf article:last-child:nth-child(odd) .shot,
+  .tenant.List .shelf .shot {
+    grid-row: 1/-1;
+    min-height: 100%;
+  }
+  .shelf article:last-child:nth-child(odd) :is(.gallery, .strip, .shot > .gear),
+  .tenant.List .shelf :is(.gallery, .strip, .shot > .gear) {
+    height: 100%;
+    aspect-ratio: auto;
+  }
+  .shelf + .allOf {
+    justify-self: stretch;
+  }
+  .shop > .signupFoot {
+    margin-block: 20px;
+  }
+  .storeInfo {
+    gap: 18px;
+    padding-block: 20px;
+  }
+  .shop > footer {
+    padding-block: 16px 24px;
+  }
+  dialog.itemPage:nth-child(n) {
+    width: 100vw;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    border-radius: 0;
+  }
+  .itemPage > div {
+    grid-template-rows: auto 1fr auto;
+    min-height: 100%;
+    gap: 0;
+    padding: 0 var(--side) 0;
+  }
+  dialog.itemPage > div > .row.between:first-child {
+    margin-inline: calc(-1 * var(--side));
+    padding: 6px 6px 6px var(--side);
+    border-radius: 0;
+  }
+  dialog.itemPage > div > .row.between:first-child h2 {
+    font-size: 17px;
+    line-height: 1.25;
+  }
+  .itemBody:nth-child(n) {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 14px;
+    padding-bottom: 20px;
+  }
+  .itemPage .shot {
+    margin-inline: calc(-1 * var(--side));
+  }
+  .itemText:first-child {
+    padding-top: 14px;
+  }
+  .itemPage .shot > :is(.gallery, .gear) {
+    border-radius: 0;
+  }
+  .itemBar {
+    margin: 0 calc(-1 * var(--side));
+    padding: 10px var(--side) calc(10px + env(safe-area-inset-bottom));
+  }
+  .itemBar :is(.step, .primary, .ask) {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .itemBar .step input {
+    width: 48px;
+  }
+  .itemBar .step {
+    justify-content: center;
+  }
+  .itemBar .step > .primary,
+  .itemBar .step > .ask {
+    width: 100%;
+  }
+  .itemBar .step:has(input) {
+    flex: 0 1 auto;
+  }
+  .shop:has(.cartBar) {
+    padding-bottom: 84px;
+  }
+  .cartBar {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 6;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 0;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    background: var(--card);
+    border-top: 1px solid var(--line);
+    box-shadow: 0 -10px 28px -14px #0f1b3059;
+  }
+  .cartBar > span {
+    overflow-wrap: anywhere;
+  }
+  .cartBar > button {
+    flex: none;
+  }
+  /* Not over the keyboard, where the field and its results need the room. */
+  .shop:has(input:is([type="text"], [type="search"], [type="email"]):focus)
+    .cartBar {
+    display: none;
+  }
+}
+@media (max-width: 360px) {
+  .whenFields input {
+    padding-inline: 6px;
+  }
+}
+/* Half of the smallest phones, or of one that shows everything twice as large, is no width for
+   a tile: each has a row. */
+@media (max-width: 341px) {
+  .shelf article:nth-child(n) {
+    grid-row: auto;
+    grid-column: 1/-1;
+    grid-template-rows: repeat(6, auto) 1fr;
+  }
+  .shelf article:nth-child(n):has(.shot) {
+    grid-template-columns: 112px minmax(0, 1fr);
+  }
+  .shelf .shot ~ .offer > *,
+  .shelf .shot ~ .offer .offerEnd > * {
+    grid-column: 2;
+  }
+  .shelf article .shot {
+    grid-row: 1/-1;
+  }
+  .shelf article .shot :is(.gallery, .strip, .gear) {
+    height: 100%;
+    aspect-ratio: auto;
+  }
+}
+/* A phone that shows everything twice as large: one thing under the other. */
+@media (max-width: 260px) {
+  .shop > header {
+    flex-wrap: wrap;
+  }
+  .shop > header .storeName {
+    flex: 1 0 60%;
+  }
+  .whenFields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cut,
+  .whenSays,
+  .factsBox,
+  .cartBar {
+    flex-wrap: wrap;
+  }
+  .cut p {
+    flex: 1 0 100%;
+  }
+  .shelf article:nth-child(n):has(.shot) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .shelf article:nth-child(n) .shot {
+    grid-row: 1;
+  }
+  .shelf .shot ~ .offer > :nth-child(n),
+  .shelf .shot ~ .offer .offerEnd > :nth-child(n) {
+    grid-column: 1;
+  }
+}
+/* ---------------------------------------------------------------- The store as an app */
+/* On a phone, unless the store stands inside another website (app/screens.js): a few screens
+   with a bar at the bottom. The page itself scrolls. */
+.app {
+  --bar: 60px;
+  --side: 12px;
+  /* What the photo fades into behind the headline, and a clear sky for a party. */
+  --veil: var(--ground);
+  padding-bottom: calc(var(--bar) + 20px + env(safe-area-inset-bottom));
+  color: var(--ink);
+  background: var(--ground);
+  -webkit-tap-highlight-color: transparent;
+}
+.app :is(button, a, label, input, select) {
+  touch-action: manipulation;
+}
+/* Holding a finger on a bar or a tile marks no words and shows no preview of a page. */
+.app :is(.storeTabs, .titleBar, .chips, .category, .askDates, .quick, .month) {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+/* What is pressed gives way a little. */
+.app
+  :is(button, a.category, .storeTabs a, .menuItem, .call):active:not(
+    :disabled
+  ) {
+  scale: 0.97;
+  transition: scale 0.08s;
+}
+.app.Party {
+  --veil: #d9edfb;
+}
+.app :is(h1, .explore h2, .catalog section > h2) {
+  font-family: var(--head);
+}
+.app .howMany {
+  font-family: "Schibsted Grotesk", system-ui, sans-serif;
+}
+.app :is(.primary, .itemBar button, .cartDates button, .allOf) {
+  border-radius: var(--pill);
+}
+
+/* The line at the top. */
+.app > header {
+  min-height: 46px;
+  padding: 1px 4px 1px var(--side);
+  background: var(--ground);
+  border: 0;
+}
+.app > header .storeName {
+  margin-block: 5px;
+  font-size: 19px;
+  color: var(--headline);
+}
+.app .call {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 10px;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--headline);
+  text-decoration: none;
+}
+.app .call svg {
+  width: 22px;
+  height: 22px;
+}
+
+/* ---- Home */
+.app > .payNote {
+  margin-block: 0 12px;
+}
+.app > .when {
+  margin-top: 14px;
+}
+.front {
+  position: relative;
+  display: grid;
+  align-items: center;
+  min-height: clamp(180px, 52vw, 250px);
+  margin-inline: 0 !important;
+  padding: 10px var(--side) 40px;
+  overflow: hidden;
+  background: var(--veil);
+}
+/* The photo fades away where the headline is, as far as that reaches (--till, from Home.jsx).
+   At most 38% of it is left under the letters, so that they keep 4.5:1 on any photo, a black
+   one too. */
+.front img {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 78%;
+  height: 100%;
+  object-fit: cover;
+  /* What stands on the ground counts more than the sky, and the button covers the edge. */
+  object-position: 50% 80%;
+  /* Its left edge is at 22% of the screen. */
+  --at: calc((var(--till, 64%) - 22%) / 0.78);
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    rgb(0 0 0 / 0.38) var(--at),
+    #000 calc(var(--at) + 30%)
+  );
+}
+.front.whole img {
+  --at: var(--till, 64%);
+  width: 100%;
+  mask-image: linear-gradient(
+    to right,
+    rgb(0 0 0 / 0.1),
+    rgb(0 0 0 / 0.38) var(--at),
+    #000 calc(var(--at) + 22%)
+  );
+}
+.front h1 {
+  position: relative;
+  width: 64%;
+  font-size: clamp(24px, var(--size), 48px);
+  font-weight: 800;
+  line-height: 1.04;
+  letter-spacing: -0.02em;
+  color: var(--headline);
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  text-wrap: balance;
+}
+.front.plain h1 {
+  width: auto;
+}
+/* Words too long to stand beside anything: the whole photo is the ground they stand on. */
+.front.wide h1 {
+  width: auto;
+  font-size: max(17px, var(--size));
+}
+.front.wide img {
+  width: 100%;
+  mask-image: linear-gradient(rgb(0 0 0 / 0.38) 60%, rgb(0 0 0 / 0.6));
+}
+.front h1 > span {
+  position: relative;
+}
+/* A stroke of the brush under the last word. */
+.Party .front h1 > span::after {
+  content: "";
+  position: absolute;
+  inset: calc(100% + 0.05em) -2% auto;
+  height: 0.5em;
+  border-top: 0.13em solid #ffb81f;
+  border-radius: 50%;
+  rotate: -1deg;
+}
+/* The one button of the first screen, over the lower edge of the photo. */
+.askDates {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 56px;
+  margin: 0 var(--side);
+  padding: 6px 20px;
+  font-size: clamp(18px, 5.4vw, 21px);
+  white-space: normal;
+  box-shadow: 0 0 0 4px var(--ground);
+}
+.app > .askDates {
+  width: calc(100% - 2 * var(--side));
+  margin-top: -30px;
+}
+.askDates > svg:nth-child(n) {
+  width: 26px;
+  height: 26px;
+}
+/* The calendar and the words stand in the middle, and the arrow at the end. */
+.askDates > svg:first-child {
+  margin-left: auto;
+}
+.askDates b {
+  margin-right: auto;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.askDates > span {
+  flex: none;
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.askDates:has(> span) {
+  font-size: 17px;
+}
+.askDates:has(> span) svg {
+  margin-left: 0;
+}
+.app > .fullDays {
+  margin-block: 14px 0;
+}
+.app > div.fullDays > p {
+  color: var(--bad);
+}
+.explore {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+}
+.explore > .row {
+  min-height: 44px;
+}
+.explore h2 {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--headline);
+}
+.explore > .row a {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--headline);
+  text-decoration: none;
+}
+/* One line under the words and the arrow. */
+.explore > .row a > span {
+  display: inherit;
+  gap: inherit;
+  align-items: center;
+  border-bottom: 1.5px solid;
+}
+.explore > .row svg {
+  width: 20px;
+  height: 20px;
+}
+/* Two in a row, and one where everything is shown twice as large. */
+.app .categories {
+  grid-template-columns: repeat(auto-fit, minmax(max(34%, 130px), 1fr));
+  gap: 8px;
+}
+.app .category {
+  min-height: 0;
+  aspect-ratio: 1.24;
+  border-radius: min(var(--tile), 18px);
+}
+.app .category b {
+  font-size: 18px;
+}
+/* The last one of an odd number goes across. */
+.app .category:last-child:nth-child(odd) {
+  grid-column: 1/-1;
+  aspect-ratio: 2.3;
+}
+.app .explore .catalog {
+  margin-block: 0;
+}
+.calm {
+  display: grid;
+  gap: 10px;
+  margin-top: 22px;
+  padding: 14px 16px 4px;
+  background: var(--card);
+  border-radius: var(--tile);
+}
+.calm ul {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  font-weight: 600;
+  list-style: none;
+}
+.calm li {
+  display: flex;
+  align-items: start;
+  gap: 12px;
+  line-height: 1.35;
+}
+.calm li svg {
+  flex: none;
+  width: 21px;
+  height: 21px;
+  color: var(--blue);
+}
+.calm .cut {
+  padding-top: 10px;
+  font-size: 15px;
+  border-top: 1px solid var(--line);
+}
+.calm > button {
+  justify-content: space-between;
+  min-height: 48px;
+  margin-inline: -16px;
+  padding-inline: 16px;
+  color: var(--blue);
+  text-align: left;
+  white-space: normal;
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+.app > .signupFoot {
+  margin-block: 20px 0;
+  padding: 20px 16px;
+  border-radius: var(--tile);
+}
+
+/* ---- The list */
+.rentals {
+  margin-inline: 0 !important;
+}
+.rentalsTop {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  padding-top: env(safe-area-inset-top);
+  background: var(--ground);
+  border-bottom: 1px solid var(--line);
+}
+.titleBar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 6px 0 var(--side);
+}
+.datesPill {
+  flex: 1;
+  justify-content: start;
+  gap: 9px;
+  min-height: 44px;
+  padding: 4px 12px;
+  color: var(--headline);
+  text-align: left;
+  background: var(--card);
+  border-color: var(--line);
+  border-radius: 999px;
+}
+/* On a narrow phone the dates take two lines. */
+.datesPill b {
+  flex: 1;
+  min-width: 0;
+  font-size: clamp(14px, 4.1vw, 16px);
+  line-height: 1.15;
+  white-space: normal;
+  text-wrap: balance;
+}
+.datesPill svg:first-child {
+  color: var(--blue);
+}
+.titleBar .find:nth-child(n) {
+  flex: 0 0 44px;
+  margin: 0;
+}
+.titleBar .find:is(:focus-within, :has(button)):nth-child(n) {
+  flex: 1;
+  margin-right: calc(var(--side) - 6px);
+}
+.titleBar .find:not(:focus-within, :has(button)) input {
+  padding-inline: 40px 0;
+  color: transparent;
+  background: none;
+  border-color: transparent;
+}
+.titleBar .find input {
+  border-radius: 999px;
+}
+.titleBar .find:not(:focus-within, :has(button)) input::placeholder {
+  color: transparent;
+}
+.titleBar:has(.find:is(:focus-within, :has(button))) .datesPill {
+  display: none;
+}
+.chips {
+  position: relative;
+  display: flex;
+  gap: 8px;
+  padding: 6px var(--side) 8px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.chips button {
+  flex: none;
+  min-height: 44px;
+  padding: 0 15px;
+  color: var(--headline);
+  background: var(--card);
+  border-color: var(--line);
+  border-radius: 999px;
+}
+.chips [aria-current] {
+  color: #fff;
+  background: var(--blue);
+  border-color: var(--blue);
+}
+.rentals > :is(.says, .fullDays, [role="status"]:not(.offscreen)) {
+  margin: 10px var(--side) 0;
+  font-size: 14px;
+  line-height: 1.35;
+}
+.rentals > .catalog {
+  margin: 14px var(--side) 0;
+}
+.rentals .catalog h2 {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--headline);
+}
+.app .shelf article {
+  border-color: transparent;
+  border-radius: var(--tile);
+}
+.app .shelf :is(button, input, select) {
+  scroll-margin-block: 120px 90px;
+}
+
+/* ---- The bar at the bottom. Its color goes to the edges, where Safari takes it up. */
+.storeTabs {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 6;
+  display: grid;
+  grid-template-columns: repeat(var(--tabs), minmax(0, 1fr));
+  align-items: center;
+  margin: 0 !important;
+  padding: 0 max(4px, env(safe-area-inset-right)) env(safe-area-inset-bottom)
+    max(4px, env(safe-area-inset-left));
+  background: var(--card);
+  box-shadow: 0 -1px 0 var(--line);
+  view-transition-name: storeTabs;
+}
+.storeTabs > * {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 3px;
+  min-width: 0;
+  min-height: var(--bar);
+  padding: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--headline);
+  text-decoration: none;
+  background: none;
+  border: 0;
+}
+.storeTabs svg:nth-child(n) {
+  display: block;
+  width: 27px;
+  height: 27px;
+  stroke-width: 1.8;
+}
+.storeTabs .word {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.storeTabs [aria-current] {
+  font-weight: 800;
+}
+.storeTabs [aria-current] svg {
+  fill: currentColor;
+}
+.storeTabs button:not(.cartTab):hover {
+  background: none;
+}
+.storeTabs [aria-current] .lucide-menu {
+  stroke-width: 3;
+}
+.storeTabs.filled {
+  grid-template-columns:
+    minmax(0, 1fr) repeat(calc(var(--tabs) - 3), minmax(0, 1fr))
+    minmax(auto, max-content) minmax(0, 1fr);
+}
+.storeTabs .cartTab {
+  grid-auto-flow: column;
+  gap: 7px;
+  min-height: 46px;
+  padding: 0 13px 0 11px;
+  font-size: 16px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  background: var(--blue);
+  border-radius: 999px;
+}
+.cartTab .tabIcon {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.cartTab svg:nth-child(n) {
+  width: 21px;
+  height: 21px;
+}
+.cartTab em {
+  min-width: 0;
+  padding: 0;
+  font-size: inherit;
+  font-style: normal;
+  font-weight: inherit;
+  color: inherit;
+  background: none;
+}
+.cartTab .word::before {
+  content: "·";
+  margin-right: 7px;
+}
+.app:has(:is(textarea, input:not([type="checkbox"], [type="radio"])):focus)
+  > .storeTabs,
+body:has(dialog[open]) .storeTabs {
+  display: none;
+}
+
+/* ---- Menu */
+.menu {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  padding-top: max(14px, env(safe-area-inset-top));
+}
+.menu h1 {
+  font-size: 28px;
+  font-weight: 800;
+  color: var(--headline);
+}
+.menuGroup h2 {
+  margin: 0 4px 8px;
+  font-size: 17px;
+  color: var(--headline);
+}
+.menuGroup > div {
+  overflow: hidden;
+  background: var(--card);
+  border-radius: var(--tile);
+}
+.menuGroup > div > * + * {
+  border-top: 1px solid var(--line);
+}
+.menuItem {
+  display: flex;
+  align-items: center;
+  justify-content: start;
+  gap: 14px;
+  width: 100%;
+  min-height: 54px;
+  padding: 9px 14px 9px 16px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: inherit;
+  text-align: left;
+  text-decoration: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+.menuItem > svg:first-child {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  color: var(--blue);
+}
+.menuItem > span {
+  flex: 1;
+  min-width: 0;
+}
+.menuItem .goes {
+  width: 20px;
+  height: 20px;
+  color: var(--muted);
+}
+.menuGroup :is(p, ul, ol) {
+  margin: 0;
+  padding: 14px 16px;
+  white-space: pre-wrap;
+}
+.menuGroup p a {
+  padding-block: 11px;
+  font-weight: 600;
+}
+.menuGroup :is(ul, ol) {
+  display: grid;
+  gap: 6px;
+  padding-left: 34px;
+  color: var(--muted);
+  white-space: normal;
+}
+.menuGroup dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 11px 16px;
+}
+.menuGroup dl > div + div {
+  border-top: 1px solid var(--line);
+}
+.menuGroup :is(dt, dd) {
+  font-weight: 600;
+}
+.menuGroup dd {
+  flex: none;
+  max-width: 45%;
+  text-align: right;
+}
+.installSteps svg {
+  width: 20px;
+  height: 20px;
+  vertical-align: -4px;
+}
+.menu footer {
+  display: grid;
+  gap: 4px;
+  padding: 0 4px;
+  font-size: 14px;
+}
+/* What is in the cart: the photo beside the name, and under them how many. */
+.app .line {
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.app .line .gear {
+  width: 64px;
+  height: 64px;
+  border-radius: 12px;
+}
+.app .line .grow {
+  flex: 1 1 calc(100% - 80px);
+}
+.app .line .step {
+  margin-left: auto;
+}
+.app .line .step :is(button, input) {
+  min-height: 44px;
+}
+.app .line .step button {
+  width: 48px;
+}
+
+/* ---- The calendar */
+.datesPage.datesPage > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+}
+.datesPage > div > .row.between:nth-child(n):first-child {
+  margin: 0;
+  padding: 6px 6px 4px var(--side);
+}
+.datesBody {
+  flex: 1;
+  padding: 0 var(--side) 12px;
+  outline: 0;
+}
+.quick {
+  display: grid;
+  grid-auto-columns: minmax(max-content, 1fr);
+  grid-auto-flow: column;
+  gap: 8px;
+  margin-inline: calc(-1 * var(--side));
+  padding: 4px var(--side) 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.quick button {
+  display: grid;
+  gap: 0;
+  min-height: 52px;
+  padding: 5px 14px;
+  line-height: 1.25;
+  background: var(--card);
+  border-color: var(--line);
+  border-radius: 16px;
+}
+.quick [aria-pressed="true"] {
+  color: #fff;
+  background: var(--blue);
+  border-color: var(--blue);
+}
+.quick [aria-pressed="true"] small {
+  color: inherit;
+}
+.weekdays {
+  position: sticky;
+  top: 54px;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  padding-block: 4px;
+  font-size: 13px;
+  color: var(--muted);
+  text-align: center;
+  background: var(--ground);
+}
+.month {
+  padding-top: 10px;
+  scroll-margin-top: 82px;
+}
+.month h3 {
+  padding: 0 4px 4px;
+  font-size: 17px;
+  color: var(--headline);
+}
+.month table {
+  width: 100%;
+  table-layout: fixed;
+  border-spacing: 0 2px;
+}
+/* The rows of other tables lead somewhere as a whole. */
+.month tr:has(button):hover {
+  background: none;
+  cursor: auto;
+}
+.month td {
+  height: 46px;
+  padding: 0;
+  text-align: center;
+  border: 0;
+}
+.month td button {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 46px;
+  min-height: 0;
+  padding: 0;
+  font-size: 17px;
+  font-weight: 600;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  scroll-margin-block: 90px 230px;
+}
+.month [aria-disabled] {
+  font-weight: 400;
+  color: color-mix(in srgb, var(--muted) 78%, var(--ground));
+  text-decoration: line-through;
+  cursor: default;
+}
+.month .past [aria-disabled] {
+  text-decoration: none;
+}
+.month [aria-current="date"] {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.month :is(.first, .last, .within) {
+  background: var(--tint);
+}
+.month .first {
+  border-radius: 23px 0 0 23px;
+}
+.month .last {
+  border-radius: 0 23px 23px 0;
+}
+.month .first.last {
+  background: none;
+}
+/* A circle, also where the week is narrower than it is high. */
+.month :is(.first, .last) button {
+  color: #fff;
+  text-decoration: none;
+  background: radial-gradient(
+    circle closest-side,
+    var(--blue) calc(100% - 1px),
+    transparent
+  );
+}
+.datesEnd {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  display: grid;
+  gap: 10px;
+  padding: 10px var(--side) calc(10px + env(safe-area-inset-bottom));
+  background: var(--card);
+  border-top: 1px solid var(--line);
+}
+.datesEnd > p {
+  text-wrap: balance;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ink);
+}
+.datesEnd > .wrong {
+  color: var(--bad);
+}
+.datesEnd input[type="time"] {
+  min-height: 46px;
+  font-size: 16px;
+}
+.datesEnd .two:has(input) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.6em), 1fr));
+  gap: 8px;
+}
+.datesEnd .two label {
+  gap: 3px;
+}
+.datesEnd > .primary {
+  min-height: 52px;
+  font-size: 17px;
+}
+@media (max-width: 260px) {
+  .askDates > svg:last-child,
+  .datesPill > svg:last-child {
+    display: none;
+  }
+  .askDates {
+    padding-inline: 12px;
+    font-size: 16px;
+  }
+  .app .menuItem {
+    padding-inline: 12px;
+  }
+  .storeTabs > * {
+    font-size: 12.5px;
+  }
+  /* The number stays, and what it comes to is in the cart. */
+  .cartTab .word {
+    display: none;
+  }
+}
+/* A small screen, or one that shows everything twice as large, has no room for what stays. */
+@media (max-height: 520px) {
+  .datesEnd,
+  .rentalsTop {
+    position: static;
+  }
+}
+
+/* ---- Until the store is there (Waiting in Home.jsx). `data-wait` is the screen the address
+   asks for, set only where the store is an app. */
+.waiting {
+  display: none;
+}
+@media (max-width: 720px) {
+  [data-wait] .waiting {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    justify-items: stretch;
+    gap: 8px;
+    padding: 46px 12px 0;
+    overflow: hidden;
+    background: var(--page);
+  }
+  .waiting i {
+    display: block;
+    justify-self: stretch;
+    width: auto;
+    height: auto;
+    background: color-mix(in srgb, var(--ink) 8%, var(--page));
+    border-radius: 14px;
+    animation: breathe 1.4s ease-in-out infinite alternate;
+  }
+  .waiting .waitPhoto {
+    height: clamp(180px, 52vw, 250px);
+    margin: 0 -12px;
+    border-radius: 0;
+  }
+  .waiting .waitButton {
+    height: 56px;
+    margin-top: -38px;
+    background: color-mix(in srgb, var(--ink) 16%, var(--page));
+  }
+  .waiting .waitHead {
+    justify-self: start;
+    width: 46%;
+    height: 22px;
+    margin-block: 11px 7px;
+    border-radius: 7px;
+  }
+  .waiting > div {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+  }
+  .waiting > div i {
+    aspect-ratio: 1.24;
+  }
+  .waiting nav {
+    position: fixed;
+    inset: auto 0 0;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    place-items: center;
+    height: calc(60px + env(safe-area-inset-bottom));
+    padding-bottom: env(safe-area-inset-bottom);
+    background: var(--card);
+    box-shadow: 0 -1px 0 var(--line);
+  }
+  .waiting nav i {
+    justify-self: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+  }
+  /* The list has its title bar instead of the photo, and taller tiles. */
+  [data-wait="rentals"] .waiting {
+    padding-top: 6px;
+  }
+  [data-wait="rentals"] .waitPhoto {
+    height: 44px;
+    margin: 0;
+    border-radius: 22px;
+  }
+  [data-wait="rentals"] .waitButton {
+    justify-self: start;
+    width: 70%;
+    height: 40px;
+    margin-top: -4px;
+    border-radius: 22px;
+  }
+  [data-wait="rentals"] .waiting > div i {
+    aspect-ratio: 0.53;
+  }
+  [data-wait="menu"] .waiting > :is(.waitPhoto, .waitButton) {
+    display: none;
+  }
+  [data-wait="menu"] .waiting > div {
+    grid-template-columns: 1fr;
+  }
+  [data-wait="menu"] .waiting > div i {
+    height: 54px;
+    aspect-ratio: auto;
+  }
+}
+@keyframes breathe {
+  to {
+    opacity: 0.55;
+  }
+}
+[data-way="in"]::view-transition-new(root) {
+  animation-name: comeIn;
+  animation-duration: 0.26s;
+}
+@keyframes comeIn {
+  from {
+    opacity: 0;
+    translate: 48px 0;
+  }
+}
+[data-way="down"]::view-transition-old(sheet) {
+  animation: goDown 0.24s ease-in both;
+}
+[data-way="down"]::view-transition-old(root) {
+  animation: none;
+}
+@keyframes goDown {
+  to {
+    translate: 0 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .category:hover img,
+  .app :is(button, a, .menuItem):active:nth-child(n) {
+    scale: none;
+  }
+}

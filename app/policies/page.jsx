@@ -6,6 +6,7 @@ import { asksTexts } from "../../server/texts.mjs";
 import { counting } from "../../server/stats.mjs";
 import { words } from "../words";
 import Choice from "./Choice";
+import "../checkout.css";
 const find = async ({ searchParams }) => {
   const query = await searchParams;
   return lookup(query.store, "/policies", query);

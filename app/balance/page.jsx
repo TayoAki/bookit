@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import { currencyAmount, spanText } from "../lib";
 import SignAgreement, { Secure } from "../Sign";
+import "../checkout.css";
 import { words } from "../words";
 import { Words, useWords } from "../useWords";
 // Into view, wherever on a phone's screen the customer is.
