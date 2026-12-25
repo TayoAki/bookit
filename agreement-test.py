@@ -815,19 +815,21 @@ who22, tax = "price-" + prefix + "@example.com", get(a, "/api")["settings"]["tax
 form = dict(name="Agreement Co", open=True, minimum=1, lead=0, amount=0, deliveryFee=0, email=email, accounts="Optional", registration=True,
             policy="Product deposits", quotes="Off", limit="null", **{"day" + str(i): True for i in range(7)})
 p = subprocess.run(["node", "checkout-price.mjs", json.dumps({
-    "url": url, "store": url + "/?store=" + prefix, "email": who22, "coupon": "tenoff", "settings": {**form, "tax": tax + 500},
+    "url": url, "store": url + "/?store=" + prefix, "email": who22, "coupon": "tenoff", "settings": form, "taxes": [tax + 200, tax + 500],
     "dates": [str(start + datetime.timedelta(days=n)) for n in (120, 121)],
     "cookies": [{"name": c.name, "value": c.value, "url": url} for c in a.cookies]})], capture_output=True, text=True, timeout=120)
 went = json.loads(p.stdout.strip().splitlines()[-1])
 steps = went.get("presses", [])
 mine = [o for o in get(a, "/api")["orders"] if o["c"] in [v["id"] for v in get(a, "/api")["people"] if v["email"] == who22]]
 paid_price = js_total(mine[0]) if mine else 0
-check("a coupon typed and not applied, then a new tax: each time the customer reads the price first, and the third press books it",
-      went["ok"] and went["saved"] == 200 and not went["problems"] and [s["status"] for s in steps] == [400, 400, 200] and len(mine) == 1, went)
-check("the price in the cart is the one they were told, and the one that is booked",
-      len(steps) == 3 and len({went["before"], steps[0]["shown"], steps[1]["shown"]}) == 3 and mine[0]["discount"] > 0 and mine[0]["tax"] * 100 == tax + 500
-      and all(re.search(r"comes to (\S+?)[,.]? ", s["error"]).group(1) in s["shown"] for s in steps[:2])
-      and f"{paid_price / 100:.2f}".removesuffix(".00") in steps[1]["shown"], (went, paid_price))
+check("a coupon typed and not applied counts before they go on, and the last step says that the price is another one now",
+      went["ok"] and went["saved"] == [200, 200] and not went["problems"] and len({went["before"], went["applied"], went["last"]}) == 3
+      and "The price has changed" in went["told"] and all(v.removesuffix(".00") in went["told"] for v in (went["applied"], went["last"])), went)
+check("a price that changes after that is read first, and the second press books it", [s["status"] for s in steps] == [400, 200] and len(mine) == 1, went)
+check("the price in the last step is the one they were told, and the one that is booked",
+      len(steps) == 2 and steps[0]["shown"] not in (went["applied"], went["last"]) and mine[0]["discount"] > 0 and mine[0]["tax"] * 100 == tax + 500
+      and re.search(r"comes to (\S+?)[,.]? ", steps[0]["error"]).group(1) in steps[0]["shown"]
+      and f"{paid_price / 100:.2f}".removesuffix(".00") in steps[0]["shown"], (went, paid_price))
 
 iso = sql(f"select coalesce(string_agg(subject||': '||substring(body from '.{{0,40}}[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}.{{0,20}}'),'|'),'') from jobs where space='{space}' and body ~ '[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}'")
 check("no email writes a date in numbers", iso == "", iso)
