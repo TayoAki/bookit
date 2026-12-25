@@ -533,8 +533,9 @@ input[type="file"]::file-selector-button {
   .listing .tasks td:last-child {
     margin-left: auto;
   }
+  /* "at least" and "contains" are read whole on the narrowest phone too. */
   .criterion {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px;
+    grid-template-columns: minmax(116px, 1fr) minmax(0, 1fr) 44px;
   }
   .criterion > :first-child {
     grid-column: 1 / 3;

@@ -315,6 +315,7 @@ export function Modules(props) {
         <div className="listFind">
           <Lookup
             what={"Find " + tab.toLowerCase() + "…"}
+            name={"Find " + tab}
             {...{ q }}
             search={find}
           />
