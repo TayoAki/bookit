@@ -3,6 +3,7 @@ export const names = [
   "Overview",
   "Orders",
   "Schedule",
+  "Delivery run",
   "Inventory",
   "Customers",
   "Reports",

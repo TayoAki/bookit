@@ -18,7 +18,7 @@ import { labels } from "./Status";
 import { fmt, when } from "./written";
 import { Empty } from "./parts";
 import { lineWork } from "./lines";
-import Run from "./Run";
+import DayBar from "./DayBar";
 import { Lookup } from "./Table";
 
 export default function Schedule(props) {
@@ -32,7 +32,6 @@ export default function Schedule(props) {
       q,
       search,
       offset,
-      shift,
       inv,
       go,
       products,
@@ -54,25 +53,14 @@ export default function Schedule(props) {
       .slice(0, full ? undefined : 5);
   return (
     <article className="schedule">
-      <div className="row between head">
-        <h2>
-          {full ? `Schedule of ${our.things}` : `${our.Booking} schedule`}
-        </h2>
-        <div className="row controls">
-          <button onClick={() => shift(window.innerWidth < 720 ? 0 : -2)}>
-            Today
-          </button>
-          <button aria-label="Previous week" onClick={() => shift(offset - 7)}>
-            <I.ChevronLeft />
-          </button>
-          <b>
-            {fmt(start)} – {fmt(week[6])}
-          </b>
-          <button aria-label="Next week" onClick={() => shift(offset + 7)}>
-            <I.ChevronRight />
+      {!full && (
+        <div className="row between head">
+          <h2>{`${our.Booking} schedule`}</h2>
+          <button className="link" onClick={() => go("Schedule")}>
+            Full schedule <I.ArrowRight />
           </button>
         </div>
-      </div>
+      )}
       <div className="scroll">
         <div className="grid">
           <div className="track days">
@@ -235,57 +223,30 @@ export default function Schedule(props) {
           )}
           {s.limit?.day && <span>1/{s.limit.day}: jobs that day</span>}
         </div>
-        {!full && (
-          <button className="link" onClick={() => go("Schedule")}>
-            Full schedule <I.ArrowRight />
-          </button>
-        )}
       </div>
     </article>
   );
 }
+// The day the week starts with once "Today" is pressed: with what went out before, where there
+// is room for it.
+const first = () => (window.innerWidth < 720 ? 0 : -2);
 export function SchedulePage(props) {
-  const {
-    d,
-    our,
-    money,
-    show,
-    busy,
-    warning,
-    send,
-    q,
-    search,
-    view,
-    look,
-    who,
-    detail,
-  } = props;
+  const { our, q, search, offset, shift, go } = props;
   return (
-    <>
-      <div className="row between viewBar">
-        <div className="segments">
-          {Object.entries({
-            Equipment: our.Things,
-            "Delivery run": "Delivery run",
-          }).map(([v, label]) => (
-            <button
-              key={v}
-              className={v === view ? "on" : ""}
-              onClick={() => look(v)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        {view === "Equipment" && (
-          <Lookup what={`Find ${our.things}…`} {...{ q, search }} />
-        )}
-      </div>
-      {view === "Equipment" ? (
-        <Schedule {...props} full />
-      ) : (
-        <Run {...{ d, money, send, busy, show, detail, who, warning }} />
-      )}
-    </>
+    <div className="board">
+      <DayBar
+        what="week"
+        text={fmt(date(offset)) + " – " + fmt(date(offset + 6))}
+        step={(n) => shift(offset + 7 * n)}
+        now={offset === first()}
+        today={() => shift(first())}
+      >
+        <Lookup what={`Find ${our.things}…`} {...{ q, search }} />
+        <button className="toRun" onClick={() => go("Delivery run")}>
+          <I.Truck size={16} /> Delivery run
+        </button>
+      </DayBar>
+      <Schedule {...props} full />
+    </div>
   );
 }

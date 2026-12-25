@@ -1,0 +1,415 @@
+/* The office's dispatch board (Dispatch.jsx, "Delivery run") and the calendar of the store's
+   equipment (Schedule.jsx). Sizes and colors come from the first block of style.css, the
+   colors of the crews from routemap.css. */
+/* ---------------------------------------------------------------- Dispatch board */
+.board {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+.board .eyebrow .link {
+  display: inline;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+}
+.dayBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 24px;
+  padding: 16px;
+}
+/* The arrows are 20 pixels in the picture and wider for a finger, without moving the date. */
+.dayStep > button:not(.dayNow) {
+  width: 40px;
+  min-height: 40px;
+  margin-inline: -10px;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+.dayStep > button:not(.dayNow):hover {
+  background: var(--tint);
+}
+.dayStep > label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 34px;
+  border-radius: var(--small-r);
+}
+.dayStep b {
+  font-size: 15px;
+  white-space: nowrap;
+}
+/* The day in the app's words, and over it the date box of the browser, which opens the
+   calendar and takes a typed date. */
+.dayStep input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  min-height: 0;
+  height: 100%;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.dayStep label:hover b {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.dayStep label:focus-within {
+  outline: 3px solid var(--second);
+  outline-offset: 4px;
+}
+.dayNow {
+  min-height: 35px;
+  margin-left: 1px;
+  padding: 0 13px;
+  font-size: 13px;
+  border-radius: var(--round);
+}
+.dayNow.on,
+.dayNow.on:hover {
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+/* Which crew, and paper: quiet, as most days are looked at whole. */
+.boardTools {
+  gap: 4px;
+}
+.boardTools > * {
+  width: auto;
+  min-height: 35px;
+  font-size: 13px;
+  color: var(--muted);
+  background: none;
+  border-color: transparent;
+}
+.boardTools select {
+  max-width: 180px;
+  padding-right: 6px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+.boardTools > :hover {
+  color: var(--ink);
+  background: var(--tint);
+}
+.boardCounts {
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+.boardCounts button.pill {
+  min-height: 24px;
+  border: 0;
+}
+.boardCols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 20px;
+}
+.boardRuns,
+.boardSide {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.boardNotes {
+  display: grid;
+  gap: 4px;
+  padding: 4px 2px 0;
+}
+.boardNotes small {
+  font-size: 12.5px;
+}
+.boardNone {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 56px 24px;
+  text-align: center;
+}
+.boardNone svg {
+  width: 48px;
+  height: 48px;
+  padding: 13px;
+  color: var(--second);
+  background: var(--tint-icon);
+  border-radius: 14px;
+}
+.boardNone h2 {
+  margin-top: 6px;
+  font-size: 19px;
+}
+.boardNone p {
+  max-width: 46ch;
+}
+
+/* One crew's day: who, its stops in their order, and how far they are. */
+.runCard {
+  display: grid;
+  gap: 15px;
+  padding: 16px;
+}
+.runHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.runMark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  color: var(--crew);
+  font-size: 14px;
+  font-weight: 700;
+  background: var(--crew-tint);
+  border-radius: 50%;
+}
+.runHead h2 {
+  font-size: 17px;
+  line-height: 20px;
+}
+.runCard small {
+  font-size: 13px;
+  line-height: 18px;
+}
+.runHead > .grow {
+  flex: 1 1 150px;
+}
+.runHead button,
+.stopOpen {
+  min-height: 34px;
+  padding: 0 13px;
+  font-size: 13px;
+  border-radius: var(--field-r);
+}
+.runHead .row {
+  gap: 8px;
+}
+/* The buttons that save a new order stay in reach however long the day is. */
+.runHead.moving {
+  position: sticky;
+  z-index: 4;
+  top: 75px;
+  margin: -16px -16px 0;
+  padding: 16px 16px 12px;
+  background: var(--card);
+  border-radius: var(--card-r) var(--card-r) 0 0;
+  border-bottom: 1px solid var(--line);
+}
+.runStops {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.stop {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0 13px;
+  padding: 13px 0;
+}
+.stop + .stop {
+  margin-top: 12px;
+}
+.stop:not(:last-child) {
+  border-bottom: 1px solid var(--line);
+}
+.stopIcon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  color: var(--second);
+  background: var(--tint-icon);
+  border-radius: 11px;
+}
+.stopIcon svg {
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.8;
+}
+.stopText {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.stopText b {
+  font-size: 15px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.stopBad,
+.runCard small.stopBad {
+  color: var(--bad);
+}
+.stopPaid {
+  color: var(--good);
+}
+.stopMove {
+  display: flex;
+  grid-column: 3 / -1;
+  gap: 8px;
+}
+.stopMove button {
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+}
+/* Opened: the rest of the stop, below its row. */
+.stopMore {
+  display: grid;
+  grid-column: 2 / -1;
+  justify-items: start;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 14px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--field-r);
+}
+.stopMore[hidden] {
+  display: none;
+}
+.stopMore p:not(.stopBad, .stopPaid) {
+  color: var(--ink);
+}
+.stopMore .actions {
+  margin-top: 6px;
+}
+.stopMore .actions > * {
+  min-height: 40px;
+  font-size: 14px;
+}
+.stopCrew {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.stopCrew select {
+  width: auto;
+  max-width: 100%;
+}
+.runFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+.runFoot .link {
+  display: inline;
+  font-size: inherit;
+}
+.runFoot > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* What no crew has yet. */
+.freeCard {
+  gap: 4px;
+}
+.freeCard h2 {
+  font-size: 17px;
+  line-height: 20px;
+}
+.freeCard ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.freeCard li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 12px;
+}
+.freeCard li + li {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.freeCard .stopText .link {
+  gap: 4px;
+  min-height: 18px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 18px;
+}
+.freeCard .stopText .link svg {
+  width: 15px;
+  height: 15px;
+  transition: rotate 0.15s;
+}
+.freeCard .stopText [aria-expanded="true"] svg {
+  rotate: 180deg;
+}
+.freeCard .primary {
+  min-height: 32px;
+  padding: 0 13px;
+  font-size: 13px;
+  border-radius: var(--field-r);
+}
+.freeCard li > :is(.freeCrews, .stopMore) {
+  grid-column: 1 / -1;
+  margin-top: 10px;
+}
+.freeCrews button {
+  min-height: 40px;
+  font-size: 14px;
+}
+.freeCrews i {
+  width: 10px;
+  height: 10px;
+  background: var(--crew);
+  border-radius: 50%;
+}
+/* One stop alone stands beside its button, with the heading above it. */
+.freeCard:not(:has(li + li)) {
+  position: relative;
+}
+@media print {
+  .board {
+    display: block;
+  }
+  .board > .pageHead,
+  .dayBar,
+  .boardNotes,
+  .routeMap,
+  .board button:not(.link) {
+    display: none;
+  }
+  .boardCols,
+  .boardRuns,
+  .boardSide {
+    display: block;
+  }
+  .runCard {
+    display: block;
+    padding: 0;
+    border: 0;
+  }
+  /* Each crew takes its own page along. */
+  .runCard + .runCard {
+    break-before: page;
+  }
+}

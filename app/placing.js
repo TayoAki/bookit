@@ -170,16 +170,26 @@ const crossed = (lines, box) =>
     }
     return false;
   }).length;
+// Whether there are two places at all: with fewer there is nothing to compare, and no drawing.
+export function drawn(runs, start) {
+  const known = runs
+    .flatMap(({ run }) => run.stops.map((v) => v.at))
+    .filter(Boolean);
+  return (
+    known.length > 0 &&
+    new Set([...(start ? [start] : []), ...known].map(keyOf)).size > 1
+  );
+}
 // The whole drawing for `runs` (dayRuns), `width` pixels wide, or null when fewer than two
 // places are known: then there is nothing to compare. `start` is [latitude, longitude] or
 // null. `lost` are the stops whose postal code nobody knows; they keep their number.
 export function drawRoute({ runs, start, width, unit = "mi" }) {
+  if (!drawn(runs, start)) return null;
   const stops = runs.flatMap(({ id, run }) =>
       run.stops.map((v, i) => ({ v, id, n: i + 1 })),
     ),
     known = stops.filter((m) => m.v.at),
     places = [...(start ? [start] : []), ...known.map((m) => m.v.at)];
-  if (!known.length || new Set(places.map(keyOf)).size < 2) return null;
   const r =
       known.length > 24 ? 11 : known.length > 12 || width < 330 ? 12.5 : 14.5,
     height = Math.round(Math.max(250, width * 0.794)),

@@ -40,6 +40,7 @@ import OrderForm from "./OrderForm";
 import Overview, { Stats } from "./Overview";
 import SearchAll, { Requests } from "./Search";
 import { SchedulePage } from "./Schedule";
+import Dispatch from "./Dispatch";
 import Inventory from "./Inventory";
 import ItemForm from "./ItemForm";
 import CustomersPage, { CustomerForm } from "./CustomerForm";
@@ -50,6 +51,7 @@ const icons = [
   I.LayoutDashboard,
   I.ClipboardList,
   I.CalendarDays,
+  I.Truck,
   I.Package,
   I.Users,
   I.ChartNoAxesColumn,
@@ -190,6 +192,7 @@ export default function Office(props) {
       Overview,
       Orders: OrdersPage,
       Schedule: SchedulePage,
+      "Delivery run": Dispatch,
       Inventory,
       Customers: CustomersPage,
       Settings: SettingsPage,
@@ -320,9 +323,9 @@ export default function Office(props) {
             if (hidden(n)) return null;
             return (
               <div key={n}>
-                {[0, 3, 6].includes(i) && (
+                {[0, 4, 7].includes(i) && (
                   <small>
-                    {["Day to day", "Manage", "Store and tools"][i / 3]}
+                    {{ 0: "Day to day", 4: "Manage", 7: "Store and tools" }[i]}
                   </small>
                 )}
                 <button
@@ -333,7 +336,7 @@ export default function Office(props) {
                   <Icon />
                   <span>{titled(n)}</span>
                   {i === 1 && pending > 0 && <em>{pending}</em>}
-                  {i === 6 && <I.ArrowUpRight size={15} />}
+                  {n === "Storefront" && <I.ArrowUpRight size={15} />}
                   {n === "Connections" && trouble.length > 0 && (
                     <em className="dot">
                       <span className="offscreen">needs attention</span>
@@ -393,55 +396,58 @@ export default function Office(props) {
           {(halted || standing?.over || tab === "Overview") && (
             <Standing d={halted ? { workspace: halted } : d} />
           )}
-          <div className="row title between">
-            <div>
-              <h1>{titled(tab)}</h1>
-              {tab === "Overview" && (
-                <p>
-                  {fmt(today, {
-                    weekday: "long",
-                    month: "long",
-                    day: "numeric",
-                    year: "numeric",
-                  })}
-                </p>
+          {tab !== "Delivery run" && (
+            <div className="row title between">
+              <div>
+                <h1>{titled(tab)}</h1>
+                {tab === "Overview" && (
+                  <p>
+                    {fmt(today, {
+                      weekday: "long",
+                      month: "long",
+                      day: "numeric",
+                      year: "numeric",
+                    })}
+                  </p>
+                )}
+              </div>
+              {!(
+                [
+                  "Settings",
+                  "Emails",
+                  "Documents",
+                  "Coupons",
+                  "Automations",
+                  "Connections",
+                  "Visitors",
+                ].includes(tab) ||
+                (tab === "Inventory" && inventory !== "Products") ||
+                !may(
+                  { Inventory: "product", Customers: "customer" }[tab] ||
+                    "order",
+                )
+              ) && (
+                <button
+                  className="primary"
+                  onClick={() =>
+                    tab === "Inventory"
+                      ? item()
+                      : tab === "Customers"
+                        ? person({})
+                        : order()
+                  }
+                >
+                  <I.Plus />
+                  {tab === "Inventory"
+                    ? "New item"
+                    : tab === "Customers"
+                      ? `New ${our.person}`
+                      : "New order"}
+                </button>
               )}
             </div>
-            {!(
-              [
-                "Settings",
-                "Emails",
-                "Documents",
-                "Coupons",
-                "Automations",
-                "Connections",
-                "Visitors",
-              ].includes(tab) ||
-              (tab === "Inventory" && inventory !== "Products") ||
-              !may(
-                { Inventory: "product", Customers: "customer" }[tab] || "order",
-              )
-            ) && (
-              <button
-                className="primary"
-                onClick={() =>
-                  tab === "Inventory"
-                    ? item()
-                    : tab === "Customers"
-                      ? person({})
-                      : order()
-                }
-              >
-                <I.Plus />
-                {tab === "Inventory"
-                  ? "New item"
-                  : tab === "Customers"
-                    ? `New ${our.person}`
-                    : "New order"}
-              </button>
-            )}
-          </div>
-          {!m && tab !== "Settings" && warning}
+          )}
+          {!m && tab !== "Settings" && tab !== "Delivery run" && warning}
           {tab === "Inventory" && (
             <div className="segments invTabs">
               {["Products", "Bundles", "Collections", "Downtime"].map((k) => (
