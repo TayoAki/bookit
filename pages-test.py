@@ -324,6 +324,7 @@ check("booked with it all the same, the page says so beside the code", v.get("se
 v = see("days")
 check("in the afternoon the form starts at the next time that can be booked", v.get("first") == ["15:45", 0] and v["early"] == "It is already 3:30 PM at the store. Choose a later time.", why("days"))
 check("the days and hours the store is open stand there before a closed day is chosen, and why after", any(t.startswith("Open ") and t.endswith(", 8:00 AM to 6:00 PM") and v["tomorrow"] not in t for t in v.get("facts", [])) and v["closed"].startswith("Closed on " + v["tomorrow"]) and "Open " in v["closed"], why("days"))
+check("on an iPhone the boxes for days and times are as wide as their place", v.get("looks") == ["none"] * 4, why("days"))
 v = see("capped")
 check("an amount that was lowered says so until it is changed", v.get("after") == 0 and v["left"][1] == f"Only {v['left'][0]} available" and 0 < int(v["left"][0]) <= 20, why("capped"))
 v = see("paying")
