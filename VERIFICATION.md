@@ -299,6 +299,27 @@ The store page itself, on a phone unless it says otherwise, in pages-test.py in 
 
 On the page as it was before, all of these fail except the last. The page was looked at with 29, 50 and 300 items, with one category, without photos, with long names in another language, in both layouts, with both themes, with accounts and quotes in each setting and with own colors, at 320, 390, 768 and 1360 pixels. The contrast of all text on it was worked out in 13 such settings, and none is below 4.5:1.
 
+## iPhones
+
+Chromium shows a page the way it was written. An iPhone changes some of it, and says so only in the source of WebKit, Safari's engine. No real iPhone was there for these checks.
+
+pages-test.py, in Chromium, checks the cause of each:
+
+- Lists, days and times do not have the look of an iPhone, which makes a list 29 pixels high and a box for a date wider than its place. All of them are as high as the other fields.
+- A form that somebody may only read is not faded to 40%.
+- A finger moves the open dialog, and the page behind it stays where it is.
+- With the phone on its side nothing to press is under the camera or at the round corners: the pages of the staff, their menu, a contract, the store and an item. Chromium is told how wide those edges are.
+- A file that the page makes, like an export, is there for at least 40 seconds. Safari asks first whether to save it.
+- No number of the page becomes a link to call it.
+- $13,625.75 stays on one line at 320 pixels.
+- Somebody opens the link to pay, goes to the card page and swipes back. The buttons work. Before, they stayed off until the page was loaded again.
+
+ios-walk.mjs goes through the store in WebKit itself, at 320 and 393 pixels: the list, days and times, an item, the cart, and the cart with delivery and everything unfolded. It gives the fields the sizes of an iPhone and fails when two things to press cover each other, stand outside of their place, are too low for a finger, or when the page moves sideways. With the two date boxes as they were before, it names them. pages-test.py runs it. It needs WebKitWebDriver (the packages webkit2gtk-driver and xvfb on Debian and Ubuntu), and prints that it was skipped where that is missing.
+
+names-test.mjs fails when a field for a number does not ask for the digits. An iPhone shows its whole keyboard then. A field that takes less than zero is left alone, because the digits come without a minus.
+
+The pages of customers and staff were also looked at side by side in Chromium and in WebKit for Linux, at 375, 393 and 430 pixels: from the cart to the receipt, the store account, a quote to accept, the link to pay, an agreement to sign, orders, schedule, items with photos, the crew's day, emails, settings and the setup pages. The keyboard of an iPhone, the bars of Safari and the camera cannot be seen that way.
+
 ## Customer value and sales tax
 
 money-test.py, in verify.sh, passed 134 checks:
@@ -797,7 +818,7 @@ No live external mailbox, independent customer identity, telephone carrier, publ
 
 Not tested:
 
-- Real iPhones and Android phones and their cameras, Safari and Firefox, a screen reader, and a printer. Prints were saved as PDF.
+- Real iPhones and Android phones and their cameras, Safari itself and Firefox, a screen reader, and a printer. What stands in for an iPhone is under [iPhones](#iphones). Prints were saved as PDF.
 - A real S3 bucket with versioning and a lifecycle rule, and one that takes a backup in parts.
 - Real accounts at Stripe, Resend, Twilio, Google, Intuit, SignuDoc or S3 during an outage, Relay's own subscription page while Stripe hangs, and texts that wait while other services hang.
 - Stores with more than about 6,000 orders, more than 100 people at one store, running for days, a network between Relay and PostgreSQL, and several web servers while Stripe sends them news of one subscription at once.

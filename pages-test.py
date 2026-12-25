@@ -488,6 +488,13 @@ v, failed = went.get("halted") or {}, went.get("failed", {})
 check("the owner of a suspended store reads so, gets to Support and can sign out", "Pages Co" in v.get("seen", "") and v["link"] == "/console#Support" and "suspended" not in v["out"], why("halted"))
 check("and once more without an error on a page", not failed and went.get("problems") == [], (failed, went.get("problems"), p.stderr[-300:]))
 
+# The store in Safari's engine, where that is installed. It says so itself where it is not.
+safari = subprocess.run(["node", "ios-walk.mjs", url + "/?store=" + prefix], capture_output=True, text=True, timeout=240)
+if safari.stdout.startswith("Skipped"):
+    print(safari.stdout.strip())
+else:
+    check("on an iPhone nothing in the store covers anything else or stands outside of its place", safari.returncode == 0, safari.stdout + safari.stderr)
+
 passed = sum(results)
 print(f"\n{passed}/{len(results)} page checks passed")
 sys.exit(0 if passed == len(results) else 1)
