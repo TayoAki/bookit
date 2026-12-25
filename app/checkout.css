@@ -429,6 +429,9 @@ fieldset.answer legend {
   right: 0;
   white-space: nowrap;
 }
+.coItems .step:has(> small) {
+  margin-bottom: 20px;
+}
 .checkout .tinted {
   flex: none;
   min-height: 44px;
