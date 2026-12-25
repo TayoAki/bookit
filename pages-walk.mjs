@@ -196,6 +196,10 @@ await step("count", async () => {
   await back.fill("3");
   await back.blur();
   await dialog.getByLabel("Missing or broken").check();
+  // The sum at the foot reaches from side to side and no further, also on a phone.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const over = await dialog.evaluate((e) => e.scrollWidth - e.clientWidth);
+  await page.setViewportSize({ width: 1360, height: 900 });
   const saved = await save({
     op: "payment",
     id: orders.out,
@@ -210,6 +214,7 @@ await step("count", async () => {
   return {
     saved,
     kept,
+    over,
     gone: (await load()).orders.find((o) => o.id === orders.out).missing?.[0]
       ?.qty,
   };

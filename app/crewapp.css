@@ -691,6 +691,13 @@ dialog:not(.crewScreen) .countBar {
   background: var(--card);
   border-top: 1px solid var(--line);
 }
+/* On a phone a dialog has less room at its sides. */
+@media (max-width: 720px) {
+  dialog:not(.crewScreen) .countBar {
+    margin-inline: -16px;
+    padding-inline: 16px;
+  }
+}
 
 /* With letters twice as large there is room for one thing beside another only where both are
    short. What stands at the right goes below then, and no word breaks into its letters. */
