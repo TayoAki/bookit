@@ -19,14 +19,16 @@ try {
     api = v.url + "/api";
   await owner.addCookies(v.cookies);
   page = await (
-    await browser.newContext({ viewport: { width: 390, height: 844 } })
+    await browser.newContext({ viewport: { width: 1360, height: 900 } })
   ).newPage();
   page.setDefaultTimeout(8000);
   page.on("pageerror", (e) => out.problems.push(e.message));
+  // A computer has two fields for days so far ahead. The booking itself is on a phone.
   await page.goto(v.store, { waitUntil: "networkidle" });
   await page.getByRole("textbox", { name: "Pickup" }).first().fill(v.dates[0]);
   await page.getByRole("textbox", { name: "Return" }).first().fill(v.dates[1]);
   await page.getByRole("button", { name: /^Add / }).first().click();
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: /^Cart/ }).click();
   const cart = page.locator(".checkout"),
     // What the cart comes to, as it stands in the step that is open.
