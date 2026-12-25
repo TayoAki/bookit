@@ -1,14 +1,19 @@
 // The questions an order asks between its door and its bill: handing it over, taking that
-// back, a charge that comes up later, another end, and money or a deposit that changes hands.
+// back, a charge that comes up later, another end, and money or a deposit that changes hands or
+// did so on another day.
 // The office opens them from the order, and a crew the first and the last from its jobs.
 import { useState } from "react";
 import {
   billDays,
   duration,
   ended,
+  firstMoneyDay,
+  fullDay,
+  joined,
   lineText,
   methods,
   mostOff,
+  nowIn,
   paidFor,
   returnable,
   shutAt,
@@ -32,6 +37,45 @@ const Method = () => (
     </select>
   </label>
 );
+// The store's own day, not the one where staff are. It stays while a form is open.
+const useToday = (d) => useState(() => nowIn(d.workspace.zone).slice(0, 10))[0],
+  monthName = (v) =>
+    new Date(v + "-01T12:00").toLocaleDateString("en-US", {
+      month: "long",
+      year: "numeric",
+    });
+// Left alone, no day is sent: then it is the store's today when it arrives.
+const chosen = (today, [on]) => (on === today ? {} : { date: on });
+// The day money changed hands, from [the day, how to set it].
+const PaidOn = ({ today, on: [on, choose] }) => (
+  <label>
+    Date
+    <input
+      type="date"
+      name="date"
+      required
+      min={firstMoneyDay(today)}
+      max={today}
+      value={on}
+      onChange={(e) => choose(e.target.value)}
+    />
+  </label>
+);
+// The sales tax of a month that is over may be filed already. `days` are those whose figures
+// change, and one that is still being typed says nothing yet.
+function MonthNote({ today, days }) {
+  const months = [...new Set(days.map((v) => v.slice(0, 7)))]
+    .filter((v) => v && v >= firstMoneyDay(today) && v < today.slice(0, 7))
+    .sort();
+  return (
+    months.length > 0 && (
+      <p role="status">
+        This changes the figures of {joined(months.map(monthName))}, also those
+        for sales tax.
+      </p>
+    )
+  );
+}
 // "Check out #5" or "Mark delivered #5".
 export function HandOver({ d, o, title, person, form, submit, money, send }) {
   const our = useWords(),
@@ -314,6 +358,8 @@ export function ChangeReturn({ d, o, person, form, submit, money, send }) {
 export function RecordDeposit({ d, o, form, submit, money, send }) {
   const our = useWords(),
     sign = useSign(),
+    today = useToday(d),
+    on = useState(today),
     { kind, connected } = d.workspace;
   return form(
     (f) =>
@@ -323,6 +369,7 @@ export function RecordDeposit({ d, o, form, submit, money, send }) {
           id: o.id,
           amount: cents(f.amount),
           method: f.method,
+          ...chosen(today, on),
         },
         "Deposit recorded",
       ),
@@ -349,6 +396,7 @@ export function RecordDeposit({ d, o, form, submit, money, send }) {
         <small>The deposit for this order is {money(o.deposit)}.</small>
       </label>
       <Method />
+      <PaidOn {...{ today, on }} />
       {submit("Record deposit")}
     </>,
   );
@@ -373,8 +421,10 @@ export function StillOwed({ over }) {
 export const isOver = (o) =>
   ["Returned", "Archived"].includes(o.status) || ended(o);
 // Money that changed hands outside Relay, in or back out.
-export function Money({ o, refund, person, form, submit, money, send }) {
+export function Money({ d, o, refund, person, form, submit, money, send }) {
   const due = dueOf(o),
+    today = useToday(d),
+    on = useState(today),
     sign = useSign(),
     // What came by card goes back to the card (Stripe payments).
     most = refund ? o.paid - (o.cardPaid || 0) : due,
@@ -390,6 +440,7 @@ export function Money({ o, refund, person, form, submit, money, send }) {
           amount: change ? due : given,
           method: f.method,
           refund: !!refund,
+          ...chosen(today, on),
           ...(f.owed ? { owed: f.owed === "yes" } : {}),
         },
         refund ? "Refund recorded" : "Payment recorded",
@@ -421,6 +472,8 @@ export function Money({ o, refund, person, form, submit, money, send }) {
         </p>
       )}
       <Method />
+      <PaidOn {...{ today, on }} />
+      <MonthNote today={today} days={[on[0]]} />
       {refund && o.status !== "Canceled" && <StillOwed over={isOver(o)} />}
       <p>Relay only writes this down. It moves no money.</p>
       {submit(
@@ -430,6 +483,31 @@ export function Money({ o, refund, person, form, submit, money, send }) {
             ? "Record refund"
             : "Record payment",
       )}
+    </>,
+  );
+}
+// Another day for a payment or a refund that was typed in, at `o.row` in the order's list.
+export function ChangeDate({ d, o, person, form, submit, money, send }) {
+  const p = o.payments[o.row],
+    today = useToday(d),
+    on = useState(p.date),
+    same = on[0] === p.date;
+  return form(
+    () =>
+      send({ op: "paidOn", id: o.id, i: o.row, date: on[0] }, "Date changed"),
+    <>
+      <p>
+        {p.amount < 0 ? "Refund" : "Payment"} of {money(Math.abs(p.amount))} ·{" "}
+        {p.method} · {fullDay(p.date)}
+      </p>
+      <PaidOn {...{ today, on }} />
+      <MonthNote
+        today={today}
+        // Within one month its figures stay.
+        days={on[0].slice(0, 7) === p.date.slice(0, 7) ? [] : [p.date, on[0]]}
+      />
+      <p>No money moves, and {person.name} gets no email.</p>
+      {submit("Change the date", same)}
     </>,
   );
 }

@@ -84,7 +84,7 @@ export default function Crew({ d, send, busy, money, warning, notice, form }) {
             </>
           ) : m === "Payment" ? (
             <Money
-              {...{ form, submit, money }}
+              {...{ d, form, submit, money }}
               o={x}
               send={act}
               person={who(x) || {}}
