@@ -156,15 +156,6 @@ fieldset.answer legend {
   text-align: right;
   overflow-wrap: anywhere;
 }
-.quoteLink {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px;
-  align-items: end;
-}
-.quoteLink > small {
-  grid-column: 1/-1;
-}
 .quoteNote,
 .quoteTerms {
   white-space: pre-wrap;

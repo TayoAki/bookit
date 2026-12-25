@@ -119,6 +119,17 @@
   font-weight: 600;
 }
 
+/* A link to send, and its button. */
+.quoteLink {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: end;
+}
+.quoteLink > small {
+  grid-column: 1/-1;
+}
+
 /* ---------------------------------------------------------------- The cards */
 .orderGrid {
   display: grid;
