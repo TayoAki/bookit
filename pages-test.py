@@ -517,6 +517,8 @@ check("the short facts stop at 80 characters and are saved with the category", v
 check("a heading moves with the keyboard, which stays on it, and it is said out loud", v.get("at") == "Move Chairs up" and v["first"][:2] == ["Chairs", "Seats"] and v["second"][:2] == ["Seats", "Chairs"] and v["heard"] == "Chairs is number 2 of 2 now.", why("headings"))
 check("what nobody sorted stays last, the order is saved and is there after a reload", v.get("kept") == {"hide": False, "order": ["Seats", "Chairs"]} and v["third"] == v["second"] == ["Seats", "Chairs", "Other equipment"], why("headings"))
 check("and headings can be switched off", v.get("off") == [0, True], why("headings"))
+v = see("sections")
+check("a closed section of the settings says what is set in it, and stays open after saving", v == {"before": "No limit", "closed": True, "after": "At most 8 a day", "stays": True, "again": "No limit"}, why("sections"))
 v = see("staff")
 check("removing somebody from the staff asks first, and so does another role",
       v.get("role") == "Clerk" and v["kept"] == 1 and v["gone"] == 0 and len(v["asked"]) == 3 and all(clerk in t and "signed out" in t for t in v["asked"]), why("staff"))
