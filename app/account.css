@@ -22,6 +22,9 @@
 .account > .pageHead {
   flex-wrap: nowrap;
 }
+.account > .pageHead > .link {
+  flex: none;
+}
 .accountNow {
   display: block;
   margin-top: 4px;
