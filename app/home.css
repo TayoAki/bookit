@@ -37,6 +37,10 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
+:is(.shop > header, .datesPage .screenHead) .iconButton:last-child > svg {
+  width: 20px;
+  height: 20px;
+}
 /* How much is in the cart, on its icon. */
 .shop em {
   font-style: normal;
@@ -122,16 +126,16 @@
   gap: 17px;
 }
 .explore > .row p {
-  font-size: 13px;
+  font-size: 12.5px;
   line-height: 18px;
 }
 .explore > .row a {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   min-height: 44px;
-  margin-block: -8px;
+  margin: -8px -2px -8px 0;
   font-size: 14px;
   font-weight: 700;
   color: var(--second);
@@ -196,7 +200,7 @@
 .category b {
   display: -webkit-box;
   overflow: hidden;
-  font-size: 14px;
+  font-size: 13.5px;
   letter-spacing: 0;
   hyphens: auto;
   -webkit-box-orient: vertical;
@@ -204,7 +208,7 @@
 }
 .category small {
   margin-top: 1px;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
   color: inherit;
 }
@@ -214,6 +218,9 @@
   align-items: center;
   gap: 6px 11px;
   font-size: 13px;
+}
+.ways .pill {
+  font-size: 11px;
 }
 .ways > :last-child:not(.pill) {
   overflow-wrap: anywhere;
@@ -355,7 +362,7 @@
   .shop > header {
     position: static;
     gap: 9px;
-    min-height: 58.5px;
+    min-height: 59px;
     padding: max(7px, env(safe-area-inset-top)) 9px 7px var(--side);
   }
   .shop > header img {
@@ -416,7 +423,8 @@
     );
   }
   .front h1 {
-    margin-top: 12px;
+    margin-top: 6px;
+    text-wrap: wrap;
     font-size: min(35px, 8.2vw, calc((100vw - 84px) / (var(--long) * 0.6)));
     line-height: 1.03;
   }
@@ -424,12 +432,12 @@
     margin-top: 0;
   }
   .frontWords .cut {
-    margin-top: 5px;
-    font-size: 14px;
-    line-height: 20px;
+    margin-top: 10px;
+    font-size: 13.5px;
+    line-height: 19px;
   }
   .explore {
-    margin-top: 18px;
+    margin-top: 16px;
   }
   .explore > .row {
     align-items: center;
@@ -520,10 +528,12 @@
   margin-block: 14px 0;
 }
 /* The one button of the first screen: the way to the calendar, or the dates that are chosen. */
-.askDates {
+.app .front > .askDates {
   min-height: 49px;
+}
+.askDates {
   padding: 6px 16px;
-  font-size: 15px;
+  font-size: 14.5px;
   white-space: normal;
   color: var(--accent);
   background: var(--card);
@@ -622,8 +632,8 @@
   border-radius: 12px;
 }
 .storeTabs svg:nth-child(n) {
-  width: 21px;
-  height: 21px;
+  width: 20px;
+  height: 20px;
   stroke-width: 1.8;
 }
 .tabIcon em {
@@ -771,6 +781,9 @@ body:has(dialog[open]) .storeTabs {
   gap: 12px;
   padding: 20px 18px 23px;
 }
+.datesBody .pageHead p:not(.eyebrow) {
+  font-size: 13px;
+}
 .datesBody h3 {
   font-size: 27px;
   letter-spacing: -0.04em;
@@ -781,6 +794,7 @@ body:has(dialog[open]) .storeTabs {
 }
 .month > .row {
   gap: 0;
+  min-height: 0;
   margin-right: -4px;
   padding-left: 3px;
 }
@@ -799,7 +813,7 @@ body:has(dialog[open]) .storeTabs {
   border-spacing: 0;
 }
 .month th {
-  height: 26px;
+  height: 20px;
   padding: 0;
   font-size: 11px;
   font-weight: 700;
@@ -825,31 +839,33 @@ body:has(dialog[open]) .storeTabs {
   height: 44px;
   min-height: 0;
   padding: 0;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 700;
-  font-variant-numeric: tabular-nums;
   color: var(--ink);
   background: none;
   background-clip: padding-box;
   border: 2px solid transparent;
   border-radius: calc(var(--day-r) + 3px);
 }
+/* These cannot be chosen. A closed day and a full one have a ground of their own as well, and
+   all of them say why to a screen reader and when they are pressed. */
+.month [aria-disabled] {
+  cursor: default;
+  opacity: 1;
+}
+.month [data-state="soon"] {
+  font-weight: 500;
+  color: color-mix(in srgb, var(--muted) 55%, var(--card));
+}
 .month [data-state="closed"] {
   font-weight: 600;
-  color: var(--muted);
+  color: color-mix(in srgb, var(--muted) 55%, var(--closed));
   text-decoration: line-through;
   background-color: var(--closed);
 }
 .month [data-state="full"] {
   color: var(--full);
   background-color: var(--full-tint);
-}
-.month [data-state="soon"] {
-  font-weight: 500;
-  color: var(--muted);
-}
-.month [aria-disabled] {
-  cursor: default;
 }
 .month [aria-current="date"] {
   text-decoration: underline;
@@ -882,25 +898,30 @@ body:has(dialog[open]) .storeTabs {
   justify-content: stretch;
   align-content: start;
   gap: 1px;
-  padding: 9px 13px 7px;
+  padding: 7px 11px 5px;
   color: var(--ink);
   text-align: left;
   white-space: normal;
   border-color: var(--field);
   border-radius: var(--field-r);
 }
+.dayBoxes .box {
+  padding: 7px 11px 5px;
+  font-size: 11px;
+  line-height: 14px;
+}
 .dayBox > span {
-  font-size: 11.5px;
-  line-height: 1.4;
+  font-size: 11px;
+  line-height: 14px;
   letter-spacing: 0.04em;
   color: var(--muted);
   text-transform: uppercase;
 }
 .dayBox > b {
-  min-height: 28px;
+  min-height: 24px;
   font-size: 16px;
   font-weight: 600;
-  line-height: 28px;
+  line-height: 24px;
 }
 .dayBox.on {
   border-color: var(--accent);
@@ -911,7 +932,10 @@ body:has(dialog[open]) .storeTabs {
   appearance: none;
   display: block;
   width: 100%;
-  height: 28px;
+  height: 24px;
+}
+.datesPage .dayBoxes .box > input {
+  min-height: 24px;
 }
 .dayBoxes input::-webkit-date-and-time-value {
   margin: 0;
@@ -928,8 +952,8 @@ body:has(dialog[open]) .storeTabs {
 }
 .bring.card {
   position: relative;
-  gap: 2px;
-  padding: 13px 13px 12px;
+  gap: 1px;
+  padding: 12px;
 }
 .bring > svg {
   position: absolute;
@@ -944,13 +968,26 @@ body:has(dialog[open]) .storeTabs {
 }
 .bring > p {
   font-size: 13px;
-  line-height: 18px;
+  line-height: 17px;
 }
 .bring > .chips {
   margin-top: 9px;
+  padding: 0;
+}
+/* A finger has 44 pixels, five more than it sees above and below. */
+.datesPage .bring .chip {
+  position: relative;
+  min-height: 34px;
+  padding: 5px 12px;
+}
+.bring .chip::after {
+  content: "";
+  position: absolute;
+  inset: -6px -4px;
 }
 .works {
   flex-wrap: wrap;
+  padding-block: 10px;
 }
 .works > small {
   font-weight: 600;

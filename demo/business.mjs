@@ -103,7 +103,7 @@ export const settings = (name, quiet) => ({
   registration: true,
   verify: true,
   pickup:
-    "2190 Foundry Trade Way NW, Atlanta. Drive to the roll-up door on the left side.",
+    "2190 Foundry Trade Way NW, Atlanta, GA. Drive to the roll-up door on the left side.",
   delivery: true,
   deliveryFee: 0,
   areas: JSON.stringify(areas),
