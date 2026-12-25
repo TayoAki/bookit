@@ -974,7 +974,8 @@ table.orders td:nth-child(5) {
   }
   .views {
     flex-wrap: nowrap;
-    padding: 14px 14px 0;
+    margin: 0;
+    padding: 14px 14px 5px;
     overflow-x: auto;
     scrollbar-width: none;
   }
@@ -988,7 +989,7 @@ table.orders td:nth-child(5) {
     min-height: 44px;
   }
   .sift {
-    padding: 12px 14px 14px;
+    padding: 7px 14px 14px;
   }
   .sift .lookup {
     flex: 1 1 160px;
