@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import * as I from "lucide-react";
 import { pushStep, rest } from "./here";
+import { ScreenHead } from "./parts";
 // The dialogs that are open, the last one on top. Each has its own step in the browser's
 // history, marked "", so Back closes the dialog and never the page below it.
 const open = [];
@@ -60,6 +61,7 @@ export default function Modal({
   unsaved,
   kept,
   className,
+  aside,
   children,
 }) {
   const ref = useRef(),
@@ -172,12 +174,18 @@ export default function Modal({
       }}
     >
       <div>
-        <div className="row between">
-          <h2>{title}</h2>
-          <button type="button" aria-label="Close" onClick={leave}>
-            <I.X />
-          </button>
-        </div>
+        {aside === undefined ? (
+          <div className="row between">
+            <h2>{title}</h2>
+            <button type="button" aria-label="Close" onClick={leave}>
+              <I.X />
+            </button>
+          </div>
+        ) : (
+          <ScreenHead back={leave} title={title}>
+            {aside}
+          </ScreenHead>
+        )}
         {children}
       </div>
     </dialog>

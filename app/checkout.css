@@ -148,80 +148,6 @@ fieldset.answer legend {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.signup {
-  gap: 12px;
-}
-.signup h2 {
-  font-size: 22px;
-  line-height: 1.2;
-}
-.signup > div p {
-  margin-top: 6px;
-}
-.signupDone {
-  display: flex;
-  gap: 10px;
-  color: var(--ink);
-}
-.signupDone svg {
-  flex: none;
-  color: var(--good);
-}
-/* On a phone (Signup.jsx). One fixed bar at the bottom is enough, and none where the keyboard
-   or a dialog takes the screen. */
-.signupBar {
-  position: fixed;
-  inset: auto 0 0;
-  z-index: 6;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin: 0;
-  padding: 4px 4px calc(4px + env(safe-area-inset-bottom)) 16px;
-  background: var(--card);
-  border-top: 1px solid var(--line);
-  animation: signupIn 0.25s ease-out;
-  box-shadow: var(--above);
-}
-.signupBar > b,
-.signupBar > .primary {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* Where both do not fit, the button is cut off before the offer. */
-.signupBar > b {
-  flex: 1 0 auto;
-  max-width: 50%;
-}
-.signupBar > button {
-  flex: none;
-  min-width: 48px;
-  min-height: 44px;
-}
-.signupBar > .primary {
-  display: block;
-  flex: 0 1 auto;
-  margin-left: auto;
-  padding-inline: 14px;
-}
-.signupBar > .primary + button {
-  justify-content: center;
-  padding: 0;
-  background: none;
-  border-color: transparent;
-}
-.signupClose {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  min-width: 40px;
-  min-height: 40px;
-  padding: 0;
-  justify-content: center;
-  background: none;
-  border-color: transparent;
-}
 /* The box at checkout under the email field. */
 .keepCart {
   display: grid;
@@ -234,17 +160,6 @@ fieldset.answer legend {
   .payRow > button {
     flex: 1 1 100%;
   }
-}
-.app > .signupBar {
-  bottom: calc(var(--bar) + 8px + env(safe-area-inset-bottom));
-  right: 10px;
-  left: 10px;
-  padding-bottom: 4px;
-  border: 1px solid var(--line);
-  border-radius: var(--card-r);
-}
-.app.app:has(.signupBar) {
-  padding-bottom: calc(var(--bar) + 84px + env(safe-area-inset-bottom));
 }
 
 /* ---- The three steps of a booking (Cart.jsx): what is in it, who it is for, and sending it.
