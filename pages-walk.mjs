@@ -310,6 +310,7 @@ await step("bookingRequests", async () => {
     .getByRole("button", { name: /^(Check out|Mark delivered)$/ })
     .first()
     .waitFor();
+  await open("Overview");
   const reserved = [await rows(), (await the(near)).status, await counted()];
   await save({ op: "status", id: far, status: "Canceled", keep: "Keep" });
   await look();
