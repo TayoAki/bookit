@@ -77,7 +77,6 @@ export default function App({ shop: own }) {
     [m, modal] = state(""),
     [x, edit] = state({}),
     [q, search] = state(""),
-    [filter, choose] = state("All"),
     [offset, shift] = state(-2),
     [err, error] = state(""),
     [busy, wait] = state(false),
@@ -94,7 +93,6 @@ export default function App({ shop: own }) {
     // (Order.jsx), or null. Its address is #Orders/12.
     [at, turn] = state(null),
     [writing, write] = state(false),
-    [handoff, switchHandoff] = state("Today"),
     // Without dates until the store says which are the first it takes.
     [chosen, basket] = state({ lines: [], start: "", end: "" }),
     [receipt, confirm] = state(null),
@@ -239,7 +237,7 @@ export default function App({ shop: own }) {
     show = (n, r = {}, typed = {}) => {
       const [, id] = n.match(/^Order #(\d+)$/) || [];
       if (id && !shop && d.workspace.kind !== "Crew")
-        return openOrder(Number(id));
+        return openOrder(Number(id), r.at && { place: r.at });
       if (!mayClose()) return;
       lost.current = null;
       error("");
@@ -548,7 +546,6 @@ export default function App({ shop: own }) {
     search(q);
     // Unless this is the page already, `route` starts it once more.
     if (n !== tab || at) looking.current = q;
-    choose("All");
     error("");
     modal("");
     window.scrollTo(0, 0);
@@ -623,7 +620,6 @@ export default function App({ shop: own }) {
       leaf.current = { tab: s, id: null, y: 0 };
       search(looking.current);
       looking.current = "";
-      choose("All");
       modal("");
       if (e) error("");
     };
@@ -637,10 +633,6 @@ export default function App({ shop: own }) {
       } else history.back();
     }
     const key = (e) => {
-      if (!pub && (e.ctrlKey || e.metaKey) && e.key === "k") {
-        e.preventDefault();
-        show("Search", { q: "" });
-      }
       if (e.key === "Escape") toggle(false);
     };
     const refresh = () => {
@@ -1133,14 +1125,10 @@ export default function App({ shop: own }) {
   const office = {
     q,
     search,
-    filter,
-    choose,
     offset,
     shift,
     inventory,
     inv,
-    handoff,
-    switchHandoff,
     notice,
     drawer,
     toggle,
