@@ -87,7 +87,7 @@ const store = (o) => ({
   orders: [o],
 });
 // Staff give row `i` another day, or the app refuses it.
-function redate({ int }, o, i, day) {
+export function redate({ int }, o, i, day) {
   const was = structuredClone(o.payments);
   try {
     operate(

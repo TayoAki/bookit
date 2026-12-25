@@ -627,7 +627,7 @@ On Growth and Pro, Relay writes bookings, payments and refunds into the store's 
 - **Sales tax.** Relay sends the exact tax it charged. The rate only decides which tax office it is listed under. With sales tax switched off in QuickBooks, the tax is a line of its own on the invoice.
 - **The list** shows each booking as Waiting, Needs a look, In QuickBooks or Left out, with the reason and what to do. "Leave it out" stops updating a booking; what is there stays. "Send it after all" takes it up again. When Relay cannot tell whether something there belongs to the booking, it sends nothing and asks, with "Yes, use it" and "No, send a new one". For an invoice the question names its customer there: if that is somebody else, choose No. Managers can use the list and "Send now". Only the owner connects, chooses, pauses and disconnects.
 - **Changed there by hand.** What you fill in on an invoice there stays. Relay looks at it again when the booking changes. If its total or its day is then no longer what Relay sent, Relay does not touch it and puts it under Needs a look, with "Use Relay's version", "Try again" and "Leave it out". An invoice that was voided or deleted there is not made again by itself. "Send a new one" does it, as long as no payment or refund of the booking went over.
-- **Another date.** When staff change the date of a payment or refund, the one in QuickBooks gets it too, and nothing else on it changes. If somebody changed its date or amount there, or it is part of a bank deposit there, Relay does not touch it, and the list says what to do.
+- **Another date.** When staff change the date of a payment or refund, the one in QuickBooks gets it too, and nothing else on it changes. What you added to its memo stays. If somebody changed its date or amount there, or it is part of a bank deposit there, Relay does not touch it, and the list says what to do.
 - **A mistake that was put right.** A payment and a refund of the same amount that staff typed in with the same date are not sent. If one of them is in QuickBooks already, or gets another date, both go over.
 - **Closed books.** What belongs to closed books goes on the day after, with the real day in the memo. An invoice, payment or refund in closed books is not changed; the list says what to do there.
 - **Products.** Relay makes up to nine there, such as "Rentals (Relay)", on the income account you chose. That one has [your own word](#the-stores-own-words) from when it is made, like "Events (Relay)", and keeps its name when you change the word later. To move one to another account, edit it in QuickBooks.
@@ -659,7 +659,7 @@ Intuit counts reads and limits them for each app; writes are free. Relay reads a
 
 ### After restoring a backup
 
-Run this on the restored database before the worker starts. Relay then looks in QuickBooks for everything first, instead of trusting that Intuit still remembers what was sent since the backup, and compares every invoice it knows with the one there.
+Run this on the restored database before the worker starts. Relay then looks in QuickBooks for everything first, instead of trusting that Intuit still remembers what was sent since the backup, and compares what it knows with what is there: every invoice, and the date of payments and refunds that staff typed in.
 
 ```sql
 update quickbooks set planned=null, settings=settings||jsonb_build_object('connected',to_char(now(),'YYYY-MM-DD'),'compare',0);
@@ -671,6 +671,7 @@ update quickbooks_bookings set docs=jsonb_set(docs,'{invoice,found}','true') whe
 - Where Relay cannot tell, the booking waits under Needs a look until the store has answered. That can happen with an entry from before there were refs or whose memo somebody changed, with a payment or refund that the store typed in again with another day or way of paying, and with a payment that was put on another invoice there.
 - A payment that the store types in again with another amount is a new one for Relay, and goes over as well. Check the amounts before you type them in.
 - An invoice that says something else there than Relay now does, because the booking was changed after the backup or the owner changed the invoice by hand, is on the list under Needs a look, with "Use Relay's version".
+- A payment or refund whose date was changed after the backup is on the list as well, with both dates. If the one in QuickBooks is right, use "Change date" on the order. If not, correct it in QuickBooks and choose Try again.
 - What Relay has no trace of any more it cannot know, and it stays in QuickBooks. Look for these there once. The memo of what Relay sent starts with "Relay booking":
   - two invoices with the same booking number and another ref: the first is of a booking that is gone, the second of the one that has its number now. If the store typed the same booking in again, void the first
   - an entry whose whole memo somebody wrote anew. Relay does not find it and can send it a second time, so void one of the two. Only an invoice in a company that uses its own invoice numbers is still known, by its number

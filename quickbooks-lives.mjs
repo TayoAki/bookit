@@ -2,10 +2,11 @@
 // (books-life.mjs) live in a real store and go to the stand-in (quickbooks-fixture.mjs) while
 // everything goes wrong: the server dies at any step, answers are lost, QuickBooks hangs after
 // it wrote, forgets request ids, bookings change while they are sent, also to another
-// customer, payments that are there get another day, the owner puts invoices on other customers or makes one customer of two over
-// there, two servers work at once. A backup of some days ago is restored, and then bookings have
-// both another customer and another day, a different booking has the number of one that is gone,
-// and money is typed in again on a later day. In the end the stand-in's books are compared with Relay's
+// customer, payments that are there get another day, the owner puts invoices on other
+// customers or makes one customer of two over there, two servers work at once. A backup of some
+// days ago is restored, and then bookings have both another customer and another day, a different
+// booking has the number of one that is gone, and money is typed in again on a later day. In the
+// end the stand-in's books are compared with Relay's
 // figures to the cent. Runs from quickbooks-qa.sh.
 //   LIVES=2000 FROM=1 node quickbooks-lives.mjs    more of them, or the ones from a seed
 //   FOCUS=backup LIVES=500 node quickbooks-lives.mjs    one kind of trouble most of the time
@@ -23,7 +24,7 @@ const { bookOf, centsOf, customerNames, emailOf, products, todo } =
 const { lookAgain, sealed, survey, sweepQuickbooks, turnOf } =
   await import("./server/quickbooks.mjs");
 const { born, compare, dice, happen } = await import("./books-life.mjs");
-const { date } = await import("./app/lib.js");
+const { date, typed } = await import("./app/lib.js");
 const STAND = "http://127.0.0.1:3201",
   LIVES = Number(process.env.LIVES) || 120,
   FROM = Number(process.env.FROM) || 1,
@@ -231,6 +232,7 @@ async function finish(s, say) {
         const { twin } = r.docs.ask,
           ours = !s.lost.has(twin);
         count(ours ? "same" : "apart");
+        if (ours) s.same = true;
         await query(
           "update quickbooks_bookings set status='waiting',due=now(),docs=" +
             (ours
@@ -251,6 +253,24 @@ async function finish(s, say) {
         count("anew");
         await query(
           `update quickbooks_bookings set status='waiting',due=now(),docs=jsonb_set(docs,'{invoice,void}','true')||jsonb_build_object('n',coalesce((docs->>'n')::int,0)+1) where space=$1 and booking=$2`,
+          [s.space, r.booking],
+        );
+        continue;
+      }
+      if (r.code === "off" && s.restored) {
+        // It went over with a day chosen after the backup. The owner puts it on that of Relay.
+        const { payments } = s.orders.find((o) => o.id === r.booking);
+        count("off");
+        for (const [i, p] of payments.entries())
+          if (r.docs[i] && typed(p))
+            await stand("edit", {
+              realm: s.realm,
+              entity: p.amount < 0 ? "RefundReceipt" : "Payment",
+              id: r.docs[i].id,
+              set: { TxnDate: p.date },
+            });
+        await query(
+          "update quickbooks_bookings set status='waiting',due=now() where space=$1 and booking=$2",
           [s.space, r.booking],
         );
         continue;
@@ -353,9 +373,9 @@ async function audit(s, list, say) {
       money.map(([, d]) => [d.id, d.cents, d.date]).sort(),
       why(),
     );
-    // On the day it has in Relay by now. After a backup the owner may have said "Yes, use it" to
-    // one of another day.
-    if (!s.restored)
+    // On the day it has in Relay by now, unless the owner said "Yes, use it" to one of another day
+    // after a backup.
+    if (!s.same)
       for (const [i, d] of money)
         // What came before payments were listed (-1) has the day of the booking.
         if (i !== "-1")
@@ -403,9 +423,9 @@ async function audit(s, list, say) {
         invoice: v ? as(v) : null,
         payments: Object.fromEntries(payments.map((p) => [p.Id, cents(p)])),
         refunds: Object.fromEntries(refunds.map((p) => [p.Id, as(p)])),
-        // See above for after a backup.
+        // See above.
         days:
-          !s.restored &&
+          !s.same &&
           Object.fromEntries(
             [...payments, ...refunds].map((p) => [p.Id, p.TxnDate]),
           ),
@@ -741,6 +761,16 @@ for (let n = FROM; n < FROM + LIVES; n++) {
               said.push("typed" + o.id + "." + i);
               count("typed");
             }
+        // A day that was chosen after the backup is what it was before.
+        for (const [i, p] of o.payments.entries()) {
+          const was = row?.docs[i]?.day;
+          if (!was || !typed(p) || p.date === was) continue;
+          p.entered ??= p.date;
+          if (p.entered === was) delete p.entered;
+          p.date = was;
+          said.push("back" + o.id + "." + i);
+          count("backdated");
+        }
       }
       await put(s);
       kept = null;

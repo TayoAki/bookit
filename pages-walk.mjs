@@ -414,8 +414,12 @@ await step("paymentDayChosen", async () => {
   await show();
   const before = await listed();
   // The payment of today was of the month before that one, too.
-  await box.getByRole("button", { name: "Change date of $5," }).click();
-  const asks = await box.innerText(),
+  // With the keyboard, which is then at the date.
+  await box.getByRole("button", { name: "Change date of $5," }).focus();
+  await desk.keyboard.press("Enter");
+  await date.waitFor();
+  const place = await desk.evaluate(() => document.activeElement.name),
+    asks = await box.innerText(),
     save = box.getByRole("button", { name: "Change the date" }),
     off = await save.isDisabled();
   await date.fill(older);
@@ -447,6 +451,7 @@ await step("paymentDayChosen", async () => {
     typed,
     before,
     asks,
+    place,
     off,
     both,
     after,
