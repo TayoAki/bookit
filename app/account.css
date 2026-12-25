@@ -327,8 +327,8 @@ body:has(dialog[open]) .signupBar {
   }
 }
 .app > .signupFoot {
-  margin-block: 20px 0;
-  padding: 18px 16px;
+  margin-block: 22px 0;
+  padding: 20px 16px;
 }
 
 /* ---- On a phone the account is a screen, and its button stands at the bottom */
