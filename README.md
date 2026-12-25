@@ -752,7 +752,7 @@ A sentence that names a rental, equipment, renting or a customer has to work wit
 - Take them with `const our = useWords()` in a component, or `const our = words(settings)` elsewhere. Keep the name `our`, because the test looks for it. Write the sentence out with the word in it: `Your ${our.booking} is saved.`
 - `our.a("booking")` is "a rental" or "an event", and `our.count(6, "thing")` is "6 items". No "is" or "are" after `our.things`, which can be one or many. Write "dates", not "rental period".
 - A new file in `app` or `server` goes on one of the three lists in `wording/split.mjs`: what customers see, what staff see, or what Relay sends.
-- `node names-test.mjs`, which `verify.sh` runs, fails when a file uses a name that nothing defines. When it does not know a name that browsers or Node bring along, add it to the list at the top.
+- `node names-test.mjs`, which `verify.sh` runs, fails when a file uses a name that nothing defines. When it does not know a name that browsers or Node bring along, add it to the list at the top. It also fails when an import would find another file on a Mac, whose disk takes `Photos.jsx` and `photos.js` for one name when the ending is left out: write the ending there.
 - `node wording-test.mjs`, which `verify.sh` runs, fails when a store with its own words would still read a usual one, when a standard sentence with such a word changed, or when a file is on no list. `node wording-test.mjs store` lists what is left over for customers; `staff` and `mail` do the same for the other two.
 - A standard sentence that has to change goes on the `changed` list in `wording/store.mjs`, `staff.mjs` or `mail.mjs`, and a usual word that has to stay on `allowed`, each with the reason.
 

@@ -17,9 +17,9 @@ import {
   runLine,
 } from "./stops";
 import Split from "./Split";
-import { PhotosButton } from "./Photos";
+import { PhotosButton } from "./Photos.jsx";
 import OnWay from "./OnWay";
-import { AnswerList } from "./Questions";
+import { AnswerList } from "./Questions.jsx";
 import { answersOf } from "./questions";
 import { useWords } from "./useWords";
 const minuteOf = (time) =>

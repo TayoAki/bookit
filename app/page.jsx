@@ -32,7 +32,7 @@ import { Reports, CsvImport, download } from "./Advanced";
 import { Options } from "./Advanced";
 import { deposit, restriction, tax, untaxedFee } from "./lib";
 import Art from "./Art";
-import { Gallery, ItemPhotos, OrderFiles, PhotosAndFiles } from "./Photos";
+import { Gallery, ItemPhotos, OrderFiles, PhotosAndFiles } from "./Photos.jsx";
 import { filesOfCustomer, pictures } from "./photos";
 import { asksTimes, byHour, duration, howLong, spanEnd } from "./lib";
 import { terms, period, lineTotal } from "./lib";
@@ -75,7 +75,7 @@ import {
 } from "./OrderLife";
 import ItemType, { KeptStock } from "./ItemType";
 import SignAgreement, { Secure, unsigned } from "./Sign";
-import Emails, { EmailHistory, OrderMessages } from "./Emails";
+import Emails, { EmailHistory, OrderMessages } from "./Emails.jsx";
 import TextHistory from "./TextHistory";
 import PhoneAndTexts from "./AgreeTexts";
 import Connections from "./Connections";
@@ -101,10 +101,10 @@ import {
   costs,
   givenRows,
   staffAnswers,
-} from "./Questions";
+} from "./Questions.jsx";
 import { quoteText, waiting } from "./quotes";
-import { land, QuotePanel, QuoteReceipt } from "./Quotes";
-import { cartFull, DayLoad, JobsNote, LimitNote } from "./Limit";
+import { land, QuotePanel, QuoteReceipt } from "./Quotes.jsx";
+import { cartFull, DayLoad, JobsNote, LimitNote } from "./Limit.jsx";
 import { countsBy, dayText } from "./limit";
 import { cartFrom, cartHint, firstDates, workday } from "./cart";
 import Coupon, { noCoupon, toCoupon, useCoupon } from "./Coupon";
@@ -114,7 +114,7 @@ import { SignupForm, SignupPopup } from "./Signup";
 import { offersText } from "./emails";
 import { heading, ownHeading, words, worded } from "./words";
 import { Currency, Words, useSign } from "./useWords";
-import WordSettings from "./Words";
+import WordSettings from "./Words.jsx";
 import Standing, { Closed } from "./Standing";
 import { CustomerPaper, PaperHead, Printed } from "./Paper";
 import { stillDue } from "./papers";

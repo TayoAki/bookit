@@ -1,7 +1,8 @@
 // Names that are used and never defined. A build does not find them, and the page breaks only
-// for whoever presses the button.
+// for whoever presses the button. And imports that find another file on a Mac.
 import { readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
+import { posix } from "node:path";
 const require = createRequire(import.meta.url),
   { parse } = require("next/dist/compiled/babel/parser"),
   traverse = require("next/dist/compiled/babel/traverse").default;
@@ -14,15 +15,36 @@ const browser =
     ...Object.getOwnPropertyNames(globalThis),
     ...(browser + " " + both).split(" "),
   ]);
-const missing = [];
+const missing = [],
+  mixed = [];
 let files = 0;
+// On the disk of a Mac "./Photos" also fits photos.js, and .js is tried first. The build then
+// takes that one without a word, and the pages break. The ending in the import settles it.
+const endings = [".js", ".mjs", ".jsx"];
+function settled(file, code) {
+  for (const [, from] of code.matchAll(
+    /(?:\bfrom|\bimport)\s*\(?\s*["'](\.[^"']*)["']/g,
+  )) {
+    const at = posix.join(posix.dirname(file), from),
+      there = readdirSync(posix.dirname(at)),
+      name = posix.basename(at),
+      first = (same) =>
+        ["", ...endings]
+          .map((end) => there.find((v) => same(v) === same(name + end)))
+          .find((v) => v && /\.\w+$/.test(v));
+    if (first((v) => v) !== first((v) => v.toLowerCase()))
+      mixed.push(`${file} ${from}`);
+  }
+}
 for (const folder of ["app", "server"])
   for (const name of readdirSync(folder, { recursive: true })) {
     if (!/\.(js|jsx|mjs)$/.test(name)) continue;
     const file = folder + "/" + name;
     files++;
+    const code = readFileSync(file, "utf8");
+    settled(file, code);
     traverse(
-      parse(readFileSync(file, "utf8"), {
+      parse(code, {
         sourceType: "module",
         plugins: ["jsx"],
       }),
@@ -40,4 +62,13 @@ if (missing.length) {
   console.log("Not defined:\n" + missing.join("\n"));
   process.exit(1);
 }
-console.log(`Names: every one in ${files} files is defined`);
+if (mixed.length) {
+  console.log(
+    "Another file on a disk that takes capitals and small letters for the same:\n" +
+      mixed.join("\n"),
+  );
+  process.exit(1);
+}
+console.log(
+  `Names: every one in ${files} files is defined, and every import finds its file on a Mac too`,
+);

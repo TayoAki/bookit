@@ -11,7 +11,7 @@ import {
   total,
 } from "./lib";
 import { shortages, withEnd, withMissing } from "./ops";
-import { OrderFiles } from "./Photos";
+import { OrderFiles } from "./Photos.jsx";
 import { useSign, useWords } from "./useWords";
 // Counting an order back in: how many of each item came back and, for anything missing or
 // broken, what the customer is charged. The same form changes the count of an order that is

@@ -18,7 +18,7 @@ async function challenge(key) {
 }
 import { AddressBook } from "./Customer";
 import { offersText } from "./emails";
-import { BookingFiles } from "./Photos";
+import { BookingFiles } from "./Photos.jsx";
 import PhoneAndTexts from "./AgreeTexts";
 import { storeSlug } from "./here";
 import { useState } from "react";

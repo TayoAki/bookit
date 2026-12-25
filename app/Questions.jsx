@@ -2,7 +2,7 @@
 // staff fill in, and the answers wherever an order is shown. The rules are in questions.js.
 import { useEffect, useRef, useState } from "react";
 import * as I from "lucide-react";
-import { AnswerPhotos, Pictures } from "./Photos";
+import { AnswerPhotos, Pictures } from "./Photos.jsx";
 import {
   answerLines,
   answersOf,

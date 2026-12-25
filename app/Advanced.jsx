@@ -15,8 +15,8 @@ import {
 import SalesTax from "./SalesTax";
 import Between from "./Between";
 import { TimeSettings, DeliverySettings, DepositSettings } from "./Operations";
-import { QuestionSettings } from "./Questions";
-import { LimitSettings } from "./Limit";
+import { QuestionSettings } from "./Questions.jsx";
+import { LimitSettings } from "./Limit.jsx";
 import { heading, ownHeading, worded, words } from "./words";
 import { useSign, useWords } from "./useWords";
 export function download(name, headers, rows) {
