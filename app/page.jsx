@@ -37,9 +37,10 @@ import {
   cartHint,
   firstDates,
   ownDelivery,
+  renewed,
   workday,
 } from "./cart";
-import { noCoupon, toCoupon, useCoupon } from "./Coupon";
+import { noCoupon, useCoupon } from "./Coupon";
 import { fromTab, toTab } from "./tab";
 import { useKeptCart } from "./KeepCart";
 import { words, worded } from "./words";
@@ -106,10 +107,10 @@ export default function App({ shop: own }) {
     typed = useRef({}),
     toList = useRef(), // the list of a store that has it on Home
     sought = useRef(""), // what somebody looked for in the list on a phone
-    // On a phone a store is an app with a few screens (screens.js).
+    // A store is a few screens (screens.js), and on a phone an app.
     narrow = usePhone(),
     app = shop && narrow,
-    screens = useScreens(app, !!d, shop ? storeSlug() : "");
+    screens = useScreens(!!shop, !!d, shop ? storeSlug() : "");
   const edits = useRef(null);
   const money = (v) => currencyAmount(v, d?.settings?.currency || "USD"),
     sign = currencySign(d?.settings?.currency || "USD");
@@ -227,6 +228,12 @@ export default function App({ shop: own }) {
       lost.current = null;
       error("");
       again(typed);
+      // The cart is a screen of the store, not a dialog on it.
+      if (n === "Your rental") {
+        edit(r);
+        modal("");
+        return screens.go({ view: "cart" }, { way: app ? "in" : "" });
+      }
       begun.current = n.endsWith(" order") && typedOrder(r);
       edit(r);
       modal(n);
@@ -284,10 +291,7 @@ export default function App({ shop: own }) {
       if (pub)
         basket((prev) => ({
           ...prev,
-          lines: prev.lines.flatMap((l) => {
-            const p = data.products.find((p) => p.id === l.id);
-            return p ? [{ ...l, ...terms(p), name: p.name }] : [];
-          }),
+          lines: renewed(prev.lines, data.products),
         }));
       if (pub && data.hold) {
         const { start, end, timed, fromTime, toTime, lines } = data.hold,
@@ -345,11 +349,12 @@ export default function App({ shop: own }) {
         (data.settings.accounts !== "Browse" || data.profile)
       ) {
         const link = cartFrom(location.hash, data, now);
+        // Before the cart has a step of its own, or Back would find the link again.
+        history.replaceState(null, "", location.pathname + location.search);
         if (data.settings.open) {
           if (link) inCart({ chose: undefined, ...link.cart });
           show("Your rental", { hint: cartHint(link, words(data.settings)) });
         }
-        history.replaceState(null, "", location.pathname + location.search);
       }
       // A link to one item. One that is gone or hidden just opens the store. Before a sign-in
       // the link stays too.
@@ -411,10 +416,10 @@ export default function App({ shop: own }) {
           await load();
           inCart({ ...noCoupon, ...data.price, tried: data.price.applied });
         }
-        if (data.coupon) {
+        if (data.coupon)
           inCart({ ...noCoupon, tried: b.code, refused: data.error });
-          return toCoupon();
-        }
+        // The checkout says it at the field that it is about (Cart.jsx).
+        if (b.op === "request") return { refused: data };
         // They can still save it, now that they know which bookings it gets in the way of.
         if (data.clash)
           return error({
@@ -444,9 +449,8 @@ export default function App({ shop: own }) {
             delivery: cart.delivery,
           });
           typed.current = {};
-          // The shorter page would open below its heading. On a phone it is on Home.
-          window.scrollTo(0, 0);
-          if (app) screens.go({ view: "home" }, { way: "" });
+          // Instead of the last step: Back does not lead to a form that was sent.
+          screens.go({ view: "received" }, { way: "", instead: true });
           basket({
             start: cart.start,
             end: cart.end,

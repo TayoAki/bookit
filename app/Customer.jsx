@@ -1,6 +1,5 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import countries from "./countries.json";
-import { postal, twoCodes, typedCode } from "./areas";
 import { useSign, useWords } from "./useWords";
 // `home` is the store's own country, or "" when Relay does not know it: most of its customers
 // live there.
@@ -185,76 +184,6 @@ export function CustomerTerms({ person, home }) {
           </label>
         )}
       </details>
-    </>
-  );
-}
-// Where a storefront order goes. When the store prices delivery by area, the postal code
-// is asked for too, and filled in from the address when it ends with one.
-// `typed` is what they wrote there before, and `keep` is given what they write now.
-export function Destination({ profile, typed: was, keep, zip, setZip }) {
-  const [address, set] = useState(was ?? profile?.address ?? "");
-  useEffect(() => {
-    keep(address);
-    const found = typedCode(address);
-    if (setZip && found && found !== zip) setZip(found);
-    // Only a new address changes the code; a code typed by hand stays.
-  }, [address]);
-  // "33701-1234" and "33701" are one place. The server has the last word (samePlace).
-  const said = postal(typedCode(address)),
-    typed = postal(zip),
-    clash =
-      setZip &&
-      said &&
-      typed.length >= Math.min(said.length, 5) &&
-      !said.startsWith(typed) &&
-      !typed.startsWith(said);
-  return (
-    <>
-      {!!profile?.addresses?.length && (
-        <label>
-          Saved addresses
-          <select
-            defaultValue=""
-            onChange={(e) =>
-              set(
-                e.target.value === ""
-                  ? profile.address
-                  : profile.addresses[Number(e.target.value)].address,
-              )
-            }
-          >
-            <option value="">Main address</option>
-            {profile.addresses.map((v, i) => (
-              <option key={i} value={i}>
-                {v.label}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      <label>
-        Delivery address
-        <input
-          required
-          name="address"
-          autoComplete="street-address"
-          value={address}
-          onChange={(e) => set(e.target.value)}
-        />
-      </label>
-      {setZip && (
-        <label>
-          Postal code
-          <input
-            required
-            maxLength={12}
-            autoComplete="postal-code"
-            value={zip || ""}
-            onChange={(e) => setZip(e.target.value)}
-          />
-        </label>
-      )}
-      {clash && <p role="alert">{twoCodes(said, zip)}</p>}
     </>
   );
 }
