@@ -49,6 +49,7 @@ python3 operations-test.py
 python3 items-test.py
 python3 life-test.py
 python3 files-test.py
+python3 home-test.py
 python3 delivery-test.py
 python3 money-test.py
 python3 desk-test.py

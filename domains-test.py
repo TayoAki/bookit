@@ -249,6 +249,11 @@ def local_part():
     check("its front page is the store, without a frame", r.ok and "<iframe" not in r.text and "X-Frame-Options" not in r.headers
           and f'<link rel="canonical" href="https://{rent}/"' in r.text, (r.status_code, r.headers, r.text[:400]))
     check("on Relay's address the shared page names the new one", f'<link rel="canonical" href="https://{rent}/"' in guest.get(url + "/store?shop=" + prefix).text)
+    r = at("/store/manifest")
+    kept = r.json() if r.ok else {}
+    check("a phone keeps it on its home screen as this address", kept.get("start_url") == kept.get("id") == kept.get("scope") == "/" and '<link rel="manifest" href="/store/manifest"' in at("/").text
+          and all(v["src"].startswith("/store/icon?size=") and at(v["src"]).headers["Content-Type"] == "image/png" for v in kept["icons"]), (r.status_code, r.text[:500]))
+    check("whatever other store the address names", at("/store/manifest?shop=somebody-else").json() == kept)
     r = at("/policies")
     check("the policies page leads back to it", r.ok and re.search(r'<a href="/">', r.text), r.text[:300])
     for p in ("/console", "/console?x=1", "/recover", "/business", "/connections", "/quickbooks", "/quickbooks/return?code=x&state=y", "/emails", "/contract", "/recovery", "//evil.example/x"):
@@ -348,6 +353,7 @@ def local_part():
     # ------------------------------------------------------------------ Plans, and a store that is closed
     sql(f"update spaces set plan='Starter',state='active' where id='{space}'")
     r = at("/")
+    check("a phone finds nothing more on it", at("/store/manifest").status_code == at("/store/icon?size=180").status_code == 404)
     check("on Starter visitors go to Relay's address", r.status_code == 307 and r.headers["Location"] == f"{url}/?store={prefix}", (r.status_code, r.headers.get("Location")))
     v = card()
     check("the card says so", v["state"] == "paused" and "while you are on Starter" in v["line"] and not v.get("records"), v)
@@ -368,7 +374,7 @@ def local_part():
     code, v = press("add", domain=rent)
     check("added again with the records in place it is on at once", code == 200 and v["state"] == "on", v)
     run("unpublish")
-    check("a store that is offline is offline there too", at("/").status_code == 404 and at("/policies").status_code == 404)
+    check("a store that is offline is offline there too", {at(p).status_code for p in ("/", "/policies", "/store/manifest", "/store/icon?size=180")} == {404})
     check("and the card does not say otherwise", card()["line"] == f"https://{rent} works. Visitors see your store there once you publish it in Business.", card())
     told = mails(email, "Your store is at " + rent)
     sql(f"update store_domains set state='cert' where space='{space}'")

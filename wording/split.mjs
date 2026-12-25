@@ -11,7 +11,7 @@ const parts = {
     app/balance/page.jsx app/cart.js app/here.js app/layout.jsx app/lib.js app/limit.js app/look.js
     app/phone.js app/policies/Choice.jsx app/policies/page.jsx app/pricing.js
     app/questions.js app/quotes.js app/store/lookup.js app/store/not-found.jsx
-    app/store/page.jsx app/tab.js app/track.js app/unsubscribe/page.jsx app/useDistance.js
+    app/store/icon/route.js app/store/manifest/route.js app/store/page.jsx app/tab.js app/track.js app/unsubscribe/page.jsx app/useDistance.js
     app/useWords.js app/words.js`,
   staff: `
     app/Between.jsx app/Pick.jsx app/ask.js app/staff.js app/draft.js app/find.js app/same.js
@@ -31,7 +31,7 @@ const parts = {
     app/recovery/route.js app/stops.js app/team/route.js app/visit/route.js
     app/visitors/route.js server/backup.mjs server/build-postal.mjs server/checks.mjs server/commercial.mjs
     server/connections.mjs server/db.mjs server/domains.mjs server/hooks.mjs server/host.mjs
-    server/import.mjs server/intuit.mjs server/lists.mjs server/media.mjs server/migrate-secrets.mjs
+    server/icon.mjs server/import.mjs server/intuit.mjs server/lists.mjs server/media.mjs server/migrate-secrets.mjs
     server/object.mjs server/places.mjs server/quickbooks-page.mjs server/quickbooks.mjs
     server/recovery.mjs server/secrets.mjs server/sending.mjs server/shelf.mjs server/standing.mjs server/stats.mjs
     server/text-account.mjs server/text-card.mjs server/umami.mjs`,

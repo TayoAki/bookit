@@ -1,13 +1,26 @@
 // The list of the store page (app/lib.js): which items stand under which heading and in what
 // order, how two spellings of one heading are kept as one, and what the settings keep of it.
+// And its looks (app/look.js): text that can be read on each theme, the letters that come with
+// Relay, and the name under the icon on a phone.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import fontkit from "@pdf-lib/fontkit";
 import {
   categoryFor,
   cleanSections,
   headingsOf,
+  readable,
   respelled,
   sectionsOf,
 } from "./app/lib.js";
+import {
+  fonts,
+  groundOf,
+  iconUrl,
+  manifestUrl,
+  shortName,
+  themes,
+} from "./app/look.js";
 let last = 0;
 const item = (name, category, more) => ({
     id: ++last,
@@ -157,4 +170,86 @@ assert.deepEqual(
 for (const nothing of [null, undefined, {}, [], "x", { order: "Tents" }])
   assert.deepEqual(cleanSections(nothing, all), { hide: false, order: [] });
 
-console.log("The store lists its items under the headings its owner chose");
+// ---- The colors of a theme, as style.css has them
+const css = readFileSync("app/style.css", "utf8"),
+  colors = (rule) =>
+    Object.fromEntries(
+      css
+        .match(
+          new RegExp(
+            "\\n" + rule.replace(/[.()]/g, "\\$&") + " \\{(.*?)\\n\\}",
+            "s",
+          ),
+        )[1]
+        .matchAll(/--([\w-]+): (#\w{3,6});/g)
+        .map(([, k, v]) => [k, v.length === 4 ? v.replace(/\w/g, "$&$&") : v]),
+    ),
+  light = (hex) =>
+    [1, 3, 5]
+      .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+      .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+      .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0),
+  contrast = (a, b) => {
+    const [low, high] = [light(a), light(b)].sort((x, y) => x - y);
+    return (high + 0.05) / (low + 0.05);
+  },
+  plain = colors("html"),
+  party = { ...plain, ...colors("html:has(.Party)") };
+for (const [name, c] of Object.entries({ plain, party }))
+  for (const ground of ["page", "card", "sunken"]) {
+    for (const text of ["ink", "muted", "good", "warn", "bad"])
+      assert.ok(contrast(c[text], c[ground]) >= 4.5, [name, text, ground]);
+    assert.ok(contrast(c.edge, c[ground]) >= 2.9, [name, "edge", ground]);
+  }
+assert.equal(groundOf("Party"), party.page);
+assert.equal(groundOf("Studio"), plain.card);
+assert.equal(groundOf(), plain.card);
+// The owner's own color, as buttons with white on them and as words on the page.
+for (const accent of ["#ffee00", "#ff66cc", "#5b2ad1", "#00ffcc", "#ffffff"])
+  for (const ground of [plain.page, party.page, "#ffffff"])
+    assert.ok(contrast(readable(accent), ground) >= 4.5, [accent, ground]);
+// Every theme and choice of letters but the first of each does something.
+for (const name of [...themes, ...fonts].filter(
+  (v) => v !== themes[0] && v !== fonts[0],
+))
+  assert.match(css, new RegExp("\\.tenant\\." + name + "\\b"));
+
+// ---- The letters of "Playful": what is no letter of theirs comes from the next font
+const files = ["titan-one", "titan-one-ext"].map((name) =>
+    readFileSync("public/" + name + ".woff2"),
+  ),
+  drawn = files.map((v) => fontkit.create(v)),
+  written =
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 &.,!?'’-–()/$€£" +
+    "ÄÖÜäöüß" +
+    "ÁÉÍÓÚÑÜáéíóúñü¡¿" +
+    "ĄĆĘŁŃÓŚŹŻąćęłńóśźż" +
+    "ÀÂÇÈÉÊËÎÏÔŒÙÛàâçèéêëîïôœùû";
+assert.deepEqual(
+  [...written].filter(
+    (c) => !drawn.some((f) => f.hasGlyphForCodePoint(c.codePointAt(0))),
+  ),
+  [],
+);
+assert.ok(files.every((v) => v.length < 40_000));
+assert.match(readFileSync("public/titan-one-license.txt", "utf8"), /SIL OPEN/);
+
+// ---- On a phone's home screen
+for (const [name, short] of [
+  ["Sunny Day Party Rentals", "Sunny Day"],
+  ["Balloons & Bounce Houses", "Balloons"],
+  ["Bounce & Co", "Bounce & Co"],
+  ["  Party   Place ", "Party Place"],
+  ["Hüpfburgenverleih Müller", "Hüpfburgenverleih"],
+  ["", ""],
+])
+  assert.equal(shortName(name), short);
+assert.equal(shortName(undefined), "");
+assert.equal(manifestUrl("a&b"), "/store/manifest?shop=a%26b");
+assert.equal(manifestUrl("a", true), "/store/manifest");
+assert.equal(iconUrl("a", false, 180), "/store/icon?shop=a&size=180");
+assert.equal(iconUrl("a", true, 192, "x"), "/store/icon?size=192&v=x");
+
+console.log(
+  "The store lists its items under the headings its owner chose, and can be read in every look",
+);

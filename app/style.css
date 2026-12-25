@@ -2112,7 +2112,7 @@ dialog article > .result {
   --head: "Titan One", "Titan One stand-in", system-ui, sans-serif;
 }
 /* Party: warm cream, violet ink, round corners. The colors are for the whole page, also for
-   what a browser shows around it.
+   what a browser shows around it, and are there before the store is (app/store/page.jsx).
    Text has at least 6.5 to 1 on each of these grounds, and an edge 3.2 to 1. */
 html:has(.Party) {
   --page: #fff6e9;
