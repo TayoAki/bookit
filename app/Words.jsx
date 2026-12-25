@@ -1,8 +1,10 @@
 // "Your words" in Settings: what a store calls its bookings, what it offers and the people
 // who book. The rules and the ready sets are in words.js.
 import { useRef, useState } from "react";
+import { Quote } from "lucide-react";
 import { kindsFor } from "./emails";
 import { date } from "./lib";
+import Part from "./Part.jsx";
 import { useNewer } from "./Unsaved";
 import {
   cleanWord,
@@ -101,8 +103,14 @@ export default function WordSettings({ d, send, busy }) {
   const save = () =>
     send({ op: "words", words: typed }, "Your words are saved", true);
   return (
-    <details data-free>
-      <summary>Your words</summary>
+    <Part
+      data-free
+      icon={Quote}
+      title="Your words"
+      now={["booking", "thing", "person"]
+        .map((k) => "“" + words(s)[k] + "”")
+        .join(", ")}
+    >
       <p>
         Say it your way in your store, your emails and here. Text you wrote
         yourself stays as it is, such as your headline, your contracts and
@@ -203,6 +211,6 @@ export default function WordSettings({ d, send, busy }) {
           Use the standard words
         </button>
       </div>
-    </details>
+    </Part>
   );
 }

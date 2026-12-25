@@ -303,7 +303,7 @@ On the page as it was before, all of these fail except the last. The page was lo
 
 ## The look of a store and a phone's home screen
 
-home-test.py, in verify.sh, passed 47 checks against the running app:
+home-test.py, in verify.sh, passed 53 checks against the running app:
 
 - The small line above the headline is kept in the draft and shown in the preview, and visitors read it once it is published. One of more than 40 characters is refused with a sentence, and a store may have none.
 - The theme "Party" and the letters "Playful" are kept in the draft, shown in the preview and seen by visitors once they are published. A name that is not on the list becomes the first one. Only a store that chose the letters names their file in its page. A store that never chose anything has neither theme, letters nor photo, and works.

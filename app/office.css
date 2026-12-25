@@ -412,6 +412,7 @@ aside nav button > i {
   /* The name of the button, for a screen reader. */
   .search span {
     position: absolute;
+    width: 1px;
     clip-path: inset(50%);
   }
   .search {
