@@ -18,7 +18,7 @@ import Coupon from "./Coupon";
 import DateBoxes from "./DateBoxes";
 import { endpoint } from "./here";
 import { CardHead, DateLine, MoneyRows, Pill } from "./parts";
-import { listAmount, whenOf } from "./sums";
+import { listAmount, unitSaid, whenOf } from "./sums";
 
 // When it is. A phone opens its calendar, and a computer has the fields here.
 function When({ d, app, cart, basket, askDates, storeNow, shut, fault }) {
@@ -68,7 +68,7 @@ function Line({ p, props }) {
         <b>{p.name}</b>
         <small>
           {qty}
-          {p.unit && " " + unitText(qty, p.unit)} ×{" "}
+          {p.unit && !unitSaid(p) && " " + unitText(qty, p.unit)} ×{" "}
           {listAmount(each, s.currency || "USD")}
           {/* What a day costs, where that is not what these dates do. */}
           {!p.plan && each !== p.rate && ` (${money(p.rate)}${period(p)})`}
