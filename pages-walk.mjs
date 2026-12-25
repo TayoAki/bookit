@@ -74,6 +74,8 @@ const load = async () => (await context.request.get(url + "/api")).json(),
         await page.screenshot({
           path: `${process.env.PAGES_SHOTS}/pages-${name}.png`,
         });
+      // One that stopped at the size of a phone does not take the next ones with it.
+      await page.setViewportSize({ width: 1360, height: 900 });
     }
   };
 
@@ -307,8 +309,12 @@ await step("refundFailed", async () => {
     narrow = [await wide()];
   await shot("overview");
   await row.click();
-  await note.scrollIntoViewIfNeeded();
+  await note.waitFor();
   const told = plain(await note.innerText()),
+    // Without scrolling, also on a phone.
+    seen = await note.evaluate(
+      (el) => el.getBoundingClientRect().bottom <= innerHeight,
+    ),
     money = async () => {
       const { undone, ...o } = await the(id);
       return JSON.stringify(o);
@@ -369,6 +375,7 @@ await step("refundFailed", async () => {
     listed,
     narrow,
     told,
+    seen,
     at,
     again,
     asks,

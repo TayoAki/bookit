@@ -164,7 +164,7 @@ v = see("refundFailed")
 day_ = f"{long_ago:%b %-d}" + ("" if long_ago.year == today.year else f", {long_ago.year}")
 failed_row = f"Refund of $50 to Ann failed on {day_} · order #{orders['failed']}"
 check("a refund that failed stands on top of Needs attention, with whose money it is, how much and since when", v.get("listed") == [failed_row, [failed_row]] and max(v["narrow"]) <= 0, why("refundFailed"))
-check("its order says by the payments what happened and what to do, and a press leads to where it goes back to the card", all(t in v.get("told", "") for t in (
+check("its order says on top what happened and what to do, and a press leads to where it goes back to the card", v.get("seen") and all(t in v.get("told", "") for t in (
     "Ann still waits for $50.", f"The refund of $50 to the card failed on {short_day(long_ago)}.", "Refund it to the card again.", "record that with “Refund”")) and v["at"] == ["Stripe payments", True] and v["again"] == "50.00", why("refundFailed"))
 check("given back in cash, the form starts with that amount and takes no more", v.get("asks") == ["A refund to the card failed, and Ann still waits for $50.", "50.00", 0] and v["most"] is True, why("refundFailed"))
 check("what is left of it is on Overview and on the order", v.get("part") == [f"$30 left to give back to Ann, a refund failed on {day_} · order #{orders['failed']}"] and "Ann still waits for $30." in v["since"] and "$20 of it went back since." in v["since"], why("refundFailed"))

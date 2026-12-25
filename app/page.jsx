@@ -4678,6 +4678,17 @@ export default function App({ shop: own }) {
             ))}
           </div>
         )}
+        <Unmoved
+          {...{ money, may, busy }}
+          o={x}
+          person={who(x)}
+          again={owner && atStripe("Refund it again")}
+          send={(b) =>
+            send(b, "Nothing is left to give back", true).then(
+              (v) => v && edit(v.orders.find((o) => o.id === x.id)),
+            )
+          }
+        />
         {codeAgain && ["Draft", "Requested", "Reserved"].includes(x.status) && (
           <div className="payNote warnNote screenOnly">
             <span>{codeAgain}</span>
@@ -4761,17 +4772,6 @@ export default function App({ shop: own }) {
           <p className="screenOnly">{placeNote(x)}</p>
         )}
         <OrderCrews {...{ d, busy, send }} id={x.id} />
-        <Unmoved
-          {...{ money, may, busy }}
-          o={x}
-          person={who(x)}
-          again={owner && atStripe("Refund it again")}
-          send={(b) =>
-            send(b, "Nothing is left to give back", true).then(
-              (v) => v && edit(v.orders.find((o) => o.id === x.id)),
-            )
-          }
-        />
         {price(
           x,
           x.status === "Canceled" ? (

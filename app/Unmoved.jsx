@@ -1,6 +1,6 @@
-// What an order says above its price when Stripe did not move money as the store asked: a
-// customer who still waits for a refund, or a deposit that is still on hold, and what to do next
-// (refunds.js). `again` is the owner's button to where money goes back to a card.
+// What an order says on top when Stripe did not move money as the store asked: a customer who
+// still waits for a refund, or a deposit that is still on hold, and what to do next (refunds.js).
+// `again` is the owner's button to where money goes back to a card.
 import { fullDay, HOLD_DAYS } from "./lib";
 import { failedRefunds, stuckHold } from "./refunds";
 import { useWords } from "./useWords";
