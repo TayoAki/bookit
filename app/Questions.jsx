@@ -2,7 +2,7 @@
 // staff fill in, and the answers wherever an order is shown. The rules are in questions.js.
 import { useEffect, useRef, useState } from "react";
 import * as I from "lucide-react";
-import { AnswerPhotos, Pictures } from "./Photos.jsx";
+import { Pictures } from "./Photos.jsx";
 import {
   answerLines,
   answersOf,
@@ -336,21 +336,12 @@ export const more = (charge, q, products, money) => {
 };
 // One question to answer. Nothing is chosen beforehand, whatever it costs: the customer
 // chooses each charge.
-function Field({ q, value, set, required, staff, store, money, products }) {
-  const ask = q.ask + (required || staff ? "" : " (optional)");
-  if (q.kind === "Photo")
-    return (
-      <AnswerPhotos
-        {...{ store, required, value }}
-        label={q.ask}
-        change={set}
-        max={3}
-      />
-    );
+// A question on an order that staff make or change. A customer has them as Details.jsx draws.
+function Field({ q, value, set, money, products }) {
   if (["Yes or no", "Choose one"].includes(q.kind))
     return (
       <fieldset className="answer">
-        <legend>{ask}</legend>
+        <legend>{q.ask}</legend>
         {(q.kind === "Choose one"
           ? q.options
           : [
@@ -364,7 +355,6 @@ function Field({ q, value, set, required, staff, store, money, products }) {
               <input
                 type="radio"
                 name={"question-" + q.id}
-                required={required}
                 checked={value === id}
                 onChange={() => set(id)}
               />
@@ -375,7 +365,7 @@ function Field({ q, value, set, required, staff, store, money, products }) {
             </label>
           );
         })}
-        {!required && !!value && (
+        {!!value && (
           <button type="button" className="link" onClick={() => set("")}>
             Clear answer
           </button>
@@ -384,9 +374,8 @@ function Field({ q, value, set, required, staff, store, money, products }) {
     );
   return (
     <label>
-      {ask}
+      {q.ask}
       <input
-        required={required}
         {...(q.kind === "Number"
           ? {
               inputMode: "numeric",
@@ -407,19 +396,6 @@ function Field({ q, value, set, required, staff, store, money, products }) {
 // Whether an answer to it can change the price.
 export const costs = (q) =>
   !!q.charge?.amount || q.options.some((c) => c.charge?.amount);
-// The questions of a store's checkout. `value` is {question id: value}. `onChange(q, value)`
-// is also called for a photo that arrives after the cart was closed.
-export const AnswerFields = ({ list, value, onChange, ...rest }) =>
-  list.map((q) => (
-    <Field
-      key={q.id}
-      {...{ q, ...rest }}
-      required={q.required}
-      value={value?.[q.id]}
-      set={(v) => onChange(q, v)}
-    />
-  ));
-
 // What staff typed on an order, x.given = {question id: {value, amount?}}, as rows to send.
 // Whatever they left alone is not in it and stays as it is.
 export const givenRows = (x) =>
@@ -519,7 +495,6 @@ export function StaffAnswers({ s, x, saved, patch, money, products }) {
         return (
           <div key={q.id}>
             <Field
-              staff
               {...{ q, money, products }}
               value={
                 given && !given.old

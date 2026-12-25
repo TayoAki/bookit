@@ -23,7 +23,7 @@ export const usePhone = () =>
   );
 
 // Changes the page and lets the new screen come in: `way` is "fade", "in" from the right, or
-// "down" for a dialog that goes. Not after the phone's own swipe back, which has moved the
+// "down" for a dialog that goes, and "" at once. Not after the phone's own swipe back, which has moved the
 // screen already, nor for somebody who wants less motion, nor in an older browser.
 export function glide(way, fn, after) {
   const change = () => {
@@ -32,6 +32,7 @@ export function glide(way, fn, after) {
     },
     root = document.documentElement;
   if (
+    !way ||
     !document.startViewTransition ||
     calm() ||
     window.event?.type === "popstate"
@@ -119,14 +120,20 @@ export function useScreens(on, ready, slug) {
       save = () => {
         leave();
         try {
-          sessionStorage.setItem(kept(slug), JSON.stringify(places.current));
+          sessionStorage.setItem(
+            kept(slug),
+            JSON.stringify({ at: places.current, steps: steps.current }),
+          );
         } catch {
           // Switched off in this browser. The screens then start at their top.
         }
       };
     try {
-      if (come !== "navigate")
-        places.current = JSON.parse(sessionStorage.getItem(kept(slug))) || {};
+      if (come !== "navigate") {
+        const was = JSON.parse(sessionStorage.getItem(kept(slug))) || {};
+        places.current = was.at || {};
+        steps.current = was.steps || 0;
+      }
     } catch {}
     scrollTo({
       top: places.current[keyOf(now.current)] || 0,

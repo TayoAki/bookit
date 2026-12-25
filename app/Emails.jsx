@@ -239,6 +239,7 @@ export function OrderMessages({ order }) {
     ).length;
   return (
     <Fold
+      icon="Mail"
       title="Emails and texts"
       count={list.length}
       alert={lost > 0 && lost + " did not arrive"}

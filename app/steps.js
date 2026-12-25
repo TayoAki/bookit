@@ -41,6 +41,8 @@ export const stepIn = (search) => {
   const view = new URLSearchParams(search).get("view");
   return Object.keys(VIEWS).find((step) => VIEWS[step] === view) || "";
 };
+// The name a step has in the address.
+export const viewOf = (step) => VIEWS[step] || "home";
 // Without a step it is the address of the store. What else it says stays: which store this is.
 export function stepUrl(href, step) {
   const url = new URL(href);

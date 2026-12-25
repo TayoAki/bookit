@@ -35,6 +35,16 @@ export const changed = [
     why: "Somebody may only remember to mark it once the order is over.",
   },
   {
+    was: "The customer can pay from it any time until the booking is paid.",
+    now: "The customer can pay from it any time until the booking is paid. You can also copy the link and send it yourself.",
+    why: "The order asks this in a dialog now, which says all of it in one paragraph.",
+  },
+  {
+    was: "Card holds last about […] days and this rental ends […], so a hold placed now may lapse before the return.",
+    now: "The customer gets an email with a card page for […]. It is held on their card, and no money moves. Card holds last about […] days and this rental ends […], so a hold placed now may lapse before the return.",
+    why: "The same: one paragraph in a dialog.",
+  },
+  {
     was: "Return outstanding equipment first.",
     now: "[…]: this order needs […], and you have […] here. Still out: […]. Count that back in first.",
     why: "Says which item, how many and which order has them.",

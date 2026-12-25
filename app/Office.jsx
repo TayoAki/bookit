@@ -5,18 +5,17 @@ import * as I from "lucide-react";
 import { shortages } from "./ops";
 import { OrderFiles } from "./Photos.jsx";
 import { active, asksTimes, date } from "./lib";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { byPlace, townIn } from "./areas";
 import Modal from "./Modal";
 import { typedOrder } from "./same";
-import { requests, todo } from "./waits";
 import { workday } from "./cart";
 import Standing from "./Standing";
-import { fmt } from "./written";
-import { Empty, Logo, PageHead, Pill } from "./parts";
+import { Empty, Logo, PageHead } from "./parts";
 import Sum from "./Sum";
 import {
   AddCharge,
+  CancelOrder,
   ChangeReturn,
   LowerPrice,
   ClashList,
@@ -34,11 +33,16 @@ import Connections from "./Connections";
 import CountBack from "./Returns";
 import Visitors from "./Visitors";
 import Table from "./Table";
-import OrdersPage, { exportOrders } from "./Orders";
-import Order, { CancelOrder, Packing } from "./Order";
+import OrdersPage, { exportOrders, whole } from "./Orders";
+import Order from "./Order";
+import { OrderHistory, Packing } from "./OrderPapers";
 import OrderForm from "./OrderForm";
-import Overview, { Stats } from "./Overview";
-import SearchAll, { Requests } from "./Search";
+import Overview from "./Overview";
+import Stats from "./Stats";
+import Search, { askFind } from "./Search";
+import Live from "./Live";
+import { attention } from "./attention";
+import { rightsOf } from "./states";
 import { SchedulePage } from "./Schedule";
 import Dispatch from "./Dispatch";
 import Inventory from "./Inventory";
@@ -89,8 +93,6 @@ export default function Office(props) {
     tell,
     q,
     search,
-    filter,
-    choose,
     inventory,
     inv,
     notice,
@@ -101,21 +103,28 @@ export default function Office(props) {
     hidden,
     trouble,
     go,
+    at,
     typedIn,
+    orderForm,
   } = props;
+  // The page of an order belongs to the orders, wherever it was opened.
+  const on = at ? "Orders" : tab;
   const { products, orders, people } = d;
+  // How the list of orders is narrowed down (Orders.jsx).
+  const [list, narrow] = useState(whole);
   // What orders need and the store will not have.
   const short = useMemo(() => shortages(d), [d]);
   const today = date(),
     who = (o) => people.find((p) => p.id === o.c),
     prod = (id) => products.find((p) => p.id === id),
     activeOrders = orders.filter(active),
-    // What waits for the store, here and in "Needs attention". Neither a visitor nor a crew
-    // sees any of it.
-    waits = requests(d),
-    pending = waits.store.length + waits.quotes.length,
-    // The rows of "Needs attention". Their number stands at Overview in the menu.
-    attention = useMemo(() => todo(d, { short, trouble }), [d]);
+    // What this person may see and do. The rows of "Needs attention" are the number at Overview
+    // and what the chip above the orders lists too.
+    rights = rightsOf(d),
+    rows = useMemo(
+      () => attention(d, Date.now(), rights, { short, trouble }),
+      [d, short],
+    );
   // A new order, set up the way this store works.
   // `p` is the item it starts with, which may be one that is only delivered.
   const blank = (start, c = "", p) => ({
@@ -136,13 +145,41 @@ export default function Office(props) {
     person = (p) => show("Customer", p),
     item = (p) =>
       show(p ? "Edit item" : "New item", p || { stock: 1, visible: true });
-  const clear =
-      q || filter !== "All"
-        ? () => {
-            search("");
-            choose("All");
-          }
-        : undefined,
+  // Where a row, a figure or something that was found leads: {tab}, with what the list of orders
+  // shows then, {person}, {item} or an order as states.js says it.
+  function visit(open) {
+    if (open.person) return person(people.find((p) => p.id === open.person));
+    if (open.item) return item(prod(open.item));
+    if (open.tab) {
+      const { view = whole.view, status = "" } = open;
+      go(open.tab);
+      narrow({ ...whole, view, status });
+      return;
+    }
+    const o = orders.find((o) => o.id === open.order);
+    // The page of the order goes to the place of it that this is about.
+    if (o)
+      show(
+        open.title,
+        open.at === "edit" ? orderForm(o) : { ...o, at: open.at },
+      );
+  }
+  // The menu opens a page from its beginning.
+  const enter = (n, q) => {
+    narrow(whole);
+    go(n, q);
+  };
+  // ⌘K and Ctrl K, from anywhere but a dialog that keeps what is typed in it (show).
+  useEffect(() => {
+    const key = (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "k") return;
+      e.preventDefault();
+      askFind(() => show("Search"));
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
+  const clear = q ? () => search("") : undefined,
     table = (head, rows, none, kind) => (
       <Table {...{ head, rows, none, kind, clear }} />
     ),
@@ -173,9 +210,12 @@ export default function Office(props) {
     prod,
     short,
     activeOrders,
-    waits,
-    pending,
-    attention,
+    rights,
+    rows,
+    visit,
+    list,
+    narrow,
+    go: enter,
     order,
     detail,
     person,
@@ -260,8 +300,7 @@ export default function Office(props) {
           {...{ x, d, patch, form, send, submit, money, warning, price }}
         />
       );
-    if (m === "Search") return <SearchAll {...all} />;
-    if (m === "Booking requests") return <Requests {...all} />;
+    if (m === "Search") return <Search {...all} page />;
     if (m.startsWith("Photos #"))
       return (
         <OrderFiles
@@ -297,21 +336,13 @@ export default function Office(props) {
           person={who(x)}
         />
       );
-    if (m.startsWith("Cancel order")) return <CancelOrder {...all} />;
-    return <Order {...all} />;
+    if (m.startsWith("History of #")) return <OrderHistory d={d} x={x} />;
+    return <CancelOrder {...all} />;
   }
   const { workspace } = d,
     // The head of a page that says in a sentence what it is for.
     [eyebrow, about] = intro(our)[tab] || [],
     initials = workspace.email.slice(0, 2).toUpperCase(),
-    // What a visitor of the store meets now.
-    [state, how] = workspace.privateStore
-      ? ["Store private", "quiet"]
-      : standing?.over
-        ? ["Store closed", "bad"]
-        : s.open
-          ? ["Store live", "good"]
-          : ["Bookings paused", "warn"],
     // What the button at the top makes: on two pages something else than an order.
     make = {
       Inventory: ["product", "New item", () => item()],
@@ -329,15 +360,15 @@ export default function Office(props) {
         !hidden(n) && (
           <button
             key={n}
-            className={tab === n ? "selected" : ""}
-            aria-current={tab === n ? "page" : undefined}
-            onClick={() => go(n)}
+            className={on === n ? "selected" : ""}
+            aria-current={on === n ? "page" : undefined}
+            onClick={() => enter(n)}
           >
             <Icon />
             <span>{titled(n)}</span>
-            {n === "Overview" && attention.length > 0 && (
+            {n === "Overview" && rows.length > 0 && (
               <b>
-                {attention.length}
+                {rows.length}
                 <span className="offscreen"> need attention</span>
               </b>
             )}
@@ -418,21 +449,15 @@ export default function Office(props) {
           <button className="identity" onClick={() => show("Workspace")}>
             <span>{s.name}</span>
           </button>
-          <button className="search" onClick={() => show("Search", { q: "" })}>
-            <I.Search />{" "}
-            <span>
-              Search orders, {our.people}, {our.things}…
-            </span>
-            <kbd aria-hidden="true">⌘ K</kbd>
-          </button>
+          <Search {...all} />
+          <div className="grow" />
+          <Live d={d} />
           <button
-            className="storeState"
-            title="Open the store in a new tab"
-            onClick={() => go("Storefront")}
+            className="search"
+            aria-label="Search"
+            onClick={() => show("Search")}
           >
-            <Pill kind={how} dot>
-              {state}
-            </Pill>
+            <I.Search />
           </button>
           {newOrder}
           <button
@@ -443,8 +468,19 @@ export default function Office(props) {
             <span className="avatar">{initials}</span>
           </button>
         </header>
-        <div className="body">
-          {(halted || standing?.over || tab === "Overview") && (
+        {/* The page below stays as it is, for whoever goes back to it. */}
+        {at && (
+          <div className="body orderPage">
+            {(halted || standing?.over) && (
+              <Standing d={halted ? { workspace: halted } : d} />
+            )}
+            <Order {...all} />
+          </div>
+        )}
+        <div className="body" hidden={!!at}>
+          {(halted ||
+            standing?.over ||
+            (tab === "Overview" && standing?.soon)) && (
             <Standing d={halted ? { workspace: halted } : d} />
           )}
           {about && (
@@ -452,50 +488,29 @@ export default function Office(props) {
               {about}
             </PageHead>
           )}
-          {/* The board and the coupons have a head of their own, with their buttons. */}
-          {!about && !["Coupons", "Delivery run"].includes(tab) && (
-            <div className="row title between">
-              <div>
-                <h1>{titled(tab)}</h1>
-                {tab === "Overview" && (
-                  <p>
-                    {fmt(today, {
-                      weekday: "long",
-                      month: "long",
-                      day: "numeric",
-                      year: "numeric",
-                    })}
-                  </p>
-                )}
+          {/* These write their own head, with their buttons. */}
+          {!about &&
+            !["Overview", "Orders", "Coupons", "Delivery run"].includes(
+              tab,
+            ) && (
+              <div className="row title between">
+                <div>
+                  <h1>{titled(tab)}</h1>
+                </div>
+                {/* On a computer the button for an order stands in the head of every page. */}
+                {make
+                  ? may(make[0]) &&
+                    (tab !== "Inventory" || inventory === "Products") && (
+                      <button className="primary" onClick={make[2]}>
+                        <I.Plus />
+                        {make[1]}
+                      </button>
+                    )
+                  : daily.includes(tab) &&
+                    !["Documents", "Automations"].includes(tab) &&
+                    newOrder}
               </div>
-              {tab === "Orders" && (
-                <button
-                  className="requests"
-                  aria-label={
-                    "Booking requests" +
-                    (pending ? ", " + pending + " waiting" : "")
-                  }
-                  onClick={() => show("Booking requests")}
-                >
-                  <I.Inbox />
-                  Booking requests
-                  {pending > 0 && <em>{pending}</em>}
-                </button>
-              )}
-              {/* On a computer the button for an order stands in the head of every page. */}
-              {make
-                ? may(make[0]) &&
-                  (tab !== "Inventory" || inventory === "Products") && (
-                    <button className="primary" onClick={make[2]}>
-                      <I.Plus />
-                      {make[1]}
-                    </button>
-                  )
-                : daily.includes(tab) &&
-                  !["Documents", "Automations"].includes(tab) &&
-                  newOrder}
-            </div>
-          )}
+            )}
           {!m && !["Settings", "Delivery run"].includes(tab) && warning}
           {tab === "Inventory" && (
             <div className="segments invTabs">
@@ -519,13 +534,16 @@ export default function Office(props) {
           return (
             <button
               key={n}
-              aria-current={tab === n ? "page" : undefined}
-              onClick={() => go(n)}
+              aria-current={on === n ? "page" : undefined}
+              onClick={() => enter(n)}
             >
               <Icon />
               <span>{titled(n)}</span>
-              {n === "Overview" && attention.length > 0 && (
-                <em>{attention.length}</em>
+              {n === "Overview" && rows.length > 0 && (
+                <em>
+                  {rows.length}
+                  <span className="offscreen"> need attention</span>
+                </em>
               )}
             </button>
           );
@@ -539,6 +557,8 @@ export default function Office(props) {
         <Modal
           key={m + "-" + x.id}
           title={titled(m)}
+          // What is asked about an order has its fields in boxes, like the checkout.
+          className={/ order$|^(Payment|Refund)$| #\d+$/.test(m) ? "boxes" : ""}
           close={close}
           typed={
             m.endsWith(" order")

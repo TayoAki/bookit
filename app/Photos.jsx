@@ -1069,6 +1069,7 @@ export function PhotosAndFiles({ order, d, reload }) {
     early = list && runsOut(list, end);
   return (
     <Fold
+      icon="Image"
       title="Photos and files"
       count={list ? list.length : known(order, d.files?.[order])}
       alert={
