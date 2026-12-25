@@ -129,7 +129,9 @@ function faults() {
     if (!moves(e) && (size(e).left < -1 || size(e).right > wide + 1))
       found.push(name(e) + " is outside of the page");
   for (const e of fields) {
-    if (size(e).height < 43.5) found.push(name(e) + " is too low for a finger");
+    // With its label inside the box, all of the box leads into the field.
+    if (size(e.closest("label.box") || e).height < 43.5)
+      found.push(name(e) + " is too low for a finger");
     if (
       style(e).position !== "absolute" &&
       size(e).right > size(e.parentElement).right + 1.5
