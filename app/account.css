@@ -255,18 +255,20 @@
    the keyboard or a dialog takes the screen. */
 .shop > .signupBar {
   position: fixed;
-  inset: auto 10px calc(var(--bar) + 8px + env(safe-area-inset-bottom));
+  inset: auto 10px calc(var(--bar) + 8px + var(--foot));
   z-index: 6;
   display: flex;
   align-items: center;
   gap: 4px;
-  margin: 0;
   padding: 6px 4px 6px 16px;
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: var(--card-r);
   box-shadow: var(--above);
   animation: signupIn 0.25s ease-out;
+}
+.shop > .signupBar {
+  margin: 0;
 }
 .signupBar > b,
 .signupBar > .primary {
@@ -297,9 +299,9 @@
   border-color: transparent;
 }
 .app.app:has(.signupBar) {
-  padding-bottom: calc(var(--bar) + 84px + env(safe-area-inset-bottom));
+  padding-bottom: calc(var(--bar) + 84px + var(--foot));
 }
-.shop:has(.cartBar, .cartTab, :is(input, select, textarea):focus) .signupBar,
+.shop:has(.cartBar, .tabIcon em, :is(input, select, textarea):focus) .signupBar,
 body:has(dialog[open]) .signupBar {
   display: none;
 }

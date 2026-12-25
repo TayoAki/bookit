@@ -378,11 +378,19 @@ export default function Orders(props) {
       ];
     return by ? rows.sort(by) : rows;
   }, [d, waits, list, q]);
+  // What the orders below the filters come to, once and not on every page of them.
+  const sums = useMemo(() => {
+    const owed = found.filter((o) => openBalance(o) != null);
+    return {
+      things: owed.flatMap((o) => o.lines).reduce((n, l) => n + l.qty, 0),
+      paid: found.reduce((n, o) => n + o.paid, 0),
+      due: owed.reduce((n, o) => n + openBalance(o), 0),
+    };
+  }, [found]);
   const pages = Math.max(1, Math.ceil(found.length / size)),
     // The list can get shorter while somebody looks at its end.
     page = Math.min(list.page, pages),
     first = (page - 1) * size,
-    owed = found.filter((o) => openBalance(o) != null),
     narrowed =
       q ||
       Object.keys(whole).some(
@@ -547,15 +555,9 @@ export default function Orders(props) {
               {rights.money && (
                 <small>
                   {[
-                    our.count(
-                      owed
-                        .flatMap((o) => o.lines)
-                        .reduce((n, l) => n + l.qty, 0),
-                      "thing",
-                    ),
-                    money(found.reduce((n, o) => n + o.paid, 0)) + " paid",
-                    money(owed.reduce((n, o) => n + openBalance(o), 0)) +
-                      " due",
+                    our.count(sums.things, "thing"),
+                    money(sums.paid) + " paid",
+                    money(sums.due) + " due",
                   ].join(" · ")}
                 </small>
               )}

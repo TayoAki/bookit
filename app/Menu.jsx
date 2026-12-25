@@ -21,7 +21,11 @@ function Item({ icon: Icon, text, note, go, ...rest }) {
       {...(Tag === "button" && { type: "button" })}
       {...rest}
     >
-      {Icon && <Icon aria-hidden="true" />}
+      {Icon && (
+        <i className="iconBox">
+          <Icon aria-hidden="true" />
+        </i>
+      )}
       <span>
         {text}
         {note && <small>{note}</small>}
