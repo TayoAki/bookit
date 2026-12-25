@@ -29,6 +29,10 @@
   gap: 10px 24px;
   padding: 16px;
 }
+/* With larger letters "Today" goes below the day, not over its arrow. */
+.dayStep {
+  flex-wrap: wrap;
+}
 /* The arrows are 20 pixels in the picture and wider for a finger, without moving the date. */
 .dayStep > button:not(.dayNow) {
   width: 40px;
@@ -540,7 +544,7 @@
   .board > .pageHead,
   .dayBar,
   .boardNotes,
-  .routeMap,
+  .board .routeMap,
   .board .stopIcon,
   .board .stopCrew,
   .board .actions,

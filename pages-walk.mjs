@@ -110,9 +110,14 @@ await step("printed", async () => {
   await phone.waitFor({ state: "attached" });
   const screen = await phone.isVisible();
   await page.emulateMedia({ media: "print" });
-  const paper = await phone.isVisible();
+  const paper = await phone.isVisible(),
+    // Neither a button nor the drawing takes room on the paper.
+    rest = await page
+      .locator("main")
+      .locator("button:visible:not(.link), .routeMap:visible, header:visible")
+      .count();
   await page.emulateMedia({ media: null });
-  return { screen, paper };
+  return { screen, paper, rest };
 });
 await step("cancel", async () => {
   await order(orders.open);
