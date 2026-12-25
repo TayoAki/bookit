@@ -170,6 +170,7 @@ export function AddCharge({ d, o, person, form, submit, money, send }) {
         Amount ({sign})
         <input
           type="number"
+          inputMode="decimal"
           required
           min=".01"
           step=".01"
@@ -217,6 +218,7 @@ export function LowerPrice({ d, o, person, form, submit, money, send }) {
         Take off the price ({sign})
         <input
           type="number"
+          inputMode="decimal"
           data-focus
           required
           min=".01"
@@ -387,6 +389,7 @@ export function RecordDeposit({ d, o, form, submit, money, send }) {
         Amount ({sign})
         <input
           type="number"
+          inputMode="decimal"
           name="amount"
           data-focus
           required
@@ -482,6 +485,7 @@ export function Money({ d, o, refund, person, form, submit, money, send }) {
         <input
           data-focus
           type="number"
+          inputMode="decimal"
           required
           min=".01"
           max={refund ? most / 100 : undefined}

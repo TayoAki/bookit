@@ -63,6 +63,7 @@ const business = (
       Store address
       <input
         name="slug"
+        autoCapitalize="none"
         required
         pattern="[a-z0-9][a-z0-9\-]{2,39}"
         placeholder="northlight-rentals"
@@ -343,6 +344,7 @@ export function Workspace({ d, go }) {
                   Unpaid request hold (hours)
                   <input
                     type="number"
+                    inputMode="numeric"
                     name="hours"
                     defaultValue={w.prefs.hours || 24}
                     min="1"
@@ -722,6 +724,7 @@ function MoveMoney({ d, o, v, busy, ask, close }) {
         Amount in {d.settings.currency || "USD"}
         <input
           type="number"
+          inputMode="decimal"
           autoFocus
           required
           min=".01"

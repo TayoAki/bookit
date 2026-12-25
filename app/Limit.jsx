@@ -54,6 +54,7 @@ export function LimitSettings({ s, asks }) {
           Most jobs a day
           <input
             type="number"
+            inputMode="numeric"
             min="1"
             max="999"
             placeholder="No limit"
@@ -92,6 +93,7 @@ export function LimitSettings({ s, asks }) {
             Most jobs close together
             <input
               type="number"
+              inputMode="numeric"
               min="1"
               max="99"
               placeholder="No limit"
@@ -159,6 +161,7 @@ export function LimitSettings({ s, asks }) {
               Most jobs
               <input
                 type="number"
+                inputMode="numeric"
                 required
                 min="0"
                 max="999"

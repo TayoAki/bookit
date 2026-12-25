@@ -968,6 +968,7 @@ function Group({ d, who, group }) {
               Months without a booking
               <input
                 type="number"
+                inputMode="numeric"
                 min="1"
                 max="60"
                 value={who.months}

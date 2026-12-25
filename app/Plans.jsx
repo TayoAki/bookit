@@ -40,6 +40,7 @@ function Tier({ v, set, extra, relative, base, money }) {
           <input
             required
             type="number"
+            inputMode="numeric"
             min="1"
             value={v.count || ""}
             onChange={(e) => set({ count: +e.target.value })}
@@ -67,6 +68,7 @@ function Tier({ v, set, extra, relative, base, money }) {
             : `Tier price (${sign})`}
         <input
           type="number"
+          inputMode="decimal"
           min=".01"
           step=".01"
           required
@@ -309,6 +311,7 @@ export function Plans({ x, patch, products, money, relative = false }) {
                   Longer than (hours)
                   <input
                     type="number"
+                    inputMode="numeric"
                     min="0"
                     value={v.lower || ""}
                     onChange={(e) => set({ lower: e.target.value })}
@@ -318,6 +321,7 @@ export function Plans({ x, patch, products, money, relative = false }) {
                   Shorter than (hours)
                   <input
                     type="number"
+                    inputMode="numeric"
                     min="0"
                     value={v.upper || ""}
                     onChange={(e) => set({ upper: e.target.value })}
@@ -589,6 +593,7 @@ export function Variants({ x, patch, products, open }) {
                 }
                 <input
                   type={j === 0 || j === 3 ? "number" : "text"}
+                  inputMode={["numeric", null, null, "decimal"][j]}
                   min={j === 0 ? 1 : 0}
                   step={j === 3 ? ".01" : "1"}
                   required={j === 0}
@@ -656,6 +661,7 @@ export function Templates({ d, money }) {
               Example base price ({sign})
               <input
                 type="number"
+                inputMode="decimal"
                 min=".01"
                 step=".01"
                 value={t.sample ?? 100}

@@ -3139,6 +3139,7 @@ export default function App({ shop: own }) {
         <input
           required
           type="number"
+          inputMode="decimal"
           name="tax"
           min="0"
           max="100"
@@ -3172,6 +3173,7 @@ export default function App({ shop: own }) {
           Minimum days
           <input
             type="number"
+            inputMode="numeric"
             min="1"
             max="365"
             name="minimum"
@@ -3182,6 +3184,7 @@ export default function App({ shop: own }) {
           Advance notice (days)
           <input
             type="number"
+            inputMode="numeric"
             min="0"
             max="365"
             name="lead"
@@ -3732,6 +3735,7 @@ export default function App({ shop: own }) {
             <input
               name="discount"
               type="number"
+              inputMode="decimal"
               min="0"
               max="100"
               step=".01"
@@ -3903,6 +3907,7 @@ export default function App({ shop: own }) {
               {`${x.template ? "Base" : x.basis || "Daily"} rate (${sign})`}
               <input
                 type="number"
+                inputMode="decimal"
                 min="0"
                 step=".01"
                 name="rate"
@@ -3952,6 +3957,7 @@ export default function App({ shop: own }) {
                   : "Stock"}
                 <input
                   type="number"
+                  inputMode="numeric"
                   min="0"
                   required
                   name="stock"
@@ -4025,6 +4031,7 @@ export default function App({ shop: own }) {
                 Weight (kg)
                 <input
                   type="number"
+                  inputMode="decimal"
                   name="weight"
                   min="0"
                   step=".001"
@@ -4095,6 +4102,7 @@ export default function App({ shop: own }) {
               Deposit per unit ({sign})
               <input
                 type="number"
+                inputMode="decimal"
                 name="deposit"
                 min="0"
                 step=".01"
@@ -4107,6 +4115,7 @@ export default function App({ shop: own }) {
               Charge if one is lost or broken ({sign})
               <input
                 type="number"
+                inputMode="decimal"
                 name="replace"
                 min="0"
                 step=".01"
@@ -4377,6 +4386,7 @@ export default function App({ shop: own }) {
             <div className="bundleRow" data-find>
               <input
                 type="number"
+                inputMode="numeric"
                 aria-label="How many bundles"
                 min="1"
                 max="999"
@@ -4464,6 +4474,7 @@ export default function App({ shop: own }) {
               <input
                 key={String(x.fixedMode)}
                 type="number"
+                inputMode="decimal"
                 min="0"
                 max={x.fixedMode ? 100000 : 100}
                 step=".01"
@@ -4510,6 +4521,7 @@ export default function App({ shop: own }) {
                 Amount ({sign})
                 <input
                   type="number"
+                  inputMode="decimal"
                   min="0"
                   step=".01"
                   defaultValue={(x.fee || 0) / 100}
@@ -5476,6 +5488,7 @@ function ExtraLines({ rows, update }) {
                   Charge quantity
                   <input
                     type="number"
+                    inputMode="numeric"
                     required
                     min="1"
                     max="9999"
@@ -5488,6 +5501,7 @@ function ExtraLines({ rows, update }) {
                   <input
                     key={i + "-" + rows.length + "-" + (r.key || "")}
                     type="number"
+                    inputMode="decimal"
                     required
                     min="0"
                     step=".01"

@@ -109,7 +109,11 @@ export default function Stock({ x, patch, money }) {
           }}
         >
           <div className="two">
-            {field("qty", "Batch quantity", "number", { min: 1, max: 9999 })}
+            {field("qty", "Batch quantity", "number", {
+              inputMode: "numeric",
+              min: 1,
+              max: 9999,
+            })}
             <label>
               Stock type
               <select
@@ -130,6 +134,7 @@ export default function Stock({ x, patch, money }) {
           {draft.temporary && field("end", "Available until", "datetime-local")}
           <div className="two">
             {field("cost", "Purchase cost per item", "number", {
+              inputMode: "decimal",
               min: 0,
               step: ".01",
             })}

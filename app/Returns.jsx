@@ -190,6 +190,7 @@ export default function CountBack({ d, o, send, submit, form, money }) {
                     How many are still out?
                     <input
                       type="number"
+                      inputMode="numeric"
                       required
                       min="1"
                       max={r.qty - 1}
@@ -207,6 +208,7 @@ export default function CountBack({ d, o, send, submit, form, money }) {
                 Charge for each {l.unit || "piece"} ({sign})
                 <input
                   type="number"
+                  inputMode="decimal"
                   min="0"
                   step=".01"
                   required

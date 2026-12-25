@@ -86,6 +86,7 @@ export function QuestionSettings({ s, products }) {
       {label}
       <input
         type="number"
+        inputMode="decimal"
         min="0"
         max="100000"
         step=".01"
@@ -467,6 +468,7 @@ export function StaffAnswers({ s, x, saved, patch, money, products }) {
         <input
           key={a.value}
           type="number"
+          inputMode="decimal"
           required
           min="0"
           max="100000"

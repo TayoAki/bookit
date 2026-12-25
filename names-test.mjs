@@ -17,7 +17,8 @@ const browser =
     ...(browser + " " + both).split(" "),
   ]);
 const missing = [],
-  mixed = [];
+  mixed = [],
+  full = [];
 let files = 0;
 // On the disk of a Mac "./Photos" also fits photos.js, and .js is tried first. The build then
 // takes that one without a word, and the pages break. The ending in the import settles it.
@@ -51,10 +52,24 @@ for (const folder of ["app", "server"])
       }),
       {
         Program(path) {
-          path.stop();
           for (const [name, node] of Object.entries(path.scope.globals))
             if (!known.has(name))
               missing.push(`${file}:${node.loc.start.line} ${name}`);
+        },
+        // An iPhone shows its whole keyboard for a number that does not ask for the digits.
+        // They have no minus, so a field that takes one below zero does without.
+        JSXOpeningElement({ node }) {
+          if (node.name.name !== "input") return;
+          const has = (k) => {
+            const v = node.attributes.find((v) => v.name?.name === k)?.value;
+            return v ? code.slice(v.start, v.end) : "";
+          };
+          if (
+            has("type").includes('"number"') &&
+            !has("inputMode") &&
+            !has("min").includes("-")
+          )
+            full.push(`${file}:${node.loc.start.line}`);
         },
       },
     );
@@ -111,6 +126,13 @@ if (mixed.length) {
   console.log(
     "Another file on a disk that takes capitals and small letters for the same:\n" +
       mixed.join("\n"),
+  );
+  process.exit(1);
+}
+if (full.length) {
+  console.log(
+    'Without inputMode="numeric" (or "decimal") an iPhone does not show the digits for these numbers:\n' +
+      full.join("\n"),
   );
   process.exit(1);
 }

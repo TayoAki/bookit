@@ -842,6 +842,7 @@ function Signups({ d, v, act, busy, go }) {
                 Seconds before it shows
                 <input
                   type="number"
+                  inputMode="numeric"
                   min="3"
                   max="120"
                   required

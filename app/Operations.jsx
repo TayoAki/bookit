@@ -53,6 +53,7 @@ function Length({ label, name, value, change }) {
       <span className="row length">
         <input
           type="number"
+          inputMode="decimal"
           min="0"
           step="any"
           max={43200 / units[unit]}
@@ -285,6 +286,7 @@ export function DeliverySettings({ s, d, unfolded, unfold }) {
                   <input
                     required={!!mode}
                     type="number"
+                    inputMode="decimal"
                     min="0"
                     step=".01"
                     value={r.fee}
@@ -295,6 +297,7 @@ export function DeliverySettings({ s, d, unfolded, unfold }) {
                   Smallest order ({sign}, optional)
                   <input
                     type="number"
+                    inputMode="decimal"
                     min="0"
                     step=".01"
                     value={r.minimum}
@@ -332,6 +335,7 @@ export function DeliverySettings({ s, d, unfolded, unfold }) {
             {rows.length ? "Fee everywhere else" : "Delivery charge"} ({sign})
             <input
               type="number"
+              inputMode="decimal"
               name="deliveryFee"
               min="0"
               step=".01"
@@ -429,6 +433,7 @@ export function DepositSettings({ s }) {
               required
               name="upfrontAmount"
               type="number"
+              inputMode="decimal"
               min={percent ? 1 : 0.5}
               max={percent ? 100 : 100000}
               step=".01"
@@ -445,6 +450,7 @@ export function DepositSettings({ s }) {
           <input
             name="upfrontMinimum"
             type="number"
+            inputMode="decimal"
             min="0"
             step=".01"
             defaultValue={(s.upfrontMinimum || 0) / 100}
@@ -474,6 +480,7 @@ export function DepositSettings({ s }) {
             required
             name="balanceDays"
             type="number"
+            inputMode="numeric"
             min="0"
             max="90"
             defaultValue={s.balanceDays ?? 7}
@@ -486,6 +493,7 @@ export function DepositSettings({ s }) {
           required
           name="rainMonths"
           type="number"
+          inputMode="numeric"
           min="1"
           max="60"
           defaultValue={s.rainMonths || 12}
@@ -630,6 +638,7 @@ export function OrderDelivery({ x, edit, d, person }) {
                 <input
                   key={x.feeKey || 0}
                   type="number"
+                  inputMode="decimal"
                   min="0"
                   step=".01"
                   defaultValue={(x.fee || 0) / 100}

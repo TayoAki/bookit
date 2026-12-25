@@ -126,6 +126,7 @@ export function Rules({ x, patch }) {
                   required
                   aria-label="Condition value"
                   type={criteria.indexOf(c.field) < 4 ? "number" : "text"}
+                  inputMode={criteria.indexOf(c.field) < 4 ? "decimal" : null}
                   step="any"
                   value={c.value}
                   onChange={(e) => update({ value: e.target.value })}
@@ -533,6 +534,7 @@ export function Options({ s, d, products }) {
             name="amount"
             min="0"
             type="number"
+            inputMode="decimal"
             step=".01"
             defaultValue={(s.amount || 0) / 100}
           />
