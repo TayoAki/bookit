@@ -111,7 +111,7 @@ function OrderTools(props) {
     [end, until] = useState(""),
     [sort, by] = useState(""),
     [metrics, toggle] = useState(true),
-    // Phones start with the list; these filters open with a button (style.css).
+    // Phones start with the list; these filters open with a button (office.css).
     [filters, expand] = useState(false);
   const rows = list.filter(
     (o) =>

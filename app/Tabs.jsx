@@ -1,7 +1,7 @@
 // The bar at the bottom of a store on a phone: Home, the list, the cart and the menu. Once
 // something is in the cart its tab says how much and what it comes to, so that no second bar
 // has to stand on this one. It is out of the way while a dialog is open or somebody types
-// (style.css).
+// (shop.css).
 import * as I from "lucide-react";
 import { useWords } from "./useWords";
 

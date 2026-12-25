@@ -104,7 +104,14 @@ import { stillQty, waive } from "../lib";
 import { mostByHand, stillOwed, takeFromCard } from "../refunds";
 import { clockText, duration, billDays } from "../lib";
 import { deliveryOnlyText, onlyDelivered, terms } from "../lib";
-import { BRIEF, categoryFor, cleanSections, respelled, tidy } from "../lib";
+import {
+  ACCENT,
+  BRIEF,
+  categoryFor,
+  cleanSections,
+  respelled,
+  tidy,
+} from "../lib";
 import {
   init,
   operate,
@@ -498,7 +505,7 @@ function mutate(
           : cleanSections(JSON.parse(b.sections || "null"), products),
       headline: str(b.headline),
       message: str(b.message, 1000),
-      brand: /^#[0-9a-f]{6}$/i.test(b.brand) ? b.brand : "#285ae1",
+      brand: /^#[0-9a-f]{6}$/i.test(b.brand) ? b.brand : ACCENT,
       crossSell: !!b.crossSell,
       hideQty: !!b.hideQty,
       direct: !!b.direct,

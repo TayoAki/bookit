@@ -1,5 +1,5 @@
 import { csv, fileText, parseCSV } from "./csv";
-import { asksTimes, BRIEF, byHour, clockText } from "./lib";
+import { ACCENT, asksTimes, BRIEF, byHour, clockText } from "./lib";
 import { useState } from "react";
 import { date, fullDay, total, left } from "./lib";
 import {
@@ -557,11 +557,7 @@ export function Options({ s, d, products }) {
         </label>
         <label>
           Brand color
-          <input
-            type="color"
-            name="brand"
-            defaultValue={s.brand || "#285ae1"}
-          />
+          <input type="color" name="brand" defaultValue={s.brand || ACCENT} />
         </label>
         <label>
           Sort products
