@@ -1580,8 +1580,10 @@ await step("keyboard", async () => {
       await shop.getByRole("heading", { name: next }).waitFor();
       await shop.waitForTimeout(300);
       return focused(shop);
-    },
-    steps = [await focused(shop)];
+    };
+  await cart.getByRole("heading", { level: 1 }).waitFor();
+  await shop.waitForTimeout(300);
+  const steps = [await focused(shop)];
   steps.push(await on("Continue to details", "Booking details"));
   // The first thing that is missing is where the keyboard goes on.
   await cart.getByRole("button", { name: "Review & confirm" }).click();
