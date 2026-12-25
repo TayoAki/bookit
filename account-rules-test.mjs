@@ -40,10 +40,8 @@ const settings = {
 let v = card(order({ until: Date.parse("2027-01-08T14:41:00Z") }));
 assert.deepEqual(v.pill, { text: "Requested", kind: "warn" });
 assert.equal(v.title, "Jan 9 – 10");
-assert.equal(
-  v.line,
-  "Request #12 · Pickup Jan 9 at 10 AM · Return Jan 10 at 4 PM",
-);
+assert.equal(v.name, "Request #12");
+assert.equal(v.line, "Pickup Jan 9 at 10 AM · Return Jan 10 at 4 PM");
 assert.deepEqual(
   v.items.map((l) => [l.name, l.note, l.text]),
   [
@@ -233,9 +231,10 @@ assert.equal(
     .title,
   "Jul 4, 2025",
 );
+assert.equal(card(order({ delivery: true, timed: false })).line, "Delivery");
 assert.equal(
-  card(order({ delivery: true, timed: false })).line,
-  "Request #12 · Delivery · Jan 9 → Jan 10",
+  card(order({ delivery: true })).line,
+  "Delivery · Jan 9 at 10 AM to Jan 10 at 4 PM",
 );
 assert.equal(
   card(order({ lines: [line(1, "Garland", 30, 2000, { unit: "foot" })] }))
@@ -245,7 +244,7 @@ assert.equal(
 // Nothing to bring back.
 assert.equal(
   card(order({ lines: [line(1, "Balloons", 2, 900, { keep: true })] })).line,
-  "Request #12 · Pickup Jan 9 at 10 AM",
+  "Pickup Jan 9 at 10 AM",
 );
 console.log(
   "PASS A customer's account: the card of each booking, its pill and what comes next",

@@ -80,7 +80,7 @@ export default function Recover() {
               </>
             )
           ) : (
-            <form key={step} onSubmit={submit}>
+            <form key={step} className="boxes" onSubmit={submit}>
               <h1>{flows[step][0]}</h1>
               {step === "request" && (
                 <>

@@ -207,7 +207,7 @@
   gap: 12px 20px;
 }
 .signupFoot .signup > .primary {
-  min-height: 58px;
+  min-height: 56px;
 }
 .signupFoot .signup > :is(small, [role="alert"]) {
   grid-column: 1/-1;
@@ -317,6 +317,9 @@ body:has(dialog[open]) .signupBar {
   .signupFoot .signup {
     grid-template-columns: minmax(0, 1fr);
   }
+  .signupFoot .signup > .primary {
+    min-height: 48px;
+  }
   /* Above the bar with the cart. */
   .shop:has(.cartBar) .signupCard {
     bottom: calc(76px + env(safe-area-inset-bottom));
@@ -343,15 +346,13 @@ body:has(dialog[open]) .signupBar {
   padding-bottom: 0;
 }
 .app .account > form {
+  display: flex;
   flex: 1;
-  grid-auto-rows: max-content;
-}
-.app .account > form > .bottomBar {
-  align-self: end;
+  flex-direction: column;
 }
 .account > form > .bottomBar {
   margin: 8px -24px -24px;
 }
 .app .account > form > .bottomBar {
-  margin: 8px -18px 0;
+  margin: auto -18px 0;
 }
