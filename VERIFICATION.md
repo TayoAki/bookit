@@ -288,6 +288,17 @@ The short facts of an item, the headings items stand under and their order. The 
 
 At 390 and 1300 pixels the form of an item, the order in Settings and the import were looked at.
 
+The store page itself, on a phone unless it says otherwise, in pages-test.py in Chromium:
+
+- The strip of categories, the headings with their counts, two items side by side and the first price on the first screen. A category leads to its heading and is marked while its items are on the screen. "Show all" brings the rest, and the keyboard goes on with the first new one. One category, seven items, or headings switched off: no strip and no headings.
+- At 320, 360, 390, 430, 768 and 1360 pixels nothing moves sideways and no text of an entry is cut at its side, with a name of 50 letters, a price of $1,250 and one per person.
+- The search by name, short facts and description, what is called so before what mentions it, how many there are, nothing found, and clearing it with the button and Escape.
+- The page of an item: it fills a phone and not a computer, has the whole description and the button to add it on the screen. After Back the list is where it was, with the keyboard on that item. It counts as one look at the item. A link to an item opens it, also after a reload, and one to an item that is gone opens the store.
+- The sentence about the dates before and after somebody chose them, the times behind "Change times", the price of two days beside the rate, delivery in short and in full, a long introduction, links in the contact text, and the bar with total and dates, which leaves while a number is typed. On a computer all of that is in view at once.
+- A store that is paused, and one that asks for a sign-in first, say so.
+
+On the page as it was before, all of these fail except the ones that expect nothing. The page was looked at with 29, 50 and 300 items, with one category, without photos, with long names in another language, in both layouts, with both themes, with accounts and quotes in each setting and with own colors, at 320, 390, 768 and 1360 pixels. The contrast of all text on it was worked out in 13 such settings, and none is below 4.5:1.
+
 ## Customer value and sales tax
 
 money-test.py, in verify.sh, passed 134 checks:
