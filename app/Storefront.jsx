@@ -576,7 +576,8 @@ export default function Storefront(props) {
             />
           ) : app ? (
             <>
-              {shut}
+              {/* Which days near theirs are full stands in the calendar and above the list. */}
+              {(!grouped || wrong || full) && shut}
               {grouped ? (
                 <Explore
                   title="Shop by category"
