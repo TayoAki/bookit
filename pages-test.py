@@ -301,6 +301,7 @@ figures = [re.sub(r"\s+", " ", t) for t in v.get("figures", [])]
 bill = lambda i: cents(re.search(r"\$[\d,.]+", figures[i]).group())
 check("Documents add up what the invoices come to, what is paid and what is left", len(figures) == 4 and bill(3) == 3500 and bill(1) == bill(2) + bill(3) > 3500, figures)
 check("on a phone the lists of the staff are cards, and no page is wider than the phone", v.get("wide") == {n: [0, True, True] for n in ("Documents", "Inventory", "Customers", "Reports")}, v.get("wide"))
+check("the head of the office fits the narrowest phone also before the store is published", v.get("head") == 0, v.get("head"))
 v = see("twoRecords")
 check("the form of a customer says which of their records has the account, and opens it", v == {"note": "Their account is on another record, “Moe First”. In your store the discount, tax rate and deposit of that record count, not the ones here.",
                                                                                                "name": "Moe First", "discount": "10", "after": 0}, why("twoRecords"))

@@ -1224,8 +1224,15 @@ await step("paper", async () => {
       ];
     });
   }
+  // Nor with the longest word on how the store stands, on the narrowest phone.
+  await page.setViewportSize({ width: 320, height: 640 });
+  const head = await page.evaluate(() => {
+    const live = document.querySelector("main > header .live");
+    [...live.childNodes].find((n) => n.nodeType === 3).data = "Not published";
+    return document.documentElement.scrollWidth - innerWidth;
+  });
   await page.setViewportSize({ width: 1360, height: 900 });
-  return { says, sheets, status, figures, wide };
+  return { says, sheets, status, figures, wide, head };
 });
 // A table shows its last column without scrolling, also with a long name, two days with their
 // times and a long status in it, and on a phone the name stays beside the initials.

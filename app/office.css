@@ -428,11 +428,22 @@ aside nav button > i {
   .identity {
     display: none;
   }
+  /* With large letters the search goes below, and the page does not get wider than the phone. */
+  .layout > main > header {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 62px;
+  }
 }
 @media (max-width: 370px) {
   .layout > main > header {
     gap: 2px;
     padding-inline: 12px 2px;
+  }
+  /* "Not published" stands beside it on the narrowest phone too. */
+  .layout > main > header > .logo {
+    gap: 7px;
+    font-size: 19px;
   }
 }
 @media (max-width: 720px) {
