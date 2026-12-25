@@ -545,8 +545,7 @@ await step("paymentDayChosen", async () => {
   });
   const show = async () => {
       await blank(desk);
-      await desk.goto(url + "/#Orders");
-      await desk.getByRole("button", { name: "#" + id, exact: true }).click();
+      await desk.goto(url + "/#Orders/" + id);
       await behind.getByRole("heading", { name: `#${id}` }).waitFor();
     },
     start = (name) => behind.getByRole("button", { name }).first().click(),
@@ -782,7 +781,7 @@ await step("orderPage", async () => {
     found = list().locator('input[type="search"]');
   await found.fill("#" + orders.long);
   await list()
-    .getByRole("button", { name: "#" + orders.long, exact: true })
+    .getByRole("button", { name: new RegExp(`^#${orders.long} ·`) })
     .click();
   await name.waitFor();
   const opened = [await name.innerText(), await at()],

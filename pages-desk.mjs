@@ -289,6 +289,7 @@ export default async function desk(tools) {
     const field = page.getByRole("combobox", { name: /^Search orders/ }),
       there = await field.evaluate((e) => e === document.activeElement);
     await page.keyboard.type("#" + orders.open);
+    await page.getByRole("option").first().waitFor();
     const quick = await page.getByRole("option").locator("b").allInnerTexts(),
       groups = async (q) => {
         await field.fill(q);
