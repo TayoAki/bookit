@@ -363,8 +363,12 @@
 .app:has(.cartBar) {
   padding-bottom: calc(var(--bar) + 100px + env(safe-area-inset-bottom));
 }
-/* Seven digits and the button beside each other on the narrowest phones. */
+/* On the narrowest phones: both dates in one line, and seven digits beside the button. */
 @media (max-width: 350px) {
+  :is(.catalog, .itemPage) .dateLine {
+    gap: 9px;
+    padding-inline: 11px;
+  }
   .cartBar .bottomBar {
     column-gap: 10px;
   }
