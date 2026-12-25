@@ -8,6 +8,7 @@ import {
   clockText,
   closure,
   date,
+  deliveryOnlyText,
   deposit,
   duration,
   lineTotal,
@@ -18,20 +19,20 @@ import {
   subtotal,
   terms,
 } from "./lib";
-import Art from "./Art";
 import { pictures } from "./photos";
 import Modal from "./Modal";
 import SignAgreement, { unsigned } from "./Sign";
-import { storeSlug } from "./here";
+import { calm, storeSlug } from "./here";
 import { track } from "./track";
 import { answerLines } from "./questions";
 import { cartFull } from "./Limit.jsx";
+import { dayIs, onlyClosed } from "./limit.js";
 import { firstDates } from "./cart";
 import { SignupForm, SignupPopup } from "./Signup";
 import { heading, ownHeading } from "./words";
 import Shelf, { headed } from "./Shelf";
 import Rentals, { DatesPill } from "./Rentals";
-import { Cover, DatesButton, Explore, Facts as Short, Tiles } from "./Home";
+import { Cover, DatesButton, Explore, Tiles, Ways } from "./Home";
 import Menu from "./Menu";
 import Dates from "./Dates";
 import { together } from "./days";
@@ -45,10 +46,13 @@ import {
   datesText,
   daysText,
   deliveryText,
+  feeText,
   lowest,
   phoneIn,
   screenUrl,
   shortDates,
+  townIn,
+  waysText,
 } from "./shop";
 import { Empty } from "./parts";
 import DateBoxes from "./DateBoxes";
@@ -56,6 +60,7 @@ import { cartWork } from "./cartwork";
 import Cart from "./Cart.jsx";
 import Received from "./Received";
 import "./shop.css";
+import "./home.css";
 import "./checkout.css";
 
 // What was pressed is gone, such as Add, which turns into a counter: whoever works with the
@@ -87,6 +92,7 @@ export default function Storefront(props) {
       mails,
       picking,
       askDates,
+      brought,
       typed,
       remember,
       toList,
@@ -423,7 +429,88 @@ export default function Storefront(props) {
       </>
     ),
     // A store with nothing in it yet.
-    none = !products.length && <Empty>No {our.things} listed yet.</Empty>;
+    none = !products.length && <Empty>No {our.things} listed yet.</Empty>,
+    // How they get it and where the store is.
+    ways = (
+      <Ways
+        text={waysText(s)}
+        place={!s.deliveryOnly && (townIn(s.pickup) || s.pickup)}
+      />
+    ),
+    toCart = (open) => (
+      <button
+        type="button"
+        className="iconButton"
+        aria-label={"Your " + our.booking + `, ${our.count(picked, "thing")}`}
+        onClick={open}
+      >
+        <I.ShoppingCart />
+        {picked > 0 && <em aria-hidden="true">{picked}</em>}
+      </button>
+    ),
+    // What stands in the photo card of a computer: the dates, or why there is nothing to
+    // book. A phone has only the second, under its photo.
+    welcome = barred ? (
+      <article className="when">
+        <h2>Sign in to browse</h2>
+        <p>This store is for account holders.</p>
+        <button className="primary" onClick={() => show("Store account")}>
+          Open account
+        </button>
+      </article>
+    ) : !s.open ? (
+      <article className="when">
+        <h2>Bookings are paused</h2>
+        <p>
+          We are not taking new {our.bookings} right now.
+          {s.email && (
+            <>
+              {" "}
+              Write to <a href={"mailto:" + s.email}>{s.email}</a>.
+            </>
+          )}
+        </p>
+      </article>
+    ) : (
+      !none && (
+        <section className="when">
+          <h2>Choose your dates</h2>
+          <DateFields
+            fields={
+              <DateBoxes
+                r={cart}
+                set={basket}
+                first={date(s.lead || 0, today)}
+                asks={asksTimes(d)}
+              />
+            }
+            timed={cart.timed}
+            wrong={ofTimes && wrong}
+            start={() =>
+              basket({
+                ...cart,
+                timed: true,
+                fromTime: cart.fromTime || "09:00",
+                toTime: cart.toTime || "17:00",
+              })
+            }
+            text={says}
+          />
+          {shut}
+          <button
+            type="button"
+            className="primary"
+            onClick={() =>
+              document
+                .querySelector(".shop > .catalog")
+                ?.scrollIntoView({ behavior: calm() ? "instant" : "smooth" })
+            }
+          >
+            See available {our.goods}
+          </button>
+        </section>
+      )
+    );
   return (
     <main
       className={
@@ -451,85 +538,64 @@ export default function Storefront(props) {
           track(d.visits, "checkout_started");
       }}
     >
-      {(!app || onHome) && (
-        <header>
-          {s.siteDesign?.logo && (
-            <img alt="" src={"/files?id=" + s.siteDesign.logo} />
-          )}
-          <b className="grow storeName">{s.name}</b>
-          {/* On a phone these are icons, and the words are there for a screen reader. As an
-                app it has the others in its bar, and room for the word "Call". */}
-          {call && app && (
-            <a
-              className="call"
-              href={call.href}
-              aria-label={`Call ${s.name} ${call.text}`}
-            >
-              <I.Phone /> Call
-            </a>
-          )}
-          {call && !app && (
-            <a className="button call" href={call.href}>
-              <I.Phone />
-              <span className="offscreen">Call {s.name} </span>
-              <span className="number">{call.text}</span>
-            </a>
-          )}
-          {!app && s.accounts && s.accounts !== "Off" && (
-            <button onClick={() => show("Store account")}>
-              <I.CircleUserRound className="phoneOnly" />
-              <span className="word">
-                {d.profile ? "My account" : "Sign in"}
-              </span>
-            </button>
-          )}
-          {!app && !receipt && !barred && (
-            <button
-              disabled={!s.open}
-              className={"cart" + (picked ? " primary" : "")}
-              onClick={() => show("Your rental")}
-            >
-              <I.ShoppingBag />
-              <span className="word">Cart ({picked})</span>
-              {picked > 0 && (
-                <em className="phoneOnly" aria-hidden="true">
-                  {picked}
-                </em>
-              )}
-            </button>
-          )}
-        </header>
-      )}
-      {onHome && !receipt && news}
-      {onHome && !receipt && <Cover {...{ title, cover }} photo={front} />}
-      {!app && !receipt && (
-        <section className={"siteHero" + (cover ? " photo" : "")}>
-          {cover && (
-            <img
-              className="heroCover"
-              alt=""
-              src={"/files?id=" + cover}
-              loading="lazy"
-            />
-          )}
-          <div>
-            <h1
-              style={{
-                "--long": Math.max(...title.split(/\s/).map((v) => v.length)),
-              }}
-            >
-              {title}
-            </h1>
-            {intro && <Cut>{intro}</Cut>}
-          </div>
-          {!cover && pictured.length > 2 && (
-            <div className="heroItems" aria-hidden="true">
-              {pictured.slice(0, 3).map((p) => (
-                <Art key={p.id} p={p} />
-              ))}
-            </div>
-          )}
-        </section>
+      <header>
+        {s.siteDesign?.logo ? (
+          <img alt="" src={"/files?id=" + s.siteDesign.logo} />
+        ) : (
+          // A store without a logo has its first letter.
+          <span className="mark letter" aria-hidden="true">
+            {[...s.name.trim()][0]}
+          </span>
+        )}
+        <b className="grow storeName">{s.name}</b>
+        {/* On a phone the number and the account are in its menu. In a small window of another
+            website these are icons, and the words are there for a screen reader. */}
+        {call && !app && (
+          <a className="button call" href={call.href}>
+            <I.Phone />
+            <span className="offscreen">Call {s.name} </span>
+            <span className="number">{call.text}</span>
+          </a>
+        )}
+        {!app && s.accounts && s.accounts !== "Off" && (
+          <button onClick={() => show("Store account")}>
+            <I.CircleUserRound className="phoneOnly" />
+            <span className="word">{d.profile ? "My account" : "Sign in"}</span>
+          </button>
+        )}
+        {live && app && toCart(() => show("Your rental"))}
+        {!app && !receipt && !barred && (
+          <button
+            disabled={!s.open}
+            className={"cart" + (picked ? " primary" : "")}
+            onClick={() => show("Your rental")}
+          >
+            <I.ShoppingCart />
+            <span className="word">Cart ({picked})</span>
+            {picked > 0 && (
+              <em className="phoneOnly" aria-hidden="true">
+                {picked}
+              </em>
+            )}
+          </button>
+        )}
+      </header>
+      {(!app || onHome) && !receipt && (
+        <>
+          {news}
+          <Cover
+            eyebrow={s.siteDesign?.eyebrow}
+            intro={app ? s.siteDesign?.hero : intro}
+            photo={front}
+            {...{ title, cover }}
+          >
+            {!app ? (
+              welcome
+            ) : live && !none ? (
+              <DatesButton dates={dated} ask={askNow} />
+            ) : null}
+          </Cover>
+        </>
       )}
       {m === "Store account" && (
         <Modal title={m} close={close}>
@@ -580,23 +646,10 @@ export default function Storefront(props) {
             s.accounts && s.accounts !== "Off" && (() => show("Store account"))
           }
         />
-      ) : barred ? (
-        <article className="when">
-          <h2>Sign in to browse</h2>
-          <p>This store is for account holders.</p>
-          <button className="primary" onClick={() => show("Store account")}>
-            Open account
-          </button>
-        </article>
       ) : (
         <>
-          {!s.open ? (
-            <article className="when">
-              <h2>Bookings are paused</h2>
-              <p>
-                Contact <a href={"mailto:" + s.email}>{s.email}</a>.
-              </p>
-            </article>
+          {!live && !receipt ? (
+            app && welcome
           ) : app && view === "rentals" ? (
             <Rentals
               {...{ sections }}
@@ -617,10 +670,10 @@ export default function Storefront(props) {
             <Received {...all} {...{ returned, browse }} />
           ) : app ? (
             <>
-              {!none && <DatesButton dates={dated} ask={askNow} />}
               {shut}
               {grouped ? (
                 <Explore
+                  title="Shop by category"
                   all={
                     <a
                       href={screen("rentals")}
@@ -629,14 +682,13 @@ export default function Storefront(props) {
                         screens.go({ view: "rentals" }, { way: "in" });
                       }}
                     >
-                      <span>
-                        View all <I.ArrowUpRight aria-hidden="true" />
-                      </span>
+                      View all <I.ArrowRight aria-hidden="true" />
                     </a>
                   }
                 >
+                  {/* The rest of them are one press away, above the whole list. */}
                   <Tiles
-                    list={kinds}
+                    list={kinds.slice(0, 4)}
                     href={(name) => screen("rentals", name)}
                     open={(i) =>
                       screens.go(
@@ -649,85 +701,49 @@ export default function Storefront(props) {
               ) : (
                 <div ref={toList}>
                   {none || (
-                    <Explore>
+                    <Explore title={our.Goods}>
                       <Shelf sections={sections} />
                     </Explore>
                   )}
                 </div>
               )}
-              <Short
-                facts={[
-                  closure(s, today) && {
-                    icon: I.CalendarOff,
-                    text: closure(s, today),
-                  },
-                  s.delivery
-                    ? { icon: I.Truck, text: deliveryText(s, money, true) }
-                    : s.pickup && {
-                        icon: I.MapPin,
-                        text: "Pickup at " + s.pickup,
-                      },
-                  holds && { icon: I.Wallet, text: holds },
-                  short && { icon: I.Clock, text: "Open " + short },
-                ].filter(Boolean)}
-                message={s.message}
-                more={() => screens.go({ view: "menu" })}
-              />
+              {ways}
+              {closure(s, today) && (
+                <p className="homeSays">{closure(s, today)}.</p>
+              )}
+              {s.message && <Cut className="homeSays">{s.message}</Cut>}
             </>
           ) : (
             <>
-              <section className="when">
-                {news}
-                <h2>Choose your date</h2>
-                <DateFields
-                  fields={
-                    <DateBoxes
-                      r={cart}
-                      set={basket}
-                      first={date(s.lead || 0, today)}
-                      asks={asksTimes(d)}
-                    />
-                  }
-                  timed={cart.timed}
-                  wrong={ofTimes && wrong}
-                  start={() =>
-                    basket({
-                      ...cart,
-                      timed: true,
-                      fromTime: cart.fromTime || "09:00",
-                      toTime: cart.toTime || "17:00",
-                    })
-                  }
-                  text={says}
-                />
-                {shut}
-                <Facts
-                  list={[
-                    brings && [brings, true, !!areasText(s, money)],
-                    areasText(s, money),
-                    s.deliveryOnly
-                      ? "We deliver, set up and collect"
-                      : s.pickup && ["Pickup at " + s.pickup, !brings],
-                    holds && [holds, true],
-                    hours && "Open " + hours,
-                    closure(s, today) && [closure(s, today), true],
-                    ...rules,
-                  ]
-                    .filter(Boolean)
-                    .map((v) => [v].flat())
-                    .map(([text, first, sum]) => ({ text, first, sum }))}
-                />
-              </section>
+              {ways}
+              <Facts
+                list={[
+                  brings && [brings, true, !!areasText(s, money)],
+                  areasText(s, money),
+                  s.deliveryOnly
+                    ? "We deliver, set up and collect"
+                    : s.pickup && ["Pickup at " + s.pickup, !brings],
+                  holds && [holds, true],
+                  hours && "Open " + hours,
+                  closure(s, today) && [closure(s, today), true],
+                  ...rules,
+                ]
+                  .filter(Boolean)
+                  .map((v) => [v].flat())
+                  .map(([text, first, sum]) => ({ text, first, sum }))}
+              />
               {message && <Cut className="shopPart">{message}</Cut>}
               {none || (
                 <Shelf
                   sections={sections}
                   before={(go) => (
-                    <Tiles
-                      list={kinds}
-                      href={(name) => screen("rentals", name)}
-                      open={go}
-                    />
+                    <Explore title="Shop by category">
+                      <Tiles
+                        list={kinds}
+                        href={(name) => screen("rentals", name)}
+                        open={go}
+                      />
+                    </Explore>
                   )}
                 />
               )}
@@ -747,8 +763,31 @@ export default function Storefront(props) {
             problem: (r) =>
               restriction(s, r.start, r.end, r, storeNow) ||
               cartFull(d, { ...cart, ...r }, asking),
+            // A request for a quote takes no place, so no day is full for one.
+            day: (day, delivery) =>
+              dayIs(asking ? onlyClosed(d.limit) : d.limit, day, delivery),
+            limited: !!d.limit && !asking,
           }}
-          label={picking === "cart" ? "Use these dates" : "Show what is free"}
+          way={
+            s.delivery &&
+            !s.deliveryOnly && {
+              text: feeText(s, money),
+              only: brought.length > 0 && deliveryOnlyText(brought) + ".",
+            }
+          }
+          basket={
+            picking !== "cart"
+              ? toCart(() => {
+                  askDates("");
+                  show("Your rental");
+                })
+              : null
+          }
+          label={
+            picking === "cart"
+              ? "Use these dates"
+              : `See available ${our.goods}`
+          }
           close={() => glide("down", () => askDates(""))}
           done={(dates) => {
             const choose = () => {

@@ -1,10 +1,10 @@
-// The first screen of a store on a phone: its photo with the headline on it, one button for
-// the dates, and what it offers as tiles, a photo with the name and the lowest price. Wide
-// screens show the same tiles above the list (Storefront.jsx).
-import { useLayoutEffect, useRef, useState } from "react";
+// The first screen of a store: its photo with the headline on it and the way to the dates, and
+// what it offers as tiles, a photo with the name and the lowest price. On a phone the dates
+// have a screen of their own (Dates.jsx), on a computer their fields stand in the photo.
+import { useState } from "react";
 import * as I from "lucide-react";
-import { forStore } from "./photos";
-import { headlineSize } from "./shop";
+import { Pill } from "./parts";
+import { forCover, forStore } from "./photos";
 import { Cut } from "./Short";
 import { useWords } from "./useWords";
 
@@ -14,7 +14,7 @@ function Photo({ v, ...rest }) {
   return (
     v &&
     lost !== v.src && (
-      <img alt="" src={v.src} onError={() => lose(v.src)} {...rest} />
+      <img alt="" {...v} onError={() => lose(v.src)} {...rest} />
     )
   );
 }
@@ -50,76 +50,43 @@ export function Tiles({ list, href, open }) {
           }}
         >
           <Photo
-            v={photo && { ...photo, src: photo.small }}
-            {...(photo && forStore(photo))}
-            sizes="(max-width: 720px) 47vw, 220px"
+            v={photo && forStore(photo)}
+            sizes="(max-width: 720px) 47vw, 280px"
             draggable={false}
           />
           <span>
             <b>{name}</b>
             {from && <small>From {from}</small>}
           </span>
-          <I.ChevronRight aria-hidden="true" />
         </a>
       ))}
     </nav>
   );
 }
 
-// The last word stands alone, for the line that a theme draws under it.
-const Headline = ({ children }) => {
-  const [, before, last] = children.trim().match(/^(.*\s)?(\S+)$/s) || [];
-  return last ? (
-    <>
-      {before}
-      <span>{last}</span>
-    </>
-  ) : (
-    children
-  );
-};
-// The photo and the headline. A `cover` was chosen for this and fills the width. The photo of
-// an item has the item in its middle, so it stands to the right, where the headline is not.
-export function Cover({ title, photo, cover, children }) {
-  const { size, wide } = headlineSize(title),
-    box = useRef(),
-    words = useRef();
-  // The photo begins where the words end. How wide they are is known once they are set, and
-  // changes with the letters of the store's font.
-  useLayoutEffect(() => {
-    const all = document.createRange(),
-      see = () => {
-        const { left, width } = box.current.getBoundingClientRect();
-        all.selectNodeContents(words.current);
-        box.current.style.setProperty(
-          "--till",
-          ((all.getBoundingClientRect().right - left) / width) * 100 + "%",
-        );
-      },
-      sizes = new ResizeObserver(see);
-    see();
-    sizes.observe(words.current);
-    document.fonts?.ready.then(() => box.current && see());
-    return () => sizes.disconnect();
-  }, [title]);
+// The photo card. `cover` was chosen for this, `photo` is one of an item. `eyebrow`, `title`
+// and `intro` are the owner's words, and `children` what stands under them in the photo.
+export function Cover(props) {
+  const { eyebrow, title, intro, photo, cover, children } = props;
   return (
-    <section
-      ref={box}
-      className={
-        "front" +
-        (cover ? " whole" : photo ? "" : " plain") +
-        (wide ? " wide" : "")
-      }
-    >
+    <section className={"front" + (cover || photo ? "" : " plain")}>
       <Photo
         key={cover || photo?.src}
-        v={cover ? { src: "/files?id=" + cover } : photo}
+        v={cover ? forCover(cover) : photo && { src: photo.src }}
         fetchPriority="high"
         draggable={false}
       />
-      <h1 ref={words} style={{ "--size": size + "vw" }}>
-        <Headline>{title}</Headline>
-      </h1>
+      <div className="frontWords">
+        {eyebrow && <p className="eyebrow">{eyebrow}</p>}
+        <h1
+          style={{
+            "--long": Math.max(...title.split(/\s/).map((v) => v.length)),
+          }}
+        >
+          {title}
+        </h1>
+        {intro && <Cut>{intro}</Cut>}
+      </div>
       {children}
     </section>
   );
@@ -128,11 +95,11 @@ export function Cover({ title, photo, cover, children }) {
 // computer, and a store inside another website, say that it loads (style.css).
 export const Waiting = () => (
   <div className="waiting" aria-hidden="true">
+    <i className="waitTop" />
     <i className="waitPhoto" />
-    <i className="waitButton" />
     <i className="waitHead" />
     <div>
-      {Array.from({ length: 6 }, (_, i) => (
+      {Array.from({ length: 4 }, (_, i) => (
         <i key={i} />
       ))}
     </div>
@@ -145,47 +112,29 @@ export const Waiting = () => (
 );
 // The way to the calendar: what it is for, or the dates somebody chose.
 export const DatesButton = ({ dates, ask }) => (
-  <button type="button" className="primary askDates" onClick={ask}>
-    <I.CalendarDays aria-hidden="true" />
-    {dates ? (
-      <>
-        <b>{dates}</b>
-        <span>Change</span>
-      </>
-    ) : (
-      <>
-        <b>Check availability</b>
-        <I.ArrowRight aria-hidden="true" />
-      </>
-    )}
+  <button type="button" className="askDates" onClick={ask}>
+    <I.Calendar aria-hidden="true" />
+    <b>{dates || "Check availability"}</b>
+    {dates && <span>Edit</span>}
   </button>
 );
-// What a booking costs beside the items and when somebody is there, in one card: a line each.
-// `facts` is [{icon, text}].
-export function Facts({ facts, message, more }) {
-  return (
-    <section className="calm" aria-label="Delivery, deposit and hours">
-      <ul>
-        {facts.map(({ icon: Icon, text }) => (
-          <li key={text}>
-            <Icon aria-hidden="true" /> {text}
-          </li>
-        ))}
-      </ul>
-      {message && <Cut>{message}</Cut>}
-      <button type="button" onClick={more}>
-        More about us and how it works <I.ChevronRight aria-hidden="true" />
-      </button>
-    </section>
-  );
-}
-// "Explore rentals", the tiles, and the way to all of it.
-export function Explore({ all, children }) {
+// How somebody gets it and where the store is, in one line.
+export const Ways = ({ text, place }) => (
+  <p className="ways">
+    <Pill kind="good">{text}</Pill>
+    {place && <span>{place}</span>}
+  </p>
+);
+// The heading over the tiles, and the way to all of the list.
+export function Explore({ title, all, children }) {
   const our = useWords();
   return (
     <section className="explore">
       <div className="row between">
-        <h2>Explore {our.goods}</h2>
+        <div>
+          <h2>{title}</h2>
+          <p>Choose {our.goods} for your event</p>
+        </div>
         {all}
       </div>
       {children}

@@ -65,6 +65,37 @@ export function deliveryText(s, money, short) {
     (far && !short ? `, farther by the ${unit}` : "")
   );
 }
+// The same in a sentence beside the choice between pickup and delivery.
+export const feeText = (s, money) =>
+  s.miles || s.areas?.length
+    ? "Delivery fees depend on your address."
+    : deliveryText(s, money) + ".";
+// How somebody gets what they book, on the home screen.
+export const waysText = (s) =>
+  s.deliveryOnly
+    ? "Local delivery"
+    : s.delivery
+      ? "Local pickup & delivery"
+      : "Local pickup";
+// The town in an address an owner typed: "Atlanta, GA" of "12 Main Street, Suite 4, Atlanta, GA
+// 30318. Ring twice.", or "" where none is to be seen.
+export function townIn(address) {
+  const [parts] = String(address || "")
+      .split(/\n|(?<=[a-z\d]{3})\.\s/)
+      .map((v) => v.split(",").map((part) => part.trim().replace(/\.$/, ""))),
+    // "GA 30318" and "ON M5V 2T6" go with the town before them.
+    state = (v) => v?.match(/^([A-Z]{2,3})(\s+[A-Z\d][A-Z\d -]*)?$/)?.[1],
+    at = parts.findIndex(
+      (v, i) =>
+        (i > 0 || state(parts[1])) &&
+        /^\p{Lu}[\p{L} .'\u2019-]+$/u.test(v) &&
+        !state(v) &&
+        !/^(suite|ste|unit|floor|building|bldg|apt|room)\b/i.test(v),
+    );
+  if (at < 0) return "";
+  const land = state(parts[at + 1]);
+  return parts[at] + (land ? ", " + land : "");
+}
 // "Delivery to Decatur $60, to Marietta $85", for a store with a few areas.
 export const areasText = (s, money) =>
   s.delivery && s.areas?.length > 1 && s.areas.length < 9
@@ -149,30 +180,6 @@ export function lowest(items) {
     whole = known.filter((p) => !p.unit),
     all = whole.length ? whole : known;
   return all.length ? Math.min(...all.map((p) => p.rate)) : 0;
-}
-// How large a headline is set on the photo of the home screen, in hundredths of the screen's
-// width: as large as three lines of it, and its longest word, have room for beside what the
-// photo shows. A letter of a bold headline is up to 0.6 of the height of the type. A headline
-// with a word that is too long for that gets the whole width: {size, wide}.
-export function headlineSize(text) {
-  const all = String(text).trim().split(/\s+/),
-    fits = (size, width) => {
-      const room = Math.floor(width / (size * 0.6));
-      let lines = 1,
-        used = 0;
-      for (const { length } of all) {
-        if (used && used + 1 + length > room) {
-          lines++;
-          used = 0;
-        }
-        used += (used ? 1 : 0) + length;
-      }
-      return lines <= (size > 8 ? 3 : 4) && all.every((v) => v.length <= room);
-    },
-    beside = [11, 10, 9, 8, 7.2, 6.6].find((size) => fits(size, 62));
-  return beside
-    ? { size: beside, wide: false }
-    : { size: [8, 7, 6, 5.4].find((size) => fits(size, 94)) || 5, wide: true };
 }
 // Every place the store delivers to and what that costs, for a list to look yours up in:
 // [{place, price, note}]. `note` is the smallest order, or how it is worked out.

@@ -1,0 +1,1070 @@
+/* The store's first screen, its head, the bar at the bottom of a phone, the menu and the
+   calendar. Phones come first: there the store is an app of a few screens (`.app`,
+   app/screens.js). A computer, and a small window of another website, show the same photo card
+   with the date fields in it. The values are in style.css. */
+
+/* ---- The head: logo, name, and the cart */
+.shop > header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  min-height: 72px;
+  margin-inline: 0;
+  padding: 10px var(--side);
+  background: var(--page);
+  border-bottom: 1px solid var(--line);
+}
+.shop > header img {
+  width: auto;
+  height: 40px;
+  max-width: 180px;
+  object-fit: contain;
+  border-radius: var(--small-r);
+}
+/* The first letter of a store without a logo. */
+.mark.letter {
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--on-accent);
+  background: var(--accent);
+}
+.storeName {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 20px;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+/* How much is in the cart, on its icon. */
+.shop em {
+  font-style: normal;
+}
+.tabIcon em,
+.cart em {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  min-width: 18px;
+  padding: 0 5px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  color: var(--on-accent);
+  text-align: center;
+  background: var(--accent);
+  border-radius: var(--round);
+}
+
+/* ---- The photo card */
+.shop > .front {
+  position: relative;
+  display: grid;
+  overflow: hidden;
+  color: #fff;
+  background: var(--dark);
+  border-radius: var(--photo-r);
+  isolation: isolate;
+}
+.front > img {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* A veil over the whole photo. Behind the words it is as thick as white letters need on any
+   photo, a white one too: 4.5 to 1. */
+.front:has(> img)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: rgb(0 0 0 / 0.3);
+}
+.front h1 {
+  font-family: var(--head);
+  font-weight: 700;
+  letter-spacing: -0.046em;
+  color: inherit;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+.tenant.Editorial .front h1 {
+  letter-spacing: -0.02em;
+}
+.tenant.Playful :is(.storeName, .front h1) {
+  font-family: var(--head);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.front p {
+  color: inherit;
+}
+.front > .frontWords .eyebrow {
+  margin: 0;
+  color: inherit;
+}
+.front .more {
+  color: inherit;
+}
+/* Without a photo it is a calm ground in the store's own color. */
+.shop > .front.plain {
+  color: var(--hero-ink);
+  background: var(--hero);
+}
+
+/* ---- What a store offers, as tiles: a photo with the name and the lowest price on its foot */
+.explore {
+  display: grid;
+  gap: 17px;
+}
+.explore > .row p {
+  font-size: 13px;
+  line-height: 18px;
+}
+.explore > .row a {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  margin-block: -8px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--second);
+  text-decoration: none;
+}
+.explore > .row a svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.2;
+}
+.categories {
+  display: grid;
+  grid-template-columns: repeat(var(--across), minmax(0, 280px));
+  gap: 13px;
+}
+@media (max-width: 1099px) {
+  .categories {
+    grid-template-columns: repeat(var(--tablet), minmax(0, 280px));
+  }
+}
+.category {
+  position: relative;
+  display: flex;
+  align-items: end;
+  min-width: 0;
+  aspect-ratio: 1.7;
+  overflow: hidden;
+  color: #fff;
+  text-decoration: none;
+  background: color-mix(in srgb, var(--dark) 60%, var(--accent));
+  border-radius: var(--card-r);
+  isolation: isolate;
+}
+.category img {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: scale 0.3s;
+}
+.category:hover img {
+  scale: 1.03;
+}
+/* The words stand on a dark foot, as high as they are and then gone. White keeps 4.5 to 1 on
+   it over any photo. */
+.category > span {
+  flex: 1;
+  min-width: 0;
+  padding: 34px 12px 11px;
+  line-height: 1.22;
+}
+.category:has(img) > span {
+  background: linear-gradient(
+    to top,
+    var(--dark) -30px,
+    color-mix(in srgb, var(--dark) 66%, transparent) calc(100% - 34px),
+    transparent
+  );
+}
+.category b {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 14px;
+  letter-spacing: 0;
+  hyphens: auto;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.category small {
+  margin-top: 1px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: inherit;
+}
+.ways {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 11px;
+  font-size: 13px;
+}
+.ways > :last-child:not(.pill) {
+  overflow-wrap: anywhere;
+}
+
+/* ---- What the dates are, or why nobody can book, in the photo card of a computer */
+.when {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  padding: 22px;
+  color: var(--ink);
+  background: var(--card);
+  border: 0;
+  border-radius: var(--card-r);
+}
+.when p {
+  color: var(--muted);
+}
+.when .more {
+  color: var(--link);
+}
+.when > .primary {
+  width: 100%;
+  min-height: 49px;
+}
+.whenFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.whenFields .two {
+  display: contents;
+}
+.whenFields .check {
+  grid-column: 1/-1;
+  order: 1;
+}
+.whenSays:not(:has(p, button)) {
+  display: none;
+}
+
+/* ---- What applies to every booking, a line each */
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.facts li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.facts svg {
+  flex: none;
+  color: var(--good);
+}
+.facts .sumUp {
+  display: none;
+}
+
+/* ---- A computer and a tablet */
+@media (min-width: 721px) {
+  .mark.letter {
+    width: 40px;
+    height: 40px;
+    font-size: 21px;
+  }
+  .shop > .front {
+    align-content: end;
+    gap: 24px;
+    min-height: 440px;
+    margin-block: 24px 18px;
+    padding: 32px;
+  }
+  .front h1 {
+    max-width: 14ch;
+    /* Its longest word has room beside the dates (--long letters). */
+    font-size: min(clamp(38px, 4.9vw, 62px), calc(78vw / (var(--long) * 0.62)));
+    line-height: 1.03;
+  }
+  .frontWords .eyebrow {
+    font-size: 13px;
+  }
+  .frontWords .cut {
+    max-width: 46ch;
+    margin-top: 14px;
+    font-size: 17px;
+  }
+  /* The words stand at the foot of the photo, which is darker there and to the left. */
+  .front:has(> img)::before {
+    background:
+      linear-gradient(
+        to top right,
+        color-mix(in srgb, var(--dark) 88%, transparent),
+        color-mix(in srgb, var(--dark) 62%, transparent) 50%,
+        transparent
+      ),
+      rgb(0 0 0 / 0.16);
+  }
+  .shop > .ways {
+    margin-bottom: 10px;
+  }
+  .shop > .explore {
+    margin-block: 28px;
+  }
+  .category {
+    aspect-ratio: 1.5;
+  }
+  .category b {
+    font-size: 16px;
+  }
+  .category small {
+    font-size: 13px;
+  }
+}
+@media (min-width: 961px) {
+  .shop > .front:has(> .when) {
+    grid-template-columns: minmax(0, 1fr) 390px;
+    align-items: end;
+    gap: 40px;
+  }
+  .shop > .front:has(> .when) h1 {
+    font-size: min(
+      clamp(38px, 4.9vw, 62px),
+      calc((min(100vw, 1160px) - 540px) / (var(--long) * 0.62))
+    );
+  }
+  .front > .when {
+    align-self: center;
+  }
+}
+
+/* ---- A phone, and a small window of another website */
+@media (max-width: 720px) {
+  .shop > header {
+    position: static;
+    gap: 9px;
+    min-height: 58.5px;
+    padding: max(7px, env(safe-area-inset-top)) 9px 7px var(--side);
+  }
+  .shop > header img {
+    height: 30px;
+    max-width: 96px;
+  }
+  .storeName {
+    font-size: 19px;
+  }
+  /* Icons, with their names for a screen reader. */
+  .shop > header :is(button, a.button) {
+    position: relative;
+    flex: none;
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+    color: var(--ink);
+    background: none;
+    border-color: transparent;
+  }
+  .shop > header :is(.word, .number) {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .shop > .front {
+    align-content: end;
+    min-height: clamp(264px, 72.6vw, 330px);
+    margin-top: 20px;
+  }
+  .front:has(> img) > .frontWords {
+    background: linear-gradient(
+      to top,
+      color-mix(in srgb, var(--dark) 76%, transparent),
+      color-mix(in srgb, var(--dark) 48%, transparent) calc(100% - 52px),
+      transparent
+    );
+  }
+  .frontWords {
+    padding: 58px 20px 9px;
+  }
+  .front > :last-child:not(.frontWords) {
+    position: relative;
+    margin: 0 20px 20px;
+  }
+  .front > .frontWords:last-child {
+    padding-bottom: 22px;
+  }
+  /* The dark ground goes on behind the button. */
+  .front:has(> img) > :last-child:not(.frontWords)::before {
+    content: "";
+    position: absolute;
+    inset: 0 -20px -20px;
+    z-index: -1;
+    background: linear-gradient(
+      to top,
+      color-mix(in srgb, var(--dark) 86%, transparent),
+      color-mix(in srgb, var(--dark) 76%, transparent)
+    );
+  }
+  .front h1 {
+    margin-top: 12px;
+    font-size: min(35px, 8.2vw, calc((100vw - 84px) / (var(--long) * 0.6)));
+    line-height: 1.03;
+  }
+  .front h1:first-child {
+    margin-top: 0;
+  }
+  .frontWords .cut {
+    margin-top: 5px;
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .explore {
+    margin-top: 18px;
+  }
+  .explore > .row {
+    align-items: center;
+  }
+  .explore h2 {
+    font-size: 21px;
+  }
+  /* A store in a small window of another website has its strip of headings. */
+  .shop:not(.app) .catalog > .explore {
+    display: none;
+  }
+  .shop > .ways {
+    margin-top: 17px;
+  }
+  .when {
+    gap: 10px;
+    padding: 14px;
+  }
+  /* The names of the two fields say it on a phone. */
+  section.when > h2 {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .shop > article.when {
+    margin-top: 14px;
+    padding: 18px;
+    border: 1px solid var(--line);
+  }
+  /* The times, and the tick for them, until somebody asks for them. */
+  .whenFields:not(.times) > :nth-child(n + 2) {
+    display: none;
+  }
+  .whenSays:nth-child(n) {
+    display: flex;
+    font-size: 13px;
+    line-height: 1.35;
+  }
+  .when .more {
+    margin-block: -4px;
+  }
+  .shop > .factsBox {
+    align-items: center;
+    margin-top: 12px;
+  }
+  .facts {
+    display: grid;
+    flex: 1;
+    gap: 4px;
+    font-size: 14px;
+    line-height: 1.35;
+  }
+  .facts li {
+    align-items: start;
+  }
+  .facts svg {
+    width: 16px;
+    height: 19px;
+  }
+  .factsBox.open {
+    align-items: end;
+  }
+  .open .facts {
+    gap: 6px;
+  }
+  .factsBox:not(.open) .rest {
+    display: none;
+  }
+  .factsBox:not(.open) .sumUp {
+    display: flex;
+  }
+}
+
+/* ---- The store as an app */
+.app {
+  --bar: 66px;
+  --side: 20px;
+  /* The bar stands clear of the edge, also where the phone keeps nothing free for itself. */
+  --foot: max(11px, env(safe-area-inset-bottom));
+  padding-bottom: calc(var(--bar) + var(--foot) + 24px);
+}
+/* Holding a finger on one of these marks no words and shows no preview of a page. */
+.app
+  :is(.storeTabs, .titleBar, .chips, .category, .askDates, .month, .dayBoxes) {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+.app > .payNote {
+  margin-block: 14px 0;
+}
+/* The one button of the first screen: the way to the calendar, or the dates that are chosen. */
+.askDates {
+  min-height: 49px;
+  padding: 6px 16px;
+  font-size: 15px;
+  white-space: normal;
+  color: var(--accent);
+  background: #fff;
+  border: 0;
+}
+.askDates:hover {
+  background: #fff;
+}
+.askDates > svg:nth-child(n) {
+  width: 21px;
+  height: 21px;
+}
+.askDates > b {
+  line-height: 1.25;
+}
+.askDates > span {
+  flex: none;
+  color: var(--second);
+}
+.askDates:has(> span) {
+  justify-content: start;
+}
+.askDates > b:has(+ span) {
+  flex: 1;
+  text-align: left;
+}
+/* Two in a row, and one where everything is shown twice as large. */
+.app .categories {
+  grid-template-columns: repeat(auto-fit, minmax(max(34%, 130px), 1fr));
+}
+/* The last one of an odd number goes across. */
+.app .category:last-child:nth-child(odd) {
+  grid-column: 1/-1;
+  aspect-ratio: 3.4;
+}
+.app .explore .catalog {
+  margin-block: 0;
+}
+.homeSays {
+  margin-top: 14px;
+  font-size: 14px;
+}
+.app > .fullDays {
+  margin-block: 14px 0;
+}
+.app > div.fullDays > p {
+  color: var(--bad);
+}
+.app > .signupFoot {
+  margin-block: 22px 0;
+  padding: 20px 16px;
+  border-radius: var(--card-r);
+}
+
+/* ---- The bar at the bottom. Its color goes to the edges, where Safari takes it up. */
+.storeTabs {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 6;
+  display: grid;
+  grid-template-columns: repeat(var(--tabs), minmax(0, 1fr));
+  margin: 0 !important;
+  padding: 0 max(12px, env(safe-area-inset-right)) var(--foot)
+    max(12px, env(safe-area-inset-left));
+  background: var(--card);
+  border-top: 1px solid var(--line);
+  box-shadow: var(--above);
+  view-transition-name: storeTabs;
+}
+.storeTabs > * {
+  display: grid;
+  justify-items: center;
+  align-content: end;
+  gap: 4px;
+  min-width: 0;
+  min-height: calc(var(--bar) - 1px);
+  padding: 0 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 14px;
+  color: var(--muted);
+  text-decoration: none;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+.storeTabs button:hover {
+  background: none;
+}
+.tabIcon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 43px;
+  height: 30px;
+  border-radius: 12px;
+}
+.storeTabs svg:nth-child(n) {
+  width: 21px;
+  height: 21px;
+  stroke-width: 1.8;
+}
+.tabIcon em {
+  top: -5px;
+  right: 1px;
+}
+.storeTabs .word {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.storeTabs [aria-current] {
+  font-weight: 700;
+  color: var(--accent);
+}
+.storeTabs [aria-current] .tabIcon {
+  background: var(--tint-deep);
+}
+.app:has(:is(textarea, input:not([type="checkbox"], [type="radio"])):focus)
+  > .storeTabs,
+body:has(dialog[open]) .storeTabs {
+  display: none;
+}
+
+/* ---- Menu */
+.menu {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  margin-top: 20px;
+}
+.menu h1 {
+  font-size: 27px;
+}
+.menuGroup h2 {
+  margin: 0 2px 9px;
+  font-size: 16px;
+  letter-spacing: -0.02em;
+}
+.menuGroup > div {
+  overflow: hidden;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--card-r);
+}
+.menuGroup > div > * + * {
+  border-top: 1px solid var(--line);
+}
+.menuItem {
+  display: flex;
+  align-items: center;
+  justify-content: start;
+  gap: 12px;
+  width: 100%;
+  min-height: 58px;
+  padding: 10px 14px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ink);
+  text-align: left;
+  text-decoration: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+.menuItem .iconBox {
+  flex: none;
+}
+.menuItem > span {
+  flex: 1;
+  min-width: 0;
+}
+.menuItem small {
+  margin-top: 1px;
+}
+.menuItem .goes {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--muted);
+}
+.menuGroup :is(p, ul, ol) {
+  margin: 0;
+  padding: 14px 16px;
+  font-size: 15px;
+  white-space: pre-wrap;
+}
+.menuGroup p a {
+  padding-block: 11px;
+}
+.menuGroup :is(ul, ol) {
+  display: grid;
+  gap: 6px;
+  padding-left: 34px;
+  color: var(--muted);
+  white-space: normal;
+}
+.menuGroup dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 11px 16px;
+  font-size: 15px;
+}
+.menuGroup dl > div + div {
+  border-top: 1px solid var(--line);
+}
+.menuGroup :is(dt, dd) {
+  font-weight: 600;
+}
+.menuGroup dd {
+  flex: none;
+  max-width: 45%;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.installSteps svg {
+  width: 20px;
+  height: 20px;
+  vertical-align: -4px;
+}
+.menu footer {
+  display: grid;
+  gap: 4px;
+  padding: 0 4px;
+}
+
+/* ---- Availability, the calendar */
+.datesPage.datesPage > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  background: var(--page);
+}
+.datesBody {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 12px;
+  padding: 20px 18px 23px;
+}
+.datesBody h3 {
+  font-size: 27px;
+  letter-spacing: -0.04em;
+}
+.month.card {
+  gap: 0;
+  padding: 1px 10px 13px;
+}
+.month > .row {
+  gap: 0;
+  margin-right: -4px;
+  padding-left: 3px;
+}
+:is(.month, .bring) h4 {
+  flex: 1;
+  margin: 0;
+  font-size: 15px;
+  letter-spacing: -0.02em;
+}
+.month > .row button:disabled {
+  opacity: 0.3;
+}
+.month table {
+  width: 100%;
+  table-layout: fixed;
+  border-spacing: 0;
+}
+.month th {
+  height: 26px;
+  padding: 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  text-align: center;
+  background: none;
+  border: 0;
+}
+/* The rows of other tables lead somewhere as a whole. */
+.month tr:has(button):hover {
+  background: none;
+  cursor: auto;
+}
+.month td {
+  height: 44px;
+  padding: 0;
+  text-align: center;
+  border: 0;
+}
+/* A finger hits all of the 44 pixels, and the edge that nobody sees keeps the days apart. */
+.month td button {
+  width: 100%;
+  height: 44px;
+  min-height: 0;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  background: none;
+  background-clip: padding-box;
+  border: 2px solid transparent;
+  border-radius: calc(var(--day-r) + 3px);
+}
+.month [data-state="closed"] {
+  font-weight: 600;
+  color: var(--muted);
+  text-decoration: line-through;
+  background-color: var(--closed);
+}
+.month [data-state="full"] {
+  color: var(--full);
+  background-color: var(--full-tint);
+}
+.month [data-state="soon"] {
+  font-weight: 500;
+  color: var(--muted);
+}
+.month [aria-disabled] {
+  cursor: default;
+}
+.month [aria-current="date"] {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.month .within:nth-child(n) {
+  color: var(--accent);
+  background-color: var(--tint-deep);
+}
+.month .chosen:nth-child(n) {
+  font-weight: 700;
+  color: var(--on-accent);
+  text-decoration: none;
+  background-color: var(--accent);
+}
+.month .legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.dayBoxes.two {
+  align-items: stretch;
+  gap: 12px;
+}
+/* The days are buttons with the look of the fields for the times beside them. */
+.dayBox {
+  display: grid;
+  justify-content: stretch;
+  align-content: start;
+  gap: 1px;
+  padding: 9px 13px 7px;
+  color: var(--ink);
+  text-align: left;
+  white-space: normal;
+  border-color: var(--field);
+  border-radius: var(--field-r);
+}
+.dayBox > span {
+  font-size: 11.5px;
+  line-height: 1.4;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+.dayBox > b {
+  min-height: 28px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 28px;
+}
+.dayBox.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.dayBoxes input {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 28px;
+}
+.dayBoxes input::-webkit-date-and-time-value {
+  margin: 0;
+  text-align: left;
+}
+/* The whole box opens the phone's own choice of a time. */
+.dayBoxes input::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+  margin: 0;
+  opacity: 0;
+}
+.bring.card {
+  position: relative;
+  gap: 2px;
+  padding: 13px 13px 12px;
+}
+.bring > svg {
+  position: absolute;
+  top: 20px;
+  right: 14px;
+  width: 19px;
+  height: 19px;
+  stroke-width: 1.8;
+}
+.bring > :is(h4, p) {
+  margin-right: 34px;
+}
+.bring > p {
+  font-size: 13px;
+  line-height: 18px;
+}
+.bring > .chips {
+  margin-top: 9px;
+}
+.works {
+  flex-wrap: wrap;
+}
+.works > small {
+  font-weight: 600;
+}
+.works > .quick {
+  width: 100%;
+}
+@media (max-width: 260px) {
+  .app .menuItem {
+    padding-inline: 12px;
+  }
+}
+/* A small screen, or one that shows everything twice as large, has no room for what stays. */
+@media (max-height: 520px) {
+  .datesPage :is(.bottomBar, .screenHead) {
+    position: static;
+  }
+}
+
+/* ---- Until the store is there (Waiting in Home.jsx). `data-wait` is the screen the address
+   asks for, set only where the store is an app. */
+.waiting {
+  display: none;
+}
+@media (max-width: 720px) {
+  [data-wait] .waiting {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    justify-items: stretch;
+    gap: 13px;
+    padding: 14px 20px 0;
+    overflow: hidden;
+    background: var(--page);
+  }
+  .waiting i {
+    display: block;
+    justify-self: stretch;
+    width: auto;
+    height: auto;
+    background: color-mix(in srgb, var(--ink) 8%, var(--page));
+    border-radius: var(--card-r);
+    animation: breathe 1.4s ease-in-out infinite alternate;
+  }
+  .waiting .waitTop {
+    justify-self: start;
+    width: 52%;
+    height: 30px;
+    border-radius: var(--small-r);
+  }
+  .waiting .waitPhoto {
+    height: clamp(264px, 72.6vw, 330px);
+    margin-top: 21px;
+    border-radius: var(--photo-r);
+  }
+  .waiting .waitHead {
+    justify-self: start;
+    width: 46%;
+    height: 24px;
+    margin-block: 9px 12px;
+    border-radius: 7px;
+  }
+  .waiting > div {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 13px;
+  }
+  .waiting > div i {
+    aspect-ratio: 1.7;
+  }
+  .waiting nav {
+    position: fixed;
+    inset: auto 0 0;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    place-items: center;
+    height: calc(66px + max(11px, env(safe-area-inset-bottom)));
+    padding: 0 12px max(11px, env(safe-area-inset-bottom));
+    background: var(--card);
+    border-top: 1px solid var(--line);
+  }
+  .waiting nav i {
+    justify-self: center;
+    width: 43px;
+    height: 30px;
+    border-radius: 12px;
+  }
+  /* The list has its dates and its search instead of the photo, and taller cards. */
+  [data-wait="rentals"] .waitPhoto {
+    height: 52px;
+    border-radius: var(--card-r);
+  }
+  [data-wait="rentals"] .waiting > div i {
+    aspect-ratio: 0.98;
+  }
+  [data-wait="menu"] .waitPhoto {
+    display: none;
+  }
+  [data-wait="menu"] .waiting .waitHead {
+    margin-top: 27px;
+  }
+  [data-wait="menu"] .waiting > div {
+    grid-template-columns: 1fr;
+  }
+  [data-wait="menu"] .waiting > div i {
+    height: 58px;
+    aspect-ratio: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .category:hover img {
+    scale: none;
+  }
+}
