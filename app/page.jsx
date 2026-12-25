@@ -1,22 +1,10 @@
 "use client";
-import { Cards, Agreement, Workspace, SignIn, endpoint } from "./Workspace";
-import Stock from "./Stock";
 import dynamic from "next/dynamic";
 import { adjustment, adjustText, charged, inStock, paidFor } from "./lib";
 import { CustomerTerms, Destination } from "./Customer";
-import {
-  CustomerList,
-  customerSheet,
-  CustomerValue,
-  OrderHistory,
-  OtherRecord,
-  others,
-} from "./Customers";
 import { counted, customerValues, moneyByDay, paymentsOf } from "./figures";
-import { Fields, PrintedFields } from "./Fields";
 import { useState as state, useEffect, useRef } from "react";
 import * as I from "lucide-react";
-import { Modules, ModuleForm, moduleForm, OrderTools } from "./Modules";
 import { Portal, Access, AccountSettings } from "./Portal";
 import { RuleLibrary, Templates, Plans, Variants } from "./Plans";
 import {
@@ -28,8 +16,6 @@ import {
   shortLine,
 } from "./ops";
 import { withoutCharge } from "./ops";
-import { Reports, CsvImport, download } from "./Advanced";
-import { Options } from "./Advanced";
 import { deposit, restriction, tax, untaxedFee } from "./lib";
 import Art from "./Art";
 import { ItemPhotos, OrderFiles, PhotosAndFiles } from "./Photos.jsx";
@@ -53,42 +39,19 @@ import { byPlace, deliveryQuote, farText, place, placeNote } from "./areas";
 import { noTrip } from "./areas";
 import { canGive, crewOf, crewsOf } from "./stops";
 import { everybody, findPeople, has, searchOrders } from "./find";
-import Pick from "./Pick";
 import { useDistance } from "./useDistance";
-import { ItemTimes, OrderDelivery } from "./Operations";
-import { OrderCrews } from "./Crews";
-import Run from "./Run";
 import Modal, { mayClose, saved as savedIn } from "./Modal";
 import { madeBy, meanwhile, post, typedOrder } from "./same";
 import { dropOrder, keepOrder, keptOrder } from "./draft";
-import Crew from "./Crew";
 import Count from "./Count";
-import CountBack from "./Returns";
-import {
-  AddCharge,
-  ChangeReturn,
-  LowerPrice,
-  ClashList,
-  HandOver,
-  ChangeDate,
-  Money,
-  NotHandedOver,
-  RecordDeposit,
-} from "./OrderLife";
-import ItemType, { KeptStock } from "./ItemType";
-import { ListFields } from "./Sections.jsx";
 import SignAgreement, { Secure, unsigned } from "./Sign";
-import Emails, { EmailHistory, OrderMessages } from "./Emails.jsx";
-import TextHistory from "./TextHistory";
 import PhoneAndTexts from "./AgreeTexts";
-import Connections from "./Connections";
-import Visitors from "./Visitors";
-import Todo from "./Todo";
-import Unmoved from "./Unmoved";
 import { mostByHand, stillOwed } from "./refunds";
 import { askedBy, requests, todo } from "./waits";
 import Fold from "./Fold";
-import { here, keepStep, onStep, renameStep, storeSlug } from "./here";
+import { outdated } from "./Outdated";
+import { askEarly, endpoint, here, takeEarly } from "./here";
+import { keepStep, onStep, renameStep, storeSlug } from "./here";
 import { track } from "./track";
 import {
   answerCharge,
@@ -126,15 +89,22 @@ import { Cut, DateFields, Facts } from "./Short";
 import { areasText, contacts, datesText, daysText } from "./shop";
 import { deliveryText, phoneIn } from "./shop";
 import { Currency, Words, useSign } from "./useWords";
-import WordSettings from "./Words.jsx";
 import Standing, { Closed } from "./Standing";
-import { CustomerPaper, PaperHead, Printed } from "./Paper";
 import { stillDue } from "./papers";
 import Unsaved, { mayLeave } from "./Unsaved";
 // Only the owner opens this, so its editor is not part of the page everyone loads.
-const ContractEditor = dynamic(() => import("./ContractEditor"), {
-  ssr: false,
-});
+const ContractEditor = dynamic(
+  () => import("./ContractEditor").catch(outdated),
+  { ssr: false },
+);
+// The staff's screens (staff.js) come together with their data, so that all of them are there
+// before the first one shows. The page says in its own words when they did not.
+let staff;
+const bring = async () => {
+  staff ??= await import("./staff").catch(() => {
+    throw Error();
+  });
+};
 // A long form puts the reason for a refusal below what is on the screen.
 const reveal = (el) => el?.scrollIntoView({ block: "nearest" });
 // What was pressed is gone, such as Add, which turns into a counter: whoever works with the
@@ -500,13 +470,20 @@ export default function App({ shop: own }) {
     begun = useRef(""), // the form of an order before anything was typed in it
     // The form of the dialog, and what its fields held at first.
     typing = useRef({});
+  const unread = (e) =>
+    error(
+      e.message || "Could not load this page. Check your connection and retry.",
+    );
   async function load(pub = shop) {
     try {
       error("");
-      let res = await fetch(endpoint(pub), {
-        cache: "no-store",
-      });
+      const [res] = await Promise.all([
+        takeEarly(endpoint(pub)),
+        pub || bring(),
+      ]);
       if (res.status === 401) {
+        // A store shows the staff's sign-in as well.
+        await bring();
         end(opened.current);
         // What is open may have something typed in it.
         if (opened.current && document.querySelector("dialog, .pad form"))
@@ -615,10 +592,7 @@ export default function App({ shop: own }) {
       if (pub) track(data.visits, "visit");
       return data;
     } catch (e) {
-      error(
-        e.message ||
-          "Could not load this page. Check your connection and retry.",
-      );
+      unread(e);
     }
   }
   // `stay` leaves the dialog open, for a change made inside it.
@@ -645,6 +619,7 @@ export default function App({ shop: own }) {
       if (made) return done(b, made);
       if (res.status === 401) {
         if (!shop) return end(true);
+        await bring();
         lock(true);
         set(null);
         modal("");
@@ -794,7 +769,7 @@ export default function App({ shop: own }) {
         confirm(was.receipt || null);
     }
     if (!pub && location.hash.startsWith("#key=")) {
-      lock(true);
+      bring().then(() => lock(true), unread);
       return;
     }
     load(pub);
@@ -955,7 +930,7 @@ export default function App({ shop: own }) {
       now: record,
       begin:
         { "Edit order": orderForm }[m] ||
-        (x.op && ((r) => moduleForm(x.op, r))),
+        (x.op && ((r) => staff.moduleForm(x.op, r))),
       mine: x,
       typed,
       lost: lost.current?.b.id === x.id,
@@ -1063,6 +1038,8 @@ export default function App({ shop: own }) {
         </div>
       ),
     warning = warn(() => {
+      // An update of Relay may have taken them off the server: a new page has the new ones.
+      if (!shop && !staff) return location.reload();
       if (!shop && typedIn) return renew();
       if (!shop) modal("");
       load();
@@ -1152,7 +1129,7 @@ export default function App({ shop: own }) {
               You have been signed out. Sign in as {d.workspace.email} and go on
               where you were: what you typed is still here, but not saved yet.
             </p>
-            <SignIn email={d.workspace.email} done={signedIn} />
+            <staff.SignIn email={d.workspace.email} done={signedIn} />
           </Modal>
         )}
       </Words>
@@ -1175,7 +1152,18 @@ export default function App({ shop: own }) {
               {locked && ended && (
                 <p role="status">You have been signed out. Sign in to go on.</p>
               )}
-              {locked ? <SignIn /> : !err && <p role="status">Loading…</p>}
+              {locked ? (
+                <staff.SignIn />
+              ) : (
+                !err && (
+                  <>
+                    <script
+                      dangerouslySetInnerHTML={{ __html: askEarly(own) }}
+                    />
+                    <p role="status">Loading…</p>
+                  </>
+                )
+              )}
             </>
           )}
           {warning}
@@ -1766,7 +1754,7 @@ export default function App({ shop: own }) {
   };
   if (!shop && d.workspace.kind === "Crew")
     return inWords(
-      <Crew {...{ d, send, busy, money, warning, notice, form }} />,
+      <staff.Crew {...{ d, send, busy, money, warning, notice, form }} />,
     );
   if (shop) {
     const { r, now, all, open } = bill(),
@@ -3058,7 +3046,7 @@ export default function App({ shop: own }) {
       crewsOf(s).find((c) => c.id === crewOf(s, o, leg))?.name) ||
     "";
   const exportCSV = () =>
-    download(
+    staff.download(
       "relay-orders",
       [
         "Order",
@@ -3221,11 +3209,11 @@ export default function App({ shop: own }) {
           </button>
         </div>
       )}
-      <WordSettings {...{ d, send, busy }} />
+      <staff.WordSettings {...{ d, send, busy }} />
       <RuleLibrary d={d} money={money} />
       <Templates d={d} money={money} />
       <AccountSettings d={d} />
-      <Options {...{ s, d, products }} />
+      <staff.Options {...{ s, d, products }} />
       {may("settings") && submit("Save settings")}
       <button
         type="button"
@@ -3239,14 +3227,14 @@ export default function App({ shop: own }) {
   function content() {
     if (["Coupons", "Documents", "Automations"].includes(tab))
       return (
-        <Modules
+        <staff.Modules
           key={tab}
           {...{ tab, d, money, send, show, detail, table, who }}
         />
       );
     if (tab === "Inventory" && inventory !== "Products")
       return (
-        <Modules
+        <staff.Modules
           key={inventory}
           tab={inventory}
           {...{ d, money, send, show, detail, table, who }}
@@ -3256,7 +3244,7 @@ export default function App({ shop: own }) {
       return (
         <>
           {stats()}
-          <Todo
+          <staff.Todo
             rows={todo(d, { short, trouble }).map(({ text, tab, o }) => ({
               text,
               open: () => (tab ? go(tab) : detail(o)),
@@ -3363,7 +3351,9 @@ export default function App({ shop: own }) {
           {view === "Equipment" ? (
             schedule(true)
           ) : (
-            <Run {...{ d, money, send, busy, show, detail, who, warning }} />
+            <staff.Run
+              {...{ d, money, send, busy, show, detail, who, warning }}
+            />
           )}
         </>
       );
@@ -3396,7 +3386,7 @@ export default function App({ shop: own }) {
       );
     if (tab === "Emails")
       return d.workspace.emails ? (
-        <Emails
+        <staff.Emails
           {...{ d, tell, go, money }}
           open={(id) => {
             const o = orders.find((v) => v.id === id);
@@ -3410,14 +3400,18 @@ export default function App({ shop: own }) {
     if (tab === "Connections")
       return (
         // Someone with several businesses may switch in another tab.
-        <Connections key={d.workspace.space} {...{ d, money, tell, go }} />
+        <staff.Connections
+          key={d.workspace.space}
+          {...{ d, money, tell, go }}
+        />
       );
-    if (tab === "Visitors") return <Visitors key={d.workspace.space} d={d} />;
+    if (tab === "Visitors")
+      return <staff.Visitors key={d.workspace.space} d={d} />;
     if (tab === "Reports")
       return (
         <>
           {stats()}
-          <Reports {...{ d, table, money, exportCSV }} />
+          <staff.Reports {...{ d, table, money, exportCSV }} />
         </>
       );
     return (
@@ -3429,7 +3423,9 @@ export default function App({ shop: own }) {
           )}
           {tab === "Customers" && (
             <button
-              onClick={() => download(our.people, ...customerSheet(d, clients))}
+              onClick={() =>
+                staff.download(our.people, ...staff.customerSheet(d, clients))
+              }
             >
               Export {our.people}
             </button>
@@ -3437,7 +3433,7 @@ export default function App({ shop: own }) {
           {tab === "Inventory" && (
             <button
               onClick={() =>
-                download(
+                staff.download(
                   "inventory",
                   [
                     ...["Name", "Category", "Stock", "Rate", "Barcode"],
@@ -3474,7 +3470,7 @@ export default function App({ shop: own }) {
           )}
         </div>
         {tab === "Orders" ? (
-          <OrderTools {...{ list, orderTable, d, money, short }} />
+          <staff.OrderTools {...{ list, orderTable, d, money, short }} />
         ) : tab === "Inventory" ? (
           table(
             [our.Things, "Category", "Rate", "Stock", "Free today", "Store"],
@@ -3509,7 +3505,7 @@ export default function App({ shop: own }) {
             )),
           )
         ) : (
-          <CustomerList
+          <staff.CustomerList
             {...{ d, clients, money, table, Avatar }}
             open={person}
           />
@@ -3520,7 +3516,7 @@ export default function App({ shop: own }) {
   function dialog() {
     if (m === "Import CSV")
       return (
-        <CsvImport
+        <staff.CsvImport
           inventory={tab === "Inventory"}
           delivers={!!s.delivery}
           {...{ send, busy, warning }}
@@ -3540,7 +3536,7 @@ export default function App({ shop: own }) {
         <>
           <h3>{who(x).name}</h3>
           <p className="asTyped">{who(x).address}</p>
-          <PrintedFields order={x} kind="Packing slip" />
+          <staff.PrintedFields order={x} kind="Packing slip" />
           <p>{spanText(x)}</p>
           {x.delivery && <p>Deliver to {place(x) || "no address yet"}</p>}
           {crewLine && <p>{crewLine}</p>}
@@ -3559,14 +3555,14 @@ export default function App({ shop: own }) {
       return (
         <>
           {slip}
-          <Printed>
-            <PaperHead
+          <staff.Printed>
+            <staff.PaperHead
               d={d}
               title={"Packing slip · Order #" + x.id}
               day={today}
             />
             {slip}
-          </Printed>
+          </staff.Printed>
           <button onClick={() => window.print()}>Print / PDF</button>
         </>
       );
@@ -3579,7 +3575,7 @@ export default function App({ shop: own }) {
             nothing about them changed. Agree another time with the {our.person}
             , or keep them as they are.
           </p>
-          <ClashList
+          <staff.ClashList
             list={x.clash}
             open={(id) => detail(orders.find((o) => o.id === id))}
           />
@@ -3587,7 +3583,7 @@ export default function App({ shop: own }) {
       );
     if (x.op)
       return (
-        <ModuleForm
+        <staff.ModuleForm
           {...{ x, d, patch, form, send, submit, money, warning, price }}
         />
       );
@@ -3706,7 +3702,7 @@ export default function App({ shop: own }) {
         />
       );
     if (m.startsWith("Count back in"))
-      return <CountBack {...{ d, send, submit, form, money }} o={x} />;
+      return <staff.CountBack {...{ d, send, submit, form, money }} o={x} />;
     if (m === "Customer") {
       const worth = x.id && customerValues(d).get(x.id),
         // Every record of this person: guests get a new one with each booking.
@@ -3723,10 +3719,10 @@ export default function App({ shop: own }) {
             `${our.Person} saved`,
           ),
         <>
-          {worth && <CustomerValue v={worth} money={money} />}
+          {worth && <staff.CustomerValue v={worth} money={money} />}
           {customerFields}
           <CustomerTerms person={x} home={d.workspace.country} />
-          <OtherRecord
+          <staff.OtherRecord
             d={d}
             p={{ id: x.id, email: x.typedEmail ?? x.email, same: x.same }}
             open={person}
@@ -3802,7 +3798,9 @@ export default function App({ shop: own }) {
                         window.confirm(
                           "Permanently remove profile details, logins, and the photos and files of orders for " +
                             x.name +
-                            (ids.length > 1 ? " and " + others(worth) : "") +
+                            (ids.length > 1
+                              ? " and " + staff.others(worth)
+                              : "") +
                             "?" +
                             (d.workspace.quickbooks
                               ? " Their name stays in QuickBooks. Remove it there too."
@@ -3827,13 +3825,13 @@ export default function App({ shop: own }) {
                   Create order
                 </button>
               )}
-              <OrderHistory
+              <staff.OrderHistory
                 {...{ orders, ids, labels, money }}
                 id={x.id}
                 open={detail}
               />
-              <EmailHistory customer={x.id} />
-              <TextHistory customer={x.id} />
+              <staff.EmailHistory customer={x.id} />
+              <staff.TextHistory customer={x.id} />
             </>
           )}
         </>,
@@ -3868,7 +3866,7 @@ export default function App({ shop: own }) {
               required
             />
           </label>
-          <ListFields key={"l" + x.id} {...{ x, s, products }} />
+          <staff.ListFields key={"l" + x.id} {...{ x, s, products }} />
           <ItemPhotos
             key={"p" + (x.id || 0)}
             {...{ x, patch }}
@@ -3876,7 +3874,7 @@ export default function App({ shop: own }) {
             may={["Owner", "Manager"].includes(d.workspace.kind)}
           />
           <div className="two">
-            <ItemType {...{ x, patch }} />
+            <staff.ItemType {...{ x, patch }} />
             <label>
               Pricing method
               <select
@@ -3908,7 +3906,7 @@ export default function App({ shop: own }) {
               and an end time.
             </small>
           )}
-          {x.keep && <KeptStock {...{ x, patch }} />}
+          {x.keep && <staff.KeptStock {...{ x, patch }} />}
           <div className="two">
             <label>
               {`${x.template ? "Base" : x.basis || "Daily"} rate (${sign})`}
@@ -3971,7 +3969,7 @@ export default function App({ shop: own }) {
               </label>
             )}
           </div>
-          {x.id && !x.service && <Stock {...{ x, patch, money }} />}
+          {x.id && !x.service && <staff.Stock {...{ x, patch, money }} />}
           {x.template ? (
             <label>
               Pricing template
@@ -4022,7 +4020,7 @@ export default function App({ shop: own }) {
             </label>
           )}
           {(!x.service || x.keep) && (
-            <ItemTimes key={"t" + x.id} {...{ x, patch, s }} />
+            <staff.ItemTimes key={"t" + x.id} {...{ x, patch, s }} />
           )}
           <Variants key={x.id || 0} {...{ x, patch, products }} open={item} />
           <details>
@@ -4260,7 +4258,7 @@ export default function App({ shop: own }) {
               </span>
             </div>
           )}
-          <Pick
+          <staff.Pick
             label={our.Person}
             hint="Type a name, phone or email"
             wrong={`Choose ${our.a("person")} from the list, or add a new one.`}
@@ -4336,13 +4334,16 @@ export default function App({ shop: own }) {
               )}
             </div>
           )}
-          <Fields
+          <staff.Fields
             rows={x.fields || []}
             update={(fields) => patch({ fields })}
           />
           {dates(x, edit)}
           <JobsNote {...{ d, x, patch }} o={saved} />
-          <OrderDelivery {...{ x, edit, d }} person={x.c > 0 ? who(x) : null} />
+          <staff.OrderDelivery
+            {...{ x, edit, d }}
+            person={x.c > 0 ? who(x) : null}
+          />
           {(Object.values(s.times || {}).some(Boolean) ||
             products.some((p) => p.times) ||
             x.rush ||
@@ -4610,16 +4611,16 @@ export default function App({ shop: own }) {
       );
     }
     const Ask = {
-      Payment: Money,
-      Refund: Money,
-      "Check out": HandOver,
-      "Mark delivered": HandOver,
-      "Not handed over": NotHandedOver,
-      "Add a charge": AddCharge,
-      "Lower the price": LowerPrice,
-      "Change the return": ChangeReturn,
-      "Record deposit": RecordDeposit,
-      "Change the date": ChangeDate,
+      Payment: staff.Money,
+      Refund: staff.Money,
+      "Check out": staff.HandOver,
+      "Mark delivered": staff.HandOver,
+      "Not handed over": staff.NotHandedOver,
+      "Add a charge": staff.AddCharge,
+      "Lower the price": staff.LowerPrice,
+      "Change the return": staff.ChangeReturn,
+      "Record deposit": staff.RecordDeposit,
+      "Change the date": staff.ChangeDate,
     }[m.split(" #")[0]];
     if (Ask)
       return (
@@ -4766,8 +4767,8 @@ export default function App({ shop: own }) {
     );
     return (
       <>
-        <Printed>
-          <CustomerPaper
+        <staff.Printed>
+          <staff.CustomerPaper
             {...{ d, price, money }}
             kind="Invoice"
             title={"Invoice · Order #" + x.id}
@@ -4776,7 +4777,7 @@ export default function App({ shop: own }) {
             paid={x.paid}
             due={stillDue(x)}
           />
-        </Printed>
+        </staff.Printed>
         {x.news && (
           <p role="alert" ref={reveal}>
             {x.news}
@@ -4822,7 +4823,7 @@ export default function App({ shop: own }) {
             ))}
           </div>
         )}
-        <Unmoved
+        <staff.Unmoved
           {...{ money, may, busy }}
           o={x}
           person={who(x)}
@@ -4866,7 +4867,7 @@ export default function App({ shop: own }) {
           {...{ d, x, send, busy, money, error }}
           warning={warn(renew)}
         />
-        {x.status === "Draft" && <Agreement d={d} o={x} />}
+        {x.status === "Draft" && <staff.Agreement d={d} o={x} />}
         <div>
           {x.lines.map((l) => (
             <div className="line row" key={l.id}>
@@ -4897,7 +4898,7 @@ export default function App({ shop: own }) {
         )}
         <AnswerList list={answersOf(x, s)} />
         <div className="screenFields">
-          <PrintedFields order={x} />
+          <staff.PrintedFields order={x} />
         </div>
         {x.tags && <p>Tags · {x.tags}</p>}
         {x.note && <p>{x.note}</p>}
@@ -4915,7 +4916,7 @@ export default function App({ shop: own }) {
         {active(x) && x.status !== "Out" && placeNote(x) && (
           <p className="screenOnly">{placeNote(x)}</p>
         )}
-        <OrderCrews {...{ d, busy, send }} id={x.id} />
+        <staff.OrderCrews {...{ d, busy, send }} id={x.id} />
         {price(
           x,
           x.status === "Canceled" ? (
@@ -5047,7 +5048,7 @@ export default function App({ shop: own }) {
           )}
         {(x.status === "Canceled"
           ? x.payments?.some((p) => p.remaining > 0)
-          : x.status !== "Draft") && <Cards d={d} o={x} total={total} />}
+          : x.status !== "Draft") && <staff.Cards d={d} o={x} total={total} />}
         {stuck &&
           d.workspace.kind !== "Viewer" &&
           (x.checkout ||
@@ -5158,10 +5159,10 @@ export default function App({ shop: own }) {
         )}
         {warning}
         {x.status !== "Draft" && (x.status !== "Canceled" || x.agreement) && (
-          <Agreement d={d} o={x} />
+          <staff.Agreement d={d} o={x} />
         )}
         <PhotosAndFiles order={x.id} d={d} reload={load} />
-        <OrderMessages order={x.id} />
+        <staff.OrderMessages order={x.id} />
         <Fold title="Documents">
           <div className="row actions">
             {["Quote", "Contract", "Invoice"].map((kind) => {
@@ -5218,7 +5219,7 @@ export default function App({ shop: own }) {
       )}
       {m === "Workspace" && (
         <Modal title="Workspace" close={close}>
-          <Workspace d={d} go={go} />
+          <staff.Workspace d={d} go={go} />
         </Modal>
       )}
       <aside className={drawer ? "open" : ""}>

@@ -1,11 +1,16 @@
 // How a store collects email addresses: a card that comes up once people have looked around
 // a little, and a form at the foot of the page. What each one says comes from the Emails
-// page. The card sits in a corner (at the bottom on a phone) and never blocks the store.
+// page. The card sits in a corner and never blocks the store. On a phone it would cover half
+// of it, so there a slim bar at the bottom opens the form for those who want it.
 import { useEffect, useState } from "react";
 import * as I from "lucide-react";
-const MONTH = 30 * 86400000;
+import Modal from "./Modal";
+const MONTH = 30 * 86400000,
+  PHONE = "(max-width: 720px)";
+const promise = (v) => (v.offer ? "Get " + v.offer : v.title);
 
-export function SignupForm({ v, slug, source, demo, joined }) {
+// `titled` says that what it stands in has its heading.
+export function SignupForm({ v, slug, source, demo, joined, titled }) {
   const [message, say] = useState(""),
     [bad, fail] = useState(""),
     [busy, wait] = useState(false);
@@ -41,7 +46,7 @@ export function SignupForm({ v, slug, source, demo, joined }) {
       }}
     >
       <div>
-        <h2>{v.offer ? "Get " + v.offer : v.title}</h2>
+        {!titled && <h2>{promise(v)}</h2>}
         <p>
           {v.offer && v.title.replace(/[^.!?]$/, "$&.") + " "}
           {v.text}
@@ -77,8 +82,10 @@ export function SignupForm({ v, slug, source, demo, joined }) {
 
 // `busy` is while something else has the visitor's attention: the cart, or a booking they
 // just made. A visitor who closed the card or signed up is left alone afterwards.
+// The bar is out of the way too while something is in the cart, a dialog is open or somebody
+// types, which only the page knows: style.css hides it then (.signupBar).
 export function SignupPopup({ v, slug, busy }) {
-  const [open, show] = useState(false),
+  const [open, show] = useState(""), // "card", or on a phone "bar" and from there "form"
     [ready, due] = useState(false),
     key = "relay-signup-" + slug;
   useEffect(() => {
@@ -87,14 +94,53 @@ export function SignupPopup({ v, slug, busy }) {
     return () => clearTimeout(timer);
   }, []);
   useEffect(() => {
-    if (ready && !busy) show(true);
-  }, [ready, busy]);
+    if (!ready || busy || open) return;
+    const look = () => {
+      const rest = document.documentElement.scrollHeight - innerHeight - 1;
+      if (!matchMedia(PHONE).matches) show("card");
+      // The first screen of a phone belongs to the store alone. A store with few items may not
+      // have a second one: there it is the end of the page.
+      else if (scrollY > 0 && scrollY >= Math.min(innerHeight, rest))
+        show("bar");
+    };
+    look();
+    for (const k of ["scroll", "resize"]) window.addEventListener(k, look);
+    return () => {
+      for (const k of ["scroll", "resize"]) window.removeEventListener(k, look);
+    };
+  }, [ready, busy, open]);
   const shut = () => {
     quiet(key, MONTH);
-    show(false);
+    show("");
     due(false);
   };
   if (!open || busy) return null;
+  const form = (
+    <SignupForm
+      {...{ v, slug }}
+      source="Sign-up popup"
+      joined={() => quiet(key, 120 * MONTH)}
+      titled={open === "form"}
+    />
+  );
+  if (open === "form")
+    return (
+      <Modal title={promise(v)} close={shut}>
+        {form}
+      </Modal>
+    );
+  if (open === "bar")
+    return (
+      <section className="signupBar" aria-label="Join our email list">
+        <b>{promise(v)}</b>
+        <button className="primary" onClick={() => show("form")}>
+          {v.button}
+        </button>
+        <button aria-label="Close" onClick={shut}>
+          <I.X />
+        </button>
+      </section>
+    );
   return (
     <section
       className="signupCard"
@@ -104,11 +150,7 @@ export function SignupPopup({ v, slug, busy }) {
       <button className="signupClose" aria-label="Close" onClick={shut}>
         <I.X />
       </button>
-      <SignupForm
-        {...{ v, slug }}
-        source="Sign-up popup"
-        joined={() => quiet(key, 120 * MONTH)}
-      />
+      {form}
     </section>
   );
 }

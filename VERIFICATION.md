@@ -638,6 +638,16 @@ Checks changed on purpose:
 - checkout-rules-test.mjs: the answer about a delivery goes with the delivery, also when the store no longer asks the question.
 - books-life.mjs, the random bookings for QuickBooks, is stricter: what is open there may differ from what Relay says is left only by refunds of which the store did not say whether they are owed again.
 
+## The store page on a slow phone
+
+What a visitor waits for, and what a page does that was open during an update. The checks are in pages-test.py, files-test.py, files-s3-test.py and names-test.mjs. In the browser:
+
+- A store page asks for its data once, also in the address for an embedded store and for the preview of its staff. It asks before its script is there. The script stays under 850 KB.
+- An owner has typed something and opens a part of the page that is no longer on the server. The page says that it has to be loaded again and keeps what was typed. In the version before, the whole page was gone. A page that could not load the screens of the staff says so, and Refresh opens it.
+- On a phone the sign-up card is a slim bar. It is not there on the first screen, while a field has the focus, with something in the cart or while its own form is open. Closed it does not come back. A computer has the card.
+
+Without a browser: a phone's copy of a photo is 540 pixels at most, upright, smaller than the one for a computer and no file more. Whoever may not see the photo does not get it. With S3 it is made from the small copy, which is fetched once, and while S3 is down the answer is an error that is not remembered. names-test.mjs fails when the part of the page for visitors uses a screen of the staff.
+
 ## Five known issues
 
 Five things that were known and left open in commit 9641727 are fixed: what a visitor could learn about an email address and do to somebody else's cart, the speed of large stores, three emails for a booking that is paid at once, an announcement that could not be stopped after the plan ended, and a second invoice in QuickBooks after a restored backup. The checks are in the parts above and in [Large stores](#large-stores). In Chromium at 390 and 1360 pixels the same steps were walked through on that commit and on this version:

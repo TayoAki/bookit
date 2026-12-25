@@ -2045,6 +2045,130 @@ await step("dated", async () => {
     ],
   };
 });
+// What a visitor waits for. The page asks for the store's data once, before its script is
+// there, and the screens of the staff are not in that script.
+await step("loaded", async () => {
+  const { context, page: shop } = await start({
+      viewport: { width: 390, height: 844 },
+    }),
+    slug = new URL(store).searchParams.get("store"),
+    scripts = "**/_next/static/**/*.js",
+    asks = [],
+    at = async (path, there) => {
+      asks.length = 0;
+      await shop.goto(url + path, { waitUntil: "networkidle" });
+      if (there)
+        await shop.getByRole("button", { name: "Add Chair" }).waitFor();
+      return [...asks];
+    };
+  shop.on("request", (r) => {
+    const { pathname, search } = new URL(r.url());
+    if (pathname === "/api") asks.push(search.replace(slug, "SLUG"));
+  });
+  const visitor = [
+      await at("/store?shop=" + slug, true),
+      await at("/?store=" + slug, true),
+    ],
+    script = await shop.evaluate(() =>
+      performance
+        .getEntriesByType("resource")
+        .filter((r) => r.name.endsWith(".js"))
+        .reduce((sum, r) => sum + r.decodedBodySize, 0),
+    );
+  await context.addCookies(cookies);
+  const owner = await at("/?store=" + slug + "&preview", true);
+  await shop.route(scripts, (route) => route.abort());
+  asks.length = 0;
+  await shop.goto(url + "/store?shop=" + slug);
+  await shop.waitForTimeout(300);
+  return { visitor, script, owner, early: asks };
+});
+// The owner's card for sign-ups. On a phone it is a bar that waits until somebody looked
+// further than the first screen, and makes room for whatever else needs the bottom.
+await step("signup", async () => {
+  const { shop, add } = await visit({}, undefined, (d) => {
+      d.signup = {
+        ...{ popup: true, footer: false, delay: 3, offer: "10% off" },
+        ...{ title: "Join us", text: "Deals now and then." },
+        ...{ button: "Send me the code", consent: "Unsubscribe any time." },
+      };
+    }),
+    bar = shop.locator(".signupBar"),
+    card = shop.locator(".signupCard"),
+    form = shop.getByRole("dialog"),
+    seen = {};
+  await shop.waitForTimeout(3500);
+  seen.first = await bar.count();
+  await shop.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  await bar.waitFor();
+  seen.bar = (await bar.innerText()).split(/\s*\n\s*/).filter(Boolean);
+  seen.size = await bar.evaluate((e) => [e.offsetWidth, e.offsetHeight]);
+  const pickup = shop.getByLabel("Pickup", { exact: true }).first();
+  await pickup.focus();
+  seen.typing = await bar.isVisible();
+  await pickup.blur();
+  seen.after = await bar.isVisible();
+  await add();
+  seen.cart = [
+    await bar.isVisible(),
+    await shop.locator(".cartBar").isVisible(),
+  ];
+  await shop.getByRole("button", { name: "Remove Chair" }).click();
+  await bar.getByRole("button", { name: "Send me the code" }).click();
+  await form.getByLabel("Email").waitFor();
+  seen.form = [await form.innerText(), await bar.count()];
+  await form.getByRole("button", { name: "Close" }).click();
+  await form.waitFor({ state: "detached" });
+  const later = async () => {
+    // A form that closes goes one step back in the browser, which would stop the reload.
+    await shop.waitForTimeout(300);
+    await shop.reload({ waitUntil: "networkidle" });
+    await shop.evaluate(() => scrollTo(0, 9999));
+    await shop.waitForTimeout(3500);
+    return [await bar.count(), await card.count()];
+  };
+  seen.closed = await later();
+  await shop.evaluate(() => localStorage.clear());
+  await shop.setViewportSize({ width: 1360, height: 900 });
+  seen.computer = await later();
+  return seen;
+});
+// Relay was updated while a page was open: what it loads later is no longer on the server.
+await step("updated", async () => {
+  const { context, page: old } = await start({
+      viewport: { width: 1360, height: 900 },
+      extraHTTPHeaders: { Origin: url },
+    }),
+    parts = "**/_next/static/chunks/**",
+    gone = (route) => route.fulfill({ status: 404, body: "" });
+  await context.addCookies(cookies);
+  await old.goto(url + "/#Emails");
+  const street = old.locator("[name=address]");
+  await street.fill("1 Half Typed St");
+  await old.route(parts, gone);
+  await old.getByRole("button", { name: /^Edit/ }).first().click();
+  const told = await old.getByRole("dialog").innerText();
+  await old.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+  const typed = await street.inputValue();
+  await old.unrouteAll({ behavior: "wait" });
+  // The staff's own part, for a page that is still opening.
+  const staff = async (route) => {
+    const response = await route.fetch(),
+      body = await response.text();
+    if (body.includes("Access your workspace")) await gone(route);
+    else await route.fulfill({ response });
+  };
+  await old.goto("about:blank");
+  await old.route(parts, staff);
+  await old.goto(url + "/#Orders");
+  // Next has an empty alert of its own.
+  const alert = old.getByRole("alert").filter({ hasText: /./ }),
+    said = await alert.innerText();
+  await old.unrouteAll({ behavior: "wait" });
+  await alert.getByRole("button", { name: "Refresh" }).click();
+  await old.getByRole("heading", { name: "Orders", level: 1 }).waitFor();
+  return { told, typed, said };
+});
 await desk({ ...given, step, page, context, dialog, open, press, load, save });
 // An item that is only delivered: a customer whose page is older than that rule, then one who
 // lives too far away and one on a day without deliveries. Last of all, so that no other step

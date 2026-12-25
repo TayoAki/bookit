@@ -47,6 +47,7 @@ def added(s, data, **head):
 
 
 see = lambda s, id, small=False: s.get(url + "/files?id=" + id + ("&s=1" if small else ""))
+tiny = lambda s, id: s.get(url + "/files?id=" + id + "&s=2")
 sees = lambda s, id: see(s, id).status_code
 files = lambda s, order: s.get(url + f"/files?order={order}")
 change = lambda s, op, id, **kw: call(s, op, "/files", **{"workspace": space, "id": id, **kw})
@@ -127,6 +128,11 @@ big, small = see(a, phone), see(a, phone, True)
 check("a phone's photo comes back upright", (look(big.content)["corners"], look(small.content)["corners"]) == (["blue", "red", "white", "green"],) * 2, look(big.content))
 check("without where it was taken or by which phone", fixture("phone.jpg").count(b"Apple") and not look(big.content)["told"] and not look(small.content)["told"] and b"Apple" not in big.content + small.content)
 check("and small enough", max(look(big.content)[k] for k in ("width", "height")) == 1600 and max(look(small.content)[k] for k in ("width", "height")) == 800)
+little = tiny(a, phone)
+p = look(little.content)
+check("a phone gets a smaller one, upright too and the same each time", max(p["width"], p["height"]) == 540 and p["corners"] == ["blue", "red", "white", "green"] and
+      len(little.content) < len(small.content) and tiny(a, phone).content == little.content, (p, len(little.content), len(small.content)))
+check("which is no file more, and not for whoever may not see the photo", sql(f"select octet_length(src)+octet_length(small)=bytes from media where id='{phone}'") == "t" and tiny(new(), phone).status_code == 404)
 check("as a JPEG that a browser takes at its word", big.headers["Content-Type"] == "image/jpeg" and big.headers["X-Content-Type-Options"] == "nosniff" and
       big.headers["Content-Security-Policy"] == "sandbox; default-src 'none'" and "Content-Disposition" not in big.headers, dict(big.headers))
 for name in ("photo.webp", "small.png"):
@@ -134,7 +140,7 @@ for name in ("photo.webp", "small.png"):
     check(name + " works too, and is not made larger", p["format"] == "jpeg" and p["width"] == (1000 if "webp" in name else 120) and p["corners"][0] == "red", p)
 logo = added(a, "logo.png")["id"]
 p = look(see(a, logo).content)
-check("a logo keeps its see-through background", p["format"] == "png" and p["see"] and p["width"] == 1000, p)
+check("a logo keeps its see-through background", p["format"] == "png" and p["see"] and p["width"] == 1000 and tiny(a, logo).content == see(a, logo).content, p)
 check("the bytes of both copies count", int(sql(f"select bytes from media where id='{phone}'")) == len(big.content) + len(small.content))
 
 # ------------------------------------------------------------------ What is refused

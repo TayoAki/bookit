@@ -20,7 +20,8 @@ import {
   termsContract,
   usesFor,
 } from "./contract";
-import { Tools, ask, fieldNode, useFullScreen } from "./editor";
+import { ask } from "./ask";
+import { Tools, fieldNode, useFullScreen } from "./editor";
 import { useWords } from "./useWords";
 import { worded } from "./words";
 import "./contracts.css";

@@ -19,6 +19,7 @@ import {
   convert,
   crewKinds,
   customerMay,
+  forPhone,
   insert,
   keep,
   storage,
@@ -169,22 +170,30 @@ export async function GET(req) {
       return Response.json(await tx((c) => list(c, req, q)), {
         headers: { "Cache-Control": "no-store" },
       });
+    // `s` asks for a small copy: 1, or 2 for the smaller one of an item for phones.
     const id = q.get("id") || "",
+      size = q.get("s"),
       m =
         uuid.test(id) &&
-        (await tx((c) => open(c, req, id.toLowerCase(), q.get("s") === "1")));
+        (await tx((c) =>
+          open(c, req, id.toLowerCase(), ["1", "2"].includes(size)),
+        ));
     // The same answer for what is not there and what is not theirs.
     if (!m)
       return new Response(null, {
         status: 404,
         headers: { "Cache-Control": "no-store" },
       });
-    const src = m.object_key
-      ? await download(m.object_key).catch((e) => {
-          console.error("S3 did not give a file", e.name);
-          need(false, "This file cannot be opened right now.", 503);
-        })
-      : m.src;
+    const read = async () =>
+      m.object_key
+        ? download(m.object_key).catch((e) => {
+            console.error("S3 did not give a file", e.name);
+            need(false, "This file cannot be opened right now.", 503);
+          })
+        : m.src;
+    const src = await (size === "2" && m.purpose === "item"
+      ? forPhone(m.id, read)
+      : read());
     return new Response(src, {
       headers: {
         "Content-Type": m.mime,

@@ -8,7 +8,8 @@ import StarterKit from "@tiptap/starter-kit";
 import TextAlign from "@tiptap/extension-text-align";
 import * as I from "lucide-react";
 import { kindsFor } from "./emails";
-import { InsertField, Tools, ask, fieldNode, useFullScreen } from "./editor";
+import { ask } from "./ask";
+import { InsertField, Tools, fieldNode, useFullScreen } from "./editor";
 import { useWords } from "./useWords";
 import "./contracts.css";
 

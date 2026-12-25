@@ -11,6 +11,7 @@ import {
   addFiles,
   changeFile,
   filesOf,
+  forStore,
   forget,
   kindsFor,
   known,
@@ -160,6 +161,8 @@ function Strip(props) {
             {i <= far && (
               <img
                 src={v.src}
+                srcSet={v.srcSet}
+                sizes={v.sizes}
                 alt={v.alt}
                 loading={eager && !i ? "eager" : "lazy"}
                 draggable={false}
@@ -257,8 +260,8 @@ export function Gallery({ p, eager, large, opened }) {
     <>
       <Strip
         name={p.name}
-        list={list.map((v) => ({ ...v, src: v[size] }))}
-        lost={(v) => lose((old) => [...old, v.src])}
+        list={large ? list : list.map((v) => ({ ...v, ...forStore(v) }))}
+        lost={(v) => lose((old) => [...old, v[size]])}
         tap={large ? show : undefined}
         {...{ at, turn, eager: eager || large }}
       >

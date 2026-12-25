@@ -16,9 +16,12 @@ import Announcements, { Counting, resultText } from "./Announcements";
 import { SignupForm } from "./Signup";
 import { ask } from "./Going";
 import Fold from "./Fold";
+import { outdated } from "./Outdated";
 import TextHistory from "./TextHistory";
 import { useWords } from "./useWords";
-const EmailEditor = dynamic(() => import("./EmailEditor"), { ssr: false });
+const EmailEditor = dynamic(() => import("./EmailEditor").catch(outdated), {
+  ssr: false,
+});
 
 const day = (v) =>
     new Date(v).toLocaleDateString("en-US", {
@@ -847,6 +850,11 @@ function Signups({ d, v, act, busy, go }) {
                 <small>
                   It never covers the cart or checkout, and someone who closes
                   it does not see it again for 30 days.
+                </small>
+                <small>
+                  On a phone it is a slim bar at the bottom with a button that
+                  opens the form. It also waits until people have scrolled past
+                  the first screen.
                 </small>
               </label>
             )}

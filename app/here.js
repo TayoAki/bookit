@@ -18,3 +18,23 @@ export const keepStep = () =>
   History.prototype.replaceState.call(history, "", "");
 export const storeSlug = () =>
   here.slug || new URLSearchParams(location.search).get("store") || "";
+// Where the page reads its data and sends what is changed: a store page or the staff's.
+export const endpoint = (pub) =>
+  pub
+    ? "/api?shop&store=" +
+      encodeURIComponent(storeSlug()) +
+      (new URLSearchParams(location.search).has("preview") ? "&preview" : "")
+    : "/api";
+// A store page asks for its data while its script is still on the way: `askEarly` is a small
+// script inside the page, which the browser runs as soon as it reads it. `takeEarly` hands
+// that answer over, once and only for the same address, and asks itself for any other.
+export const askEarly = (own) =>
+  `{const q=new URLSearchParams(location.search),s=${JSON.stringify(own || "").replace(/</g, "\\u003c")}||q.get("store");
+if(s){const u="/api?shop&store="+encodeURIComponent(s)+(q.has("preview")?"&preview":""),r=fetch(u,{cache:"no-store"});
+r.catch(()=>{});window.relayAsked=[u,r]}}`;
+export const takeEarly = (url) => {
+  const ask = () => fetch(url, { cache: "no-store" }),
+    [early, answer] = window.relayAsked || [];
+  window.relayAsked = null;
+  return early === url ? answer.catch(ask) : ask();
+};

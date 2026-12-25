@@ -15,15 +15,9 @@ import { isOver, StillOwed } from "./OrderLife";
 import { cash } from "./areas";
 import { failedRefunds } from "./refunds";
 import { post } from "./same";
-import { storeSlug } from "./here";
+import { endpoint } from "./here";
 import { useWords } from "./useWords";
 import { worded } from "./words";
-export const endpoint = (pub) =>
-  pub
-    ? "/api?shop&store=" +
-      encodeURIComponent(storeSlug()) +
-      (new URLSearchParams(location.search).has("preview") ? "&preview" : "")
-    : "/api";
 async function request(data, path = "/team") {
   const r = await fetch(
     path,
