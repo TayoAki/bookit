@@ -303,6 +303,7 @@ On the page as it was before, all of these fail except the last. The page was lo
 
 home-test.py, in verify.sh, passed 47 checks against the running app:
 
+- The small line above the headline is kept in the draft and shown in the preview, and visitors read it once it is published. One of more than 40 characters is refused with a sentence, and a store may have none.
 - The theme "Party" and the letters "Playful" are kept in the draft, shown in the preview and seen by visitors once they are published. A name that is not on the list becomes the first one. Only a store that chose the letters names their file in its page. A store that never chose anything has neither theme, letters nor photo, and works.
 - The photo for the home screen: a noisy one of nothing but grass has at most 300 KB, and its small copy at most 120 KB. It is not cut, stands upright, and has forgotten where it was taken; a small one is not made larger. A page named .jpg, a PDF, half a photo and one over 10 MB are refused. A draft's photo opens for the owner alone, a live one for every visitor. Every other role is refused, and so is a photo that is no home screen photo in its place. Removed, it goes from the draft at once and from the store with the next publishing.
 - What a phone keeps: the manifest has the name of the store as it is, a short one, its own address and the color of its theme, and the page names it together with an icon for an iPhone. The icon is the favicon, else the logo on the color of the store, else the first letter of the name on the accent color, and a sign when there is no such letter. Pictures that cannot be read leave the letter. A new look gets a new address, and sizes nobody asks for get a 404.
@@ -310,7 +311,7 @@ home-test.py, in verify.sh, passed 47 checks against the running app:
 
 Also in other suites:
 
-- store-rules-test.mjs reads the colors from style.css: text has at least 4.5:1 on each ground of the plain look and of "Party", also in an accent color that was far too light. The two font files have every letter of English, German, Spanish, Polish and French. Names of a store and the short ones that come out of them.
+- store-rules-test.mjs reads the look from the first part of style.css. Text has at least 4.5:1 on each ground of all four themes, and what shows by its edge alone 3:1. The same holds for the owner's own color: as white on buttons, as words on the page and as words on the tints that come from it, also when it is far too light. Each rule of every style sheet that sets words on a ground of its own is worked out in each theme with five such colors. No style sheet writes a color of its own, and none uses a name without a value. The files of Inter have every letter of English, German, Spanish, Polish, Czech and Turkish and the signs of the currencies, and those of "Playful" every letter of English, German, Spanish, Polish and French. Names of a store and the short ones that come out of them.
 - files-test.py and files-s3-test.py: a home screen photo of the draft stays, one that nobody uses goes after two days, and both copies leave S3.
 - domains-qa.sh: on a store's own address the manifest and the icon come without the name of the store, whatever name is added.
 - demo-test.py: the test business has all of it.

@@ -586,7 +586,6 @@
 /* On a phone, unless the store stands inside another website (app/screens.js): a few screens
    with a bar at the bottom. The page itself scrolls. */
 .app {
-  --bar: 60px;
   --side: 12px;
   /* What the photo fades into behind the headline, and a clear sky for a party. */
   --veil: var(--page);
