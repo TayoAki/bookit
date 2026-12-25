@@ -1,8 +1,9 @@
 // Test helper: a customer whose price changes at checkout, in a real browser.
 //   node checkout-price.mjs '<{"url", "store", "dates", "email", "coupon", "cookies", "settings"} as JSON>'
-// Types a coupon without applying it and presses Request booking; then the owner (cookies)
-// saves other settings, and the customer presses again, and once more. Prints one JSON
-// line: the error, the price and the receipt after each press.
+// Types a coupon without applying it and goes on; the owner (cookies) raises the tax before
+// the last step, and once more before the request is sent. Prints one JSON line: the price at
+// each of these places, what the last step says about it, and the error, the price and the
+// receipt after each press.
 import { createRequire } from "node:module";
 // require() also finds a Playwright installed globally (NODE_PATH); import does not.
 const { chromium } = createRequire(import.meta.url)("playwright");
@@ -27,7 +28,21 @@ try {
   await page.getByRole("textbox", { name: "Return" }).first().fill(v.dates[1]);
   await page.getByRole("button", { name: /^Add / }).first().click();
   await page.getByRole("button", { name: /^Cart/ }).click();
-  const cart = page.getByRole("dialog"),
+  const cart = page.locator(".checkout"),
+    // What the cart comes to, as it stands in the step that is open.
+    price = () => cart.locator(".coSums .total dd").innerText(),
+    // The owner saves another tax meanwhile.
+    raise = async (tax) => {
+      const { workspace, rev } = await (await owner.request.get(api)).json();
+      return (
+        await owner.request.post(api, {
+          data: {
+            ...{ op: "settings", workspace: workspace.space, rev },
+            ...{ ...v.settings, tax },
+          },
+        })
+      ).status();
+    },
     press = async () => {
       // The page also asks about the coupon by itself.
       const answer = page.waitForResponse(
@@ -47,9 +62,7 @@ try {
         status,
         error: body.error,
         receipt: body.receipt,
-        shown:
-          status !== 200 &&
-          (await cart.locator(".payBar span").first().innerText()),
+        shown: status !== 200 && (await price()),
       });
       // CHECKOUT_SHOTS=<folder> saves what the customer sees, for review.
       if (process.env.CHECKOUT_SHOTS)
@@ -57,17 +70,22 @@ try {
           path: `${process.env.CHECKOUT_SHOTS}/price-${out.presses.length}.png`,
         });
     };
+  const on = (name) => cart.getByRole("button", { name }).click();
+  out.before = await price();
+  await on("Add a coupon code");
+  await cart.getByLabel("Coupon code").fill(v.coupon);
+  // Going on applies the code first, and the total is right before anybody leaves this step.
+  await on("Continue to details");
+  await cart.getByText(" is applied.").waitFor();
+  out.applied = await price();
+  await on("Continue to details");
   await cart.getByLabel("Full name").fill("Casey Renter");
   await cart.getByLabel("Email").first().fill(v.email);
-  await cart.getByLabel("Coupon code").fill(v.coupon);
-  out.before = await cart.locator(".payBar span").first().innerText();
-  await press();
-  const { workspace, rev } = await (await owner.request.get(api)).json();
-  out.saved = (
-    await owner.request.post(api, {
-      data: { op: "settings", workspace: workspace.space, rev, ...v.settings },
-    })
-  ).status();
+  out.saved = [await raise(v.taxes[0])];
+  await on("Review & confirm");
+  out.told = await cart.getByRole("alert").innerText();
+  out.last = await price();
+  out.saved.push(await raise(v.taxes[1]));
   await press();
   await press();
   out.ok = true;
