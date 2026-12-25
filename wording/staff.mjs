@@ -8,6 +8,18 @@ const found =
   "The customer of an order is found by typing, not in a list of everybody.";
 export const changed = [
   {
+    file: "app/Returns.jsx",
+    was: "This piece leaves your stock. The office decides what the customer is charged.",
+    now: "Saving the count records what came back; it does not charge the customer.",
+    why: "What a crew reads below its count, in the words of its new screen.",
+  },
+  {
+    file: "app/Returns.jsx",
+    was: "These pieces leave your stock. The office decides what the customer is charged.",
+    now: "Saving the count records what came back; it does not charge the customer.",
+    why: "The same for more than one piece.",
+  },
+  {
     was: "Customer deposit ($)[…]",
     now: "Customer deposit ([…])[…]",
     why: "A field for money has the sign of the store's currency.",
