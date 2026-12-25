@@ -976,3 +976,93 @@ export function readable(hex) {
     rgb = rgb.map((v) => Math.floor(v * 0.95));
   return "#" + rgb.map((v) => v.toString(16).padStart(2, "0")).join("");
 }
+// ---- The store page: the line under the name of an item, and the headings items stand under
+import { words } from "./words.js";
+// How long that line may be, `brief` of an item.
+export const BRIEF = 80;
+export const tidy = (text) =>
+  String(text ?? "")
+    .replace(/\s+/g, " ")
+    .trim();
+// The heading is the category of an item. Two that differ only in capitals and spaces are one.
+export const headingKey = (category) => tidy(category).toLowerCase();
+// Whether a category is the heading it was, written another way.
+export const respelled = (was, now) =>
+  was !== now && headingKey(was) === headingKey(now);
+// What Relay keeps as the category of an item nobody sorted. Announcements find items by the
+// text of their category, so it stays, but it says nothing to a visitor (`unsortedName`).
+export const UNSORTED = "Equipment";
+export const isUnsorted = (category) =>
+  ["", headingKey(UNSORTED)].includes(headingKey(category));
+export const unsortedName = (s) => `Other ${words(s).things}`;
+// The headings of these items, each in the spelling that comes first.
+export function headingsOf(products) {
+  const found = new Map();
+  for (const { category } of products)
+    if (!isUnsorted(category) && !found.has(headingKey(category)))
+      found.set(headingKey(category), tidy(category));
+  return [...found.values()];
+}
+// The category to save for what somebody typed: one that is there already keeps its spelling.
+// Who writes the heading of the item they have open (`was`) another way means just that.
+export function categoryFor(products, typed, was) {
+  const text = tidy(typed),
+    key = headingKey(text);
+  if (text && typed === was?.category) return typed;
+  if (isUnsorted(text)) return UNSORTED;
+  if (headingKey(was?.category) === key) return text;
+  const same = products.filter((p) => headingKey(p.category) === key);
+  return (same.find((p) => p.category === text) || same[0])?.category || text;
+}
+// What the settings keep of `sections`: only headings that these items have.
+export function cleanSections(v, products) {
+  const names = new Map(headingsOf(products).map((k) => [headingKey(k), k])),
+    asked = Array.isArray(v?.order) ? v.order.map(headingKey) : [];
+  return {
+    hide: !!v?.hide,
+    order: [...new Set(asked)]
+      .filter((k) => names.has(k))
+      .map((k) => names.get(k)),
+  };
+}
+// The store page from top to bottom: [{name, items}]. Inside a heading the items are sorted
+// as the owner chose, and the variations of one stand together, where the first of them is.
+// The headings the owner put in order come first, then the others as they turn up, and last
+// what nobody sorted. A store with one heading, or none, gets one section and shows no name.
+export function sectionsOf(products, s) {
+  const { hide, order = [] } = s.sections || {},
+    sort = {
+      Name: (a, b) => a.name.localeCompare(b.name),
+      Newest: (a, b) => b.id - a.id,
+      "Price ascending": (a, b) => a.rate - b.rate,
+      "Price descending": (a, b) => b.rate - a.rate,
+    }[s.sort],
+    families = new Map(),
+    found = new Map();
+  for (const p of sort ? [...products].sort(sort) : products) {
+    const key = p.family || p.id;
+    if (families.has(key)) families.get(key).push(p);
+    else families.set(key, [p]);
+  }
+  for (const items of families.values()) {
+    const { category } = items[0],
+      last = isUnsorted(category),
+      key = hide || last ? "" : headingKey(category);
+    if (!found.has(key))
+      found.set(key, {
+        name: hide ? "" : last ? unsortedName(s) : tidy(category),
+        items: [],
+      });
+    found.get(key).items.push(...items);
+  }
+  const wanted = order.map(headingKey),
+    place = (key) =>
+      !key
+        ? Infinity
+        : wanted.includes(key)
+          ? wanted.indexOf(key)
+          : wanted.length;
+  return [...found]
+    .sort(([a], [b]) => (place(a) === place(b) ? 0 : place(a) - place(b)))
+    .map(([, section]) => section);
+}

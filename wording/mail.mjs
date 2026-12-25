@@ -327,11 +327,6 @@ export const allowed = [
     why: "The name kept in the books for somebody who was anonymized. Older ones have it already, so it stays one name for good.",
   },
   {
-    file: "app/api/route.js",
-    text: "Equipment",
-    why: "The category an item gets when none was typed. It is kept with the item, and only the staff sees it.",
-  },
-  {
     file: "server/agreements.mjs",
     text: /^Rental agreements (on|off)$/,
     why: "The activity log, which keeps one name for a thing for good.",
