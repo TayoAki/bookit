@@ -1,14 +1,15 @@
-// "When is your event?", the calendar of a store on a phone. What the store cannot take, a day
-// it is closed or one that is too soon, says so before somebody has set their heart on it, and
-// not in red after. Which days those are is worked out in days.js, by the rules the date
-// fields on a computer have too.
+// "Availability", the calendar of a store on a phone: a month, the days and times somebody
+// chose, whether the store brings it, and whether all of that works. A day the store is closed,
+// one with every job taken and one that is too soon cannot be chosen, and say why. Which days
+// those are is worked out in days.js and limit.js, by the rules the date fields of a computer
+// have too.
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as I from "lucide-react";
 import Modal from "./Modal";
-import { duration } from "./lib";
+import { billDays, closedOn, date, dayText, duration } from "./lib";
 import { workday } from "./cart";
 import {
-  meaning,
+  firstDay,
   monthOn,
   monthsTo,
   quickDays,
@@ -16,6 +17,8 @@ import {
   rentalTo,
   weeksOf,
 } from "./days";
+import { Chip, PageHead, Pill } from "./parts";
+import { useWords } from "./useWords";
 
 const at = (day, opt) =>
     new Date(day + "T12:00:00Z").toLocaleDateString("en-US", {
@@ -23,155 +26,115 @@ const at = (day, opt) =>
       timeZone: "UTC",
     }),
   // As far ahead as the date fields go, a year.
-  YEAR = 13,
-  // The day a week begins with where the visitor lives, as in their phone's own calendar.
-  weekStart = () => {
-    try {
-      const here = new Intl.Locale(navigator.language);
-      return (here.getWeekInfo?.() || here.weekInfo).firstDay % 7;
-    } catch {
-      return 0;
-    }
+  YEAR = 12,
+  // The week starts with Monday, as the calendar on the wall of most stores.
+  MONDAY = 1,
+  // The second week of 2023 began on a Monday.
+  WEEKDAYS = Array.from({ length: 7 }, (_, i) =>
+    at("2023-01-" + String(i + 9).padStart(2, "0"), { weekday: "long" }),
+  ),
+  SAYS = {
+    closed: ", closed",
+    full: ", fully booked",
+    soon: ", not available",
   };
 
-// One month as a grid of buttons. A day says its whole date, and what is wrong with it.
-function Month({ month, from, look, press, on, since }) {
-  const id = "month" + month,
-    // What is left of this month: weeks that are over only take the room.
-    weeks = weeksOf(month, from).filter((week) => week.some((v) => v >= since));
-  return (
-    <section className="month">
-      <h3 id={id}>{at(month + "-15", { month: "long", year: "numeric" })}</h3>
-      <table role="grid" aria-labelledby={id}>
-        <tbody>
-          {weeks.map((week, i) => (
-            <tr key={i}>
-              {week.map((day, j) => {
-                if (!day) return <td key={j} />;
-                const { gone, first, last, within, today } = look(day);
-                return (
-                  <td
-                    key={j}
-                    aria-selected={first || last || within}
-                    className={
-                      (first ? "first " : "") +
-                      (last ? "last " : "") +
-                      (within ? "within " : "") +
-                      (day < since ? "past" : "")
-                    }
-                  >
-                    <button
-                      type="button"
-                      data-day={day}
-                      tabIndex={day === on ? 0 : -1}
-                      aria-disabled={gone || undefined}
-                      aria-current={today ? "date" : undefined}
-                      aria-label={
-                        at(day, {
-                          weekday: "long",
-                          month: "long",
-                          day: "numeric",
-                          year: "numeric",
-                        }) + (gone ? ", not available" : "")
-                      }
-                      onClick={() => press(day)}
-                    >
-                      {+day.slice(8)}
-                    </button>
-                  </td>
-                );
-              })}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </section>
-  );
-}
-
-// `cart` holds the dates so far. `rules` are {s, now, problem}, `times` is whether the store
-// works by times, and `done(dates)` hears the choice. `label` is what its button leads to.
-export default function Dates({ cart, rules, times, label, done, close }) {
-  const { s, now } = rules,
+// `cart` holds the dates so far. `rules` are {s, now, problem, day}: the settings, the store's
+// date and time, what is wrong with a rental, and what the store's limits say of a day. `times`
+// is whether the store works by times. `way` is {text, only} where a customer chooses between
+// pickup and delivery: `only` says why it has to be delivered. `done(dates)` hears the choice,
+// `label` is what its button leads to, and `basket` the button beside the title.
+export default function Dates(props) {
+  const { cart, rules, times, way, label, done, close, basket } = props,
+    our = useWords(),
+    { s, now } = rules,
     today = now.slice(0, 10),
-    { delivery } = cart,
     [r, set] = useState(() => {
-      const { start, end, timed, fromTime, toTime } = cart;
-      return { start, end, timed, fromTime, toTime, delivery };
+      const { start, end, timed, fromTime, toTime, delivery } = cart;
+      return { start, end, timed, fromTime, toTime, delivery: !!delivery };
     }),
-    // The next day that is pressed ends it.
-    [open, wait] = useState(false),
+    // What the next day that is pressed is for: "start" or "end" where they said so, "end"
+    // also after a first day, and "" for new dates.
+    [turn, wait] = useState(""),
     [said, say] = useState(""),
-    [months, reach] = useState(3),
+    [month, turnTo] = useState(() =>
+      (r.start > today ? r.start : today).slice(0, 7),
+    ),
     [on, focus] = useState(r.start || today),
-    from = useMemo(weekStart, []),
-    box = useRef(),
-    more = useRef(),
+    // The keyboard went to a day of another month, which is there after the next render.
+    going = useRef(false),
+    grid = useRef(),
     c = { s, now, r, problem: rules.problem },
+    first = firstDay(c),
+    least = Math.max(0, (s.minimum || 1) - (r.timed ? 1 : 0)),
+    names = r.delivery ? ["Start", "End"] : ["Pickup", "Return"],
     wrong =
       duration(r) > 0
-        ? rules.problem({ ...cart, ...r })
-        : "Choose valid dates.",
-    names = delivery
-      ? ["Start time", "End time"]
-      : ["Pickup time", "Return time"],
-    // What a day can be does not depend on which one is chosen, so it is worked out once.
-    known = useMemo(() => new Map(), [r.timed, r.fromTime, r.toTime, delivery]),
-    first = (day) => {
-      if (!known.has(day)) known.set(day, rentalFrom(day, c));
-      return known.get(day);
+        ? rules.problem(r)
+        : `${names[1]} has to be after ${names[0].toLowerCase()}.`,
+    // Where a day alone says it: closed, every job taken, or too soon.
+    stateOf = (day) =>
+      closedOn(s, day)
+        ? "closed"
+        : rules.day(day, r.delivery) || (day < first ? "soon" : ""),
+    ends = (day) => turn === "end" && day > r.start && !rentalTo(day, c).why,
+    look = (day) => {
+      const state = stateOf(day);
+      return {
+        state,
+        gone: !!state && !ends(day) && day !== r.start && day !== r.end,
+        first: day === r.start,
+        last: day === r.end,
+        within: r.start < day && day < r.end,
+      };
     },
-    look = (day) => ({
-      gone:
-        !!first(day).why &&
-        !(open && day > r.start && !rentalTo(day, c).why) &&
-        day !== r.end,
-      first: day === r.start,
-      last: day === r.end,
-      within: r.start < day && day < r.end,
-      today: day === today,
-    }),
-    // A press outside the range starts a new one, and one after the start ends it.
     press = (day) => {
       focus(day);
-      const to = open && day > r.start && rentalTo(day, c);
+      const to = turn === "end" && day > r.start && rentalTo(day, c);
       if (to && !to.why) {
         say("");
-        wait(false);
+        wait("");
         return set(to);
       }
-      const { why, ...next } = first(day);
-      say(why || "");
-      if (why) return;
-      wait(true);
-      set((v) => ({ ...v, ...next }));
+      const { why, ...next } = rentalFrom(day, c);
+      if (why && stateOf(day)) return say(why);
+      say("");
+      // They came to change the day they get it, and the day it goes back can stay.
+      const kept = { ...r, start: day };
+      if (turn === "start" && day < r.end && !rules.problem(kept)) {
+        wait("");
+        return set(kept);
+      }
+      wait("end");
+      // What is wrong then is not about the day, but about a time.
+      set((v) => ({
+        ...v,
+        ...(why ? { start: day, end: date(least, day) } : next),
+      }));
     },
-    quick = useMemo(() => quickDays(c), [r.timed, r.fromTime, r.toTime]);
-  // The months come as somebody gets there: a year at once is slow on an older phone.
+    quick = useMemo(
+      () => (wrong || said ? quickDays(c) : []),
+      [!!(wrong || said), r.timed, r.fromTime, r.toTime, r.delivery],
+    ),
+    move = (n) => {
+      const next = monthOn(n, month + "-15");
+      say("");
+      turnTo(next);
+    },
+    weeks = weeksOf(month, MONDAY),
+    // One day of the grid is a stop of the Tab key, and the arrows lead to the others.
+    stop = on.startsWith(month)
+      ? on
+      : weeks.flat().find((day) => day && !look(day).gone) || month + "-01";
   useEffect(() => {
-    const seen = new IntersectionObserver(
-      ([v]) => v.isIntersecting && reach((n) => Math.min(YEAR, n + 2)),
-      { root: box.current.closest("dialog"), rootMargin: "400px" },
-    );
-    seen.observe(more.current);
-    return () => seen.disconnect();
-  }, [months]);
-  // The dates may be months away.
-  useEffect(() => {
-    if (r.start.slice(0, 7) <= today.slice(0, 7)) return;
-    reach((n) => Math.min(YEAR, Math.max(n, monthsTo(r.start, today) + 2)));
-    requestAnimationFrame(() =>
-      box.current
-        ?.querySelector(`[data-day="${r.start}"]`)
-        ?.closest(".month")
-        .scrollIntoView(),
-    );
-  }, []);
-  const move = (e) => {
+    if (!going.current) return;
+    going.current = false;
+    grid.current.querySelector(`[data-day="${on}"]`)?.focus();
+  }, [on]);
+  const keys = (e) => {
     const { day } = e.target.dataset;
     if (!day) return;
-    const d = new Date(day + "T12:00:00Z"),
-      spot = (d.getUTCDay() - from + 7) % 7,
+    const spot = (new Date(day + "T12:00:00Z").getUTCDay() + 6) % 7,
       by = {
         ArrowLeft: -1,
         ArrowRight: 1,
@@ -184,67 +147,153 @@ export default function Dates({ cart, rules, times, label, done, close }) {
       }[e.key];
     if (by === undefined) return;
     e.preventDefault();
-    d.setUTCDate(d.getUTCDate() + by);
-    const next = d.toISOString().slice(0, 10);
-    if (next.slice(0, 7) < today.slice(0, 7)) return;
-    if (next.slice(0, 7) > monthOn(months - 1, today)) return;
+    const next = date(by, day),
+      far = monthsTo(next, today);
+    if (far < 0 || far > YEAR) return;
+    going.current = true;
+    turnTo(next.slice(0, 7));
     focus(next);
-    const el = box.current.querySelector(`[data-day="${next}"]`);
-    el.focus({ preventScroll: true });
-    el.scrollIntoView({ block: "nearest" });
   };
+  const box = (k, i) => {
+      const name = names[i],
+        its = i ? "end" : "start";
+      return (
+        <button
+          type="button"
+          key={k}
+          className={"dayBox" + (turn === its ? " on" : "")}
+          aria-pressed={turn === its}
+          onClick={() => {
+            say("");
+            wait(its);
+            focus(r[k]);
+            turnTo(r[k].slice(0, 7));
+          }}
+        >
+          <span>{name}</span> <b>{r[k] ? dayText(r[k]) : "Choose a day"}</b>
+        </button>
+      );
+    },
+    days = duration(r) > 0 ? billDays(r) : 0;
   return (
-    <Modal title="When is your event?" close={close} className="datesPage">
-      <div className="datesBody" ref={box} tabIndex={-1} data-focus>
-        {quick.length > 0 && (
-          <div className="quick" role="group" aria-label="Soon">
-            {quick.map(({ title, note, r: v }) => (
-              <button
-                type="button"
-                key={v.start + v.end}
-                aria-pressed={v.start === r.start && v.end === r.end}
-                onClick={() => {
-                  say("");
-                  wait(false);
-                  focus(v.start);
-                  set((old) => ({ ...old, ...v }));
-                }}
-              >
-                <b>{title}</b>
-                <small>{note}</small>
-              </button>
-            ))}
+    <Modal
+      title="Availability"
+      close={close}
+      className="datesPage"
+      aside={basket}
+    >
+      <div className="datesBody">
+        <PageHead
+          as="h3"
+          eyebrow={`Step 1 · Plan your ${our.booking}`}
+          title="Choose your dates"
+        >
+          {cart.lines?.length
+            ? "What is in your cart stays there."
+            : `See availability before adding ${our.items}.`}
+        </PageHead>
+        <section className="card month">
+          <div className="row between">
+            <h4 id="month" aria-live="polite">
+              {at(month + "-15", { month: "long", year: "numeric" })}
+            </h4>
+            <button
+              type="button"
+              className="iconButton"
+              aria-label="Previous month"
+              disabled={monthsTo(month + "-15", today) <= 0}
+              onClick={() => move(-1)}
+            >
+              <I.ChevronLeft />
+            </button>
+            <button
+              type="button"
+              className="iconButton"
+              aria-label="Next month"
+              disabled={monthsTo(month + "-15", today) >= YEAR}
+              onClick={() => move(1)}
+            >
+              <I.ChevronRight />
+            </button>
           </div>
-        )}
-        <div className="weekdays" aria-hidden="true">
-          {Array.from({ length: 7 }, (_, i) => (
-            <span key={i}>
-              {at("2023-01-" + String(((from + i) % 7) + 1).padStart(2, 0), {
-                weekday: "short",
-              })}
-            </span>
-          ))}
+          <table
+            role="grid"
+            aria-labelledby="month"
+            ref={grid}
+            onKeyDown={keys}
+          >
+            <thead>
+              <tr>
+                {WEEKDAYS.map((name) => (
+                  <th key={name} scope="col" abbr={name}>
+                    <span aria-hidden="true">{name[0]}</span>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {weeks.map((week, i) => (
+                <tr key={i}>
+                  {week.map((day, j) => {
+                    if (!day) return <td key={j} />;
+                    const { state, gone, first, last, within } = look(day);
+                    return (
+                      <td key={j} aria-selected={first || last || within}>
+                        <button
+                          type="button"
+                          data-day={day}
+                          data-state={state || undefined}
+                          className={
+                            first || last ? "chosen" : within ? "within" : ""
+                          }
+                          tabIndex={day === stop ? 0 : -1}
+                          aria-disabled={gone || undefined}
+                          aria-current={day === today ? "date" : undefined}
+                          aria-label={
+                            at(day, {
+                              weekday: "long",
+                              month: "long",
+                              day: "numeric",
+                              year: "numeric",
+                            }) + (gone ? SAYS[state] : "")
+                          }
+                          onClick={() => press(day)}
+                        >
+                          {+day.slice(8)}
+                        </button>
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="legend" aria-hidden="true">
+            <Pill kind="good">Available</Pill>
+            <Pill>Closed</Pill>
+            {rules.limited && <Pill kind="bad">Full</Pill>}
+            <Pill kind="violet">Selected</Pill>
+          </p>
+        </section>
+        <div className="two dayBoxes">
+          {["start", "end"].map(box)}
+          {r.timed &&
+            ["fromTime", "toTime"].map((k, i) => (
+              <label key={k} className="box">
+                Time
+                <input
+                  type="time"
+                  required
+                  aria-label={names[i] + " time"}
+                  value={r[k] || ""}
+                  onChange={(e) => {
+                    say("");
+                    set({ ...r, [k]: e.target.value });
+                  }}
+                />
+              </label>
+            ))}
         </div>
-        <div onKeyDown={move}>
-          {Array.from({ length: months }, (_, n) => monthOn(n, today)).map(
-            (month) => (
-              <Month
-                key={month}
-                since={today}
-                {...{ month, from, look, press, on }}
-              />
-            ),
-          )}
-          <span ref={more} />
-        </div>
-      </div>
-      <div className="datesEnd">
-        <p role="status" className={said || wrong ? "wrong" : ""}>
-          {said || wrong || meaning(r)}
-          {!said && !wrong && open && (
-            <small>Press a later day to keep it longer.</small>
-          )}
-        </p>
         {!times && (
           <label className="check">
             <input
@@ -256,39 +305,85 @@ export default function Dates({ cart, rules, times, label, done, close }) {
                 set(why ? next : { ...next, ...v });
               }}
             />
-            {delivery
+            {r.delivery
               ? "Set start and end times"
               : "Set pickup and return times"}
           </label>
         )}
-        {r.timed && (
-          <div className="two">
-            {["fromTime", "toTime"].map((k, i) => (
-              <label key={k}>
-                {names[i]}
-                <input
-                  type="time"
-                  required
-                  value={r[k] || ""}
-                  onChange={(e) => {
+        {way && (
+          <section className="card bring" role="group" aria-labelledby="bring">
+            <I.Truck aria-hidden="true" />
+            <h4 id="bring">Pickup or delivery?</h4>
+            <p>{way.only || way.text}</p>
+            <div className="chips">
+              {[false, true].map((delivery) => (
+                <Chip
+                  key={delivery}
+                  on={r.delivery === delivery}
+                  disabled={!!way.only && !delivery}
+                  onClick={() => {
                     say("");
-                    set({ ...r, [k]: e.target.value });
+                    set({ ...r, delivery });
                   }}
-                />
-              </label>
-            ))}
-          </div>
+                >
+                  {delivery ? "Delivery" : "Pickup"}
+                </Chip>
+              ))}
+            </div>
+          </section>
         )}
+        <div className={"note works " + (said || wrong ? "warn" : "tint")}>
+          {said || wrong ? (
+            <I.CircleAlert aria-hidden="true" />
+          ) : (
+            <I.Check aria-hidden="true" />
+          )}
+          <div role="status" className="grow">
+            <b>{said || wrong ? "Not available" : "Dates available"}</b>
+            <div>
+              {said ||
+                wrong ||
+                (turn === "end"
+                  ? "Press a later day to keep it longer."
+                  : "Stock and prices update for these dates.")}
+            </div>
+          </div>
+          {!said && !wrong && days > 0 && (
+            <small>{days + (days === 1 ? " day" : " days")}</small>
+          )}
+          {quick.length > 0 && (
+            <div className="quick chips" role="group" aria-label="Soon">
+              {quick.map(({ title, note, r: v }) => (
+                <button
+                  type="button"
+                  className="chip"
+                  key={v.start + v.end}
+                  onClick={() => {
+                    say("");
+                    wait("");
+                    focus(v.start);
+                    turnTo(v.start.slice(0, 7));
+                    set((old) => ({ ...old, ...v }));
+                  }}
+                >
+                  {title}, {note}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="bottomBar whole">
         <button
           type="button"
           className="primary"
           disabled={!!wrong}
           onClick={() => {
-            const { delivery: _, ...dates } = r;
-            done(dates);
+            const { delivery, ...dates } = r;
+            done(way && !way.only ? r : dates);
           }}
         >
-          {label}
+          <I.ChevronRight aria-hidden="true" /> {label}
         </button>
       </div>
     </Modal>
