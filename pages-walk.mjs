@@ -1567,6 +1567,8 @@ await step("days", async () => {
     from = when.getByLabel("Pickup time"),
     alert = when.getByRole("alert"),
     first = [await from.inputValue(), await alert.count()];
+  // On a phone the times are behind the sentence that says them.
+  await when.getByRole("button", { name: "Change times" }).click();
   await from.fill("10:00");
   const early = await alert.innerText();
   await from.fill("16:00");
@@ -1726,6 +1728,302 @@ await step("account", async () => {
     buttons: buttons.filter(Boolean),
     cart,
     here: await v.shop.getByRole("button", { name: /^Cart/ }).innerText(),
+  };
+});
+// A store with 25 items under three headings, one of them with 16.
+const stocked = (d) => {
+    const chair = d.products.find((p) => p.name === "Chair"),
+      made = (category, names, more) =>
+        names.map((name, i) => ({
+          ...{ ...chair, id: 7000 + made.last++, name, category },
+          ...{ description: "", brief: "", ...more },
+        }));
+    made.last = 0;
+    d.products = [
+      { ...chair, category: "Seats", brief: "Holds 300 pounds" },
+      ...made(
+        "Seats",
+        Array.from({ length: 15 }, (_, n) => "Bench " + (n + 1)),
+      ),
+      ...made("Tents", ["Tent, 10 x 10 ft", "Tent, 20 x 20 ft"], {
+        brief: "Needs flat ground",
+        description: "Four sides and a roof. ".repeat(9).trim(),
+        ...{ rate: 125000, basis: "Daily", stock: 2 },
+      }),
+      ...made("Games", ["Cornhole", "Chess", "Darts", "Hoops", "Bowling"]),
+      ...made("Games", ["Marble run"], { description: "For under a tent" }),
+      ...made("Games", ["Long game for the whole neighborhood and friends"], {
+        ...{ rate: 1050, unit: "person", basis: "Fixed" },
+      }),
+    ];
+  },
+  sideways = (shop) =>
+    shop.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+  rested = (shop) => shop.waitForTimeout(700);
+await step("shelf", async () => {
+  const { shop } = await visit({ sort: "", sections: null }, null, stocked),
+    strip = shop.getByRole("navigation", { name: "Categories" }),
+    marked = () => strip.locator("[aria-current]").innerText(),
+    tiles = shop.locator(".offer"),
+    wide = {};
+  // The size an iPhone leaves to the page.
+  await shop.setViewportSize({ width: 390, height: 664 });
+  const place = (name) =>
+      shop
+        .getByRole("button", { name: "Add " + name, exact: true })
+        .evaluate((e) => {
+          const { x, y } = e.getBoundingClientRect();
+          return [Math.round(x), Math.round(y)];
+        }),
+    first = [
+      await shop
+        .getByText("$5", { exact: true })
+        .first()
+        .evaluate((e) => e.getBoundingClientRect().bottom < innerHeight),
+      await place("Chair"),
+      await place("Bench 1"),
+      await place("Bench 2"),
+    ],
+    screens = await shop.evaluate(
+      () => document.documentElement.scrollHeight / innerHeight,
+    ),
+    names = await strip.getByRole("button").allInnerTexts(),
+    heads = await shop.locator("section > h2:has(.howMany)").allInnerTexts(),
+    start = await marked();
+  // To a heading, which stands under the strip then, with the keyboard on it.
+  await strip.getByRole("button", { name: "Games" }).click();
+  await rested(shop);
+  const there = [
+    await marked(),
+    await focused(shop),
+    await shop.evaluate(() => {
+      const top = document.activeElement.getBoundingClientRect().top,
+        at = document.querySelector("nav").getBoundingClientRect();
+      return at.top >= 0 && at.top < 12 && top >= at.bottom && top < 90;
+    }),
+  ];
+  await shop.evaluate(() => scrollTo(0, 0));
+  await rested(shop);
+  const back = await marked(),
+    few = await tiles.count();
+  await shop.getByRole("button", { name: "Show all 16 in Seats" }).click();
+  await rested(shop);
+  const all = [await tiles.count(), await focused(shop)];
+  for (const width of [320, 360, 390, 430, 768, 1360]) {
+    await shop.setViewportSize({ width, height: 664 });
+    await shop.waitForTimeout(100);
+    wide[width] = [
+      await sideways(shop),
+      // Nothing that a tile says is cut off at its side.
+      await tiles.evaluateAll(
+        (all) =>
+          all
+            .flatMap((e) => [...e.querySelectorAll("*")])
+            .filter((e) => e.clientWidth && e.scrollWidth > e.clientWidth + 1)
+            .length,
+      ),
+    ];
+  }
+  return { names, heads, first, screens, start, there, back, few, all, wide };
+});
+await step("shelfOne", async () => {
+  // One category, or a handful of items: no headings and nothing to search.
+  const seen = async (change, settings = {}) => {
+    const { shop } = await visit(settings, null, change);
+    return [
+      await shop.getByRole("navigation", { name: "Categories" }).count(),
+      await shop.locator(".howMany").count(),
+      await shop.getByLabel("Search", { exact: true }).count(),
+      await shop.locator(".offer").count(),
+    ];
+  };
+  return {
+    one: await seen((d) => {
+      stocked(d);
+      for (const p of d.products) p.category = "Equipment";
+    }),
+    few: await seen((d) => {
+      stocked(d);
+      d.products = d.products.slice(-7);
+    }),
+    off: await seen(stocked, { sections: { hide: true, order: [] } }),
+  };
+});
+await step("shut", async () => {
+  // A store nobody can book in says why, also where the names of the date fields do the
+  // work of a heading.
+  const seen = async (settings) => {
+    const { shop } = await visit(settings);
+    return shop.locator(".when").evaluate((e) => {
+      const at = e.querySelector("h2").getBoundingClientRect();
+      return [e.innerText.split("\n")[0], at.width > 90 && at.height > 15];
+    });
+  };
+  return [await seen({ open: false }), await seen({ accounts: "Browse" })];
+});
+await step("shelfFound", async () => {
+  const { shop } = await visit({ sort: "" }, null, stocked),
+    field = shop.getByLabel("Search", { exact: true }),
+    names = async () => {
+      await shop.waitForTimeout(200);
+      return shop.locator(".offer h3").allInnerTexts();
+    },
+    said = shop.getByRole("status").filter({ hasText: "“" });
+  await field.fill("tents");
+  // By name first, then by what the description says.
+  const found = [await names(), await said.innerText()];
+  await field.fill("300 pounds");
+  const facts = await names();
+  await field.fill("zebra");
+  const none = [await names(), await said.innerText()];
+  await shop.getByRole("button", { name: "Clear search" }).click();
+  const cleared = [
+    (await names()).length,
+    await field.inputValue(),
+    await focused(shop),
+  ];
+  await field.fill("darts");
+  await names();
+  await field.press("Escape");
+  return { found, facts, none, cleared, left: (await names()).length };
+});
+// An item on a page of its own: opened from its photo or name, and by its address.
+await step("itemPage", async () => {
+  const { shop, context, cart } = await visit({ sort: "" }, null, (d) => {
+      stocked(d);
+      d.visits = "count";
+    }),
+    told = [];
+  await context.route("**/visit", (route) => {
+    const { name, item } = route.request().postDataJSON();
+    if (name === "item_viewed") told.push(item);
+    return route.fulfill({ status: 204 });
+  });
+  await shop.setViewportSize({ width: 390, height: 664 });
+  await shop
+    .getByRole("navigation", { name: "Categories" })
+    .getByRole("button", { name: "Tents" })
+    .click();
+  await rested(shop);
+  const y = await shop.evaluate(() => scrollY),
+    name = shop.getByRole("button", { name: "Tent, 10 x 10 ft", exact: true });
+  await name.click();
+  await shop.waitForFunction(() => history.state === "");
+  const box = await cart.boundingBox(),
+    text = await cart.innerText(),
+    add = cart.getByRole("button", { name: "Add Tent, 10 x 10 ft" }),
+    foot = await add.boundingBox();
+  await add.click();
+  const many = [
+    await cart.getByLabel("How many Tent, 10 x 10 ft").inputValue(),
+    await focused(shop),
+  ];
+  await shop.goBack();
+  await cart.waitFor({ state: "detached" });
+  const looked = [...told];
+  await rested(shop);
+  const back = [
+    await focused(shop),
+    (await shop.evaluate(() => scrollY)) - y,
+    await shop.getByRole("button", { name: /^Cart/ }).innerText(),
+  ];
+  // What somebody was sent. The address is the store's again, and a reload keeps the item.
+  const to = async (id) => {
+    await shop.goto(store + "&item=" + id, { waitUntil: "networkidle" });
+    return [
+      await cart.count(),
+      (await cart.count()) && (await cart.getAttribute("aria-label")),
+      shop.url() === store,
+    ];
+  };
+  const linked = await to(7016);
+  await shop.waitForFunction(() => history.state === "");
+  await shop.reload({ waitUntil: "networkidle" });
+  const again = await cart.getAttribute("aria-label");
+  await shop.keyboard.press("Escape");
+  await cart.waitFor({ state: "detached" });
+  await rested(shop);
+  const gone = await to(4);
+  // On a computer the store stays around it.
+  await shop.setViewportSize({ width: 1360, height: 900 });
+  await name.click();
+  const desk = await cart.boundingBox();
+  return {
+    ...{ box, text, foot, many, back, looked, linked, again, gone },
+    desk: [desk.width < 1000, desk.height < 900],
+  };
+});
+// What the top of the store says of the dates, and the bar once something is in the cart.
+await step("dated", async () => {
+  const fixed = new Date(Date.UTC(2027, 4, 5, 16)),
+    { shop, add } = await visit(
+      {
+        ...{ clock: true, opens: "09:00", closes: "17:00", lead: 2 },
+        ...{ week: [0, 1, 2, 3, 4, 5, 6], closed: "", reopen: "" },
+        ...{ delivery: true, deliveryFee: 8000, miles: null, areasOnly: true },
+        areas: [
+          { name: "Lakes", codes: ["1"], fee: 4500, minimum: 0 },
+          { name: "Hills", codes: ["2"], fee: 8500, minimum: 0 },
+        ],
+        siteDesign: {
+          hero: "We bring it. ".repeat(30),
+          contact:
+            "Call (404) 555-0142 or write to hi@example.com, since 2019.",
+        },
+      },
+      fixed,
+    ),
+    when = shop.locator(".when"),
+    time = when.getByLabel("Pickup time"),
+    line = () => when.locator(".whenSays p").innerText(),
+    seen = () => when.locator(".facts li:visible").allInnerTexts(),
+    bar = shop.locator(".cartBar");
+  const first = [await time.isVisible(), await line()],
+    facts = [await seen()];
+  await when.getByLabel("Pickup", { exact: true }).fill("2027-05-08");
+  await when.getByLabel("Return", { exact: true }).fill("2027-05-09");
+  const chosen = await line();
+  await when.getByRole("button", { name: "Change times" }).click();
+  await shop.waitForTimeout(100);
+  const times = [
+    await time.isVisible(),
+    await time.evaluate((e) => e === document.activeElement),
+  ];
+  await when.getByRole("button", { name: /^More about/ }).click();
+  facts.push(await seen());
+  const intro = shop.locator(".siteHero p"),
+    tall = () => intro.evaluate((e) => e.clientHeight),
+    short = await tall();
+  await shop.getByRole("button", { name: "More", exact: true }).click();
+  const whole = await tall(),
+    price = shop.locator(".offer", { hasText: "Chair" }).locator(".price");
+  const none = await bar.count();
+  await add();
+  const text = await bar.innerText(),
+    many = shop.getByLabel("How many Chair");
+  await many.focus();
+  const typing = await bar.isVisible();
+  await many.blur();
+  const links = (name) =>
+    shop
+      .getByRole("link", { name })
+      .evaluateAll((all) => all.map((e) => e.getAttribute("href")));
+  const out = {
+    ...{ first, chosen, times, facts, none, text, typing },
+    after: await bar.isVisible(),
+    grown: whole > 2 * short,
+    price: await price.innerText(),
+    links: [await links(/555-0142/), await links("hi@example.com")],
+  };
+  // A computer has room for all of it.
+  await shop.setViewportSize({ width: 1360, height: 900 });
+  await shop.reload({ waitUntil: "networkidle" });
+  return {
+    ...out,
+    desk: [
+      await time.isVisible(),
+      await shop.getByRole("button", { name: /^(More|Change times)/ }).count(),
+    ],
   };
 });
 await desk({ ...given, step, page, context, dialog, open, press, load, save });
