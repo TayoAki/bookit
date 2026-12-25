@@ -1,28 +1,30 @@
-/* Business: account, plan, launch and support. Colours and controls come from style.css. */
+/* Business: set-up, storefront, plan, sign-in and support. It stands in the frame of the office
+   (office.css), so somebody who comes from Settings is still in the same place. */
 .biz {
-  max-width: 1160px;
-  margin: auto;
-  padding: 24px;
   overflow-wrap: anywhere;
 }
-.bBar,
-.bRow,
-.biz a,
-.bStep {
-  display: flex;
+.biz .workspace > svg {
+  margin-left: auto;
+}
+.biz .bizBack {
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  min-height: 44px;
+  text-decoration: none;
 }
-.bBar {
-  padding-bottom: 18px;
-  border-bottom: 1px solid var(--line);
+.biz .bizBack svg {
+  width: 18px;
+  height: 18px;
 }
-.bBar a {
-  margin-right: auto;
+.biz .bizTabs {
+  display: none;
 }
 .bRow {
+  display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
 }
 /* What the launch review says has a line of its own. */
 .bRow > [role="status"] {
@@ -32,72 +34,111 @@
   align-items: center;
   gap: 10px;
 }
-.biz a {
-  font-weight: 600;
-  text-decoration: none;
-}
-.biz a:hover {
-  text-decoration: underline;
-}
-.bLayout {
+.biz .body :is(article, form) {
   display: grid;
-  grid-template-columns: 208px minmax(0, 1fr);
-  gap: 32px;
-  margin-top: 28px;
-}
-.biz nav {
-  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
-  gap: 4px;
-}
-.biz nav button,
-.bStep {
-  justify-content: flex-start;
-  width: 100%;
-  min-height: 44px;
-  padding: 10px 14px;
-  font-weight: 600;
-  text-align: left;
-  background: none;
-  border-color: transparent;
-}
-.biz nav button:hover,
-.bStep:hover {
-  background: #e6ebf3;
-  border-color: transparent;
-}
-.biz button[aria-current="true"],
-.biz button[aria-current="true"]:hover {
-  color: var(--blue-dark);
-  background: var(--tint);
-}
-.bStep svg {
-  flex-shrink: 0;
-}
-.bStep svg:last-child {
-  margin-left: auto;
-}
-.biz article,
-.biz form {
-  display: grid;
   gap: 16px;
 }
-.biz article {
-  margin: 16px 0;
-  padding: 24px;
+.biz .body article {
+  padding: 20px 14px;
 }
-.biz :is(section, form, article, label) {
-  min-width: 0;
+.biz .body form > button:last-child {
+  justify-self: start;
 }
-.biz progress {
-  width: 100%;
-  height: 10px;
-  accent-color: var(--blue);
+.biz button {
+  white-space: normal;
 }
 .bGrid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  align-items: start;
   gap: 14px;
+}
+.biz pre {
+  margin: 0;
+  white-space: pre-wrap;
+}
+/* The form wide, and beside it what leads on. */
+.bizTwo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  align-items: start;
+  gap: 20px;
+}
+.bizSide {
+  position: sticky;
+  top: 95px;
+  display: grid;
+  gap: 16px;
+}
+.bizSide .bRow > :is(button, .button) {
+  flex: 1 1 140px;
+}
+.bizHalf {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 20px;
+}
+/* The seven steps, and the one that is open. */
+.wizard {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  align-items: start;
+  gap: 20px;
+}
+.biz .wizard > article:first-child {
+  gap: 2px;
+}
+.biz progress {
+  width: 100%;
+  height: 8px;
+  margin: 8px 0 12px;
+  overflow: hidden;
+  background: var(--tint-deep);
+  border: 0;
+  border-radius: var(--round);
+  -webkit-appearance: none;
+  appearance: none;
+}
+.biz progress::-webkit-progress-bar {
+  background: var(--tint-deep);
+}
+.biz progress::-webkit-progress-value {
+  background: var(--second);
+  border-radius: var(--round);
+}
+.biz progress::-moz-progress-bar {
+  background: var(--second);
+  border-radius: var(--round);
+}
+.bStep {
+  justify-content: flex-start;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 10px;
+  color: var(--ink);
+  text-align: left;
+  background: none;
+  border-color: transparent;
+}
+.bStep:hover {
+  background: var(--sunken);
+  border-color: transparent;
+}
+.bStep[aria-current="true"],
+.bStep[aria-current="true"]:hover {
+  color: var(--accent);
+  background: var(--tint);
+}
+.bStep > svg {
+  margin-left: auto;
+  color: var(--muted);
+}
+.biz article#step {
+  scroll-margin: 95px;
 }
 /* A picture of the store: the field, and below it what is chosen with the way to remove it. */
 .bPicture {
@@ -105,13 +146,10 @@
   align-content: start;
   gap: 10px;
 }
-.bPicture .bRow {
-  justify-content: flex-start;
-}
 .bPicture img {
   max-width: 100%;
   height: 58px;
-  border-radius: var(--r);
+  border-radius: var(--small-r);
 }
 .bPicture .bCover {
   width: 220px;
@@ -119,37 +157,43 @@
   max-height: 220px;
   object-fit: cover;
 }
-.biz pre {
-  white-space: pre-wrap;
-}
 .bMsg {
   position: sticky;
-  top: 10px;
-  z-index: 2;
+  top: 86px;
+  z-index: 5;
   padding: 14px 16px;
-  color: #fff;
-  background: var(--navy);
+  color: var(--on-accent);
+  background: var(--dark);
   border-radius: var(--r);
 }
-.biz button {
-  white-space: normal;
+/* The plans side by side, and the one that is theirs. */
+.plans {
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  align-items: stretch;
 }
-.biz article#step {
-  scroll-margin: 20px;
+.biz .body .plans > article {
+  gap: 10px;
 }
-.biz .wizard > article:first-child {
-  gap: 4px;
+.biz .body .plans > .mine {
+  background: var(--tint);
+  border-color: var(--second);
 }
-.biz .wizard > article:first-child progress {
-  margin-bottom: 10px;
+.planPrice b {
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  color: var(--ink);
+}
+.plans > article > :is(button, .pill) {
+  justify-self: start;
+  margin-top: 4px;
 }
 .biz .recoverySheet {
-  margin: 16px 0;
   padding: 16px;
   color: var(--good);
   background: var(--good-tint);
-  border: 1px solid #bfe2d2;
-  border-radius: var(--r);
+  border: 1px solid var(--good-line);
+  border-radius: var(--card-r);
 }
 .biz .recoverySheet pre {
   font:
@@ -158,43 +202,29 @@
   overflow-wrap: anywhere;
   user-select: all;
 }
-@media (min-width: 945px) {
-  .biz .wizard {
-    display: grid;
-    grid-template-columns: 280px minmax(0, 1fr);
-    align-items: start;
-    gap: 18px;
+@media (max-width: 1180px) {
+  .bizTwo,
+  .bizHalf {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .biz .wizard > article:first-child {
-    padding: 16px;
-  }
-  .biz .wizard > article:first-child p {
-    padding: 8px 10px;
+  .bizSide {
+    position: static;
   }
 }
-@media (max-width: 740px) {
-  .biz {
-    padding: 16px 14px 40px;
-  }
-  .bLayout {
-    display: block;
-    margin-top: 12px;
-  }
-  .biz nav {
+/* No menu at the side here: the pages are chips above, and the steps stand over the step. */
+@media (max-width: 960px) {
+  .biz .bizTabs {
     display: flex;
-    overflow: auto;
-    margin-bottom: 16px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 12px 20px 0;
     scrollbar-width: none;
   }
-  .biz nav button {
-    flex-shrink: 0;
-    width: auto;
-    white-space: nowrap;
+  .bizTabs > .chip {
+    flex: none;
+    min-height: 44px;
   }
-  .biz article {
-    padding: 18px 16px;
-  }
-  .bBar b {
-    display: none;
+  .wizard {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

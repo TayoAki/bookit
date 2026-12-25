@@ -1,5 +1,5 @@
 import { csv, fileText, parseCSV } from "./csv";
-import { asksTimes, BRIEF, byHour, clockText } from "./lib";
+import { BRIEF, clockText } from "./lib";
 import { useState } from "react";
 import { date, fullDay, total, left } from "./lib";
 import {
@@ -15,11 +15,7 @@ import {
 import SalesTax from "./SalesTax";
 import { saveFile } from "./save";
 import Between from "./Between";
-import { TimeSettings, DeliverySettings, DepositSettings } from "./Operations";
-import { QuestionSettings } from "./Questions.jsx";
-import { LimitSettings } from "./Limit.jsx";
-import { SectionSettings } from "./Sections.jsx";
-import { heading, ownHeading, worded, words } from "./words";
+import { worded, words } from "./words";
 import { useSign, useWords } from "./useWords";
 export function download(name, headers, rows) {
   // The mark in front tells Excel that names with accents are in UTF-8.
@@ -442,180 +438,6 @@ export function Reports({ d, money, table, exportCSV }) {
     </article>
   );
 }
-export function Options({ s, d, products }) {
-  const our = useWords(),
-    sign = useSign();
-  const [unfolded, unfold] = useState(false),
-    // Saving starts these sections again from what was saved. They stay open.
-    [seen, see] = useState({}),
-    fold = (name) => ({
-      open: !!seen[name],
-      onToggle: (e) => {
-        const { open } = e.currentTarget;
-        see((v) => ({ ...v, [name]: open }));
-      },
-    });
-  const check = (k, l) => (
-    <label className="check">
-      <input name={k} type="checkbox" defaultChecked={!!s[k]} />
-      {l}
-    </label>
-  );
-  return (
-    <>
-      <details>
-        <summary>Operating days and closures</summary>
-        <p>
-          Allow pickup and return on these days
-          {s.opens && s.closes
-            ? `, between ${clockText(s.opens)} and ${clockText(s.closes)}`
-            : ", at any hour, as you have no opening hours"}
-          . Set the hours in <a href="/console#Hours">Business setup</a>.
-        </p>
-        <div className="week">
-          {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((n, i) => (
-            <label key={n}>
-              {n}
-              <input
-                name={"day" + i}
-                type="checkbox"
-                defaultChecked={!s.week || s.week.includes(i)}
-              />
-            </label>
-          ))}
-        </div>
-        <p>
-          Closed for a while, such as for a holiday? Fill in both dates, and
-          nobody can book from the first one until you reopen.
-        </p>
-        <div className="two">
-          <label>
-            Closed from
-            <input name="closed" type="date" defaultValue={s.closed} />
-          </label>
-          <label>
-            Reopen on
-            <input type="date" name="reopen" defaultValue={s.reopen} />
-          </label>
-        </div>
-        {check("manual", "Apply restrictions to staff orders")}
-      </details>
-      <TimeSettings
-        s={s}
-        hourly={products.find((p) => p.visible && byHour(p))}
-      />
-      <details {...fold("limit")}>
-        <summary>Jobs per day</summary>
-        <LimitSettings s={s} asks={asksTimes({ settings: s, products })} />
-      </details>
-      <DeliverySettings {...{ s, d, unfolded, unfold }} />
-      <details>
-        <summary>Pricing and security deposits</summary>
-        <label>
-          Default deposit
-          <select
-            name="policy"
-            defaultValue={s.policy}
-            data-saved={s.policy || "Product deposits"}
-          >
-            {[
-              "Product deposits",
-              "No deposit",
-              "Fixed amount",
-              "Percentage",
-            ].map((k) => (
-              <option key={k}>{k}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Amount ({sign} or %)
-          <input
-            name="amount"
-            min="0"
-            type="number"
-            inputMode="decimal"
-            step=".01"
-            defaultValue={(s.amount || 0) / 100}
-          />
-        </label>
-      </details>
-      <DepositSettings s={s} />
-      <details>
-        <summary>Storefront and checkout</summary>
-        <label>
-          Store headline
-          <input
-            name="headline"
-            placeholder={heading(our)}
-            defaultValue={ownHeading(s)}
-          />
-        </label>
-        <label>
-          Store message
-          <textarea name="message" defaultValue={s.message} />
-        </label>
-        <label>
-          Brand color
-          <input
-            type="color"
-            name="brand"
-            defaultValue={s.brand || "#285ae1"}
-          />
-        </label>
-        <label>
-          Sort products
-          <select
-            name="sort"
-            defaultValue={s.sort}
-            data-saved={s.sort || "Default"}
-          >
-            {[
-              "Default",
-              "Name",
-              "Price ascending",
-              "Price descending",
-              "Newest",
-            ].map((k) => (
-              <option key={k}>{k}</option>
-            ))}
-          </select>
-        </label>
-        <SectionSettings {...{ s, products }} />
-        {check("crossSell", "Enable cross-selling")}
-        {check("hideQty", "Hide stock quantities")}
-        {check("direct", "Open cart when adding an item")}
-        {check("noCodes", "Disable storefront coupons")}
-        {check("requirePhone", "Require a phone number")}
-        <label>
-          Quote requests
-          <select
-            name="quotes"
-            defaultValue={s.quotes || "Off"}
-            data-saved={s.quotes || "Off"}
-          >
-            <option value="Off">Off</option>
-            <option value="Beside">Book or ask for a quote</option>
-            <option value="Instead">Only ask for a quote</option>
-          </select>
-        </label>
-        <small>
-          A quote request holds nothing and takes no payment. You set the price
-          and send it back.
-        </small>
-        <label>
-          Pickup address
-          <input name="pickup" defaultValue={s.pickup} />
-        </label>
-      </details>
-      <details {...fold("questions")}>
-        <summary>Checkout questions</summary>
-        <QuestionSettings {...{ s, products }} />
-      </details>
-    </>
-  );
-}
-
 export function CsvImport({ inventory, delivers, send, busy, warning }) {
   const our = useWords(),
     sign = useSign();

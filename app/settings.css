@@ -1,0 +1,424 @@
+/* Settings, emails, announcements, coupons, visitors, connections, the business pages and the
+   sign-in of the staff. The values and the shared parts are in style.css. */
+
+/* ---------------------------------------------------------------- Settings */
+/* What is set stands wide, and beside it the way to what is set elsewhere. */
+.settings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 330px;
+  align-items: start;
+  gap: 20px;
+}
+.settings form {
+  gap: 16px;
+}
+.settings form > article,
+.setSide {
+  display: grid;
+  gap: 16px;
+  padding: 20px 14px;
+}
+.setSide {
+  position: sticky;
+  top: 95px;
+  gap: 0;
+}
+.setSide > h2 {
+  padding-bottom: 10px;
+}
+/* A closed section is a row: its picture, its name and what is set in it. */
+.setPart {
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+article:has(> .setPart) {
+  gap: 0 !important;
+}
+article > h2:has(+ .setPart) {
+  padding-bottom: 14px;
+}
+.setPart > summary,
+.setGo {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 20px;
+  column-gap: 14px;
+  align-items: center;
+  width: 100%;
+  min-height: 66px;
+  padding: 12px 0;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: left;
+  white-space: normal;
+  list-style: none;
+}
+.setPart > summary::-webkit-details-marker {
+  display: none;
+}
+.setPart > summary > :is(.iconBox, svg) {
+  grid-row: 1 / span 2;
+}
+.setPart > summary > small {
+  grid-column: 2;
+  overflow-wrap: anywhere;
+}
+.setPart > summary > svg {
+  grid-column: 3;
+  width: 20px;
+  height: 20px;
+  color: var(--muted);
+  transition: transform 0.14s;
+}
+.setPart[open] > summary > svg {
+  transform: rotate(180deg);
+}
+details.setPart[open] > summary {
+  margin-bottom: 0;
+}
+details.setPart[open] > .setBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  margin-top: 0;
+  padding: 4px 0 22px 54px;
+}
+.setBody > :is(p, small),
+.settings form > article > small {
+  max-width: 72ch;
+}
+.setBody h3 {
+  margin-top: 6px;
+}
+.setBody > button,
+.setBody > .fields > button,
+.setBody details > button {
+  justify-self: start;
+}
+.setChecks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: 6px 16px;
+}
+.setBody > article {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+}
+.setBody details:not(.setPart) {
+  padding: 12px 14px;
+}
+.setGo {
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+.setGo:hover {
+  background: none;
+}
+.setGo:hover b {
+  color: var(--link);
+}
+.setGo > svg {
+  color: var(--muted);
+}
+.setGo small {
+  font-weight: 400;
+}
+/* It stays in reach however long the page is, and what went wrong shows right above it. */
+.setSave {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  order: 3;
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 -2px;
+  padding: 14px 2px;
+  background: linear-gradient(transparent, var(--page) 14px);
+}
+.settings form > [role="alert"] {
+  position: sticky;
+  bottom: 76px;
+  z-index: 4;
+  order: 2;
+  border: 1px solid var(--bad-line);
+}
+/* The days of the week to press. */
+.week {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.week label {
+  position: relative;
+  display: grid;
+  place-content: center;
+  min-width: 56px;
+  min-height: 44px;
+  padding: 0 10px;
+  color: var(--muted);
+  font-weight: 700;
+  background: var(--card);
+  border: 1px solid var(--field);
+  border-radius: var(--round);
+  cursor: pointer;
+}
+.week label:has(:checked) {
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.week label:has(:focus-visible) {
+  outline: 3px solid var(--link);
+  outline-offset: 2px;
+}
+.week label:has(:disabled) {
+  cursor: default;
+  opacity: 0.7;
+}
+.week input:is([type="checkbox"]) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: inherit;
+  opacity: 0;
+}
+/* Rows of a list with a line between them. */
+.setList {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.setList li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 60px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.setList li > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+/* The number of a step, or a tick once it is done. */
+.stepNo {
+  display: grid;
+  flex: none;
+  place-content: center;
+  width: 26px;
+  height: 26px;
+  color: var(--accent);
+  font-size: 12.5px;
+  font-weight: 700;
+  background: var(--tint-deep);
+  border-radius: 50%;
+}
+.stepNo.done {
+  color: var(--good);
+  background: var(--good-tint);
+}
+.stepNo svg {
+  width: 15px !important;
+  height: 15px !important;
+  stroke-width: 3 !important;
+}
+
+/* ---------------------------------------------------------------- Emails */
+.mailPage {
+  display: grid;
+  gap: 16px;
+}
+.mailKinds {
+  display: grid;
+  gap: 16px;
+}
+.mailPage article,
+.mailPane {
+  padding: 20px 14px;
+}
+.mailPage article > h2 {
+  padding-bottom: 14px;
+}
+@media (min-width: 1181px) {
+  .mailPage {
+    grid-template-columns: minmax(0, 1fr) 400px;
+    align-items: start;
+    gap: 20px;
+  }
+  .mailHow {
+    position: sticky;
+    top: 95px;
+    grid-column: 2;
+  }
+  .mailKinds {
+    grid-row: 1;
+  }
+}
+/* A tick that works at once is a switch. */
+input[role="switch"]:is([type="checkbox"]) {
+  width: 42px;
+  height: 26px;
+  min-height: 26px;
+  background: var(--edge);
+  border-color: transparent;
+  border-radius: var(--round);
+  place-content: center start;
+}
+input[role="switch"]:is([type="checkbox"])::before {
+  content: "";
+  width: 20px;
+  height: 20px;
+  margin-inline: 2px;
+  background: var(--card);
+  border: 0;
+  border-radius: 50%;
+  box-shadow: var(--shadow);
+  transform: none;
+  transition: translate 0.14s;
+}
+input[role="switch"]:is([type="checkbox"]):checked {
+  background: var(--accent);
+}
+input[role="switch"]:is([type="checkbox"]):checked::before {
+  width: 20px;
+  height: 20px;
+  border: 0;
+  transform: none;
+  translate: 16px;
+}
+.mailRow {
+  min-height: 62px;
+}
+.mailRow b {
+  font-size: 15px;
+}
+.mailRow b .pill {
+  margin-left: 8px;
+  vertical-align: 2px;
+}
+
+/* ---------------------------------------------------------------- Coupons */
+@media (min-width: 721px) {
+  td .pill {
+    vertical-align: middle;
+  }
+}
+
+/* ---------------------------------------------------------------- Connections */
+.connections {
+  max-width: 900px;
+  gap: 16px;
+}
+.connection {
+  gap: 14px;
+  padding: 20px 14px;
+}
+.connection > .row {
+  align-items: center;
+  gap: 14px;
+}
+.connection > details {
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+.connection > details > summary {
+  padding-top: 14px;
+  color: var(--link);
+}
+
+/* ---------------------------------------------------------------- Visitors */
+.visitors article {
+  padding: 20px 14px;
+}
+.shares i {
+  background: var(--tint-deep);
+}
+
+/* ---------------------------------------------------------------- Workspace and staff */
+.teamBox .setGroup {
+  display: grid;
+}
+.teamBox .setGo {
+  grid-template-columns: 26px minmax(0, 1fr) 20px;
+  min-height: 54px;
+}
+.teamBox .setGo > .offscreen {
+  grid-column: 2;
+}
+.teamBox .setGroup > article {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+.teamBox .setGroup > article > b {
+  flex: 1 1 220px;
+}
+.teamBox .setGroup .teamRow {
+  flex: 1 1 100%;
+}
+
+/* ---------------------------------------------------------------- Sign-in */
+.entry article {
+  width: min(100%, 460px);
+}
+.entry h1 {
+  font-size: 27px;
+}
+.entryMore {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.entryMore a {
+  grid-column: 1/-1;
+  justify-self: center;
+  padding-block: 10px;
+}
+
+/* ---------------------------------------------------------------- Tablets and phones */
+@media (max-width: 1180px) {
+  .settings {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .setSide {
+    position: static;
+  }
+}
+@media (max-width: 960px) {
+  .setSave {
+    bottom: calc(63px + env(safe-area-inset-bottom));
+  }
+  .setSave .primary {
+    width: 100%;
+    min-height: 48px;
+  }
+  .settings form > [role="alert"] {
+    bottom: calc(140px + env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 720px) {
+  details.setPart[open] > .setBody {
+    padding-left: 0;
+  }
+  .week label {
+    flex: 1 0 40px;
+    min-width: 0;
+    padding: 0 4px;
+  }
+}

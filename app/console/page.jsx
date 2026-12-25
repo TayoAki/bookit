@@ -3,8 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import {
   ArrowLeft,
-  CheckCircle2,
-  Circle,
+  Check,
   Building2,
   CreditCard,
   LifeBuoy,
@@ -12,9 +11,14 @@ import {
   Store,
   Activity,
   ChevronRight,
+  ExternalLink,
+  Eye,
 } from "lucide-react";
+import "../office.css";
 import "../field.css";
+import "../settings.css";
 import "./console.css";
+import { Chip, Figure, Logo, PageHead, Pill } from "../parts";
 import { cash } from "../areas";
 import { clockText, fullDay, fullTime } from "../lib";
 import { currencies, currencyIn } from "../currencies";
@@ -32,6 +36,15 @@ const title = [
   "Platform",
 ];
 const icons = [Building2, Store, CreditCard, ShieldCheck, LifeBuoy, Activity];
+// What a page is for, under its name.
+const about = [
+  "Seven steps from your business details to a store that takes bookings.",
+  "How your store looks, what it says, and its link.",
+  "Your plan, what you use of it, and your invoices.",
+  "Your sign-in, your devices and your password.",
+  "Answers, and a way to write to us.",
+  "Every business on this server.",
+];
 const day = (n) =>
   new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
 const size = (bytes) =>
@@ -184,10 +197,13 @@ export default function Console() {
   }, []);
   if (!d)
     return (
-      <div className="biz">
-        <a href="/">← Relay</a>
-        <p>{message || "Opening business settings…"}</p>
-      </div>
+      <main className="entry">
+        <article>
+          <Logo />
+          <p role="status">{message || "Opening business settings…"}</p>
+          <a href="/">Back to the office</a>
+        </article>
+      </main>
     );
   const c = d.config,
     s = d.settings,
@@ -425,8 +441,8 @@ export default function Console() {
             : "Preview is read only. Check your setup before opening for bookings."}
       </p>
       <div className="bRow">
-        <a href={link + "&preview"} target="_blank">
-          Preview draft ↗
+        <a className="button" href={link + "&preview"} target="_blank">
+          <Eye aria-hidden="true" /> Preview draft
         </a>
         {btn("preflight", "Check launch readiness")}
         {d.preflight && (
@@ -469,8 +485,13 @@ export default function Console() {
             { rev: d.rev, version: d.version },
           )}
         {c.published && d.valid && (
-          <a href={"/store?shop=" + d.slug} target="_blank" rel="noreferrer">
-            Open live store ↗
+          <a
+            className="button"
+            href={"/store?shop=" + d.slug}
+            target="_blank"
+            rel="noreferrer"
+          >
+            <ExternalLink aria-hidden="true" /> Open live store
           </a>
         )}
         {c.published && btn("unpublish", "Take offline")}
@@ -478,136 +499,156 @@ export default function Console() {
     </>
   );
   const editor = (
-    <>
+    <div className="bizTwo">
       {form(
         "site",
         <>
-          <h3>Visual identity</h3>
-          <div className="bGrid">
-            {picture("logo", "Logo")}
-            {picture("icon", "Favicon")}
-            <Field k="theme" label="Theme" opts={themes} value={site.theme} />
-            <Field
-              k="accent"
-              label="Accent"
-              type="color"
-              value={site.accent || "#285ae1"}
-            />
-            <Field k="font" label="Typography" opts={fonts} value={site.font} />
-            <Field
-              k="layout"
-              label="Product layout"
-              opts={["Grid", "List"]}
-              value={site.layout}
-            />
-          </div>
-          <h3>Homepage</h3>
-          {picture(
-            "cover",
-            "Home screen photo",
-            "Your store opens with it on a phone. A wide, bright photo works best, with the rental in the right or lower half, because your headline stands at the top left.",
-          )}
-          {[
-            ["heading", "Headline"],
-            ["hero", "Introduction"],
-            ["about", "About"],
-            ["contact", "Contact"],
-            ["links", "Navigation links · one HTTPS URL per line"],
-            ["footer", "Footer"],
-            ["title", "Search title"],
-            ["description", "Search description"],
-          ].map(([k, label]) => (
-            <Field
-              key={k}
-              k={k}
-              label={label}
-              value={site[k]}
-              area={!["heading", "title"].includes(k)}
-            />
-          ))}
-          <details>
-            <summary>Customer policies</summary>
+          <article>
+            <h2>Visual identity</h2>
+            <div className="bGrid">
+              {picture("logo", "Logo")}
+              {picture("icon", "Favicon")}
+              <Field k="theme" label="Theme" opts={themes} value={site.theme} />
+              <Field
+                k="accent"
+                label="Accent"
+                type="color"
+                value={site.accent || "#285ae1"}
+              />
+              <Field
+                k="font"
+                label="Typography"
+                opts={fonts}
+                value={site.font}
+              />
+              <Field
+                k="layout"
+                label="Product layout"
+                opts={["Grid", "List"]}
+                value={site.layout}
+              />
+            </div>
+          </article>
+          <article>
+            <h2>Homepage</h2>
+            {picture(
+              "cover",
+              "Home screen photo",
+              "Your store opens with it on a phone. A wide, bright photo works best, with the rental in the right or lower half, because your headline stands at the top left.",
+            )}
             {[
-              ["privacy", "Privacy notice"],
-              ["conditions", "Rental agreement"],
-              ["refund", "Cancellation and refund terms"],
-              ["cookies", "Cookies"],
+              ["heading", "Headline"],
+              ["hero", "Introduction"],
+              ["about", "About"],
+              ["contact", "Contact"],
+              ["links", "Navigation links · one HTTPS URL per line"],
+              ["footer", "Footer"],
+              ["title", "Search title"],
+              ["description", "Search description"],
             ].map(([k, label]) => (
-              <Field key={k} k={k} label={label} area value={site[k]} />
+              <Field
+                key={k}
+                k={k}
+                label={label}
+                value={site[k]}
+                area={!["heading", "title"].includes(k)}
+              />
             ))}
-          </details>
+          </article>
+          <article>
+            <details>
+              <summary>Customer policies</summary>
+              {[
+                ["privacy", "Privacy notice"],
+                ["conditions", "Rental agreement"],
+                ["refund", "Cancellation and refund terms"],
+                ["cookies", "Cookies"],
+              ].map(([k, label]) => (
+                <Field key={k} k={k} label={label} area value={site[k]} />
+              ))}
+            </details>
+          </article>
         </>,
         "Save draft",
         Object.fromEntries(
           ["logo", "icon", "cover"].map((k) => [k, pictured(k)]),
         ),
       )}
-      {launch}
-      <h3>Share your store</h3>
-      <a href={share} target="_blank" rel="noreferrer">
-        {share}
-      </a>
-      {d.ownDomain && (
-        <a href="/#Connections">
-          {share.includes("?") ? "Use your own domain" : "Change this address"}
-        </a>
-      )}
-      <label>
-        Embed code
-        <textarea
-          readOnly
-          value={
-            '<iframe title="Rental store" src="' +
-            link +
-            '" width="100%" height="900" loading="lazy"></iframe>'
-          }
-        />
-      </label>
-    </>
+      <div className="bizSide">
+        <article>
+          <h2>Preview and publish</h2>
+          {launch}
+        </article>
+        <article>
+          <h2>Share your store</h2>
+          <a href={share} target="_blank" rel="noreferrer">
+            {share}
+          </a>
+          {d.ownDomain && (
+            <a href="/#Connections">
+              {share.includes("?")
+                ? "Use your own domain"
+                : "Change this address"}
+            </a>
+          )}
+          <label>
+            Embed code
+            <textarea
+              readOnly
+              value={
+                '<iframe title="Rental store" src="' +
+                link +
+                '" width="100%" height="900" loading="lazy"></iframe>'
+              }
+            />
+          </label>
+        </article>
+      </div>
+    </div>
   );
   const stepContent = [
     form(
       "business",
       <>
-        <Field k="name" label="Business name" value={s.name} required />
-        <Field
-          k="industry"
-          label="Industry"
-          opts={[
-            "Equipment",
-            "Cameras",
-            "Events",
-            "Furniture",
-            "Tools",
-            "Other",
-          ]}
-          value={c.industry}
-        />
-        <Field
-          k="address"
-          label="Address"
-          value={c.address}
-          note="Printed on your invoices and packing slips."
-        />
-        <Field k="country" label="Country" value={c.country} />
-        <Field
-          k="phone"
-          label="Business phone"
-          value={c.phone}
-          note="Printed there too. If your plan ends, visitors of your store read it and your email."
-        />
-        <ZoneAndMoney d={d} />
-        <Field
-          k="tax"
-          label="Sales tax (%)"
-          type="number"
-          min="0"
-          max="100"
-          step=".001"
-          value={s.tax}
-          required
-        />
         <div className="bGrid">
+          <Field k="name" label="Business name" value={s.name} required />
+          <Field
+            k="industry"
+            label="Industry"
+            opts={[
+              "Equipment",
+              "Cameras",
+              "Events",
+              "Furniture",
+              "Tools",
+              "Other",
+            ]}
+            value={c.industry}
+          />
+          <Field
+            k="address"
+            label="Address"
+            value={c.address}
+            note="Printed on your invoices and packing slips."
+          />
+          <Field k="country" label="Country" value={c.country} />
+          <Field
+            k="phone"
+            label="Business phone"
+            value={c.phone}
+            note="Printed there too. If your plan ends, visitors of your store read it and your email."
+          />
+          <ZoneAndMoney d={d} />
+          <Field
+            k="tax"
+            label="Sales tax (%)"
+            type="number"
+            min="0"
+            max="100"
+            step=".001"
+            value={s.tax}
+            required
+          />
           <Field k="opens" label="Open from" type="time" value={s.opens} />
           <Field k="closes" label="Close at" type="time" value={s.closes} />
         </div>
@@ -646,41 +687,71 @@ export default function Console() {
       )}
       <a href="/#Settings">Open workspace settings →</a>
     </>,
-    <button onClick={() => go(1)}>Customize storefront</button>,
+    <button onClick={() => go(1)}>
+      <Store /> Customize storefront
+    </button>,
     test,
     launch,
   ];
+  // What this person may open here.
+  const pages = title
+    .map((name, i) => ({ name, i, Icon: icons[i] }))
+    .filter(({ i }) => (i >= 3 || d.owner) && (i !== 5 || d.platform));
+  const live = c.published && d.valid;
   return (
-    <div className="biz">
-      <div className="bBar">
-        <a href="/">
-          <ArrowLeft size={16} /> Relay
+    <div className="layout biz">
+      <aside>
+        <Logo />
+        <a className="workspace" href="/">
+          <b>{s.name}</b>
+          <ArrowLeft aria-hidden="true" />
+          <span className="offscreen">Back to the office</span>
         </a>
-        <b>{s.name}</b>
-        <span>{d.role}</span>
-      </div>
-      <div className="bLayout">
         <nav>
-          {title.map((t, i) => {
-            const Icon = icons[i];
-            return (
-              (i >= 3 || d.owner) &&
-              (i !== 5 || d.platform) && (
-                <button key={t} aria-current={tab === i} onClick={() => go(i)}>
-                  <Icon size={17} />
-                  {t}
-                </button>
-              )
-            );
-          })}
+          <small>Business</small>
+          {pages.map(({ name, i, Icon }) => (
+            <button
+              key={name}
+              className={tab === i ? "selected" : ""}
+              aria-current={tab === i ? "page" : undefined}
+              onClick={() => go(i)}
+            >
+              <Icon />
+              <span>{name}</span>
+            </button>
+          ))}
         </nav>
-        <section>
-          <div className="bRow">
-            <h1>{title[tab]}</h1>
-            <span>
-              {d.plan} · {d.standing?.title || d.state}
-            </span>
-          </div>
+      </aside>
+      <main>
+        <header>
+          <a className="bizBack" href="/">
+            <ArrowLeft aria-hidden="true" /> Back to the office
+          </a>
+          <div className="grow" />
+          <Pill kind={live ? "good" : "quiet"} dot>
+            {live ? "Store live" : "Store private"}
+          </Pill>
+        </header>
+        {/* The menu of the office is not on a phone. */}
+        <div className="chips bizTabs" role="navigation" aria-label="Business">
+          {pages.map(({ name, i }) => (
+            <Chip key={name} on={tab === i} onClick={() => go(i)}>
+              {name}
+            </Chip>
+          ))}
+        </div>
+        <div className="body">
+          <PageHead
+            eyebrow="Business"
+            title={title[tab]}
+            action={
+              <Pill kind={d.standing?.over ? "bad" : "violet"}>
+                {d.plan} · {d.standing?.title || d.state}
+              </Pill>
+            }
+          >
+            {about[tab]}
+          </PageHead>
           {message && (
             <p className="bMsg" role="status">
               {message}
@@ -710,11 +781,12 @@ export default function Console() {
                     key={n}
                     onClick={() => move(i)}
                   >
-                    {done[i] ? (
-                      <CheckCircle2 size={18} />
-                    ) : (
-                      <Circle size={18} />
-                    )}
+                    <span
+                      className={"stepNo" + (done[i] ? " done" : "")}
+                      aria-hidden="true"
+                    >
+                      {done[i] ? <Check /> : i + 1}
+                    </span>
                     {n}
                     <ChevronRight size={16} />
                   </button>
@@ -729,36 +801,54 @@ export default function Console() {
               </article>
             </div>
           )}
-          {tab === 1 && d.owner && <article>{editor}</article>}
+          {tab === 1 && d.owner && editor}
           {tab === 2 && d.owner && (
             <>
+              <section className="figures three">
+                {[
+                  [
+                    "Products",
+                    d.count,
+                    d.plans[d.plan]?.[1]
+                      ? "of " + d.plans[d.plan][1] + " in your plan"
+                      : "Your plan has no limit",
+                  ],
+                  ["Orders", d.orders, "Since you began"],
+                  [
+                    "Photos and files",
+                    size(d.used),
+                    "of " + d.plans[d.plan]?.[3] + " GB in your plan",
+                  ],
+                ].map(([name, value, more]) => (
+                  <Figure key={name} label={name} value={value} note={more} />
+                ))}
+              </section>
               <article>
-                {d.demo && <strong>Local billing sandbox · no charges</strong>}
-                <p>
-                  {d.count} products · {d.orders} orders
-                </p>
-                <p>
-                  Photos and files: {size(d.used)} of {d.plans[d.plan]?.[3]} GB
-                  used
-                </p>
+                <h2>Plans</h2>
+                {d.demo && <p>Local billing sandbox · no charges</p>}
                 {d.standing && (
                   <p>
                     {d.standing.title}. {d.standing.text}
                   </p>
                 )}
                 {d.grace && <p>Grace period ends {fullDay(d.grace)}</p>}
-                <div className="bGrid">
+                <div className="bGrid plans">
                   {Object.entries(d.plans).map(
                     ([plan, [price, count, seats, room]]) => (
-                      <article key={plan}>
+                      <article
+                        key={plan}
+                        className={d.plan === plan ? "mine" : ""}
+                      >
                         <h3>{plan}</h3>
-                        <h2>${price} / mo</h2>
+                        <p className="planPrice">
+                          <b>${price}</b> / mo
+                        </p>
                         <p>
                           {count || "Unlimited"} products · {seats} staff ·{" "}
                           {room} GB for photos and files
                         </p>
                         {d.state === "active" && d.plan === plan ? (
-                          <strong>Current plan</strong>
+                          <Pill kind="violet">Current plan</Pill>
                         ) : (
                           btn("plan", "Choose " + plan, { plan })
                         )}
@@ -780,18 +870,28 @@ export default function Console() {
                 </div>
               </article>
               <article>
-                <h3>Billing history</h3>
-                {d.history.map((h) => (
-                  <p key={h.id}>
-                    {fullDay(h.at)} · {money(h.amount)} · {h.status}{" "}
-                    {h.url && <a href={h.url}>Invoice</a>}
-                  </p>
-                ))}
+                <h2>Billing history</h2>
+                {d.history.length ? (
+                  <ul className="setList">
+                    {d.history.map((h) => (
+                      <li key={h.id}>
+                        <span>
+                          <b>{money(h.amount)}</b>
+                          <small>{fullDay(h.at)}</small>
+                        </span>
+                        <Pill>{h.status}</Pill>
+                        {h.url && <a href={h.url}>Invoice</a>}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p>No invoices yet.</p>
+                )}
               </article>
             </>
           )}
           {tab === 3 && (
-            <>
+            <div className="bizHalf">
               <article>
                 <h2>Two-factor authentication</h2>
                 {d.codes && (
@@ -883,10 +983,10 @@ export default function Console() {
                   </details>
                 </article>
               )}
-            </>
+            </div>
           )}
           {tab === 4 && (
-            <>
+            <div className="bizHalf">
               <article>
                 <h2>Help center</h2>
                 {[
@@ -914,18 +1014,26 @@ export default function Console() {
                 ))}
               </article>
               <article>
+                <h2>Write to us</h2>
                 {form(
                   "help",
                   <Field label="Ask support" k="topic" area required />,
                   "Submit request",
                 )}
-                {d.tickets.map((t) => (
-                  <p key={t.id}>
-                    {t.topic} · {t.reply || "Awaiting response"}
-                  </p>
-                ))}
+                {d.tickets.length > 0 && (
+                  <ul className="setList">
+                    {d.tickets.map((t) => (
+                      <li key={t.id}>
+                        <span>
+                          <b>{t.topic}</b>
+                          <small>{t.reply || "Awaiting response"}</small>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </article>
-            </>
+            </div>
           )}
           {tab === 5 && d.platform && (
             <>
@@ -1079,8 +1187,8 @@ export default function Console() {
               ))}
             </>
           )}
-        </section>
-      </div>
+        </div>
+      </main>
     </div>
   );
 }

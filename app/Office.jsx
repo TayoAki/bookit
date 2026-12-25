@@ -44,6 +44,7 @@ import Inventory from "./Inventory";
 import ItemForm from "./ItemForm";
 import CustomersPage, { CustomerForm } from "./CustomerForm";
 import SettingsPage from "./SettingsForm";
+import Coupons from "./Coupons";
 import { names } from "./pages";
 
 const icons = [
@@ -179,7 +180,7 @@ export default function Office(props) {
     price,
   };
   function content() {
-    if (["Coupons", "Documents", "Automations"].includes(tab))
+    if (["Documents", "Automations"].includes(tab))
       return (
         <Modules
           key={tab}
@@ -193,6 +194,7 @@ export default function Office(props) {
       Inventory,
       Customers: CustomersPage,
       Settings: SettingsPage,
+      Coupons,
     }[tab];
     if (Page) return <Page {...all} />;
     if (tab === "Emails")

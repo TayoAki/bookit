@@ -3,6 +3,7 @@
 // itself, and tells the card around it how things stand.
 import { useEffect, useRef, useState } from "react";
 import * as I from "lucide-react";
+import { Pill } from "../parts";
 import Fold from "../Fold";
 import { useWords } from "../useWords";
 const day = (v) =>
@@ -255,19 +256,17 @@ export default function QuickBooks({ d, money, tell, change, came }) {
             <>
               <p className="row booksSum">
                 {!counts.waiting && !counts.problem ? (
-                  <span className="mailState good">Up to date</span>
+                  <Pill kind="good">Up to date</Pill>
                 ) : (
                   <>
                     {counts.waiting > 0 && (
-                      <span className="mailState">
-                        {counts.waiting} waiting
-                      </span>
+                      <Pill>{counts.waiting} waiting</Pill>
                     )}
                     {counts.problem > 0 && (
-                      <span className="mailState bad">
+                      <Pill kind="bad">
                         {counts.problem} need{counts.problem === 1 && "s"} a
                         look
-                      </span>
+                      </Pill>
                     )}
                     {on && allowed && counts.waiting > 0 && (
                       <button
@@ -695,10 +694,10 @@ function Row({ r, busy, act, money, go }) {
         </b>
         {r.total !== null && <small>{money(r.total)}</small>}
       </span>
-      <span className={"mailState " + (tone || "")}>
+      <Pill kind={tone || "quiet"}>
         {r.status === "sent" ? day(r.sent) : label}
         {r.status === "sent" && <span className="offscreen">, {label}</span>}
-      </span>
+      </Pill>
       {r.problem && (
         <span className="booksWhy">
           {r.problem}

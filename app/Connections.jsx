@@ -6,6 +6,7 @@
 // word, and `came`, how it went at a website that sent the owner back.
 import { useEffect, useRef, useState } from "react";
 import * as I from "lucide-react";
+import { Pill } from "./parts";
 import Domain from "./connections/domain";
 import EmailDomain from "./EmailDomain";
 import Texts from "./connections/texts";
@@ -101,21 +102,23 @@ function Card({ id, v, wanted, came, change, refresh, d, money, tell, go }) {
     }
   }
   return (
-    <article className="pad connection" ref={box}>
+    <article className="connection" ref={box}>
       <div className="row between">
-        <h2 className="row">
-          <Icon aria-hidden="true" />
-          {title}
-        </h2>
+        <span className="iconBox" aria-hidden="true">
+          <Icon />
+        </span>
+        <div className="grow">
+          <h2>{title}</h2>
+          {v.line && <p>{v.line}</p>}
+        </div>
         {v.state === "locked" ? (
-          <a className="mailState" href="/console">
+          <a className="pill violet" href="/console">
             {text}
           </a>
         ) : (
-          <span className={"mailState " + tone}>{text}</span>
+          <Pill kind={tone || "quiet"}>{text}</Pill>
         )}
       </div>
-      {v.line && <p>{v.line}</p>}
       {error && (
         <p role="alert" ref={trouble}>
           {error}

@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { Check, ChevronRight } from "lucide-react";
 import {
   awaited,
   cover,
@@ -161,29 +162,33 @@ export function SignIn({ email, done }) {
       <button className="primary" disabled={busy}>
         {names[mode]}
       </button>
-      {mode !== "signup" && !done && (
-        <a href="/recover">Lost your authenticator and recovery codes?</a>
+      {!done && (
+        <div className="entryMore">
+          {["login", "signup", "reset"]
+            .filter((k) => k !== mode)
+            .map((k) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => {
+                  if (key)
+                    history.replaceState(
+                      null,
+                      "",
+                      location.pathname + location.search,
+                    );
+                  set(k);
+                  msg("");
+                }}
+              >
+                {names[k]}
+              </button>
+            ))}
+          {mode !== "signup" && (
+            <a href="/recover">Lost your authenticator and recovery codes?</a>
+          )}
+        </div>
       )}
-      {(done ? [] : ["login", "signup", "reset"])
-        .filter((k) => k !== mode)
-        .map((k) => (
-          <button
-            key={k}
-            type="button"
-            onClick={() => {
-              if (key)
-                history.replaceState(
-                  null,
-                  "",
-                  location.pathname + location.search,
-                );
-              set(k);
-              msg("");
-            }}
-          >
-            {names[k]}
-          </button>
-        ))}
     </form>
   );
 }
@@ -298,60 +303,73 @@ export function Workspace({ d, go }) {
               <Agreements d={d} />
               <a href="/console">Business setup and billing →</a>
               <h3>Launch checklist</h3>
-              {[
-                [
-                  d.products.some((p) => p.visible),
-                  "Add a visible product",
-                  "Inventory",
-                ],
-                [d.settings.terms, "Set terms and taxes", "Settings"],
-                [
-                  d.settings.opens && d.settings.closes,
-                  "Set opening hours",
-                  "Hours",
-                ],
-                [
-                  !d.workspace.privateStore && d.settings.open,
-                  "Review launch readiness",
-                  "Launch",
-                ],
-              ].map(([done, n, t]) => (
-                <button
-                  key={n}
-                  onClick={() =>
-                    ["Launch", "Hours"].includes(t)
-                      ? location.assign("/console#" + t)
-                      : go(t)
-                  }
-                >
-                  {done ? "✓ " : "○ "}
-                  {n}
-                </button>
-              ))}
-              <form onSubmit={submit("prefs")}>
-                <label>
-                  Business time zone
-                  <select
-                    name="zone"
-                    defaultValue={w.prefs.zone || "America/New_York"}
+              <div className="setGroup">
+                {[
+                  [
+                    d.products.some((p) => p.visible),
+                    "Add a visible product",
+                    "Inventory",
+                  ],
+                  [d.settings.terms, "Set terms and taxes", "Settings"],
+                  [
+                    d.settings.opens && d.settings.closes,
+                    "Set opening hours",
+                    "Hours",
+                  ],
+                  [
+                    !d.workspace.privateStore && d.settings.open,
+                    "Review launch readiness",
+                    "Launch",
+                  ],
+                ].map(([done, n, t], i) => (
+                  <button
+                    key={n}
+                    className="setGo"
+                    onClick={() =>
+                      ["Launch", "Hours"].includes(t)
+                        ? location.assign("/console#" + t)
+                        : go(t)
+                    }
                   >
-                    {Intl.supportedValuesOf("timeZone").map((z) => (
-                      <option key={z}>{z}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Unpaid request hold (hours)
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    name="hours"
-                    defaultValue={w.prefs.hours || 24}
-                    min="1"
-                    max="720"
-                    required
-                  />
-                </label>
+                    <span
+                      className={"stepNo" + (done ? " done" : "")}
+                      aria-hidden="true"
+                    >
+                      {done ? <Check /> : i + 1}
+                    </span>
+                    <b>{n}</b>
+                    {done && <span className="offscreen">, done</span>}
+                    <ChevronRight aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
+              <h3>Preferences</h3>
+              <form onSubmit={submit("prefs")}>
+                <div className="two">
+                  <label>
+                    Business time zone
+                    <select
+                      name="zone"
+                      defaultValue={w.prefs.zone || "America/New_York"}
+                    >
+                      {Intl.supportedValuesOf("timeZone").map((z) => (
+                        <option key={z}>{z}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Unpaid request hold (hours)
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      name="hours"
+                      defaultValue={w.prefs.hours || 24}
+                      min="1"
+                      max="720"
+                      required
+                    />
+                  </label>
+                </div>
                 <button disabled={busy}>Save preferences</button>
               </form>
               <h3>Staff</h3>
@@ -363,85 +381,91 @@ export function Workspace({ d, go }) {
                 {w.crews.length > 0 &&
                   " Choose a crew for someone to show them only that crew’s jobs."}
               </p>
-              {w.team.map((t) => (
-                <article key={t.who}>
-                  <b>{t.email}</b>
-                  {t.kind === "Owner" ? (
-                    <p>Owner</p>
-                  ) : (
-                    <div className="row teamRow">
-                      <select
-                        aria-label={"Role for " + t.email}
-                        value={t.kind}
-                        onChange={(e) =>
-                          confirm(
-                            `Make ${t.email} ${e.target.value} instead of ${t.kind}? They are signed out and have to sign in again.`,
-                          ) && act("role", { who: t.who, role: e.target.value })
-                        }
-                      >
-                        {roles}
-                      </select>
-                      {t.kind === "Crew" && (w.crews.length > 0 || t.crew) && (
-                        <CrewTie
-                          label={"Jobs for " + t.email}
-                          crews={w.crews}
-                          value={t.crew || ""}
-                          change={(crew) =>
-                            act("role", { who: t.who, role: "Crew", crew })
+              <div className="setGroup">
+                {w.team.map((t) => (
+                  <article key={t.who}>
+                    <b>{t.email}</b>
+                    {t.kind === "Owner" ? (
+                      <span className="pill violet">Owner</span>
+                    ) : (
+                      <div className="row teamRow">
+                        <select
+                          aria-label={"Role for " + t.email}
+                          value={t.kind}
+                          onChange={(e) =>
+                            confirm(
+                              `Make ${t.email} ${e.target.value} instead of ${t.kind}? They are signed out and have to sign in again.`,
+                            ) &&
+                            act("role", { who: t.who, role: e.target.value })
                           }
-                        />
-                      )}
-                      <button
-                        onClick={() =>
-                          confirm(
-                            `Remove ${t.email} from your staff? They are signed out at once. To come back they need a new invitation.`,
-                          ) && act("remove", { who: t.who, role: t.kind })
-                        }
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  )}
-                </article>
-              ))}
-              {w.pending.map((t) => (
-                <article key={t.email}>
-                  {t.email} · {t.role}
-                  {t.crew && " · " + onlyFor(w.crews, t.crew)}
-                  <p>
-                    Invited. The link works until{" "}
-                    {new Date(t.expires).toLocaleDateString("en-US", {
-                      month: "short",
-                      day: "numeric",
-                    })}
-                    .
-                  </p>
-                  <button
-                    onClick={() =>
-                      confirm(
-                        `Cancel the invitation of ${t.email}? The link they got stops working.`,
-                      ) && act("cancel", { email: t.email })
-                    }
-                  >
-                    Cancel invite
-                  </button>
-                </article>
-              ))}
+                        >
+                          {roles}
+                        </select>
+                        {t.kind === "Crew" &&
+                          (w.crews.length > 0 || t.crew) && (
+                            <CrewTie
+                              label={"Jobs for " + t.email}
+                              crews={w.crews}
+                              value={t.crew || ""}
+                              change={(crew) =>
+                                act("role", { who: t.who, role: "Crew", crew })
+                              }
+                            />
+                          )}
+                        <button
+                          onClick={() =>
+                            confirm(
+                              `Remove ${t.email} from your staff? They are signed out at once. To come back they need a new invitation.`,
+                            ) && act("remove", { who: t.who, role: t.kind })
+                          }
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    )}
+                  </article>
+                ))}
+                {w.pending.map((t) => (
+                  <article key={t.email}>
+                    {t.email} · {t.role}
+                    {t.crew && " · " + onlyFor(w.crews, t.crew)}
+                    <p>
+                      Invited. The link works until{" "}
+                      {new Date(t.expires).toLocaleDateString("en-US", {
+                        month: "short",
+                        day: "numeric",
+                      })}
+                      .
+                    </p>
+                    <button
+                      onClick={() =>
+                        confirm(
+                          `Cancel the invitation of ${t.email}? The link they got stops working.`,
+                        ) && act("cancel", { email: t.email })
+                      }
+                    >
+                      Cancel invite
+                    </button>
+                  </article>
+                ))}
+              </div>
               <form onSubmit={submit("invite")}>
-                <label>
-                  Invite by email
-                  <input name="email" type="email" required />
-                </label>
-                <label>
-                  Role
-                  <select
-                    name="role"
-                    value={asked}
-                    onChange={(e) => ask(e.target.value)}
-                  >
-                    {roles}
-                  </select>
-                </label>
+                <div className="two">
+                  <label>
+                    Invite by email
+                    <input name="email" type="email" required />
+                  </label>
+                  <label>
+                    Role
+                    <select
+                      name="role"
+                      value={asked}
+                      onChange={(e) => ask(e.target.value)}
+                    >
+                      {roles}
+                    </select>
+                  </label>
+                </div>
                 {asked === "Crew" && w.crews.length > 0 && (
                   <label>
                     Jobs they see

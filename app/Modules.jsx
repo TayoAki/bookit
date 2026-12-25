@@ -17,7 +17,6 @@ import Between from "./Between";
 import { Plus } from "lucide-react";
 import { useSign, useWords } from "./useWords";
 const sections = {
-  Coupons: "coupons",
   Bundles: "kits",
   Collections: "groups",
   Downtime: "blocks",
@@ -141,20 +140,16 @@ export function Modules({ tab, d, money, send, show, detail, table, who }) {
         (lastDay(r) > r.start
           ? spanText({ start: r.start, end: lastDay(r) })
           : fullDay(r.start))
-      : key === "coupons"
-        ? (r.kind === "Percentage" ? r.value / 100 + "%" : money(r.value)) +
-          " · " +
-          r.scope
-        : key === "rules"
-          ? r.event + " → " + (actionsFor(our)[r.action] || r.action)
-          : r.ids
-              .map((id) => {
-                const p = d.products.find((p) => p.id === id);
-                return key === "kits"
-                  ? lineText({ ...p, qty: r.counts?.[id] || 1 })
-                  : p?.name;
-              })
-              .join(", ");
+      : key === "rules"
+        ? r.event + " → " + (actionsFor(our)[r.action] || r.action)
+        : r.ids
+            .map((id) => {
+              const p = d.products.find((p) => p.id === id);
+              return key === "kits"
+                ? lineText({ ...p, qty: r.counts?.[id] || 1 })
+                : p?.name;
+            })
+            .join(", ");
   return (
     <>
       <article>
@@ -166,7 +161,7 @@ export function Modules({ tab, d, money, send, show, detail, table, who }) {
             value={q}
             onChange={(e) => find(e.target.value)}
           />
-          {doc || ["rules", "coupons"].includes(key) ? (
+          {doc || key === "rules" ? (
             <select
               aria-label="Show"
               value={filter}
