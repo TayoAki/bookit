@@ -28,7 +28,10 @@ export function linesOf(d) {
   const items = (d.items || []).map((l, i) => {
     const { amount } = d.rows[i],
       each = amount / l.qty,
-      many = l.qty + (l.unit ? " " + unitText(l.qty, l.unit) : "");
+      // "20 × $5" is enough where the name says what they are, as in "White folding chair".
+      thing = (l.name || "").split(",")[0].split(" ").at(-1),
+      named = thing.toLowerCase() === l.unit?.toLowerCase(),
+      many = l.qty + (l.unit && !named ? " " + unitText(l.qty, l.unit) : "");
     return {
       ...l,
       amount,
@@ -141,7 +144,11 @@ export function linkPage(d, { back, accepted, now = Date.now() } = {}) {
       pill: { text: "Ended", tone: "quiet" },
     });
   const part = options.length > 1,
-    pays = options.map((amount, i) => ({
+    // Stripe says that it is paid a moment before this page knows how much.
+    came = back === "received",
+    // Until then nobody is asked for the same amount again.
+    unheard = came && !d.paid,
+    pays = (unheard ? [] : options).map((amount, i) => ({
       amount,
       text: i
         ? `Pay all ${money(amount)} now`
@@ -155,8 +162,6 @@ export function linkPage(d, { back, accepted, now = Date.now() } = {}) {
           button: `Hold ${money(d.hold)} on my card`,
         }
       : null,
-    // Stripe says that it is paid a moment before this page knows how much.
-    came = back === "received",
     notice = came
       ? `Thank you. Your payment went through${d.unmailed ? "." : ", and our email about it is on its way."}`
       : back === "held" && d.held
@@ -177,8 +182,8 @@ export function linkPage(d, { back, accepted, now = Date.now() } = {}) {
     notice,
     title: just
       ? "Your date is reserved!"
-      : waits && (d.paid || due <= 0 || !pays.length)
-        ? d.paid
+      : unheard || (waits && (d.paid || due <= 0 || !pays.length))
+        ? d.paid || unheard
           ? "Your payment is in"
           : "Your request is in"
         : due <= 0
@@ -220,7 +225,7 @@ export function linkPage(d, { back, accepted, now = Date.now() } = {}) {
             tone: d.status === "Reserved" ? "violet" : "quiet",
           },
     hold:
-      waits && d.until && !d.paid
+      waits && d.until && !d.paid && !came
         ? {
             title: "Hold expires " + momentAt(d.zone, d.until),
             text: pays.length
@@ -234,7 +239,7 @@ export function linkPage(d, { back, accepted, now = Date.now() } = {}) {
         ? [row("Total", d.total), row("Paid", d.paid), owed]
         : d.paid > 0
           ? [sum, row("Paid", d.paid)]
-          : part
+          : part && !unheard
             ? [
                 sum,
                 row("Booking deposit due first", options[0]),
@@ -244,7 +249,7 @@ export function linkPage(d, { back, accepted, now = Date.now() } = {}) {
     pays,
     guard,
     owes:
-      due > 0 && !pays.length
+      due > 0 && !options.length && !came
         ? due < 50
           ? "An amount this small cannot be paid by card."
           : "This store is not taking card payments online right now."

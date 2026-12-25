@@ -76,14 +76,15 @@ function Top({ d, title }) {
 }
 // The days, the items with their photos, and all else that is in the price.
 function Booked({ d, v, children }) {
-  const { items, rest } = linesOf(d);
+  const { items, rest } = linesOf(d),
+    times = comesAndGoes(d);
   return (
     <section className="card booked">
       <CardHead
         title={datesOf(d) || "Price"}
-        note={comesAndGoes(d)}
         action={<Pill kind={v.pill.tone}>{v.pill.text}</Pill>}
       />
+      {times && <p className="times">{times}</p>}
       {items.length > 0 && (
         <ul className="bookedItems">
           {items.map((l, i) => (
@@ -220,6 +221,19 @@ export default function Balance() {
     keep(b);
     ask({ op: "balance", ...b }).then(set, (e) => tell(e.message));
   }, []);
+  // Stripe tells the store about a payment a moment after it sent the customer back.
+  useEffect(() => {
+    if (back !== "received" || !link) return;
+    let tries = 0,
+      was;
+    const timer = setInterval(async () => {
+      const v = await ask({ op: "balance", ...link }).catch(() => null);
+      was ??= v?.paid;
+      if (v) set(v);
+      if (++tries === 20 || (v && v.paid !== was)) clearInterval(timer);
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [back, link]);
   // Back from Stripe with the phone's own Back: Safari shows this page as it was left, with
   // its buttons off and what was still to pay then.
   useEffect(() => {
@@ -365,7 +379,7 @@ function Page({ d, v, link, busy, pay, accept, said, top }) {
         )}
         <div className="answerCards">
           <div className="answerMain">
-            {(d.rows.length > 0 || !q) && (
+            {d.rows.length + v.totals.length > 0 && (
               <Booked {...{ d, v }}>
                 {v.totals.length > 0 && <Totals list={v.totals} />}
                 {v.note && <p className="under">{v.note}</p>}

@@ -13,6 +13,18 @@
   margin: 0 auto;
   padding: 22px 18px 0;
 }
+/* In the store's app it has the whole width and the bar at the bottom to itself. */
+.app.answered {
+  --side: 0px;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 0;
+}
+.app.answered > .screenHead {
+  min-height: calc(57px + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) 12px 0 20px;
+  border-bottom: 1px solid var(--line);
+}
 .answerCards,
 .answerMain,
 .answerSide {
@@ -68,8 +80,14 @@
   font-size: 16px;
 }
 .answer :is(.headline > p, .card p, .ask) {
-  font-size: 13.5px;
+  font-size: 13px;
   line-height: 1.45;
+}
+.headline > p {
+  text-wrap: pretty;
+}
+.headline.good > p {
+  text-wrap: balance;
 }
 .answer .cardHead {
   flex-wrap: wrap;
@@ -132,6 +150,10 @@
   padding-top: 0;
   border: 0;
 }
+/* When it comes and goes, below the days. */
+.answer .booked .times {
+  margin: -8px 0 13px;
+}
 /* The items of a quote or a booking, each with its photo. */
 .bookedItems {
   margin: 0;
@@ -184,6 +206,7 @@
 .acceptCard form {
   display: grid;
   gap: 4px;
+  margin-bottom: -7px;
 }
 /* The words "rental terms" open them, and the rest of the sentence ticks the box. */
 .acceptCard .accepting {
@@ -218,6 +241,7 @@
 }
 .answer > .bottomBar > .primary {
   justify-content: center;
+  min-height: 48px;
   white-space: normal;
 }
 .answer > .bottomBar > small {
@@ -243,6 +267,15 @@
 }
 .answer .onWide {
   display: none;
+}
+/* A link that leads nowhere has only this. */
+.linkPage [role="alert"] button {
+  display: block;
+  margin-top: 12px;
+}
+.linkPage .bottomBar [role="alert"] {
+  margin: 0 0 8px;
+  text-align: left;
 }
 /* Little of the page is left beside a bar that stays: large letters, or a phone on its side. */
 @media (max-height: 520px) {

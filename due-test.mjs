@@ -53,6 +53,16 @@ assert.equal(comesAndGoes({}), "");
   );
   assert.deepEqual(rest, [{ text: "Delivery", amount: 2500 }]);
   // Whatever has no even price for one only says how many there are.
+  assert.equal(
+    linesOf({
+      ...base,
+      items: [
+        { ...base.items[0], unit: "tent" },
+        { ...base.items[1], unit: "chair" },
+      ],
+    }).items[1].note,
+    "20 × $5",
+  );
   const odd = linesOf({
     ...base,
     rows: [{ text: "", amount: 1000 }],
@@ -219,6 +229,18 @@ const UNTIL = Date.UTC(2027, 0, 8, 14, 41);
     page({ paid: 25000, unmailed: true }, { back: "received" }).notice,
     "Thank you. Your payment went through.",
   );
+}
+{
+  // Back from the card page a moment before the store hears of it: nobody is asked again.
+  const v = page(
+    { status: "Requested", until: UNTIL, options: [5000, 25000] },
+    { back: "received" },
+  );
+  assert.deepEqual(
+    [v.title, v.pays.length, v.hold, v.owes, v.pill.text],
+    ["Your payment is in", 0, null, "", "Requested"],
+  );
+  assert.deepEqual(sums(v), [["Total", "$250.00", true]]);
 }
 {
   const v = page({ status: "Canceled", options: [25000], paid: 5000 });
