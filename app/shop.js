@@ -114,28 +114,3 @@ export const phoneIn = (text) => {
     );
   return all[0];
 };
-
-// ---- The headings (until the settings have them)
-export function sectionsOf(products, s) {
-  const found = new Map(),
-    { hide, order = [] } = s.sections || {},
-    sort = {
-      Name: (a, b) => a.name.localeCompare(b.name),
-      Newest: (a, b) => b.id - a.id,
-      "Price ascending": (a, b) => a.rate - b.rate,
-      "Price descending": (a, b) => b.rate - a.rate,
-    }[s.sort];
-  const families = new Map();
-  for (const p of sort ? [...products].sort(sort) : products) {
-    const key = p.family || p.id;
-    if (families.has(key)) families.get(key).push(p);
-    else families.set(key, [p]);
-  }
-  for (const items of families.values()) {
-    const name = hide ? "" : items[0].category || "";
-    if (!found.has(name)) found.set(name, { name, items: [] });
-    found.get(name).items.push(...items);
-  }
-  const place = (v) => order.indexOf(v.name) + 1 || 999;
-  return [...found.values()].sort((a, b) => place(a) - place(b));
-}

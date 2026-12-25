@@ -46,7 +46,7 @@ function Row({ name, list, first }) {
             show(true);
             // The button is gone then. The keyboard goes on with the first one it brought.
             requestAnimationFrame(() =>
-              box.current.children[first]?.querySelector("button")?.focus(),
+              box.current.children[first]?.querySelector(".itemName").focus(),
             );
           }}
         >

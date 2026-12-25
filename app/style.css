@@ -2271,7 +2271,7 @@ dialog article > .result {
 }
 /* What the keyboard reaches is not left under the headings, nor under the bar with the cart. */
 .shelf :is(button, input, select) {
-  scroll-margin-block: 150px 90px;
+  scroll-margin-block: 140px 20px;
 }
 .shot {
   cursor: pointer;
@@ -2455,6 +2455,9 @@ form > .gear {
   padding: 14px 24px;
   background: var(--card);
   border-top: 1px solid var(--line);
+}
+.itemMany {
+  display: contents;
 }
 .itemBar :is(.primary, .ask) {
   width: auto;
@@ -4208,7 +4211,7 @@ article > .files {
     box-shadow: none;
   }
   /* The names of the two fields say it on a phone. */
-  .when > h2,
+  section.when > h2,
   .groups ~ section:first-of-type > h2 {
     position: absolute;
     clip-path: inset(50%);
@@ -4350,6 +4353,9 @@ article > .files {
     border-radius: 12px;
     box-shadow: none;
   }
+  .shelf :is(button, input, select) {
+    scroll-margin-block: 60px 90px;
+  }
   .shelf :is(.offer, .offerEnd) {
     display: contents;
   }
@@ -4434,6 +4440,9 @@ article > .files {
     grid-column: 1/-1;
     grid-row: 2;
     text-align: center;
+  }
+  .shelf .step > small {
+    grid-row: 3;
   }
   /* One photo, a tap away from the others. */
   .shelf .strip {
@@ -4521,8 +4530,7 @@ article > .files {
     margin: 0 calc(-1 * var(--side));
     padding: 10px var(--side) calc(10px + env(safe-area-inset-bottom));
   }
-  .itemBar > *,
-  .itemBar :is(.primary, .ask) {
+  .itemBar :is(.step, .primary, .ask) {
     flex: 1 1 auto;
     min-width: 0;
   }

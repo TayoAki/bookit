@@ -166,8 +166,10 @@ export function ItemPage(props) {
           <Share {...{ p, title, slug }} />
         </div>
       </div>
-      <div className="itemBar" onClick={stay}>
-        {control}
+      <div className="itemBar">
+        <div className="itemMany" onClick={stay}>
+          {control}
+        </div>
         {go}
       </div>
     </Modal>
