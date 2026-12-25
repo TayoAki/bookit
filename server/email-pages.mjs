@@ -701,7 +701,9 @@ export async function list(req) {
     return await tx(async (c) => {
       const v = await one(
         c,
-        "select c.space,c.email,c.unsubscribed,s.slug,s.data->'settings'->>'name' as store from contacts c join spaces s on s.id=c.space where key=$1",
+        `select c.space,c.email,c.unsubscribed,s.slug,s.data->'settings'->>'name' as store,
+         s.config->'live'->>'theme' as theme,s.config->'live'->>'accent' as accent
+         from contacts c join spaces s on s.id=c.space where key=$1`,
         String(b.k || ""),
       );
       need(
@@ -722,6 +724,8 @@ export async function list(req) {
       return Response.json({
         store: v.store,
         slug: v.slug,
+        // The page is in the colors of the store.
+        look: { theme: v.theme, accent: v.accent },
         email: v.email,
         out: b.op === "about" ? !!v.unsubscribed : b.op === "leave",
       });
