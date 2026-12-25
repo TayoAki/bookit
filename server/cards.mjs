@@ -59,6 +59,7 @@ import { emailSetup } from "../app/emails.js";
 import { codeGone, codeNote } from "../app/ops.js";
 import { answersOf } from "../app/questions.js";
 import { quoteState, waiting } from "../app/quotes.js";
+import { sentOf } from "../app/sums.js";
 import { note } from "../app/refunds.js";
 import { words } from "../app/words.js";
 export function gateway() {
@@ -679,14 +680,16 @@ async function connect(req, b) {
 }
 // Whether a request is still as the tab it was sent from says: nothing booked, nothing paid
 // and no quote yet. The email about it can be what it was paid or accepted from.
+// `sent` is how it stands now, for that tab alone: what "Request received" shows (sums.js).
 function stillWaits(w, b) {
   const o = w?.data.orders.find((v) => v.id === Number(b.id));
-  return (
-    !!o?.tabKey &&
-    o.tabKey === hash(String(b.key)) &&
-    (waiting(o, clock(w).today) ||
-      (o.status === "Requested" && !o.paid && !(o.until <= Date.now())))
-  );
+  if (!o?.tabKey || o.tabKey !== hash(String(b.key))) return { waiting: false };
+  return {
+    waiting:
+      waiting(o, clock(w).today) ||
+      (o.status === "Requested" && !o.paid && !(o.until <= Date.now())),
+    sent: sentOf(o),
+  };
 }
 // What a customer may do with their card: the deposit the store asked for, or an amount for
 // the booking.
@@ -1261,7 +1264,7 @@ export async function pay(req) {
     if (b.op === "waiting")
       return await tx(async (c) => {
         const w = await one(c, "select * from spaces where slug=$1", b.slug);
-        return Response.json({ waiting: stillWaits(w, b) });
+        return Response.json(stillWaits(w, b));
       });
     if (b.op === "connect") return await connect(req, b);
     if (b.op === "online") return await payOnline(req, b);

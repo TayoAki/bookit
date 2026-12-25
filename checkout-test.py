@@ -216,6 +216,71 @@ settings(questions="[]", upfront="Nothing")
 edit(body["receipt"], note="Ring twice")
 check("a change that costs nothing leaves it as the customer was told", order(body["receipt"])["upfront"] == 20000, order(body["receipt"])["upfront"])
 owner("status", id=body["receipt"], status="Canceled")
+
+# ------------------------------------------------------------------ The three steps of the page (app/steps.js, app/sums.js)
+PAGE = """import fs from 'node:fs'; import {checkAll, faultAt} from './app/steps.js'; import {priceOf, received} from './app/sums.js';
+const {d, cart, form, answer} = JSON.parse(fs.readFileSync(0, 'utf8')), {all, now, r} = priceOf(d, cart);
+console.log(JSON.stringify({seen: {total: all, now, deposit: r.deposit}, faults: checkAll(d, cart, form), at: faultAt(answer || {}, d, cart),
+  after: answer?.receipt ? received(d, {...answer, id: answer.receipt}) : null}))"""
+
+
+def page_of(cart, form=None, answer=None):
+    """What the page works out from what the store sends it, before and after the server's answer."""
+    given = json.dumps(dict(d=shop(), cart=cart, form={**dict(name="Guest", phone="404 555 0101", address="5 Bay St", accepted=True), **(form or {})}, answer=answer))
+    r = subprocess.run(["node", "--no-warnings", "--input-type=module", "-e", PAGE], input=given, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout)
+
+
+def cart_of(lines, given=(), **kw):
+    return {**dict(lines=[dict(public(k), qty=q) for k, q in lines.items()], start=day(20), end=day(21), email="guest@example.com", delivery=False, answers={v["q"]: v["value"] for v in given}), **kw}
+
+
+CHARGED = ALL + [dict(q="stairs", value="Yes")]
+for upfront in ("Full amount", "Percentage", "Fixed amount", "Nothing"):
+    settings(questions=json.dumps(QUESTIONS), tax=825, upfront=upfront, upfrontAmount=2500)
+    for lines, delivery, charges in (({"Chair": 10}, False, 4500), ({"Chair": 7, "Tent": 1}, True, 6550)):
+        cart = cart_of(lines, CHARGED, delivery=delivery)
+        saw = page_of(cart)
+        code, body = ask(lines, answers=CHARGED, charges=charges, delivery=delivery, address="5 Bay St", accepted=True, seen=saw["seen"])
+        check(f"what the page adds up is the server's price: {upfront}, {'delivery' if delivery else 'pickup'}", code == 200 and not saw["faults"], (code, body.get("error"), saw))
+        o, sent = order(body["receipt"]), body["sent"]
+        check("and the answer has the figures it was saved with", (sent["total"], sent["now"], sent["deposit"], sent["status"], sent["until"]) == (total(o), o["upfront"], o["deposit"], "Requested", o["until"]), sent)
+        after = page_of(cart, answer={k: body.get(k) for k in ("receipt", "sent", "mailed", "card", "sign")})["after"]
+        check("which are what stands there afterwards", after["kind"] == "request" and after["sums"]["rows"][0]["amount"] == total(o) and after["hold"]["title"].startswith("Hold expires "), after)
+        code, now = call(new(), "waiting", "/pay", **body["mine"])
+        check("the tab can ask how it stands", now == {"waiting": True, "sent": sent}, now)
+        owner("status", id=body["receipt"], status="Canceled")
+        code, now = call(new(), "waiting", "/pay", **body["mine"])
+        check("and hears that it is off", not now["waiting"] and now.get("sent", {}).get("status") in (None, "Canceled"), now)
+check("the page knows how long requests are held", shop()["requests"]["hours"] == 24 and sorted(shop()["requests"]) == ["cards", "hours", "sign"], shop()["requests"])
+
+settings(questions=json.dumps(QUESTIONS), terms="Keep it clean.", requirePhone=True, clock=True)
+timed = dict(timed=True, fromTime="10:00", toTime="16:00")
+fine = dict(answers=ALL, charges=4500, accepted=True, phone="404 555 0101", **timed)
+for what, step, field, kw in (
+    ("no times", "review", "times", dict(timed=False)),
+    ("days that are over", "review", "dates", dict(start=day(-3), end=day(-2))),
+    ("nothing in it", "review", "items", dict(lines=[])),
+    ("more than there is", "review", "items", dict(lines=[dict(public("Chair"), qty=9000)])),
+    ("a price that moved", "review", "items", dict(lines=[dict(public("Chair"), qty=10, rate=1)])),
+    ("a code there is not", "review", "coupon", dict(code="NOPE")),
+    ("no name", "details", "name", dict(name="")),
+    ("no email", "details", "email", dict(email="guest")),
+    ("no phone", "details", "phone", dict(phone="")),
+    ("no address", "details", "address", dict(delivery=True, address="")),
+    ("no answer", "details", "question", dict(answers=ALL[1:])),
+    ("half an answer", "details", "question", dict(answers=ALL[:2] + [dict(q="setup", value="x")])),
+    ("charges that moved", "details", "question", dict(charges=1)),
+    ("terms not accepted", "confirm", "accepted", dict(accepted=False)),
+    ("another total", "confirm", "price", dict(seen=dict(total=1, now=1, deposit=0))),
+    ("a quote where there are none", "confirm", "quote", dict(quote=True)),
+):
+    lines = kw.pop("lines", None)
+    b = {**dict(name="Guest", email="guest@example.com", start=day(20), end=day(21), quote=False, lines=lines if lines is not None else [dict(public("Chair"), qty=10)]), **fine, **kw}
+    code, body = call(guest, "request", path, **b)
+    at = page_of(cart_of({"Chair": 10}, ALL), answer=body)["at"] if code != 200 else {}
+    check(f"the page knows where a refusal belongs: {what}", code == 400 and (at["step"], at["field"], at["text"]) == (step, field, body["error"]), (code, body.get("error"), at))
 settings(questions=json.dumps(QUESTIONS))
 text = mail("requested", paid)
 check("the customer's email lists every charge", all(v in text for v in ("What is the surface? Concrete · USD 15.00", "Do you want chair covers? Yes · USD 15.00", "How many tables should we set up? 3 · USD 15.00")), text)
