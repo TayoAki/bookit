@@ -148,7 +148,7 @@ function ToDo({ rows, stops, our, visit }) {
   );
 }
 // What came in, by the day it was paid. Reports has the rest.
-function Money({ d, money, visit }) {
+function Money({ d, our, money, visit }) {
   const income = useMemo(() => moneyByDay(d), [d]),
     cameIn = (from, days) => {
       let sum = 0;
@@ -164,7 +164,8 @@ function Money({ d, money, visit }) {
   return (
     <article className="card lately">
       <CardHead
-        title="Last 30 days"
+        title={our.Booking + " revenue"}
+        note="Last 30 days, by the day it was paid"
         action={
           <Onward onClick={() => visit({ tab: "Reports" })}>Reports</Onward>
         }
@@ -172,9 +173,7 @@ function Money({ d, money, visit }) {
       <div>
         <p>
           <strong>{money(all)}</strong>
-          <small>
-            {all ? "Came in, by the day it was paid" : "Nothing was paid yet"}
-          </small>
+          {!all && <small>Nothing was paid in this time.</small>}
         </p>
         <div className="bars">
           {bars.map(({ day, value }) => (
@@ -234,7 +233,7 @@ export default function Overview(props) {
         stops={stops.rows.length > 0}
         {...{ our, visit }}
       />
-      {rights.money && <Money {...{ d, money, visit }} />}
+      {rights.money && <Money {...{ d, our, money, visit }} />}
       {/* A plan that ends some day is no news. One that ends soon stands on top (Office.jsx). */}
       {standing && !standing.over && !standing.soon && <Standing d={d} />}
     </>
