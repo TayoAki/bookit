@@ -114,7 +114,7 @@ export const whole = {
 // its own way to choose.
 function PickChip({ label, value, set, children, shown = value, on = value }) {
   return (
-    <label className={"chip pick" + (on ? " on" : "")}>
+    <label className={"chip chipPick" + (on ? " on" : "")}>
       <span aria-hidden="true">{shown || label}</span>
       <I.ChevronDown aria-hidden="true" />
       <select
@@ -161,10 +161,10 @@ function Days({ from, until, today, set }) {
     };
   }, [open]);
   return (
-    <div className="days" ref={box}>
+    <div className="dayPick" ref={box}>
       <button
         type="button"
-        className={"chip pick" + (said ? " on" : "")}
+        className={"chip chipPick" + (said ? " on" : "")}
         aria-expanded={open}
         aria-label={"Date range" + (said ? ": " + said : "")}
         onClick={() => show(!open)}
@@ -452,7 +452,7 @@ export default function Orders(props) {
           </label>
           <button
             type="button"
-            className={"chip pick more" + (count ? " on" : "")}
+            className={"chip chipPick moreFilters" + (count ? " on" : "")}
             aria-expanded={filters}
             onClick={() => expand(!filters)}
           >

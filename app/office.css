@@ -531,8 +531,10 @@ aside nav button > i {
 /* A figure opens what it counts. */
 button.figure {
   align-content: space-between;
+  justify-content: stretch;
   justify-items: start;
   min-height: 117px;
+  color: var(--ink);
   text-align: left;
   white-space: normal;
 }
@@ -542,6 +544,15 @@ button.figure:hover {
 .figure :is(span, small) {
   font-size: 12.5px;
   font-weight: 400;
+  line-height: 1.25;
+}
+/* What stands below the name of a page and of a card is quieter than what it is about. */
+.pageHead p:not(.eyebrow),
+.now .cardHead p {
+  font-size: 12.5px;
+}
+:is(.listRow, table.office) .small {
+  font-size: 12.5px;
 }
 .todo h2 .pill {
   letter-spacing: 0;
@@ -606,6 +617,28 @@ table.office td {
   text-align: left;
   border-bottom: 1px solid var(--line);
 }
+/* As wide as drawn, as long as nothing in them is wider. */
+.toDo th:nth-child(1) {
+  width: 16.2%;
+}
+.toDo th:nth-child(2) {
+  width: 13.2%;
+}
+.toDo th:nth-child(3) {
+  width: 23%;
+}
+.toDo th:nth-child(4) {
+  width: 27.3%;
+}
+.ordersCard th:first-child {
+  width: 24.2%;
+}
+.ordersCard th:nth-child(2) {
+  width: 15.9%;
+}
+.ordersCard th:last-child {
+  width: 19.5%;
+}
 table.office tbody tr {
   cursor: pointer;
 }
@@ -656,15 +689,19 @@ table.office .name {
   gap: 7px;
   padding: 17px 17px 0;
 }
+.views {
+  align-items: center;
+}
 .views .chip,
-.pick {
+.chipPick {
   min-height: 35px;
   padding: 5px 12px;
   font-size: 12px;
   font-weight: 700;
 }
-.export {
+.views .export {
   gap: 4px;
+  min-height: 34px;
   margin-left: auto;
 }
 .export svg {
@@ -683,11 +720,15 @@ table.office .name {
   flex: 0 1 320px;
   margin: 0;
 }
-.sift .more {
+.sift .lookup input {
+  min-height: 45px;
+  background: var(--sunken);
+}
+.sift .moreFilters {
   display: none;
 }
 /* A choice in the shape of a chip. */
-.pick {
+.chipPick {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -698,22 +739,22 @@ table.office .name {
   border-radius: var(--round);
   cursor: pointer;
 }
-.pick:hover {
+.chipPick:hover {
   border-color: var(--edge);
 }
-.pick.on {
+.chipPick.on {
   color: var(--accent);
   background: var(--tint);
   border-color: var(--second);
 }
-.pick svg:not(.gear) {
+.chipPick svg:not(.gear) {
   width: 13px;
   height: 13px;
   stroke-width: 2.8;
 }
 /* The browser's own list opens from anywhere on it. Smaller letters than these would make a
    phone zoom in. */
-.pick select {
+.chipPick select {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -722,14 +763,15 @@ table.office .name {
   opacity: 0;
   cursor: pointer;
 }
-.pick:has(select:focus-visible) {
+.chipPick:has(select:focus-visible) {
   outline: 3px solid var(--link);
   outline-offset: 2px;
 }
-.days {
+.dayPick {
   position: relative;
+  display: flex;
 }
-.days .panel {
+.dayPick .panel {
   position: absolute;
   top: calc(100% + 6px);
   left: 0;
@@ -744,12 +786,13 @@ table.office .name {
   border-radius: var(--card-r);
   box-shadow: var(--lift);
 }
-.days .panel .on {
+.dayPick .panel .on {
   background: var(--tint);
   border-color: var(--second);
 }
 table.orders td {
   height: 59px;
+  line-height: 1.35;
 }
 table.orders small {
   font-size: 12.5px;
@@ -959,7 +1002,7 @@ table.orders td:nth-child(5) {
     scrollbar-width: none;
   }
   .views .chip,
-  .sift .pick {
+  .sift .chipPick {
     min-height: 44px;
     padding-inline: 14px;
     font-size: 13px;
@@ -973,19 +1016,19 @@ table.orders td:nth-child(5) {
   .sift .lookup {
     flex: 1 1 160px;
   }
-  .sift .more {
+  .sift .moreFilters {
     display: inline-flex;
   }
   .sift:not(.open) > :nth-child(n + 3) {
     display: none;
   }
-  .days {
+  .dayPick {
     position: static;
   }
   .sift {
     position: relative;
   }
-  .days .panel {
+  .dayPick .panel {
     right: 14px;
     left: 14px;
     width: auto;
@@ -1084,7 +1127,7 @@ table.orders td:nth-child(5) {
   .pages span {
     gap: 4px;
   }
-  .foot .pick {
+  .foot .chipPick {
     min-height: 44px;
   }
 }
@@ -1092,7 +1135,7 @@ table.orders td:nth-child(5) {
 @media (pointer: coarse) {
   :is(.listRow, table.office) .small,
   .views .chip,
-  .pick,
+  .chipPick,
   .export,
   .pages button {
     min-height: 44px;
