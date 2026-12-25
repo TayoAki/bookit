@@ -468,7 +468,8 @@ function linked(w, o) {
     words: s.words,
     // The page is the store's own: its colors, how to reach it and the way to its list.
     look: { theme, font, accent: accent || s.brand, logo },
-    reach: reach(s),
+    // Its number stands in what its owner wrote about reaching them, not in the settings.
+    reach: reach({ ...s, siteDesign: brand(w) }),
     shop: online(w) ? storeLink(w) : "",
     zone: w.prefs.zone || "America/New_York",
     id: o.id,

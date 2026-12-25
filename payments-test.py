@@ -546,6 +546,11 @@ check("pay page: shows nothing private", set(body) == {"store", "email", "curren
       # An item is what the store page shows of it as well: no stock, cost or barcode.
       and [i["name"] for i in body["items"]] == [tent["name"]] and all(set(i) <= {"id", "name", "qty", "unit", "art", "photo", "photos"} for i in body["items"])
       and body["reach"]["to"] == body["email"] == email and "deposit@example.com" not in json.dumps(body), body)
+# The store page and what stands there after a request call the number a store has in its contact text.
+sql(f"update spaces set config=jsonb_set(config,'{{live,contact}}','\"Call us at (555) 010-0142\"') where id='{space}'")
+reach = public("balance", id=emailed["id"], key=emailed["key"])[1]["reach"]
+sql(f"update spaces set config=config#-'{{live,contact}}' where id='{space}'")
+check("pay page: a store with a phone number is called, as everywhere else in its store", reach == {"does": "call", "href": "tel:5550100142", "to": "(555) 010-0142"}, reach)
 heard = sql(f"select string_agg(body, '|') from jobs where space='{space}' and recipient='{email}' and subject like '%Payment received%booking #{c['id']}'")
 check("the owner is emailed the payment and what is still due", "USD 50.00 paid by card, USD 50.00 still due." in heard, heard)
 check("pay page: a wrong key is refused", public("balance", id=emailed["id"], key="0" * 64)[0] == 404)
