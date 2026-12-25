@@ -2,7 +2,7 @@
 // few screens (screens.js). page.jsx keeps the cart and what is open, cartwork.jsx works out what
 // the cart comes to, and Cart.jsx is the way to book.
 import * as I from "lucide-react";
-import { Portal } from "./Portal";
+import Account from "./Account";
 import {
   asksTimes,
   clockText,
@@ -21,7 +21,7 @@ import Art from "./Art";
 import { pictures } from "./photos";
 import Modal from "./Modal";
 import SignAgreement, { unsigned } from "./Sign";
-import { storeSlug } from "./here";
+import { renameStep, storeSlug } from "./here";
 import { track } from "./track";
 import { answerLines } from "./questions";
 import { cartFull } from "./Limit.jsx";
@@ -196,6 +196,10 @@ export default function Storefront(props) {
     // From the request that was sent on to the list.
     browse = () => {
       confirm(null);
+      // What the card page said when it sent them back is read by now.
+      const url = new URL(location.href);
+      url.searchParams.delete("card");
+      renameStep(url);
       if (app && headed(list.shelves()))
         screens.go({ view: "rentals" }, { way: "in" });
     };
@@ -298,7 +302,8 @@ export default function Storefront(props) {
         (s.siteDesign?.font || "") +
         " " +
         (s.siteDesign?.layout || "") +
-        (app ? " app" : "")
+        (app ? " app" : "") +
+        (app && receipt && view === "home" ? " answered" : "")
       }
       style={{
         ...colorsOf(s.siteDesign?.accent || s.brand),
@@ -324,7 +329,7 @@ export default function Storefront(props) {
           {toCart(() => show("Your rental"))}
         </ScreenHead>
       )}
-      {(!app || onHome) && (
+      {(!app || (onHome && !receipt)) && (
         <header>
           {s.siteDesign?.logo && (
             <img alt="" src={"/files?id=" + s.siteDesign.logo} />
@@ -408,10 +413,15 @@ export default function Storefront(props) {
         </section>
       )}
       {m === "Store account" && (
-        <Modal title={m} close={close}>
-          <Portal
+        <Modal
+          title={d.profile && !x.link ? "My account" : "Account"}
+          className="accountPage"
+          aside={app ? null : undefined}
+          close={close}
+        >
+          <Account
             link={x.link}
-            {...{ d, money }}
+            d={d}
             start={{ name: typed.current.name, email: cart.email }}
             cart={cart}
             // Signing in may have opened the cart from an email, or was asked for in it.
@@ -493,7 +503,11 @@ export default function Storefront(props) {
               note={shut}
             />
           ) : receipt ? (
-            <Received {...all} {...{ returned, browse }} />
+            <Received
+              {...all}
+              {...{ returned, browse }}
+              toCart={toCart(() => show("Your rental"))}
+            />
           ) : app ? (
             <>
               {!none && <DatesButton dates={dated} ask={askNow} />}
@@ -716,7 +730,8 @@ export default function Storefront(props) {
           </footer>
         </>
       )}
-      {app && view !== "item" && (
+      {/* An item, and what was just sent, have buttons of their own at the bottom. */}
+      {app && view !== "item" && !(onHome && receipt) && (
         <Tabs
           at={view}
           tabs={tabs}

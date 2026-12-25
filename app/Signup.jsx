@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import * as I from "lucide-react";
 import Modal from "./Modal";
+import "./account.css";
 const MONTH = 30 * 86400000,
   PHONE = "(max-width: 720px)";
 const promise = (v) => (v.offer ? "Get " + v.offer : v.title);
@@ -22,7 +23,7 @@ export function SignupForm({ v, slug, source, demo, joined, titled }) {
     );
   return (
     <form
-      className="signup"
+      className="signup boxes"
       onSubmit={async (e) => {
         e.preventDefault();
         const f = Object.fromEntries(new FormData(e.currentTarget));
@@ -83,7 +84,7 @@ export function SignupForm({ v, slug, source, demo, joined, titled }) {
 // `busy` is while something else has the visitor's attention: the cart, or a booking they
 // just made. A visitor who closed the card or signed up is left alone afterwards.
 // The bar is out of the way too while something is in the cart, a dialog is open or somebody
-// types, which only the page knows: style.css hides it then (.signupBar).
+// types, which only the page knows: account.css hides it then (.signupBar).
 export function SignupPopup({ v, slug, busy }) {
   const [open, show] = useState(""), // "card", or on a phone "bar" and from there "form"
     [ready, due] = useState(false),
