@@ -3596,6 +3596,7 @@ await step("board", async () => {
 // An automation writes a task down, and somebody at the event ticks it off on a phone.
 await step("tasks", async () => {
   const day = new Date(Date.now() + 90 * 864e5).toISOString().slice(0, 10),
+    last = new Date(Date.now() + 91 * 864e5).toISOString().slice(0, 10),
     chair = (await load()).products.find((p) => p.name === "Chair").id;
   await save({
     op: "rules",
@@ -3604,7 +3605,7 @@ await step("tasks", async () => {
   });
   await save({
     op: "order",
-    ...{ c: people.dev, start: day, end: day },
+    ...{ c: people.dev, start: day, end: last },
     lines: [{ id: chair, qty: 1 }],
   });
   const done = async () => (await load()).tasks[0]?.done,
