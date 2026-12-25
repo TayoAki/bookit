@@ -1130,7 +1130,26 @@ await step("paper", async () => {
   await page.getByText("Finalized and emailed to").first().waitFor();
   // The last button of the row opens the paper, so all of it is read.
   const row = page.locator("tbody tr", { hasText: "Finalized" }).first();
-  return { says, sheets, status: await row.innerText() };
+  const status = await row.innerText(),
+    figures = await page.locator(".figures > *").allInnerTexts();
+  // On a phone the rows are cards, and no page of these is wider than the phone.
+  const wide = {};
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const n of ["Documents", "Inventory", "Customers", "Reports"]) {
+    await open(n);
+    wide[n] = await page.evaluate(() => {
+      const row = document.querySelector("table.cards tbody tr");
+      return [
+        document.documentElement.scrollWidth - innerWidth,
+        row.getBoundingClientRect().height > 60,
+        !document.querySelector("table.cards thead").checkVisibility({
+          visibilityProperty: true,
+        }) || document.querySelector("table.cards thead").offsetWidth <= 1,
+      ];
+    });
+  }
+  await page.setViewportSize({ width: 1360, height: 900 });
+  return { says, sheets, status, figures, wide };
 });
 // A table shows its last column without scrolling, also with a long name, two days with their
 // times and a long status in it, and on a phone the name stays beside the initials.
