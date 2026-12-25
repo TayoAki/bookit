@@ -135,6 +135,19 @@ v = see("missed")
 check("an order nobody marked is on Overview and among the late ones; handing it over then says that it is over and that nobody is emailed",
       v.get("shown") == 1 and v["late"] == 1 and "is over already" in v["over"] and "gets no email" in v["told"] and (v["asked"], v["status"]) == ("Reserved", "Out"), why("missed"))
 check("and it can be taken back", v.get("back") == "Reserved", why("missed"))
+v = see("bookingRequests")
+ids = v.get("ids", {})
+asks = lambda name, n, more: f"Booking request #{ids.get(name)} · {n} · {{}}{more}"
+row = lambda text, first: text.format((datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=first)).strftime("%b %-d"))
+long_name = "Old Palm Homeowners Association"
+near, far = row(asks("near", long_name, " · runs out tomorrow"), 30), row(asks("far", "Cleo Far", ""), 40)
+check("booking requests come up on Overview while it is open, what starts first above, and the number beside Orders and the bell agree",
+      v.get("none") == [[], ["Orders", "Booking requests"]] and v["came"] == [[near, far + " · runs out tomorrow"], ["Orders\n2", "Booking requests, 2 waiting"]] and v["wide"] <= 0, why("bookingRequests"))
+check("one with money on it says how much and goes first, on the bell too", v.get("paid", [0])[0] == [far + " · paid $5", near]
+      and v["paid"][1].index(f"#{ids['far']} · ") < v["paid"][1].index(f"#{ids['near']} · ") and "· paid $5" in v["paid"][1], why("bookingRequests"))
+check("reserved from there, its row goes and the numbers go down", v.get("reserved") == [[far + " · paid $5"], "Reserved", ["Orders\n1", "Booking requests, 1 waiting"]], why("bookingRequests"))
+check("where a payment reserves a request by itself, one that is not paid is no work for the store: the bell names it below and does not count it",
+      v.get("waits", [0])[:2] == [[], ["Orders", "Booking requests"]] and all(t in v["waits"][2] for t in ("No requests are waiting for you.", "Waiting for the customer", "Relay reserves these once they are paid", f"#{ids['itself']} · Ida Itself")), why("bookingRequests"))
 v = see("later")
 check("a charge says what the total becomes, and can be taken back on the order", "The total goes from $20 to $35. $35 is then left" in v.get("sum", "") and v["line"] == 1, why("later"))
 check("another end offers the new price and the old one", v.get("end") and "$55 for the new time" in v["prices"][0] and "$35, as it is now" in v["prices"][1], why("later"))

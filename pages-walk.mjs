@@ -185,6 +185,96 @@ await step("missed", async () => {
     back: (await the(orders.missed)).status,
   };
 });
+await step("bookingRequests", async () => {
+  // Booking requests that come in while Overview is open, and what becomes of them.
+  const row = (id) =>
+      page.locator(".todo button", { hasText: `Booking request #${id} ·` }),
+    rows = async () =>
+      (
+        await page
+          .locator(".todo button", { hasText: "Booking request #" })
+          .allInnerTexts()
+      ).map((v) => v.replaceAll("\u00a0", " ")),
+    // The page looks again when somebody comes back to it, and every half minute.
+    look = () => page.evaluate(() => dispatchEvent(new Event("focus"))),
+    // The number beside Orders, and what the bell says.
+    counted = async () => [
+      await page
+        .locator("aside")
+        .getByRole("button", { name: /^Orders/ })
+        .innerText(),
+      await page.locator(".bell").getAttribute("aria-label"),
+    ],
+    bell = async () => {
+      await page.locator(".bell").click();
+      await dialog.locator("h2", { hasText: "Booking requests" }).waitFor();
+      const text = await dialog.innerText();
+      await press("Close");
+      await closed();
+      return text.replaceAll("\u00a0", " ");
+    },
+    shop = store.replace("/?", "/api?shop&"),
+    day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10),
+    send = async (name, first) => {
+      const { products } = await (await context.request.get(shop)).json(),
+        r = await context.request.post(shop, {
+          data: {
+            op: "request",
+            name,
+            email: "asks-" + email,
+            start: day(first),
+            end: day(first + 1),
+            lines: [{ ...products.find((p) => p.name === "Chair"), qty: 1 }],
+          },
+        });
+      return (await r.json()).receipt;
+    };
+  await open("Overview");
+  const none = [await rows(), await counted()],
+    far = await send("Cleo Far", 40),
+    near = await send("Old Palm Homeowners Association", 30);
+  await look();
+  await row(near).waitFor();
+  const came = [await rows(), await counted()];
+  await page.setViewportSize({ width: 390, height: 844 });
+  const wide = await page.evaluate(
+    () => document.documentElement.scrollWidth - innerWidth,
+  );
+  await page.setViewportSize({ width: 1360, height: 900 });
+  // Money on one of them: that one is more urgent now.
+  await save({ op: "payment", id: far, amount: 500, method: "Cash" });
+  await look();
+  await row(far).filter({ hasText: "paid" }).waitFor();
+  const paid = [await rows(), await bell()];
+  await row(near).click();
+  await press("Confirm reservation");
+  await closed();
+  const reserved = [await rows(), (await the(near)).status, await counted()];
+  await save({ op: "status", id: far, status: "Canceled", keep: "Keep" });
+  await look();
+  await row(far).waitFor({ state: "detached" });
+  // Where a payment reserves a request, one that is not paid yet waits for its customer.
+  const itself = await send("Ida Itself", 35);
+  await page.route(url + "/api", async (route) => {
+    const response = await route.fetch(),
+      d = await response.json();
+    d.settings.autoReserve = true;
+    await route.fulfill({ response, json: d });
+  });
+  await open("Overview");
+  const waits = [await rows(), await counted(), await bell()];
+  await page.unroute(url + "/api");
+  await save({ op: "status", id: itself, status: "Canceled" });
+  return {
+    ids: { far, near, itself },
+    none,
+    came,
+    wide,
+    paid,
+    reserved,
+    waits,
+  };
+});
 await step("later", async () => {
   // A charge, another end, and money at the counter, on one that is out.
   await order(orders.later);
