@@ -241,6 +241,18 @@ assert.equal(
     .items[0].note,
   "30 feet × $20",
 );
+// Without a price for each there is how many.
+assert.equal(
+  cardOf(
+    site,
+    {
+      ...sent(order()),
+      lines: [{ id: 1, name: "Vase", qty: 3, amount: 10000 }],
+    },
+    store.today,
+  ).items[0].note,
+  "Quantity 3",
+);
 // Nothing to bring back.
 assert.equal(
   card(order({ lines: [line(1, "Balloons", 2, 900, { keep: true })] })).line,
