@@ -525,7 +525,9 @@ check("and the message is text, not markup", "&lt;b&gt;ramp" in html and "<b>ram
 check("nothing in it calls the quote a booking", f"Quote #{oid}" in text and f"Booking #{oid}" not in text and f"Quote request #{oid}" in mail("asked", oid), text)
 seen = page(link)
 check("the page shows the quote line by line", seen["quote"]["state"] == "open" and seen["quote"]["terms"] == "Keep it clean." and seen["quote"]["now"] == 12100 and sum(r["amount"] for r in seen["rows"]) == seen["total"] == 24200 and seen["options"] == [], seen)
-check("with the items beside their lines, in the store's colors and with a way to reach it", [(v["name"], v["qty"]) for v in seen["items"]] == [("Chair", 10), ("Tent", 1)] and seen["rows"][1]["text"].endswith("Tent") and sorted(seen["look"]) == ["accent"] and seen["reach"]["does"] in ("call", "email") and seen["shop"].endswith("?store=" + prefix) and seen["zone"], seen)
+# What the store published for its own page (publishing.py), and no more of it than that.
+site = get(guest, path)["settings"]["siteDesign"]
+check("with the items beside their lines, in the store's colors and with a way to reach it", [(v["name"], v["qty"]) for v in seen["items"]] == [("Chair", 10), ("Tent", 1)] and seen["rows"][1]["text"].endswith("Tent") and seen["look"] == {k: site[k] for k in ("theme", "font", "accent", "logo")} and site["accent"] == "#cc0999" and seen["reach"]["does"] in ("call", "email") and seen["shop"].endswith("?store=" + prefix) and seen["zone"], seen)
 settings(quotes="Beside", questions=json.dumps([QUESTIONS[4]]), tax=1000, terms="Keep it clean.", upfront="Percentage", upfrontAmount=5000)
 asked_id, asked_link = quote(first=37, answers=[dict(q="colors", value="Coral and gold")])
 check("the page also shows what they asked for in words", page(asked_link)["quote"].get("answers") == [{"text": QUESTIONS[4]["ask"], "answer": "Coral and gold"}], page(asked_link)["quote"])
