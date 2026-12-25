@@ -1,0 +1,560 @@
+/* The staff's pages for what a store has and keeps: Inventory with the form of an item,
+   Customers, Reports, Documents and Automations. The shared parts, such as the head of a page,
+   the chips and the pills, are in style.css. */
+
+/* ---------------------------------------------------------------- A list and what narrows it */
+.listing {
+  overflow: clip;
+}
+.listTop,
+.listFind {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 16px 0;
+}
+.listTop + .listFind {
+  padding-top: 12px;
+}
+.listTop h2 {
+  margin-right: auto;
+}
+.listDo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+.listing :is(.listDo, .cardHead) button svg {
+  width: 15px;
+  height: 15px;
+}
+.listFind .lookup {
+  flex: 0 1 320px;
+}
+.listing
+  > :is(.listTop, .listFind, .listSays, .reportFields)
+  + :is(.scroll, .empty) {
+  margin-top: 16px;
+}
+.listing > .reportFields + .scroll {
+  margin-top: 0;
+}
+.listing > .empty {
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+.listSays {
+  padding: 12px 16px 0;
+  font-size: 13px;
+}
+.listMore {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 14px 16px;
+  border-top: 1px solid var(--line);
+}
+.listing > .cardHead {
+  flex-wrap: wrap;
+  padding: 16px;
+}
+.listing > .cardHead > .grow {
+  flex: 1 1 260px;
+}
+.listing > .cardHead + .empty {
+  padding-block: 26px;
+}
+/* A choice that looks like the chips beside it, with the arrow of a list. */
+select.chip {
+  width: auto;
+  max-width: 100%;
+  padding-right: 34px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  background: var(--card) var(--arrow) no-repeat right 11px center / 16px;
+}
+.sortBy {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--muted);
+}
+.listFind .dates {
+  gap: 8px;
+}
+.listFind .dates label {
+  font-size: 13px;
+  color: var(--muted);
+}
+.listFind .dates input {
+  min-height: 36px;
+  padding-block: 4px;
+  border-radius: var(--round);
+}
+
+/* ---------------------------------------------------------------- The rows */
+.listing table td {
+  padding-block: 9px;
+}
+@media (min-width: 721px) {
+  .listing :is(th, td):first-child {
+    padding-left: 16px;
+  }
+  .listing :is(th, td):last-child {
+    padding-right: 16px;
+  }
+}
+.listing tbody tr:last-child td {
+  border-bottom: 0;
+}
+/* The button at the end of a row stands at its edge. */
+.listing :is(.goods, .people, .papers, .modules) td:last-child {
+  text-align: right;
+}
+.listing td:last-child > .row {
+  justify-content: flex-end;
+}
+.listing td:last-child > button {
+  margin-left: auto;
+}
+.faced {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-width: 0;
+}
+/* A name of one word is never broken in two. */
+.listing td:first-child .faced {
+  min-width: max-content;
+  max-width: 420px;
+}
+.faced > :is(.gear, .avatar, .iconBox) {
+  flex: none;
+}
+.goods .faced > .gear {
+  width: 62px;
+  height: 55px;
+  border-radius: var(--small-r);
+}
+.modules .faced > .gear {
+  width: 48px;
+  height: 44px;
+  border-radius: var(--small-r);
+}
+.twoLines {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+  justify-items: start;
+  min-width: 0;
+}
+.twoLines small {
+  font-size: 13px;
+}
+.listing td .link {
+  min-height: 24px;
+  color: var(--ink);
+}
+.listing .wrap {
+  min-width: 180px;
+}
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.none {
+  color: var(--muted);
+}
+:is(.goods, .people, .papers) td {
+  font-variant-numeric: tabular-nums;
+}
+/* Sums of a report stand out from its rows. */
+.report .allRow {
+  font-weight: 700;
+  background: var(--sunken);
+}
+
+/* The file to import: the browser's own button in the shape of ours. */
+input[type="file"]::file-selector-button {
+  min-height: 30px;
+  margin-right: 12px;
+  padding: 0 12px;
+  font: inherit;
+  font-weight: 700;
+  color: var(--ink);
+  background: var(--tint-button);
+  border: 0;
+  border-radius: var(--day-r);
+  cursor: pointer;
+}
+
+/* ---------------------------------------------------------------- Automations */
+.templateRow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 12px;
+  padding: 0 16px 16px;
+}
+.templateRow button {
+  justify-content: start;
+  gap: 13px;
+  padding: 12px;
+  text-align: left;
+  white-space: normal;
+  border-color: var(--line);
+  border-radius: var(--card-r);
+}
+.templateRow b {
+  display: block;
+  color: var(--ink);
+}
+.templateRow small {
+  font-size: 13px;
+}
+/* What a rule looks at: the condition, how, and with what, and at the end what takes it away. */
+.criterion {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) 44px;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+/* ---------------------------------------------------------------- Reports */
+.reportFields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  padding: 0 16px 16px;
+}
+/* The sales tax report: what was taxed beside what was not, and below both by place. */
+.taxReport {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding: 0 16px 16px;
+}
+.taxBlocks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 14px;
+  align-items: start;
+}
+.taxBlocks .sum {
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--card-r);
+}
+.allRow {
+  font-weight: 700;
+}
+
+/* ---------------------------------------------------------------- The forms of an item, a
+   customer and a paper: cards in two columns, with the button that saves always in view */
+@media (min-width: 721px) {
+  dialog:has(> div .parts) {
+    width: min(94vw, 1080px);
+  }
+}
+.parts {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.parts > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+}
+.formPart,
+.parts > div > :is(.mails, details, section) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 13px;
+  align-content: start;
+  min-width: 0;
+  padding: 16px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--card-r);
+}
+/* One border is enough: what folds inside a card is only set off by a line. */
+.formPart > details,
+.formPart details > :is(details, article) {
+  padding: 13px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+.formPart > details[open] > :not(summary) + * {
+  margin-top: 13px;
+}
+.parts > div > details.formPart {
+  display: block;
+}
+.formPart article.fields {
+  padding: 14px;
+  background: var(--sunken);
+}
+.formPart article.fields section {
+  display: grid;
+  gap: 10px;
+}
+.formPart article.fields section + section {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+/* A heading further down in a card, with a little more room above it. */
+.formPart .itemPhotos {
+  margin-top: 6px;
+}
+.formPart b:has(+ .week) {
+  display: block;
+  margin-top: 14px;
+}
+/* Two fields beside each other are equally high, also when the name of one takes two lines. */
+.formPart .two:not(:has(.check)) {
+  align-items: stretch;
+}
+.formPart select {
+  text-overflow: ellipsis;
+}
+.partHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.formPart :is(small, p) {
+  font-size: 13px;
+}
+.results {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.results .result {
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 52px;
+  padding: 8px 2px;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+.results .result + .result {
+  border-top: 1px solid var(--line);
+}
+.results .result:hover {
+  background: var(--sunken);
+}
+.worth {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  background: var(--tint);
+  border-radius: var(--card-r);
+}
+.worth dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 12px;
+}
+.worth dt {
+  font-size: 13px;
+  color: var(--muted);
+}
+.worth dd {
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.worth .owed dd {
+  color: var(--urgent);
+}
+.worth small {
+  font-size: 13px;
+}
+.formFoot {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0 -24px -24px;
+  padding: 14px 24px;
+  background: var(--card);
+  border-top: 1px solid var(--line);
+}
+.formFoot .danger:last-child {
+  margin-left: auto;
+}
+
+@media (max-width: 960px) {
+  .parts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 720px) {
+  .listTop,
+  .listFind {
+    padding: 14px 14px 0;
+  }
+  .listTop + .listFind {
+    padding-top: 10px;
+  }
+  /* The chips go off the edge in one row and scroll, as in the app of a phone. */
+  .listTop > .chips {
+    flex: 1 1 100%;
+    flex-wrap: nowrap;
+    margin-inline: -14px;
+    padding-inline: 14px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .listDo {
+    flex: 1 1 100%;
+    margin: 0;
+  }
+  .listTop > h2 + .listDo {
+    flex: none;
+  }
+  .listDo button {
+    flex: 1 1 auto;
+  }
+  .listFind .lookup {
+    flex: 1 1 100%;
+  }
+  .listFind > select.chip {
+    flex: 1 1 140px;
+  }
+  .listing :is(.chip, .small),
+  select.chip,
+  .listFind .dates input {
+    min-height: 44px;
+  }
+  .listing > .cardHead {
+    padding: 14px;
+  }
+  .listing > .cardHead .pills {
+    flex: 1 1 100%;
+  }
+  .listing > .cardHead button {
+    flex: 1 1 auto;
+  }
+  .sortBy {
+    flex: 1;
+  }
+  .sortBy select {
+    flex: 1;
+  }
+  .reportFields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    padding: 0 14px 14px;
+  }
+  .reportFields > :first-child {
+    grid-column: 1/-1;
+  }
+  .reportFields > :nth-child(2) {
+    grid-column: 1/-1;
+  }
+  .taxReport,
+  .templateRow {
+    padding: 0 14px 14px;
+  }
+
+  /* Each row is a card: what it is on the first line with its state, the rest below. */
+  .listing table:is(.goods, .people, .papers, .modules) tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    align-items: center;
+    padding: 13px 14px;
+  }
+  .listing table:is(.goods, .people, .papers, .modules) :is(td, th) {
+    padding: 0;
+    text-align: left;
+  }
+  .listing table:is(.goods, .people, .papers, .modules) td:first-child {
+    flex: 1 1 100%;
+  }
+  .listing table:is(.goods, .people, .papers, .modules) td::before {
+    display: none;
+  }
+  /* A bare number or date says what it is. */
+  .listing table:is(.goods, .people, .papers) td.said::before {
+    display: inline;
+    margin-right: 5px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .listing table .said > .pills {
+    display: inline-flex;
+  }
+  /* A report has a line for each row, and its figures side by side below. */
+  .listing table.report tr {
+    grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+    gap: 6px 12px;
+    padding: 13px 14px;
+  }
+  .listing table.report td {
+    padding: 0;
+    text-align: left;
+  }
+  .listing table.report td:first-child {
+    font-weight: 700;
+  }
+  .report .allRow td::before {
+    font-weight: 400;
+  }
+  .report .allRow td:empty {
+    display: none;
+  }
+  /* The whole card opens what it is about. A task has nothing to open: its button stays. */
+  .listing
+    table:is(.goods, .people, .papers, .modules):not(.tasks)
+    td:last-child {
+    display: none;
+  }
+  .listing .tasks td:last-child {
+    margin-left: auto;
+  }
+  .criterion {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px;
+  }
+  .criterion > :first-child {
+    grid-column: 1 / 3;
+  }
+  .criterion > button {
+    grid-area: 1 / 3;
+  }
+  .criterion > input {
+    grid-column: 2 / 4;
+  }
+  .formFoot {
+    margin: 0 -16px -24px;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  }
+  .formFoot > .primary {
+    flex: 1 1 auto;
+  }
+}
+@media print {
+  .formFoot {
+    display: none;
+  }
+}
