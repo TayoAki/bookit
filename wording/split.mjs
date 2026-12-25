@@ -25,7 +25,8 @@ const parts = {
     app/Count.jsx app/Crew.jsx app/Crews.jsx app/Customer.jsx app/Customers.jsx
     app/DnsRecord.jsx app/EmailDomain.jsx app/EmailEditor.jsx app/Emails.jsx app/Fold.jsx app/Going.jsx
     app/ItemType.jsx app/Limit.jsx app/Modules.jsx app/OnWay.jsx app/Operations.jsx
-    app/OrderLife.jsx app/Outdated.jsx
+    app/OrderLife.jsx app/OrderPapers.jsx app/OrderStripe.jsx app/Outdated.jsx app/CopyLink.jsx
+    app/happened.js
     app/Photos.jsx app/photos.js app/Plans.jsx app/Returns.jsx app/Run.jsx app/save.js app/SalesTax.jsx app/Sections.jsx app/Split.jsx
     app/Paper.jsx app/Standing.jsx app/Stock.jsx app/TextHistory.jsx app/Todo.jsx app/Unmoved.jsx app/Unsaved.jsx app/Visitors.jsx app/waits.js app/Words.jsx
     app/attention.js app/seek.js app/states.js

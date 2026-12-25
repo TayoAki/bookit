@@ -47,6 +47,11 @@ const together =
   "Whoever pays right away gets one email about it, and the Emails page says which.";
 export const changed = [
   {
+    was: "The customer accepted the quote for booking #[…], but Relay could not create a Stripe payment link. Create one from the order's Stripe payments panel.",
+    now: "The customer accepted the quote for booking #[…], but Relay could not create a Stripe payment link. Create one under Payment on the order.",
+    why: "The order is a page now, and what is done with a card stands in its card “Payment”.",
+  },
+  {
     was: "When a customer books in your store",
     now: "When a customer books in your store and does not pay by card right away",
     why: together,

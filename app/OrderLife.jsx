@@ -437,7 +437,7 @@ export function Money({ d, o, refund, person, form, submit, money, send }) {
     // Where only the card was charged, it cannot be for anything else.
     other = refund ? mostByHand(o, true) : 0,
     [apart, set] = useState(false),
-    // What came by card goes back to the card (Stripe payments).
+    // What came by card goes back to the card (OrderStripe.jsx).
     most = refund ? mostByHand(o, apart) : due,
     [typed, type] = useState(
       (Math.min(waits || Infinity, most) / 100).toFixed(2),
