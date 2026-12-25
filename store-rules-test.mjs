@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import fontkit from "@pdf-lib/fontkit";
 import {
+  ACCENT,
   categoryFor,
   cleanSections,
   headingsOf,
@@ -14,6 +15,7 @@ import {
   sectionsOf,
 } from "./app/lib.js";
 import {
+  colorsOf,
   fonts,
   groundOf,
   iconUrl,
@@ -196,6 +198,11 @@ const css = readFileSync("app/style.css", "utf8"),
     return (high + 0.05) / (low + 0.05);
   };
 assert.ok(values.length > 3000, "the values end at " + END);
+// What an element gets in the code, as style={{ "--steps": 3 }}.
+const inline = readdirSync("app", { recursive: true })
+  .filter((f) => /\.jsx?$/.test(f))
+  .flatMap((f) => readFileSync("app/" + f, "utf8").match(/"--[\w-]+"/g) || [])
+  .map((v) => v.slice(1, -1));
 // Comments may name a color, and a mask is no color: how dark it is says how much is seen.
 const sheets = readdirSync("app", { recursive: true }).filter(
   (f) => f.endsWith(".css") && f !== "contracts.css",
@@ -212,17 +219,14 @@ for (const file of sheets) {
     [],
     file + " has a color of its own",
   );
-  // A name that no rule gives a value would leave its place without a color.
-  const known = new Set(
-    [css, text].flatMap((v) =>
+  // A name that no rule gives a value would leave its place without a color. What several
+  // sheets use stands in style.css.
+  const known = new Set([
+    ...inline,
+    ...[css, text].flatMap((v) =>
       [...v.matchAll(/(--[\w-]+):/g)].map((v) => v[1]),
     ),
-  );
-  // These come from the page itself.
-  for (const v of "till long size across tablet col side steps ratio in".split(
-    " ",
-  ))
-    known.add("--" + v);
+  ]);
   assert.deepEqual(
     [...rest.matchAll(/var\((--[\w-]+)/g)]
       .map((v) => v[1])
@@ -292,14 +296,84 @@ for (const accent of ["#ffee00", "#ff66cc", "#5b2ad1", "#00ffcc", "#ffffff"]) {
       ground,
     ]);
 }
-// Every theme and choice of letters but the first of each does something.
-for (const name of [...themes, ...fonts].filter(
-  (v) => v !== themes[0] && v !== fonts[0],
-))
+// Where a rule sets words on a ground of their own, they can be read in every theme and with
+// every accent color.
+{
+  const every = Object.entries(looks).flatMap(([name, look]) =>
+      ["", "#ffee00", "#ffe100", "#ff66cc", "#00ffcc", "#e4572e"].map(
+        (accent) => [
+          name + " " + accent,
+          {
+            ...look,
+            ...Object.fromEntries(
+              Object.entries(colorsOf(accent)).map(([k, v]) => [k.slice(2), v]),
+            ),
+          },
+        ],
+      ),
+    ),
+    pale = [];
+  let pairs = 0;
+  for (const file of sheets)
+    for (const [, rule] of readFileSync("app/" + file, "utf8")
+      .replace(/\/\*.*?\*\//gs, "")
+      .matchAll(/\{([^{}]*)\}/g)) {
+      const words = rule.match(/(?:^|[;\s])color: var\(--([\w-]+)\)/)?.[1],
+        ground = rule.match(/background(?:-color)?: var\(--([\w-]+)\);/)?.[1];
+      if (!plain[words] || !plain[ground]) continue;
+      pairs++;
+      for (const [name, c] of every)
+        // On the mark stands an arrow and no word.
+        if (contrast(c[words], c[ground]) < (ground === "mark" ? 3 : 4.5))
+          pale.push(file + ": " + words + " on " + ground + " in " + name);
+    }
+  assert.ok(pairs > 30, "found only " + pairs);
+  // The banner of a store without a photo.
+  for (const name of ["Ink", "Meadow"]) {
+    const { hero, "hero-ink": ink = plain["on-accent"] } = colors(
+      ".tenant." + name,
+    );
+    assert.ok(contrast(ink, hero) >= 4.5, name);
+  }
+  assert.deepEqual([...new Set(pale)], []);
+}
+// Every theme and choice of letters is another look than the first, which is the list above.
+for (const name of themes.slice(1))
+  assert.notDeepEqual(looks[name], looks[themes[0]], name);
+for (const name of fonts.slice(1))
   assert.match(
-    css + readFileSync("app/shop.css", "utf8"),
-    new RegExp("\\.tenant\\." + name + "\\b"),
+    values,
+    new RegExp("\\.tenant\\." + name + " \\{\\s*--head: (?!var\\(--text)"),
   );
+
+// ---- The letters of the whole app, which come with Relay as well: also those of names in
+// Polish, Czech or Turkish, and what stands between amounts and times
+{
+  const files = ["inter", "inter-ext"].map((name) =>
+      readFileSync("public/" + name + ".woff2"),
+    ),
+    drawn = files.map((v) => fontkit.create(v)),
+    [first] = drawn;
+  assert.deepEqual(
+    [
+      ..."ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 &.,!?'’“”-–()/$€£·×…",
+    ].filter((c) => !first.hasGlyphForCodePoint(c.codePointAt(0))),
+    [],
+    "the first file has all of English",
+  );
+  assert.deepEqual(
+    [
+      ..."ÄÖÜäöüßÁÉÍÓÚÑáéíóúñ¡¿ĄĆĘŁŃŚŹŻąćęłńśźżČĎĚŇŘŠŤŮŽčďěňřšťůžĞİŞğış₹₺₪",
+    ].filter(
+      (c) => !drawn.some((f) => f.hasGlyphForCodePoint(c.codePointAt(0))),
+    ),
+    [],
+  );
+  assert.ok(files[0].length < 60_000 && files[1].length < 100_000);
+  assert.match(readFileSync("public/inter-license.txt", "utf8"), /SIL OPEN/);
+  for (const name of ["inter", "inter-ext", "titan-one", "titan-one-ext"])
+    assert.ok(values.includes("url(/" + name + ".woff2)"), name);
+}
 
 // ---- The letters of "Playful": what is no letter of theirs comes from the next font
 const files = ["titan-one", "titan-one-ext"].map((name) =>
