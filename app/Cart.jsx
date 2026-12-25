@@ -23,7 +23,7 @@ import { track } from "./track";
 import { useWords } from "./useWords";
 import { applied, unapplied } from "./Coupon";
 import { cartFull } from "./Limit.jsx";
-import { Empty } from "./parts";
+import { BottomBar, Empty, Note, ScreenHead, StepBar } from "./parts";
 import Review, { Sums } from "./Review.jsx";
 import Details from "./Details.jsx";
 import Confirm, { Summary } from "./Confirm.jsx";
@@ -193,14 +193,16 @@ export default function Cart(props) {
     news = step === "confirm" &&
       seen &&
       (lost.length > 0 || all !== seen.all) && (
-        <div className="coNote" role="alert">
-          <I.CircleAlert aria-hidden="true" />
-          <div>
-            <b>
-              {lost.length
+        <div role="alert">
+          <Note
+            kind="warn"
+            icon={I.CircleAlert}
+            title={
+              lost.length
                 ? `Your ${our.booking} has changed`
-                : "The price has changed"}
-            </b>
+                : "The price has changed"
+            }
+          >
             {lost.map((l) => (
               <p key={l.id}>
                 {l.name} is no longer available and was taken out.
@@ -211,7 +213,7 @@ export default function Cart(props) {
                 The total is now {money(all)}. It was {money(seen.all)}.
               </p>
             )}
-          </div>
+          </Note>
         </div>
       );
   const work = { ...props, form, change, fault, said, money },
@@ -220,32 +222,23 @@ export default function Cart(props) {
     bill = !empty && sums(d, cart, { far: away.far, at: step }),
     waits = faults.length > 0 && faults.every((v) => v.wait),
     dated = duration(r) > 0,
-    amount = (
-      <span>
-        <b>{dated ? money(all) : "\u2014"}</b>
-        <small>{open ? "Before delivery" : "Estimated total"}</small>
-      </span>
-    ),
     // What a phone has at the bottom, and a computer below the sums at the side.
-    bar = !empty && !gate && (
-      <div className={"coBar " + step}>
+    ends = (
+      <>
         {warning}
         {no?.step === step && no.field === "price" && no.text && (
-          <p role="alert" data-at="price" tabIndex={-1}>
+          <p role="alert" className="fault" data-at="price" tabIndex={-1}>
             {no.text}
           </p>
         )}
-        <div>
-          {app && step === "details" && amount}
-          <button className="primary" disabled={busy || going || waits}>
-            {step === "review" && <I.ChevronRight aria-hidden="true" />}
-            {busy
-              ? "Sending…"
-              : going || (waits && step === "details")
-                ? "Checking…"
-                : here.button}
-          </button>
-        </div>
+        <button className="primary" disabled={busy || going || waits}>
+          {step === "review" && <I.ChevronRight aria-hidden="true" />}
+          {busy
+            ? "Sending…"
+            : going || (waits && step === "details")
+              ? "Checking…"
+              : here.button}
+        </button>
         {step === "review" && <small>{here.under}</small>}
         {here.other && (
           <button
@@ -257,20 +250,22 @@ export default function Cart(props) {
             {here.other}
           </button>
         )}
-      </div>
+      </>
     ),
+    bar =
+      !empty &&
+      !gate &&
+      (app ? (
+        <BottomBar
+          amount={step === "details" && (dated ? money(all) : "\u2014")}
+          note={open ? "Before delivery" : "Estimated total"}
+        >
+          {ends}
+        </BottomBar>
+      ) : (
+        <div className="coEnd">{ends}</div>
+      )),
     Step = { review: Review, details: Details, confirm: Confirm }[step],
-    cartButton = (
-      <button
-        type="button"
-        className="toCart"
-        aria-label={`Cart (${picked})`}
-        aria-current={step === "review" ? "page" : undefined}
-        onClick={() => step !== "review" && to("review", "")}
-      >
-        <I.ShoppingCart aria-hidden="true" />
-      </button>
-    ),
     back = () =>
       screens.back(
         stepBefore(step) ? { view: viewOf(stepBefore(step)) } : props.list,
@@ -278,13 +273,17 @@ export default function Cart(props) {
   return (
     <div className={"checkout " + step}>
       {app ? (
-        <header className="coHead">
-          <button type="button" aria-label="Back" onClick={back}>
-            <I.ChevronLeft aria-hidden="true" />
+        <ScreenHead title={here.head} back={back}>
+          <button
+            type="button"
+            className="iconButton"
+            aria-label={`Cart (${picked})`}
+            aria-current={step === "review" ? "page" : undefined}
+            onClick={() => step !== "review" && to("review", "")}
+          >
+            <I.ShoppingCart aria-hidden="true" />
           </button>
-          <b className="grow">{here.head}</b>
-          {cartButton}
-        </header>
+        </ScreenHead>
       ) : (
         <button type="button" className="link coBack" onClick={back}>
           <I.ChevronLeft aria-hidden="true" />
@@ -302,20 +301,11 @@ export default function Cart(props) {
         }}
       >
         <div className="coTop">
-          <ol className="coSteps" aria-label="Steps">
-            {all3.map((v) => (
-              <li
-                key={v.id}
-                className={v.state}
-                aria-current={v.state === "now" ? "step" : undefined}
-              >
-                {v.label}
-                {v.state === "done" && (
-                  <span className="offscreen">, done</span>
-                )}
-              </li>
-            ))}
-          </ol>
+          <StepBar
+            steps={all3.map((v) => v.name)}
+            now={all3.indexOf(here)}
+            go={(i) => to(all3[i].id, "")}
+          />
           <h1 ref={title} tabIndex={-1}>
             {empty ? "Your cart is empty" : here.title}
           </h1>

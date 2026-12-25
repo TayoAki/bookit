@@ -4,7 +4,8 @@ import { Fragment, useState } from "react";
 import * as I from "lucide-react";
 import { offersText } from "./emails";
 import Modal from "./Modal";
-import { Money } from "./Review.jsx";
+import { CardHead, MoneyRows, Note } from "./parts";
+import { rowsOf } from "./Review.jsx";
 import { promise } from "./steps";
 import { whenOf } from "./sums";
 
@@ -14,46 +15,36 @@ export function Summary(props) {
     when = whenOf(cart),
     address = form.address ?? d.profile?.address;
   return (
-    <section className="coCard coSums">
-      <div className="coHeading">
-        <h2>{our.Booking} summary</h2>
-        <button
-          type="button"
-          className="link"
-          onClick={() => screens.go({ view: "cart" }, { way: "" })}
-        >
-          Edit<span className="offscreen"> your cart</span>
-        </button>
-      </div>
+    <section className="card coSums">
+      <CardHead
+        title={our.Booking + " summary"}
+        action={
+          <button
+            type="button"
+            className="link"
+            onClick={() => screens.go({ view: "cart" }, { way: "" })}
+          >
+            Edit<span className="offscreen"> your cart</span>
+          </button>
+        }
+      />
       {bill && (
         <>
-          <dl>
-            <Money label={when.span} text={when.way} />
-            {bill.rows.map(({ id, label, text }) => (
-              <Money key={id} label={label} text={text} />
-            ))}
-          </dl>
+          <MoneyRows rows={[[when.span, when.way], ...rowsOf(bill.rows)]} />
           {cart.delivery && address && <small>To {address}</small>}
-          <dl className="coTotal">
-            <Money
-              className="total"
-              label={bill.total.label}
-              text={bill.total.text}
-            />
+          <div className="coTotal">
+            <MoneyRows rows={[]} total={rowsOf([bill.total])[0]} />
             {bill.first && (
-              <Money label={bill.first.label} text={bill.first.text} />
+              <MoneyRows
+                rows={rowsOf([bill.first, bill.rest].filter(Boolean))}
+              />
             )}
-            {bill.rest && (
-              <Money label={bill.rest.label} text={bill.rest.text} />
-            )}
-          </dl>
+          </div>
           {bill.note && <small>{bill.note}</small>}
           {bill.first && !bill.rest && <small>{bill.first.note}</small>}
           {bill.deposit && (
             <div className="coTint">
-              <dl>
-                <Money label={bill.deposit.label} text={bill.deposit.text} />
-              </dl>
+              <MoneyRows rows={rowsOf([bill.deposit])} />
               <small>{bill.deposit.note}</small>
             </div>
           )}
@@ -106,7 +97,7 @@ function Terms(props) {
     tick = { form, change };
   if (!part || !(has("accepted") || has("offers") || has("texts"))) return null;
   return (
-    <section className="coCard coTerms">
+    <section className="card coTerms">
       <h2>{part.title}</h2>
       {has("accepted") && (
         <div>
@@ -184,13 +175,9 @@ export default function Confirm(props) {
     <>
       {news}
       {app && <Summary {...props} />}
-      <div className="coNote">
-        <I.Clock aria-hidden="true" />
-        <div>
-          <b>{title}</b>
-          {text && <p>{text}</p>}
-        </div>
-      </div>
+      <Note kind="warn" icon={I.Clock} title={title}>
+        {text}
+      </Note>
       <Terms {...props} />
       <p className="coUnder">
         {here.under}

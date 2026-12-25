@@ -17,15 +17,8 @@ import { cartFull } from "./Limit.jsx";
 import Coupon from "./Coupon";
 import DateBoxes from "./DateBoxes";
 import { endpoint } from "./here";
+import { CardHead, DateLine, MoneyRows, Pill } from "./parts";
 import { listAmount, whenOf } from "./sums";
-
-// A row of money: what it is, and how much.
-export const Money = ({ label, text, ...rest }) => (
-  <div {...rest}>
-    <dt>{label}</dt>
-    <dd>{text}</dd>
-  </div>
-);
 
 // When it is. A phone opens its calendar, and a computer has the fields here.
 function When({ d, app, cart, basket, askDates, storeNow, shut, fault }) {
@@ -35,23 +28,13 @@ function When({ d, app, cart, basket, askDates, storeNow, shut, fault }) {
     wrong = fault("dates") || fault("times"),
     fields = !app && (open || !when.days || !!wrong);
   return (
-    <section className="coCard coWhen" data-at="dates" tabIndex={-1}>
+    <section className="card coWhen" data-at="dates" tabIndex={-1}>
       <div data-at="times" tabIndex={-1}>
-        <I.CalendarDays aria-hidden="true" />
-        <p>
-          <b>{when.days || "No dates yet"}</b>
-          <small>{when.line}</small>
-        </p>
-        {!fields && (
-          <button
-            type="button"
-            className="link"
-            aria-expanded={app ? undefined : false}
-            onClick={() => (app ? askDates("cart") : unfold(true))}
-          >
-            Edit<span className="offscreen"> dates</span>
-          </button>
-        )}
+        <DateLine
+          title={when.days || "No dates yet"}
+          note={when.line}
+          edit={!fields && (() => (app ? askDates("cart") : unfold(true)))}
+        />
       </div>
       {fields && (
         <div className="coDates">
@@ -159,8 +142,8 @@ function More(props) {
     );
   if (!s.crossSell || (!goods.length && !kits.length)) return null;
   return (
-    <section className="coCard">
-      <h2>Complete your setup</h2>
+    <section className="card">
+      <CardHead title="Complete your setup" />
       <ul className="coItems">
         {goods.map((p) =>
           row(
@@ -193,30 +176,20 @@ function More(props) {
   );
 }
 
+export const rowsOf = (rows) => rows.map(({ label, text }) => [label, text]);
 // What it costs. `coupon` is whether a code is typed here.
 export function Sums({ s, cart, inCart, checking, bill, coupon, children }) {
   return (
-    <section className="coCard coSums">
+    <section className="card coSums">
       {!bill ? (
         <p>Choose valid dates to see the price.</p>
       ) : (
         <>
-          <dl>
-            {bill.rows.map(({ id, label, text }) => (
-              <Money key={id} label={label} text={text} />
-            ))}
-            <Money
-              className="total"
-              label={bill.total.label}
-              text={bill.total.text}
-            />
-          </dl>
+          <MoneyRows rows={rowsOf(bill.rows)} total={rowsOf([bill.total])[0]} />
           {bill.note && <small>{bill.note}</small>}
           {bill.first && (
             <div className="coTint">
-              <dl>
-                <Money label={bill.first.label} text={bill.first.text} />
-              </dl>
+              <MoneyRows rows={rowsOf([bill.first])} />
               <small>{bill.first.note}</small>
             </div>
           )}
@@ -287,7 +260,7 @@ export default function Review(props) {
   return (
     <>
       <When {...props} />
-      <section className="coCard" data-at="items" tabIndex={-1}>
+      <section className="card" data-at="items" tabIndex={-1}>
         <h2 className="offscreen">Items</h2>
         <ul className="coItems">
           {lines.map((p) => (
@@ -301,11 +274,11 @@ export default function Review(props) {
         )}
         <div className="coFits">
           {fits && !props.unfit && !props.full ? (
-            <span className="pill good">All {our.items} available</span>
+            <Pill kind="good">All {our.items} available</Pill>
           ) : asking && !props.unfit ? (
-            <span className="pill quiet">The store checks these</span>
+            <Pill>The store checks these</Pill>
           ) : (
-            <span className="pill bad">Not all available</span>
+            <Pill kind="bad">Not all available</Pill>
           )}
           <button type="button" className="link" onClick={leave}>
             Edit items

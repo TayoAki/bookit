@@ -260,169 +260,71 @@ fieldset.answer legend {
   flex-direction: column;
   min-height: 100dvh;
 }
-.coHead {
-  position: sticky;
-  top: 0;
-  z-index: 3;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  min-height: 58px;
-  padding: calc(4px + env(safe-area-inset-top)) 8px 4px 9px;
-  background: var(--page);
-  border-bottom: 1px solid var(--line);
-}
-.coHead > b {
-  font-size: 20px;
-  font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: -0.035em;
-}
-.coHead > button {
-  justify-content: center;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0;
-  color: var(--ink);
-  background: none;
-  border-color: transparent;
-}
-.coHead svg {
-  width: 21px;
-  height: 21px;
-}
 .coPage {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   width: 100%;
-  padding: 17px 17px 28px;
+  padding: 17px 17px 0;
 }
 .app .coPage {
   flex: 1;
   grid-template-rows: auto 1fr auto;
-  padding-bottom: 0;
+}
+.app .coPage > .bottomBar {
+  margin: 16px -17px 0;
+}
+.coTop h1 {
+  margin-top: 13px;
+  font-size: 27px;
+}
+.coTop h1:focus,
+.checkout .card:focus {
+  outline: 0;
 }
 .coTop p {
   margin-top: 5px;
   font-size: 14px;
 }
-.coTop h1 {
-  margin-top: 13px;
-  font-size: 27px;
-  font-weight: 800;
-  line-height: 1.12;
-  letter-spacing: -0.045em;
-}
-.coTop h1:focus {
-  outline: 0;
-}
-.coSteps {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 5px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.coSteps > li {
-  padding-top: 6px;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.3;
-  border-top: 4px solid var(--tint-deep);
-  border-image: linear-gradient(var(--tint-deep), var(--tint-deep)) 1;
-}
-.coSteps > :is(.now, .done) {
-  color: var(--second);
-  border-image-source: linear-gradient(var(--second), var(--second));
-}
-.coSteps > .now {
-  color: var(--accent);
-  font-weight: 700;
-}
 .coMain,
 .coSide {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 12px;
   min-width: 0;
 }
-.coCard {
-  display: grid;
+.checkout .card {
   gap: 12px;
-  min-width: 0;
-  padding: 14px 13px;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: var(--card-r);
+  padding: 13px;
 }
-.coCard:focus {
-  outline: 0;
-}
-.coCard h2 {
-  font-size: 18px;
-  font-weight: 700;
-  line-height: 1.25;
-  letter-spacing: -0.03em;
-}
-.coHeading {
-  display: flex;
+.checkout .cardHead {
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
 }
+.checkout .cardHead h2 {
+  font-size: 18px;
+}
+/* A link in a line is as easy to hit as a button, and the line stays as low as its words. */
 .checkout .link {
   min-height: 44px;
   margin-block: -11px;
-  padding: 0 2px;
-  color: var(--link);
-  font-weight: 700;
-  text-decoration: none;
-}
-.checkout .link:hover {
-  text-decoration: underline;
-}
-.checkout .fault {
-  color: var(--bad);
-  font-size: 14px;
-  font-weight: 500;
+  padding-inline: 2px;
+  font-size: 16px;
 }
 .coBack {
   justify-self: start;
 }
 
 /* When it is. */
-.coWhen > div:first-child {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  min-height: 26px;
+.checkout .coWhen {
+  padding: 0;
 }
-.coWhen > div:first-child > svg {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  color: var(--ink);
+.coWhen .dateLine {
+  padding: 11px 13px;
+  border: 0;
 }
-.coWhen > div:first-child > p {
-  flex: 1;
-  min-width: 0;
-  color: var(--ink);
-}
-.coWhen b {
-  display: block;
-  font-size: 16px;
-  font-weight: 700;
-  line-height: 1.3;
-  letter-spacing: -0.02em;
-}
-.coWhen .fullDays {
-  margin: 0;
-}
-.coDates {
-  display: grid;
-  gap: 12px;
+.coWhen > :not(:first-child) {
+  margin: 0 13px 13px;
 }
 
 /* What is in it, and what goes with it. */
@@ -436,7 +338,7 @@ fieldset.answer legend {
   display: flex;
   align-items: center;
   gap: 9px;
-  padding: 12px 0;
+  padding: 10px 0;
   border-top: 1px solid var(--line);
 }
 .coItems > li:first-child {
@@ -448,25 +350,17 @@ fieldset.answer legend {
 }
 .coItems .gear {
   flex: none;
-  width: 58px;
-  height: 50px;
+  width: 54px;
+  height: 47px;
   object-fit: cover;
   border-radius: var(--small-r);
 }
 .coItems b {
   display: block;
-  font-size: 16px;
-  font-weight: 700;
-  line-height: 1.25;
-  letter-spacing: -0.02em;
+  font-size: 15px;
   overflow-wrap: anywhere;
 }
-.coItems small {
-  margin-top: 2px;
-  font-size: 14px;
-}
-/* The number between a minus and a plus, in one box. The buttons reach over its edge, so that
-   a finger finds them. */
+/* The number between a minus and a plus, in one box. */
 .coItems .step {
   position: relative;
   flex: none;
@@ -516,15 +410,11 @@ fieldset.answer legend {
   right: 0;
   white-space: nowrap;
 }
-.tinted {
+.checkout .tinted {
   flex: none;
-  justify-content: center;
   min-height: 44px;
-  padding-inline: 14px;
-  color: var(--accent);
+  padding-inline: 13px;
   font-weight: 700;
-  background: var(--tint-button);
-  border-color: transparent;
   border-radius: 10px;
 }
 .coFits {
@@ -536,73 +426,20 @@ fieldset.answer legend {
   padding-top: 12px;
   border-top: 1px solid var(--line);
 }
-.coFits .pill {
-  padding: 4px 9px;
-  font-size: 12.5px;
-  font-weight: 700;
-  line-height: 1.35;
-  border-radius: var(--round);
-}
-.coFits .good {
-  color: var(--good);
-  background: var(--good-tint);
-}
-.coFits .bad {
-  color: var(--bad);
-  background: var(--bad-tint);
-}
-.coFits .quiet {
-  color: var(--quiet);
-  background: var(--quiet-tint);
-}
 
 /* What it comes to. */
-.coSums dl {
-  display: grid;
-  gap: 9px;
-}
-.coSums dl > div {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
-}
-.coSums dt {
-  min-width: 0;
-  color: var(--ink);
-  font-size: 15px;
-  overflow-wrap: anywhere;
-}
-.coSums dd {
-  flex: none;
-  max-width: 60%;
-  color: var(--ink);
-  font-size: 15px;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-.coSums .total :is(dt, dd) {
-  font-size: 20px;
-  font-weight: 750;
-  line-height: 1.3;
-  letter-spacing: -0.03em;
-}
 .coTotal {
-  padding-top: 14px;
+  display: grid;
+  gap: 10px;
+  padding-top: 13px;
   border-top: 1px solid var(--line);
 }
 .coTint {
   padding: 11px;
   background: var(--tint);
-  border-radius: 11px;
+  border-radius: var(--field-r);
 }
-.coTint small,
-.coSums > small {
-  font-size: 14px;
-  line-height: 1.45;
-}
-.coTint dl + small {
+.coTint .moneyRows + small {
   margin-top: 3px;
 }
 .coPlace {
@@ -618,14 +455,9 @@ fieldset.answer legend {
 .coPlace > div {
   min-width: 0;
 }
-.coPlace b {
-  font-size: 15px;
-  font-weight: 700;
-}
 .coPlace p {
   margin-top: 4px;
   color: var(--ink);
-  font-size: 14px;
 }
 .coCoupon {
   display: grid;
@@ -639,7 +471,7 @@ fieldset.answer legend {
   align-items: stretch;
   gap: 8px;
 }
-.coWith > .boxed {
+.coWith > .fieldWith {
   flex: 1;
   min-width: 0;
 }
@@ -651,103 +483,40 @@ fieldset.answer legend {
   gap: 6px;
 }
 
-/* A field with its label in one box (Box.jsx). */
-.boxed {
-  display: grid;
-  gap: 5px;
-  min-width: 0;
-}
+/* The fields, as wide apart as the pictures have them. A note grows with what is written. */
 .checkout .box {
-  display: grid;
-  gap: 1px;
-  margin: 0;
-  padding: 8px 11px 7px;
-  background: var(--card);
-  border: 1px solid var(--field);
-  border-radius: var(--field-r);
-}
-.checkout .box > span {
-  color: var(--muted);
-  font-size: 11.5px;
-  font-weight: 700;
-  line-height: 1.35;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-}
-.checkout .box > :is(input, select, textarea) {
-  width: 100%;
-  min-width: 0;
-  min-height: 26px;
-  margin: 0;
-  padding: 0;
-  color: var(--ink);
-  font: inherit;
-  font-size: 16px;
-  font-weight: 650;
-  line-height: 26px;
-  letter-spacing: -0.01em;
-  background-color: transparent;
-  border: 0;
-  border-radius: 0;
-  outline: 0;
-  box-shadow: none;
+  padding: 7px 10px 6px;
 }
 .checkout .box > textarea {
-  min-height: 26px;
+  min-height: 28px;
   field-sizing: content;
   resize: vertical;
 }
-.checkout .box:focus-within {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
-}
-.checkout .box.wrong {
-  border-color: var(--bad);
-}
-.checkout .box.wrong:focus-within {
-  box-shadow: 0 0 0 1px var(--bad);
-}
-.checkout .box:has(input:read-only) {
-  background: var(--sunken);
-}
-.boxed > small {
-  font-size: 13.5px;
-}
 
 /* How they get it. */
-.coWays {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 7px;
-}
-.coWays .chip {
-  display: flex;
-  align-items: center;
+.checkout .chip {
+  position: relative;
   min-height: 44px;
   margin: 0;
-  padding: 4px 14px;
-  color: var(--ink);
-  font-size: 14.5px;
+  padding-inline: 11px;
+  font-size: 14px;
   font-weight: 650;
-  background: var(--card);
-  border: 1px solid var(--field);
-  border-radius: var(--round);
   cursor: pointer;
 }
-.coWays .on {
+.chip.on {
   color: var(--on-accent);
   background: var(--accent);
   border-color: var(--accent);
 }
-.coWays .chip:has(:disabled) {
+.chip:has(:disabled) {
   opacity: 0.5;
   cursor: default;
 }
-.coWays .chip:has(:focus-visible) {
+.chip:has(:focus-visible) {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-.coGate {
+.checkout .coGate {
   justify-items: center;
   padding-block: 28px;
   text-align: center;
@@ -758,33 +527,7 @@ fieldset.answer legend {
   color: var(--second);
 }
 
-/* What becomes of it, and what they agree to. */
-.coNote {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  padding: 13px 12px;
-  color: var(--note);
-  background: var(--note-tint);
-  border: 1px solid var(--note-line);
-  border-radius: var(--card-r);
-}
-.coNote > svg {
-  flex: none;
-  width: 20px;
-  height: 20px;
-}
-.coNote b {
-  font-size: 16px;
-  font-weight: 700;
-  line-height: 1.3;
-  letter-spacing: -0.02em;
-}
-.coNote p {
-  color: inherit;
-  font-size: 14.5px;
-  line-height: 1.45;
-}
+/* What they agree to. */
 .coTerms > div {
   display: grid;
   gap: 3px;
@@ -793,8 +536,6 @@ fieldset.answer legend {
   align-items: center;
   min-height: 34px;
   margin: 0;
-  color: var(--ink);
-  font-size: 15px;
   font-weight: 400;
 }
 .coTerms .check .link {
@@ -804,71 +545,50 @@ fieldset.answer legend {
   padding: 6px 0;
   font-size: inherit;
 }
-.coTerms > div > :is(small, .fault) {
+.coTerms > div > small {
   margin-left: 32px;
-  font-size: 13px;
-  line-height: 1.45;
 }
 .coUnder {
   padding: 2px 8px;
-  font-size: 14px;
   text-align: center;
 }
 
-/* The button that goes on. */
-.coBar {
-  display: grid;
-  gap: 4px;
-  justify-items: stretch;
+/* The button that goes on. What went wrong at it stands above it. */
+.checkout .bottomBar:not(.whole) {
+  flex-wrap: wrap;
 }
-.app .coBar {
-  position: sticky;
-  bottom: 0;
-  z-index: 3;
-  margin: 12px -17px 0;
-  padding: 15px 20px calc(14px + env(safe-area-inset-bottom));
-  background: var(--card);
-  border-top: 1px solid var(--line);
-  box-shadow: var(--above);
-}
-.coBar > div:not([role]) {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-}
-.coBar .primary {
-  flex: 1;
-  justify-content: center;
-  gap: 12px;
-  min-height: 49px;
-  font-size: 16px;
-  font-weight: 700;
-  border-radius: var(--r);
-}
-.app .coBar.details .primary {
-  flex: 0 1 auto;
-  padding-inline: 18px;
-}
-.coBar > small {
-  font-size: 14px;
+.checkout .bottomBar > small,
+.coEnd > small {
   text-align: center;
 }
-.coBar span > b {
-  display: block;
-  font-size: 18px;
-  font-weight: 750;
-  line-height: 1.25;
-  letter-spacing: -0.02em;
+.checkout .bottomBar > [role="alert"] {
+  flex: 1 1 100%;
+  order: -1;
 }
-.coBar > .link {
-  justify-content: center;
+.checkout .bottomBar > .link {
   margin-block: 0 -8px;
+}
+.checkout .whole > .primary {
+  justify-content: center;
+  gap: 12px;
+}
+.coEnd {
+  display: grid;
+  gap: 8px;
+}
+.coEnd .primary {
+  justify-content: center;
+  min-height: 49px;
+  font-size: 16px;
+}
+.coEnd > .link {
+  justify-content: center;
+  margin: 0;
 }
 /* On a low screen, or with very large letters, the bar would hide what is above it. */
 @media (max-height: 480px) {
-  .coHead,
-  .app .coBar {
+  .checkout > .screenHead,
+  .checkout .bottomBar {
     position: static;
   }
 }
@@ -884,14 +604,7 @@ fieldset.answer legend {
   }
 }
 @media (max-width: 260px) {
-  .coBar > div:not([role]) {
-    flex-wrap: wrap;
-  }
-  .coBar .primary {
-    flex: 1 1 100%;
-    padding-inline: 8px;
-  }
-  .coSteps > li {
+  .checkout .stepBar li {
     overflow-wrap: anywhere;
   }
   .coWith {
@@ -912,7 +625,7 @@ fieldset.answer legend {
   margin-top: 22px;
   font-size: 34px;
 }
-.shop:not(.app) .coCard {
+.shop:not(.app) .checkout .card:not(.coWhen) {
   padding: 20px;
 }
 @media (min-width: 761px) {
@@ -923,17 +636,20 @@ fieldset.answer legend {
   .shop:not(.app) .coTop {
     grid-column: 1/-1;
   }
-  .shop:not(.app) .coSteps {
+  .shop:not(.app) .stepBar {
     max-width: 520px;
   }
   .coSide {
     position: sticky;
     top: 92px;
   }
-  .shop:not(.app) .coCard:has(> .boxed) {
+  .shop:not(.app) .checkout .card:has(> .fieldWith) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .shop:not(.app) .coCard:has(> .boxed) > :not(.boxed, [aria-hidden]) {
+  .shop:not(.app)
+    .checkout
+    .card:has(> .fieldWith)
+    > :not(.fieldWith, [aria-hidden]) {
     grid-column: 1/-1;
   }
 }

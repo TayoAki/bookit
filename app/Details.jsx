@@ -7,6 +7,7 @@ import { byPlace, farText, noTrip, typedCode } from "./areas";
 import KeepCart from "./KeepCart";
 import { deliveryOnlyText } from "./lib";
 import { AnswerPhotos } from "./Photos.jsx";
+import { CardHead } from "./parts";
 import { more } from "./Questions.jsx";
 import { storeSlug } from "./here";
 import { handover } from "./steps";
@@ -106,10 +107,10 @@ function Way(props) {
               " · " +
               (trip.fee ? list(trip.fee) : "Free"));
   return (
-    <section className="coCard" data-at="delivery" tabIndex={-1}>
+    <section className="card" data-at="delivery" tabIndex={-1}>
       <h2 id="way">{part.title}</h2>
       {choice && (
-        <div className="coWays" role="radiogroup" aria-labelledby="way">
+        <div className="chips" role="radiogroup" aria-labelledby="way">
           {part.options.map((v) => (
             <label key={v.id} className={"chip" + (v.chosen ? " on" : "")}>
               <input
@@ -188,7 +189,7 @@ function Question({ q, value, set, fault, money, products }) {
     at = "question-" + q.id;
   if (q.kind === "Photo")
     return (
-      <div className="boxed" data-at={at}>
+      <div className="fieldWith" data-at={at}>
         <AnswerPhotos
           store={storeSlug()}
           required={q.required}
@@ -197,7 +198,7 @@ function Question({ q, value, set, fault, money, products }) {
           change={set}
           max={3}
         />
-        {fault && <p className="fault">{fault}</p>}
+        {fault && <small className="fault">{fault}</small>}
       </div>
     );
   if (["Yes or no", "Choose one"].includes(q.kind))
@@ -253,7 +254,7 @@ export default function Details(props) {
     account = () => show("Store account", { back: true });
   if (part("account"))
     return (
-      <section className="coCard coGate">
+      <section className="card coGate">
         <I.CircleUserRound aria-hidden="true" />
         <p>What is in your cart stays there.</p>
         <button type="button" className="primary" onClick={account}>
@@ -263,15 +264,18 @@ export default function Details(props) {
     );
   return (
     <>
-      <section className="coCard">
-        <div className="coHeading">
-          <h2>Contact</h2>
-          {s.accounts === "Optional" && !profile && (
-            <button type="button" className="link" onClick={account}>
-              Sign in
-            </button>
-          )}
-        </div>
+      <section className="card">
+        <CardHead
+          title="Contact"
+          action={
+            s.accounts === "Optional" &&
+            !profile && (
+              <button type="button" className="link" onClick={account}>
+                Sign in
+              </button>
+            )
+          }
+        />
         <Box
           label="Full name"
           at="name"
@@ -315,7 +319,7 @@ export default function Details(props) {
         />
       </section>
       {part("way") && <Way {...props} part={part("way")} />}
-      <section className="coCard">
+      <section className="card">
         <h2>{part("questions").title}</h2>
         {asked.map((q) => (
           <Question
