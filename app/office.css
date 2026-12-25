@@ -344,6 +344,8 @@ aside nav button > i {
     display: none;
   }
   .search {
+    /* Holds the name, which would else make the page wider than the phone. */
+    position: relative;
     flex: none;
     justify-content: center;
     width: 44px;
