@@ -54,7 +54,7 @@ export default async function Site(props) {
         />
       )}
       {/* The page has its colors (style.css) while the store is still on its way. */}
-      {theme === "Party" && <div hidden className="Party" />}
+      {theme && <div hidden className={theme} />}
       <App shop={w.slug} />
       <noscript>
         Turn on JavaScript to see what {w.data.settings.name} has to offer.

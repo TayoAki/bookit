@@ -49,36 +49,6 @@
 }
 
 /* ---------------------------------------------------------------- How it stands */
-.orderNote {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  padding: 11px 13px;
-  color: var(--note-ink);
-  background: var(--note);
-  border: 1px solid var(--note-line);
-  border-radius: 13px;
-}
-.orderNote.bad {
-  color: var(--bad);
-  background: var(--bad-tint);
-  border-color: currentColor;
-}
-.orderNote > svg {
-  flex: none;
-  width: 19px;
-  height: 19px;
-}
-.orderNote b,
-.orderNote span {
-  display: block;
-}
-.orderNote b {
-  font-weight: 700;
-}
-.orderNote .grow span {
-  font-size: 13px;
-}
 .orderUnmoved:empty,
 .orderQuote:empty {
   display: none;
@@ -123,11 +93,11 @@
   width: 25px;
   height: 25px;
   margin: 0 auto 6px;
-  color: var(--violet-ink);
+  color: var(--violet);
   font-size: 12px;
   font-style: normal;
   font-weight: 700;
-  background: var(--violet);
+  background: var(--violet-tint);
   border-radius: 50%;
 }
 .orderSteps .done i {
@@ -139,7 +109,7 @@
   height: 11px;
 }
 .orderSteps .now i {
-  color: #fff;
+  color: var(--on-accent);
   background: var(--accent);
 }
 .orderSteps .now {
@@ -169,37 +139,18 @@
   grid-area: papers;
 }
 .orderCard {
-  display: grid;
   gap: 12px;
-  min-width: 0;
   padding: 13px 13px 15px;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: var(--card-r);
 }
-.orderCardHead {
-  display: flex;
+.orderCard .cardHead {
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
 }
 .orderCard h2 {
   font-size: 21px;
-  letter-spacing: -0.035em;
 }
 .orderCard .orderSecond {
   font-size: 17px;
   letter-spacing: -0.02em;
-}
-.orderCardHead .link {
-  flex: none;
-  gap: 5px;
-  font-size: 14px;
-  font-weight: 600;
-}
-.orderCardHead .link svg {
-  width: 15px;
-  height: 15px;
 }
 .orderCard > button,
 .orderCard > a.button {
@@ -244,8 +195,8 @@
 }
 .orderWhen > div {
   padding: 11px 12px 10px;
-  border: 1px solid var(--field-line);
-  border-radius: 13px;
+  border: 1px solid var(--field);
+  border-radius: var(--r);
 }
 .orderWhen small {
   font-size: 11px;
@@ -289,7 +240,7 @@
   width: 62px;
   height: 55px;
   object-fit: cover;
-  border-radius: 9px;
+  border-radius: var(--small-r);
 }
 .orderItems tbody th > span {
   overflow-wrap: anywhere;
@@ -335,33 +286,19 @@
 }
 
 /* ---------------------------------------------------------------- Money */
-.orderSum {
-  display: grid;
-  gap: 7px;
-  font-variant-numeric: tabular-nums;
-}
-.orderSum > div {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 14px;
-}
-.orderSum dd {
-  font-weight: 700;
-}
-.orderSum .orderTotal {
+.moneyRows .orderTotal {
   font-size: 19px;
   font-weight: 700;
   letter-spacing: -0.02em;
 }
-.orderSum .orderBalance {
+.moneyRows .orderBalance {
   align-items: center;
   margin-top: 9px;
   padding-top: 12px;
   font-weight: 700;
   border-top: 1px solid var(--line);
 }
-.orderSum .orderBalance dd {
+.moneyRows .orderBalance dd {
   font-size: 24px;
   letter-spacing: -0.03em;
 }
@@ -455,12 +392,6 @@
   .orderDo > button {
     flex: 1 1 auto;
     min-height: 49px;
-  }
-  .orderNote {
-    flex-wrap: wrap;
-  }
-  .orderNote > .grow {
-    flex: 1 1 200px;
   }
   .orderSteps {
     padding-inline: 4px;

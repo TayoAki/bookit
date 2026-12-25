@@ -1,10 +1,6 @@
 /* The store page: its home screen, the list, an item, the calendar, the menu and the bar at the
    bottom, and the frame around them. Shared parts and the values are in style.css. */
 
-.filters > button[aria-expanded] {
-  display: none;
-}
-
 /* ---------------------------------------------------------------- Public store */
 .shop {
   /* The full width of the window, with everything inside held to a readable column. */
@@ -40,8 +36,8 @@
 .shop > .siteHero {
   margin-inline: 0;
   padding: clamp(32px, 4vw, 40px) var(--side) clamp(84px, 8vw, 96px);
-  color: #fff;
-  background: var(--blue);
+  color: var(--hero-ink);
+  background: var(--hero);
 }
 .siteHero:has(.heroItems) {
   display: grid;
@@ -61,7 +57,7 @@
   height: 100%;
   min-height: 0;
   border-radius: 16px;
-  box-shadow: 0 18px 40px -22px #0f1b3099;
+  box-shadow: var(--lift);
 }
 .heroItems .gear:first-child {
   grid-row: 1/-1;
@@ -79,23 +75,6 @@
   font-size: clamp(16px, 1.6vw, 19px);
   color: inherit;
   white-space: pre-wrap;
-}
-.tenant.Ink .siteHero {
-  background: var(--navy);
-}
-.tenant.Meadow .siteHero {
-  color: #0c3a2c;
-  background: #d5eadf;
-}
-.tenant.Party > header {
-  background: var(--ground);
-}
-.tenant.Party .siteHero {
-  color: var(--headline);
-  background: #ffe3ab;
-}
-.tenant.Party .shelf article:hover {
-  border-color: var(--edge);
 }
 .tenant.Playful :is(.storeName, .siteHero h1) {
   font-family: var(--head);
@@ -157,12 +136,12 @@
   min-height: 132px;
   aspect-ratio: 1.24;
   overflow: hidden;
-  color: #fff;
   text-decoration: none;
   /* Without a photo it is a calm block in the store's own color. */
-  background: color-mix(in srgb, var(--headline) 78%, var(--blue));
-  border-radius: var(--tile);
+  border-radius: var(--card-r);
   isolation: isolate;
+  color: var(--on-accent);
+  background: color-mix(in srgb, var(--ink) 78%, var(--accent));
 }
 .category img {
   position: absolute;
@@ -179,7 +158,7 @@
 /* The words stand on a dark foot, as high as they are and then gone. White keeps 4.5:1 on it
    over any photo. */
 .category > span {
-  --foot: color-mix(in srgb, var(--headline) 62%, #000);
+  --foot: var(--dark);
   flex: 1;
   min-width: 0;
   padding: 30px 12px 11px;
@@ -439,8 +418,8 @@
     border-color 0.16s;
 }
 .shelf article:hover {
-  border-color: #c3ccda;
   box-shadow: var(--lift);
+  border-color: var(--edge);
 }
 /* What the keyboard reaches is not left under the headings, nor under the bar with the cart. */
 .shelf :is(button, input, select) {
@@ -479,7 +458,7 @@
   border: 0;
 }
 .itemName:hover {
-  color: var(--blue);
+  color: var(--link);
   background: none;
 }
 .offer > p {
@@ -690,9 +669,9 @@
   left: 6px;
   padding: 2px 8px;
   font-size: 13px;
-  color: #fff;
-  background: #0f1b30d9;
   border-radius: 6px;
+  color: var(--on-accent);
+  background: var(--dark-glass);
 }
 @media (max-width: 1000px) {
   .siteHero:has(.heroItems) {
@@ -711,18 +690,6 @@
   }
 }
 @media (max-width: 720px) {
-  /* The rest of the order filters open with a button, so the orders come first. */
-  .filters > button[aria-expanded] {
-    display: flex;
-  }
-  .filters:not(.open) > :nth-child(n + 3),
-  .filters:not(.open) + .summary {
-    display: none;
-  }
-  .filters > button {
-    flex: 1 1 40%;
-  }
-
   .shop {
     --side: 16px;
   }
@@ -778,10 +745,10 @@
     font-style: normal;
     font-weight: 700;
     line-height: 19px;
-    color: #fff;
     text-align: center;
-    background: var(--blue);
+    background: var(--accent);
     border-radius: 10px;
+    color: var(--on-accent);
   }
   .shop > .siteHero {
     padding-block: 12px 13px;
@@ -960,7 +927,7 @@
   .find:focus-within input,
   .typed .find input {
     padding-inline: 40px;
-    background: #fff;
+    background: var(--card);
     border-color: var(--edge);
     cursor: text;
   }
@@ -1207,7 +1174,7 @@
     padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
     background: var(--card);
     border-top: 1px solid var(--line);
-    box-shadow: 0 -10px 28px -14px #0f1b3059;
+    box-shadow: var(--above);
   }
   .cartBar > span {
     overflow-wrap: anywhere;
@@ -1287,10 +1254,10 @@
   --bar: 60px;
   --side: 12px;
   /* What the photo fades into behind the headline, and a clear sky for a party. */
-  --veil: var(--ground);
+  --veil: var(--page);
   padding-bottom: calc(var(--bar) + 20px + env(safe-area-inset-bottom));
   color: var(--ink);
-  background: var(--ground);
+  background: var(--page);
   -webkit-tap-highlight-color: transparent;
 }
 .app :is(button, a, label, input, select) {
@@ -1310,29 +1277,29 @@
   transition: scale 0.08s;
 }
 .app.Party {
-  --veil: #d9edfb;
+  --veil: var(--tint);
 }
 .app :is(h1, .explore h2, .catalog section > h2) {
   font-family: var(--head);
 }
 .app .howMany {
-  font-family: "Schibsted Grotesk", system-ui, sans-serif;
+  font-family: var(--text);
 }
 .app :is(.primary, .itemBar button, .cartDates button, .allOf) {
-  border-radius: var(--pill);
+  border-radius: var(--r);
 }
 
 /* The line at the top. */
 .app > header {
   min-height: 46px;
   padding: 1px 4px 1px var(--side);
-  background: var(--ground);
+  background: var(--page);
   border: 0;
 }
 .app > header .storeName {
   margin-block: 5px;
   font-size: 19px;
-  color: var(--headline);
+  color: var(--ink);
 }
 .app .call {
   display: flex;
@@ -1343,7 +1310,7 @@
   padding: 0 10px;
   font-size: 17px;
   font-weight: 700;
-  color: var(--headline);
+  color: var(--ink);
   text-decoration: none;
 }
 .app .call svg {
@@ -1405,7 +1372,7 @@
   font-weight: 800;
   line-height: 1.04;
   letter-spacing: -0.02em;
-  color: var(--headline);
+  color: var(--ink);
   overflow-wrap: anywhere;
   hyphens: auto;
   text-wrap: balance;
@@ -1431,7 +1398,7 @@
   position: absolute;
   inset: calc(100% + 0.05em) -2% auto;
   height: 0.5em;
-  border-top: 0.13em solid #ffb81f;
+  border-top: 0.13em solid var(--note-line);
   border-radius: 50%;
   rotate: -1deg;
 }
@@ -1446,7 +1413,7 @@
   padding: 6px 20px;
   font-size: clamp(18px, 5.4vw, 21px);
   white-space: normal;
-  box-shadow: 0 0 0 4px var(--ground);
+  box-shadow: 0 0 0 4px var(--page);
 }
 .app > .askDates {
   width: calc(100% - 2 * var(--side));
@@ -1496,7 +1463,7 @@
   font-size: 22px;
   font-weight: 800;
   letter-spacing: -0.02em;
-  color: var(--headline);
+  color: var(--ink);
 }
 .explore > .row a {
   display: flex;
@@ -1506,7 +1473,7 @@
   min-height: 44px;
   font-size: 17px;
   font-weight: 600;
-  color: var(--headline);
+  color: var(--ink);
   text-decoration: none;
 }
 /* One line under the words and the arrow. */
@@ -1528,7 +1495,7 @@
 .app .category {
   min-height: 0;
   aspect-ratio: 1.24;
-  border-radius: min(var(--tile), 18px);
+  border-radius: min(var(--card-r), 18px);
 }
 .app .category b {
   font-size: 18px;
@@ -1547,7 +1514,7 @@
   margin-top: 22px;
   padding: 14px 16px 4px;
   background: var(--card);
-  border-radius: var(--tile);
+  border-radius: var(--card-r);
 }
 .calm ul {
   display: grid;
@@ -1567,7 +1534,7 @@
   flex: none;
   width: 21px;
   height: 21px;
-  color: var(--blue);
+  color: var(--link);
 }
 .calm .cut {
   padding-top: 10px;
@@ -1579,7 +1546,7 @@
   min-height: 48px;
   margin-inline: -16px;
   padding-inline: 16px;
-  color: var(--blue);
+  color: var(--link);
   text-align: left;
   white-space: normal;
   background: none;
@@ -1590,7 +1557,7 @@
 .app > .signupFoot {
   margin-block: 20px 0;
   padding: 20px 16px;
-  border-radius: var(--tile);
+  border-radius: var(--card-r);
 }
 
 /* ---- The list */
@@ -1602,7 +1569,7 @@
   top: 0;
   z-index: 5;
   padding-top: env(safe-area-inset-top);
-  background: var(--ground);
+  background: var(--page);
   border-bottom: 1px solid var(--line);
 }
 .titleBar {
@@ -1617,7 +1584,7 @@
   gap: 9px;
   min-height: 44px;
   padding: 4px 12px;
-  color: var(--headline);
+  color: var(--ink);
   text-align: left;
   background: var(--card);
   border-color: var(--line);
@@ -1633,7 +1600,7 @@
   text-wrap: balance;
 }
 .datesPill svg:first-child {
-  color: var(--blue);
+  color: var(--link);
 }
 .titleBar .find:nth-child(n) {
   flex: 0 0 44px;
@@ -1671,15 +1638,15 @@
   flex: none;
   min-height: 44px;
   padding: 0 15px;
-  color: var(--headline);
+  color: var(--ink);
   background: var(--card);
   border-color: var(--line);
   border-radius: 999px;
 }
 .chips [aria-current] {
-  color: #fff;
-  background: var(--blue);
-  border-color: var(--blue);
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
 }
 .rentals > :is(.says, .fullDays, [role="status"]:not(.offscreen)) {
   margin: 10px var(--side) 0;
@@ -1693,11 +1660,11 @@
   font-size: 22px;
   font-weight: 800;
   letter-spacing: -0.02em;
-  color: var(--headline);
+  color: var(--ink);
 }
 .app .shelf article {
   border-color: transparent;
-  border-radius: var(--tile);
+  border-radius: var(--card-r);
 }
 .app .shelf :is(button, input, select) {
   scroll-margin-block: 120px 90px;
@@ -1729,7 +1696,7 @@
   font-size: 14px;
   font-weight: 600;
   line-height: 1.2;
-  color: var(--headline);
+  color: var(--ink);
   text-decoration: none;
   background: none;
   border: 0;
@@ -1771,8 +1738,8 @@
   font-size: 16px;
   font-weight: 750;
   font-variant-numeric: tabular-nums;
-  color: #fff;
-  background: var(--blue);
+  color: var(--on-accent);
+  background: var(--accent);
   border-radius: 999px;
 }
 .cartTab .tabIcon {
@@ -1813,17 +1780,17 @@ body:has(dialog[open]) .storeTabs {
 .menu h1 {
   font-size: 28px;
   font-weight: 800;
-  color: var(--headline);
+  color: var(--ink);
 }
 .menuGroup h2 {
   margin: 0 4px 8px;
   font-size: 17px;
-  color: var(--headline);
+  color: var(--ink);
 }
 .menuGroup > div {
   overflow: hidden;
   background: var(--card);
-  border-radius: var(--tile);
+  border-radius: var(--card-r);
 }
 .menuGroup > div > * + * {
   border-top: 1px solid var(--line);
@@ -1852,7 +1819,7 @@ body:has(dialog[open]) .storeTabs {
   flex: none;
   width: 22px;
   height: 22px;
-  color: var(--blue);
+  color: var(--link);
 }
 .menuItem > span {
   flex: 1;
@@ -1967,9 +1934,9 @@ body:has(dialog[open]) .storeTabs {
   border-radius: 16px;
 }
 .quick [aria-pressed="true"] {
-  color: #fff;
-  background: var(--blue);
-  border-color: var(--blue);
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
 }
 .quick [aria-pressed="true"] small {
   color: inherit;
@@ -1984,7 +1951,7 @@ body:has(dialog[open]) .storeTabs {
   font-size: 13px;
   color: var(--muted);
   text-align: center;
-  background: var(--ground);
+  background: var(--page);
 }
 .month {
   padding-top: 10px;
@@ -1993,7 +1960,7 @@ body:has(dialog[open]) .storeTabs {
 .month h3 {
   padding: 0 4px 4px;
   font-size: 17px;
-  color: var(--headline);
+  color: var(--ink);
 }
 .month table {
   width: 100%;
@@ -2027,7 +1994,7 @@ body:has(dialog[open]) .storeTabs {
 }
 .month [aria-disabled] {
   font-weight: 400;
-  color: color-mix(in srgb, var(--muted) 78%, var(--ground));
+  color: color-mix(in srgb, var(--muted) 78%, var(--page));
   text-decoration: line-through;
   cursor: default;
 }
@@ -2052,11 +2019,11 @@ body:has(dialog[open]) .storeTabs {
 }
 /* A circle, also where the week is narrower than it is high. */
 .month :is(.first, .last) button {
-  color: #fff;
+  color: var(--on-accent);
   text-decoration: none;
   background: radial-gradient(
     circle closest-side,
-    var(--blue) calc(100% - 1px),
+    var(--accent) calc(100% - 1px),
     transparent
   );
 }

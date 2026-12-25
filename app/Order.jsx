@@ -67,8 +67,8 @@ import { AnswerList } from "./Questions.jsx";
 import { QuotePanel } from "./Quotes.jsx";
 import { sumRows } from "./Sum";
 import Unmoved from "./Unmoved";
+import { CardHead, Note, Onward, Pill } from "./parts";
 
-const Pill = ({ text, kind }) => <span className={"pill " + kind}>{text}</span>;
 const Row = ({ name, children, className }) => (
   <div className={className}>
     <dt>{name}</dt>
@@ -131,11 +131,11 @@ function Details(props) {
     counted = o.status === "Returned" && returnable(o),
     where = o.delivery && place(o);
   return (
-    <section className="orderCard" id="order-details">
-      <div className="orderCardHead">
-        <h2>{our.Booking} details</h2>
-        <Pill text={o.delivery ? "Delivery" : "Pickup"} kind="violet" />
-      </div>
+    <section className="card orderCard" id="order-details">
+      <CardHead
+        title={our.Booking + " details"}
+        action={<Pill kind="violet">{o.delivery ? "Delivery" : "Pickup"}</Pill>}
+      />
       <div className="orderWhen">
         <div>
           <small>{o.delivery ? "Delivery" : "Pickup"}</small>
@@ -204,7 +204,7 @@ function Details(props) {
                     : l.qty}
                 </td>
                 <td>
-                  <Pill {...{ text, kind }} />
+                  <Pill kind={kind}>{text}</Pill>
                 </td>
                 <td>{exact(lineTotal(l, o))}</td>
               </tr>
@@ -252,13 +252,11 @@ function Who({ d, s, our, o, who, person }) {
     answers = answersOf(o, s),
     more = !!(o.note || o.tags || o.fields?.length);
   return (
-    <section className="orderCard" id="order-customer">
-      <div className="orderCardHead">
-        <h2>{our.Person} &amp; event</h2>
-        <button type="button" className="link" onClick={() => person(p)}>
-          View {our.person} <I.ArrowRight aria-hidden="true" />
-        </button>
-      </div>
+    <section className="card orderCard" id="order-customer">
+      <CardHead
+        title={our.Person + " & event"}
+        action={<Onward onClick={() => person(p)}>View {our.person}</Onward>}
+      />
       <div className="orderWho">
         <div>
           <b>{p.name}</b>
@@ -303,11 +301,11 @@ function Payment(props) {
     extra = after && !open && may("charge"),
     lower = after && !open && mostOff(o) > 0 && asks(o) && may("waive");
   return (
-    <section className="orderCard" id="order-payment" tabIndex={-1}>
-      <div className="orderCardHead">
-        <h2>Payment</h2>
-        {how && <Pill text={how.word} kind={how.kind} />}
-      </div>
+    <section className="card orderCard" id="order-payment" tabIndex={-1}>
+      <CardHead
+        title="Payment"
+        action={how && <Pill kind={how.kind}>{how.word}</Pill>}
+      />
       {codeAgain && (
         <div className="payNote warnNote">
           <span>{codeAgain}</span>
@@ -321,7 +319,7 @@ function Payment(props) {
           )}
         </div>
       )}
-      <dl className="orderSum">
+      <dl className="moneyRows">
         {o.stay?.for && (
           <p>
             {howLong(o)}, charged for {howLong(charged(o))}
@@ -521,14 +519,14 @@ function Deposit(props) {
       !open &&
       may("deposit");
   return (
-    <section className="orderCard" id="order-deposit" tabIndex={-1}>
+    <section className="card orderCard" id="order-deposit" tabIndex={-1}>
       <h2 className="orderSecond">Security deposit</h2>
-      <dl className="orderSum">
+      <dl className="moneyRows">
         <Row name={`Refundable, separate from ${props.our.booking}`}>
           {exact(o.deposit || o.kept)}
         </Row>
       </dl>
-      {how && <Pill {...how} />}
+      {how && <Pill kind={how.kind}>{how.text}</Pill>}
       {o.held && o.holding && (
         <p>
           You hold{" "}
@@ -601,7 +599,7 @@ function Next(props) {
           (owner ? "release or keep it." : "the owner has to release it.")
         : "";
   return (
-    <section className="orderCard" id="order-confirm" tabIndex={-1}>
+    <section className="card orderCard" id="order-confirm" tabIndex={-1}>
       <h2 className="orderSecond">Next action</h2>
       {next.text && <p>{next.text}</p>}
       {next.why && <p className="danger">{next.why}</p>}
@@ -691,8 +689,7 @@ function Sheet(props) {
     kind = steps(d, o)[0].text,
     // Amounts below each other each have their cents.
     exact = (v) => currencyAmount(v, s.currency || "USD", true),
-    all = { ...props, exact, open, stripe, next, press, act, owner },
-    NoteIcon = note && I[note.icon];
+    all = { ...props, exact, open, stripe, next, press, act, owner };
   // Whoever came here with a press is on the page now, also with the keyboard. A part of it
   // that somebody asked for is in front of them.
   useLayoutEffect(() => {
@@ -717,7 +714,7 @@ function Sheet(props) {
           />
         </Printed>
       )}
-      <div className="orderHead">
+      <div className="pageHead orderHead">
         <div className="grow">
           <p className="eyebrow">
             <button type="button" className="link" onClick={() => go("Orders")}>
@@ -741,9 +738,9 @@ function Sheet(props) {
           </p>
           {/* The note below says the first thing already. */}
           <div className="orderPills">
-            {!note && <Pill {...how} />}
+            {!note && <Pill kind={how.kind}>{how.text}</Pill>}
             {how.also.map((text) => (
-              <Pill key={text} text={text} kind="quiet" />
+              <Pill key={text}>{text}</Pill>
             ))}
           </div>
         </div>
@@ -766,14 +763,14 @@ function Sheet(props) {
         </p>
       )}
       {note && (
-        <div className={"orderNote " + note.kind}>
-          <NoteIcon aria-hidden="true" />
-          <div className="grow">
-            <b>{note.title}</b>
-            <span>{note.text}</span>
-          </div>
-          {note.pill && <Pill text={note.pill} kind={note.kind} />}
-        </div>
+        <Note
+          kind={note.kind}
+          icon={I[note.icon]}
+          title={note.title}
+          action={note.pill && <Pill kind={note.kind}>{note.pill}</Pill>}
+        >
+          {note.text}
+        </Note>
       )}
       <div id="order-refund" tabIndex={-1} className="orderUnmoved">
         <Unmoved

@@ -48,7 +48,7 @@ import { usePhone, useScreens } from "./screens";
 import { Currency, Words } from "./useWords";
 import Standing, { Closed } from "./Standing";
 import { mayLeave } from "./Unsaved";
-import { names } from "./pages";
+import { pageIn } from "./pages";
 import { statusText, tooLate } from "./Status";
 import { Logo } from "./parts";
 import Storefront from "./Storefront";
@@ -97,7 +97,6 @@ export default function App({ shop: own }) {
     [handoff, switchHandoff] = state("Today"),
     // Without dates until the store says which are the first it takes.
     [chosen, basket] = state({ lines: [], start: "", end: "" }),
-    [view, look] = state("Equipment"),
     [receipt, confirm] = state(null),
     [moved, gone] = state(0), // the request that this tab showed until something became of it
     [mails, told] = state(false), // whether an email comes about what they just paid
@@ -583,8 +582,8 @@ export default function App({ shop: own }) {
         if (e) load(true);
         return;
       }
-      let s = location.hash.slice(1);
-      const on = Number(s.match(/^Orders\/(\d+)$/)?.[1]) || null,
+      const s = pageIn(location.hash),
+        on = Number(location.hash.match(/^#Orders\/(\d+)$/)?.[1]) || null,
         was = leaf.current;
       if (!pub && on) {
         // The press that opened it did the rest already.
@@ -604,7 +603,6 @@ export default function App({ shop: own }) {
         }
         return;
       }
-      if (!names.includes(s)) s = "Overview";
       // Back from an order: the page below is as it was left, with its search and its filters.
       const back = was.id != null && s === was.tab;
       if (was.id != null) turn(null);
@@ -1143,8 +1141,6 @@ export default function App({ shop: own }) {
     inv,
     handoff,
     switchHandoff,
-    view,
-    look,
     notice,
     drawer,
     toggle,

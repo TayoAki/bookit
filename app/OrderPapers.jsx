@@ -2,12 +2,11 @@
 // its history, the agreement it is signed with and the slip it is packed by.
 import { useState } from "react";
 import * as I from "lucide-react";
-import { fullDay, lineText, spanText } from "./lib";
+import { clockText, fullDay, lineText, spanText } from "./lib";
 import { place } from "./areas";
 import { answersOf } from "./questions";
 import { happened } from "./happened";
 import { fmt } from "./written";
-import { clockText } from "./lib";
 import { worded } from "./words";
 import { useWords } from "./useWords";
 import { about } from "./Workspace";
@@ -19,6 +18,7 @@ import { PaperHead, Printed } from "./Paper";
 import { PrintedFields } from "./Fields";
 import TextHistory from "./TextHistory";
 import Fold from "./Fold";
+import { CardHead, Onward } from "./parts";
 
 const agreementText = worded((our) => ({
   sent: `Sent, waiting for the ${our.person}`,
@@ -212,17 +212,15 @@ export function OrderHistory({ d, x }) {
 export function Activity({ d, o, busy, may, load, send, show }) {
   const signs = <Agreement d={d} o={o} reload={load} />;
   return (
-    <section className="orderCard" id="order-files">
-      <div className="orderCardHead">
-        <h2>Activity &amp; documents</h2>
-        <button
-          type="button"
-          className="link"
-          onClick={() => show("History of #" + o.id, o)}
-        >
-          View history <I.ArrowRight aria-hidden="true" />
-        </button>
-      </div>
+    <section className="card orderCard" id="order-files">
+      <CardHead
+        title="Activity & documents"
+        action={
+          <Onward onClick={() => show("History of #" + o.id, o)}>
+            View history
+          </Onward>
+        }
+      />
       <Happened rows={happened(d, o).slice(0, 1)} />
       {(o.status !== "Canceled" || o.agreement) && signs}
       <PhotosAndFiles order={o.id} d={d} reload={load} />
