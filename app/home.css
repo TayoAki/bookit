@@ -452,6 +452,9 @@
   .shop:not(.app) > .explore {
     display: none;
   }
+  .shop:not(.app) > .catalog {
+    margin-top: 22px;
+  }
   .shop > .ways {
     margin-top: 17px;
   }
