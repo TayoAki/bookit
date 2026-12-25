@@ -46,7 +46,7 @@ export const crewMark = (o) =>
 // `files` the photos of each order and `texts` which customers can be told that somebody is
 // on the way, and who was (onwayView in server/text-pages.mjs). Why somebody cannot is not
 // for a crew: they text from their own phone then.
-export function crewView(d, { workspace, staff, route, files, texts }) {
+export function crewView(d, { workspace, staff, route, files, texts, logo }) {
   const orders = crewOrders(d, staff),
     items = new Set(orders.flatMap((o) => o.lines.map((l) => l.id))),
     customers = new Set(orders.map((o) => o.c)),
@@ -81,7 +81,7 @@ export function crewView(d, { workspace, staff, route, files, texts }) {
         "words",
       ]),
       // The store's own mark, at the head of their screen.
-      logo: d.settings.siteDesign?.logo || undefined,
+      logo,
     },
     route,
     orders: orders.map((o) => ({

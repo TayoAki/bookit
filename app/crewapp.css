@@ -6,6 +6,14 @@
   min-height: 100dvh;
   background: var(--page);
 }
+/* A crew's screen says more in little room than others do. */
+.crew .eyebrow {
+  font-size: 10.5px;
+  color: color-mix(in srgb, var(--second) 40%, var(--muted));
+}
+.crew .pill {
+  font-size: 11px;
+}
 /* ---------------------------------------------------------------- The head */
 .crewHead {
   position: sticky;
@@ -100,10 +108,10 @@
 .crew > main {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 18px;
+  gap: 14px;
   width: min(100% - 38px, 720px);
   margin: 0 auto;
-  padding: 22px 0 40px;
+  padding: 19px 0 40px;
 }
 .crewTitle {
   display: flex;
@@ -115,10 +123,10 @@
   min-width: 0;
 }
 .crewTitle h1 {
-  margin: 1px 0 2px;
+  margin: 0;
 }
 .crewTitle p {
-  font-size: 13px;
+  font-size: 12.5px;
 }
 .crewTitle > button {
   flex: none;
@@ -152,7 +160,7 @@
   overflow-wrap: anywhere;
 }
 .crewDay article p:not(.danger) {
-  font-size: 13px;
+  font-size: 12.5px;
 }
 .crewDay article .between {
   align-items: flex-start;
@@ -434,6 +442,7 @@
 .crewScreen > div {
   display: flex;
   flex-direction: column;
+  gap: 0;
   min-height: 100%;
   padding: 0;
 }
@@ -518,8 +527,44 @@ article.countCard {
 .countNow {
   gap: 10px;
 }
+/* The number and its two buttons are one box. */
 .countNow .step {
+  gap: 0;
   justify-content: end;
+}
+.countNow .step > button {
+  width: 44px;
+  min-height: 44px;
+  color: var(--ink);
+  background: var(--card);
+  border-color: var(--field);
+}
+.countNow .step > button:first-child {
+  border-right: 0;
+  border-radius: var(--field-r) 0 0 var(--field-r);
+}
+.countNow .step > button:not(:first-child) {
+  border-left: 0;
+  border-radius: 0 var(--field-r) var(--field-r) 0;
+}
+.countNow .step > button svg {
+  width: 16px;
+  height: 16px;
+}
+/* Its lines stay when it cannot be pressed. */
+.countNow .step > button:disabled {
+  opacity: 1;
+}
+.countNow .step > button:disabled svg {
+  opacity: 0.35;
+}
+.countNow .step input {
+  width: 40px;
+  min-height: 44px;
+  padding: 0;
+  font-size: 14px;
+  border-inline: 0;
+  border-radius: 0;
 }
 .countCard .check {
   min-height: 44px;
@@ -528,8 +573,9 @@ article.countCard {
 }
 .countWhy {
   display: grid;
-  gap: 6px;
+  gap: 0;
   max-height: none;
+  margin: 0;
   padding: 0;
   overflow: visible;
   border: 0;
@@ -553,7 +599,7 @@ article.countCard {
 .countWhy .payNote {
   display: grid;
   gap: 2px;
-  margin-bottom: 2px;
+  margin-bottom: 4px;
   padding: 11px 13px;
   font-size: 13px;
 }

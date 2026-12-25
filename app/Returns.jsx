@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as I from "lucide-react";
 import Count from "./Count";
-import { countLine, countSum } from "./jobs";
+import { countLine, countSum, measure } from "./jobs";
 import {
   comesBack,
   date,
@@ -29,6 +29,7 @@ const WHERE = {
 // One item. As long as all of it is back a tick says so; whoever takes it away counts.
 function Card({ l, r, again, crew, rest, sign, change, children }) {
   const back = l.qty - r.qty,
+    unit = measure(l),
     box = useRef(),
     asked = useRef(false);
   // The tick is gone then, and the keyboard goes on with the number.
@@ -42,7 +43,7 @@ function Card({ l, r, again, crew, rest, sign, change, children }) {
         <div>
           <h2>{l.name}</h2>
           <p>
-            {l.qty} {l.unit && unitText(l.qty, l.unit) + " "}expected
+            {l.qty} {unit && unitText(l.qty, unit) + " "}expected
             {l.still > 0 && ` · ${l.still} still out until now`}
           </p>
         </div>
@@ -86,11 +87,7 @@ function Card({ l, r, again, crew, rest, sign, change, children }) {
           <div className="payNote warnNote">
             <b>
               {r.qty}{" "}
-              {l.unit
-                ? unitText(r.qty, l.unit)
-                : r.qty === 1
-                  ? "piece"
-                  : "pieces"}{" "}
+              {unit ? unitText(r.qty, unit) : r.qty === 1 ? "piece" : "pieces"}{" "}
               not returned
             </b>
             <span>

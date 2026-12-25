@@ -2877,6 +2877,7 @@ async function handle(req) {
             ? crewView(d, {
                 workspace: staff.workspace,
                 staff: staffUser,
+                logo: siteDesign.logo || undefined,
                 route: routeFacts(w, d, crewOrders(d, staffUser)),
                 files: await fileCounts(c, w.id, crewKinds),
                 texts: await onwayView(

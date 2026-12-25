@@ -68,12 +68,27 @@ export const loadOf = (v) =>
     : v.done
       ? v.o.lines.filter(comesBack)
       : stillLines(v.o);
+// The unit of an amount where it says more than the item's name. Ten of a "White chair" that are
+// priced by the chair are ten pieces, and ten feet of garland are not.
+export const measure = (l) =>
+  l.unit && !(l.name || "").toLowerCase().endsWith(l.unit.toLowerCase())
+    ? l.unit
+    : "";
 // "10 White chairs", as it stands on a list to pack.
-export const packed = (l) =>
-  l.qty +
-  (l.unit ? " " + unitText(l.qty, l.unit) + " ×" : "") +
-  " " +
-  (l.name ?? "");
+export function packed(l) {
+  const unit = measure(l),
+    name = l.name ?? "";
+  return (
+    l.qty +
+    " " +
+    (unit
+      ? unitText(l.qty, unit) + " × " + name
+      : l.unit
+        ? name.slice(0, -l.unit.length) +
+          unitText(l.qty, name.slice(-l.unit.length))
+        : name)
+  );
+}
 // "10 White chairs · 1 Table": the first few of them. The stop itself has them all.
 export function loadLine(v, most = 4) {
   const all = loadOf(v);
@@ -169,7 +184,7 @@ export function doneLine(d, v, day) {
 // ------------------------------------------------------------------ Counting back in
 // How many of a line stand in the sum at the foot. Twenty feet of garland are one piece there:
 // added to ten chairs they would make thirty of nothing.
-const weigh = (l, n) => (l.unit ? Math.sign(n) : n);
+const weigh = (l, n) => (measure(l) ? Math.sign(n) : n);
 // Of `rows`, {id, qty, still}: how many are not here, and how many of those are still out. The
 // rest of them is missing or broken once somebody said so (`said`).
 export function countSum(lines, rows) {
@@ -178,7 +193,7 @@ export function countSum(lines, rows) {
     const r = rows.find((r) => r.id === l.id) || { qty: 0, still: 0 },
       all = weigh(l, l.qty),
       away = weigh(l, r.qty),
-      still = r.qty === r.still ? away : l.unit ? 0 : r.still;
+      still = r.qty === r.still ? away : measure(l) ? 0 : r.still;
     sum.all += all;
     sum.back += all - away;
     if (r.said || !r.qty) {
