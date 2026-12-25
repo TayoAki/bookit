@@ -677,6 +677,22 @@ An old and a new version running at once gave a waiting refund back twice when a
 
 A server on UTC counts the wrong day in the evening of a store in New York. Orders, quotes, coupons, deposits, stock, offers, announcements, letters and the example of a contract now all take the store's day. The suites count days the same way. Those of commit 9641727 also passed between midnight UTC and midnight in New York. This version was tested by day there. One can fail: visitors-test.py, when midnight in Chicago falls inside its run. Two tests were changed on purpose: contract-test.py expected the date of UTC on a quote for signing on paper and now expects the store's, and agreement-test.py counts its reminders from the store's day.
 
+## The date of a payment
+
+Staff can choose the day of a payment, a refund or a deposit that changed hands outside Relay, and change that of a payment or refund later. The checks are in the files that had the subject:
+
+- life-rules-test.mjs: which days are taken, each refusal word for word, a refund that would come before its payment, a payment that would go behind its refund, and which rows of an order can get another day.
+- figures-test.mjs: random orders whose payments were typed in another order than they were made give the same sales tax, money by day and tax shares as the same orders typed in order. The list itself is never sorted. Worked examples have a refund that is typed after a cancellation, dated before it and after it.
+- orders-test.mjs: its random steps choose days and change them, and one more rule says that on no day more had gone back than had come in.
+- money-test.py: a payment without a day, as from a page that was open before the update, gets the store's today, also in a time zone whose day differs from the server's. The email names another day than today, the activity log has both days of a change, nobody is written to about a change, and what a Clerk, a Crew and a Viewer may do.
+- pages-test.py: the form in a browser whose day is not the store's, the sentence about an earlier month, a refusal that keeps what was typed, the list by day, and the button "Change date", which a card payment does not have.
+- books-test.mjs and quickbooks-lives.mjs: random bookings get payments with another day, and payments that are in QuickBooks move. In the end each entry there has the day it has in Relay, and money by day is the same in both.
+- quickbooks-test.py: a changed date reaches QuickBooks once and changes nothing else on the entry, also when the answer is lost or the worker is killed in the middle. Closed books, an entry that was changed, deposited or removed there, a payment and a refund of one day that part later, and entries from before this.
+
+Tried by hand and not in the repository: 30,000 random orders without a chosen day, 398 of them with a day out of order as after a change of the store's time zone. Payments, tax shares, money by day, customer figures, 6,000 sales tax reports and what goes to QuickBooks were the same as with the code of commit b94101f. With three parts of the way to QuickBooks broken on purpose, one at a time, books-test.mjs failed for each.
+
+No real QuickBooks company was used. README.md lists what to try with one.
+
 ## Upgrade and groundwork
 
 | Check                                   | Observed result                                                                                                                                                                                                                                                                                                                                                             |
