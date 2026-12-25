@@ -227,10 +227,10 @@ for k in kits.values():
     check(f"“{k['name']}” can be booked", code == 200 and body.get("receipt"), body)
 
 # ---- Nobody gets what is out or booked
-wedding = next(p for p in shown if p["stock"] == 1 and any(l["id"] == p["id"] for o in state("Reserved") if o["start"] > days(7) for l in o["lines"]))
+wedding = next(p for p in shown if p["name"].startswith("Wedding tent"))
 taken = next(o for o in state("Reserved") if o["start"] > days(7) and any(l["id"] == wedding["id"] for l in o["lines"]))
 code, body = booking(guest, [{"id": wedding["id"], "qty": 1}], free)
-check("The wedding tent is delivery only, and nobody can book it to pick it up", wedding["name"].startswith("Wedding tent") and wedding["deliveryOnly"] and code == 400 and body["error"].endswith("is delivery only. Choose delivery and enter an address."), body)
+check("The wedding tent is delivery only, and nobody can book it to pick it up", wedding["stock"] == 1 and wedding["deliveryOnly"] and code == 400 and body["error"].endswith("is delivery only. Choose delivery and enter an address."), body)
 brought = {"delivery": True, "address": "12 Oak Avenue, Atlanta, GA 30309", "zip": "30309"}
 code, body = booking(guest, [{"id": wedding["id"], "qty": 1}], taken["start"], **brought)
 check("A visitor cannot book what somebody else has that day", code == 400 and "unavailable" in body["error"], body)

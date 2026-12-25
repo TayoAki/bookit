@@ -2149,9 +2149,9 @@ html:has(.Party) {
   font-weight: 400;
   letter-spacing: 0;
 }
-/* They are wider than the others. */
+/* They are wider than the others. A long German word still fits on the narrowest phone. */
 .tenant.Playful .siteHero h1 {
-  font-size: clamp(30px, 4.9vw, 50px);
+  font-size: clamp(28px, max(min(8.4vw, 33px), 4.9vw), 50px);
   line-height: 1.1;
 }
 /* The owner's photo for the home screen, behind the banner of a computer. It fades into the

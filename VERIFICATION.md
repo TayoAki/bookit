@@ -299,6 +299,24 @@ The store page itself, on a phone unless it says otherwise, in pages-test.py in 
 
 On the page as it was before, all of these fail except the last. The page was looked at with 29, 50 and 300 items, with one category, without photos, with long names in another language, in both layouts, with both themes, with accounts and quotes in each setting and with own colors, at 320, 390, 768 and 1360 pixels. The contrast of all text on it was worked out in 13 such settings, and none is below 4.5:1.
 
+## The look of a store and a phone's home screen
+
+home-test.py, in verify.sh, passed 47 checks against the running app:
+
+- The theme "Party" and the letters "Playful" are kept in the draft, shown in the preview and seen by visitors once they are published. A name that is not on the list becomes the first one. Only a store that chose the letters names their file in its page. A store that never chose anything has neither theme, letters nor photo, and works.
+- The photo for the home screen: a noisy one of nothing but grass has at most 300 KB, and its small copy at most 120 KB. It is not cut, stands upright, and has forgotten where it was taken; a small one is not made larger. A page named .jpg, a PDF, half a photo and one over 10 MB are refused. A draft's photo opens for the owner alone, a live one for every visitor. Every other role is refused, and so is a photo that is no home screen photo in its place. Removed, it goes from the draft at once and from the store with the next publishing.
+- What a phone keeps: the manifest has the name of the store as it is, a short one, its own address and the color of its theme, and the page names it together with an icon for an iPhone. The icon is the favicon, else the logo on the color of the store, else the first letter of the name on the accent color, and a sign when there is no such letter. Pictures that cannot be read leave the letter. A new look gets a new address, and sizes nobody asks for get a 404.
+- A store that is private, offline, suspended or without a plan answers like one that does not exist, and its page names neither.
+
+Also in other suites:
+
+- store-rules-test.mjs reads the colors from style.css: text has at least 4.5:1 on each ground of the plain look and of "Party", also in an accent color that was far too light. The two font files have every letter of English, German, Spanish, Polish and French. Names of a store and the short ones that come out of them.
+- files-test.py and files-s3-test.py: a home screen photo of the draft stays, one that nobody uses goes after two days, and both copies leave S3.
+- domains-qa.sh: on a store's own address the manifest and the icon come without the name of the store, whatever name is added.
+- demo-test.py: the test business has all of it.
+
+In Chromium and in WebKit, the engine of Safari, at 320, 390 and 1280 pixels, the store with "Party" was looked at with its list, the page of an item and the cart, and the owner's page with its photo. In Chromium also the sign-in, long names in German, Polish and Spanish, and text at 200%. The letters of the headline were held back and let go with five names at three widths: the headline kept its height each time, and nothing below it moved. Chromium finds nothing in the way of installing the store as an app. The other three themes, and a store that never chose, were compared with and without the new rules of the style sheet: every picture is the same, up to one step of color where the browser's own two pictures differ as much.
+
 ## Customer value and sales tax
 
 money-test.py, in verify.sh, passed 134 checks:

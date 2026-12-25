@@ -428,10 +428,16 @@ async function make(name, email, slug, password, known) {
   await change("blocks", { ...repair, product: ids[broken] });
 
   step("Storefront");
-  await at("/business", { op: "site", ...business.site(name) });
+  await at("/business", {
+    op: "site",
+    ...business.site(name),
+    cover: files.has(business.cover)
+      ? await upload(business.cover, "brand", { kind: "cover" })
+      : "",
+  });
   await change("trialOrder", {
-    start: calendar.saturday(1),
-    end: calendar.saturday(1, 1),
+    start: calendar.saturday(2),
+    end: calendar.saturday(2, 1),
   });
   const { preflight, rev, version } = await at("/business", {
     op: "preflight",
