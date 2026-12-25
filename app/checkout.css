@@ -577,8 +577,9 @@ fieldset.answer legend {
     position: sticky;
     top: 92px;
   }
+  /* Two fields side by side where both have the room for an email address. */
   .shop:not(.app) .checkout .card:has(> .fieldWith) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   }
   .shop:not(.app)
     .checkout
