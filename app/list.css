@@ -305,7 +305,8 @@
 .shelf .step input {
   position: relative;
   width: 30px;
-  min-height: 28px;
+  min-height: 44px;
+  margin-block: -8px;
   padding: 0;
   font-size: 14px;
   background: none;
@@ -529,7 +530,8 @@
 }
 .itemText .step input {
   width: 38px;
-  min-height: 42px;
+  min-height: 44px;
+  margin-block: -1px;
   padding: 0;
   background: none;
   border: 0;
@@ -823,6 +825,10 @@
 }
 /* Beside the title there is room for the dates or the search, not for both. */
 @media (min-width: 721px) and (max-width: 1039px) {
+  /* Its name and the sum stay in one line without the icon. */
+  .itemBar .itemMany + .primary svg {
+    display: none;
+  }
   .catalog > .dateLine ~ .find {
     flex: 1 0 100%;
   }

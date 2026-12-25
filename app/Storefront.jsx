@@ -118,6 +118,7 @@ export default function Storefront(props) {
       r,
       wrong,
       shut,
+      guessed,
       slug,
     } = work;
   // Where Stripe sends a customer back to: received, held (a deposit) or canceled.
@@ -135,14 +136,6 @@ export default function Storefront(props) {
     short = together(hours.replaceAll(":00", "")),
     brings = deliveryText(s, money),
     call = phoneIn(s.siteDesign?.contact),
-    // Relay filled in the first dates the store takes, and nobody chose any yet.
-    first = firstDates(s, storeNow, asksTimes(d)),
-    guessed =
-      !wrong &&
-      !full &&
-      first.start === cart.start &&
-      first.end === cart.end &&
-      cart.sure !== cart.start,
     dated = !guessed && duration(cart) > 0 && shortDates(cart),
     // Fields for the times that are out of sight on a phone come up when it is about them.
     ofTimes =
@@ -576,7 +569,8 @@ export default function Storefront(props) {
             />
           ) : app ? (
             <>
-              {shut}
+              {/* Which days near theirs are full stands in the calendar and above the list. */}
+              {(!grouped || wrong || full) && shut}
               {grouped ? (
                 <Explore
                   title="Shop by category"

@@ -413,7 +413,8 @@ fieldset.answer legend {
 
 /* The fields, as wide apart as the pictures have them. A note grows with what is written. */
 .checkout .box {
-  padding: 7px 10px 6px;
+  --side: 10px;
+  padding: 7px var(--side) 6px;
 }
 .checkout .box > textarea {
   min-height: 28px;

@@ -1,6 +1,7 @@
 // What a cart comes to and whether the store takes it, for every screen of the store: the list,
 // an item, the cart and what is in the bar below them.
-import { nowIn, restriction } from "./lib";
+import { asksTimes, nowIn, restriction } from "./lib";
+import { firstDates } from "./cart";
 import { priceOf } from "./sums";
 import { storeSlug } from "./here";
 import { answerRows, applies, questionsOf, readAnswers } from "./questions";
@@ -18,6 +19,14 @@ export function cartWork({ d, s, cart, basket, away, money }) {
     // Why the store does not take these dates, and why it takes no more jobs for this cart.
     unfit = restriction(s, cart.start, cart.end, cart, storeNow),
     full = cartFull(d, cart, asking),
+    // Relay filled in the first dates the store takes, and nobody chose any yet.
+    first = firstDates(s, storeNow, asksTimes(d)),
+    guessed =
+      !unfit &&
+      !full &&
+      first.start === cart.start &&
+      first.end === cart.end &&
+      cart.sure !== cart.start,
     // The questions this cart has to answer, and what the answers add to the price.
     asked = questionsOf(s).filter((q) => applies(q, cart)),
     answers = readAnswers(s, cart, answerRows(cart.answers));
@@ -34,7 +43,11 @@ export function cartWork({ d, s, cart, basket, away, money }) {
         <NextOpen {...{ d, cart, asking }} now={storeNow} set={basket} />
       </div>
     ) : (
-      <LimitNote {...{ d, cart, asking }} now={storeNow} set={basket} />
+      <LimitNote
+        {...{ d, cart, asking, guessed }}
+        now={storeNow}
+        set={basket}
+      />
     );
   return {
     ...work,
@@ -55,6 +68,7 @@ export function cartWork({ d, s, cart, basket, away, money }) {
     unpriced,
     wrong,
     shut,
+    guessed,
     slug,
   };
 }

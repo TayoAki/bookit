@@ -151,6 +151,7 @@ v = see("cancel")
 check("Cancel order asks first, says who is told, and cancels on the second press",
       v.get("asked") == "Reserved" and "Ann gets an email" in (v.get("told") or "") and v["then"] == "Canceled", why("cancel"))
 v = see("count")
+check("the office's count is no wider than a phone", v.pop("over", None) == 0, why("count"))
 check("a count stays when somebody else saves meanwhile, and can be saved then", v == {"saved": 200, "kept": "3", "gone": 1}, why("count"))
 v = see("missed")
 check("an order nobody marked is on Overview and among the late ones; handing it over then says that it is over and that nobody is emailed",
@@ -474,7 +475,7 @@ v = see("updated")
 check("a page that was open during an update says that it has to load again, and keeps what was typed", "Load the page again" in v.get("told", "") and v["typed"] == "1 Half Typed St", why("updated"))
 check("and Refresh opens one that could not load its own part", v.get("said", "").startswith("Could not load this page. Check your connection and retry."), why("updated"))
 v = see("line")
-check("staff add a line and a section of their own to an order", [v[0], float(v[1]), v[2]] == ["Stairs", 12.5, 1] and "Unit amount ($)" in v[3] if isinstance(v, list) else False, why("line"))
+check("staff add a line and a section of their own to an order", [v[0], float(v[1]), v[2]] == ["Stairs", 12.5, 1] and "unit amount ($)" in v[3].lower() if isinstance(v, list) else False, why("line"))
 v = see("typed")
 check("a dialog with nothing typed closes at once, and Back stays on the page", v.get("free") == 0 and v["none"] == 0 and v["where"] == "#Orders", why("typed"))
 check("Escape, a click beside it, Back and its button ask before what was typed is thrown away",

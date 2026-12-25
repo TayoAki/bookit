@@ -352,7 +352,7 @@ pages-test.py, in Chromium, checks the cause of each:
 - $13,625.75 stays on one line at 320 pixels.
 - Somebody opens the link to pay, goes to the card page and swipes back. The buttons work. Before, they stayed off until the page was loaded again.
 
-ios-walk.mjs goes through the store in WebKit itself, at 320 and 393 pixels: the list, days and times, an item, and the three steps of a booking, with delivery, with everything unfolded and with what is missing said at the fields. It gives the fields the sizes of an iPhone and fails when two things to press cover each other, stand outside of their place, are too low for a finger, or when the page moves sideways. With the two date boxes as they were before, it names them. pages-test.py runs it. It needs WebKitWebDriver (the packages webkit2gtk-driver and xvfb on Debian and Ubuntu), and prints that it was skipped where that is missing.
+ios-walk.mjs goes through the store in WebKit itself, at 320 and 393 pixels: the first screen, the calendar, the menu, the list, an item, and the three steps of a booking, with delivery, with everything unfolded and with what is missing said at the fields. It gives the fields the sizes of an iPhone and fails when two things to press cover each other, stand outside of their place, are too low for a finger, or when the page moves sideways. With the two date boxes as they were before, it names them. pages-test.py runs it. It needs WebKitWebDriver (the packages webkit2gtk-driver and xvfb on Debian and Ubuntu), and prints that it was skipped where that is missing.
 
 names-test.mjs fails when a field for a number does not ask for the digits. An iPhone shows its whole keyboard then. A field that takes less than zero is left alone, because the digits come without a minus.
 

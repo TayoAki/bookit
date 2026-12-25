@@ -196,6 +196,10 @@ await step("count", async () => {
   await back.fill("3");
   await back.blur();
   await dialog.getByLabel("Missing or broken").check();
+  // The sum at the foot reaches from side to side and no further, also on a phone.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const over = await dialog.evaluate((e) => e.scrollWidth - e.clientWidth);
+  await page.setViewportSize({ width: 1360, height: 900 });
   const saved = await save({
     op: "payment",
     id: orders.out,
@@ -210,6 +214,7 @@ await step("count", async () => {
   return {
     saved,
     kept,
+    over,
     gone: (await load()).orders.find((o) => o.id === orders.out).missing?.[0]
       ?.qty,
   };
@@ -317,7 +322,6 @@ await step("bookingRequests", async () => {
     .getByRole("button", { name: /^(Check out|Mark delivered)$/ })
     .first()
     .waitFor();
-  await open("Overview");
   await open("Overview");
   const reserved = [await rows(), (await the(near)).status, await counted()];
   await save({ op: "status", id: far, status: "Canceled", keep: "Keep" });
@@ -1912,7 +1916,7 @@ await step("days", async () => {
     looks: await when
       .locator("input:is([type=date], [type=time])")
       .evaluateAll((all) => all.map((e) => getComputedStyle(e).appearance)),
-    facts: (await when.locator(".facts li").allInnerTexts()).map((t) =>
+    facts: (await shop.locator(".facts li").allInnerTexts()).map((t) =>
       t.trim(),
     ),
     tomorrow: tomorrow.toUTCString().slice(0, 3),

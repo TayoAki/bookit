@@ -193,7 +193,7 @@
 }
 .crewDay a.button.tinted {
   min-height: 46px;
-  color: var(--accent);
+  color: var(--link);
   background: var(--tint-button);
   border-color: transparent;
 }
@@ -690,6 +690,13 @@ dialog:not(.crewScreen) .countBar {
   padding: 14px 24px;
   background: var(--card);
   border-top: 1px solid var(--line);
+}
+/* On a phone a dialog has less room at its sides. */
+@media (max-width: 720px) {
+  dialog:not(.crewScreen) .countBar {
+    margin-inline: -16px;
+    padding-inline: 16px;
+  }
 }
 
 /* With letters twice as large there is room for one thing beside another only where both are
