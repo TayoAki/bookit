@@ -1703,7 +1703,7 @@ await step("kept", async () => {
   await field("Full name").fill(mine.name);
   await field("Email").fill("gwen-" + email);
   await field("Phone").fill(mine.phone);
-  await box.getByLabel(/^Delivery · /).check({ force: true });
+  await box.locator(".chip", { hasText: "Delivery · " }).click();
   await field("Delivery address").fill(mine.address);
   await box.locator("[name=note]").fill(mine.note);
   // The arrow goes a step back, and from the first one to the store.
@@ -1735,7 +1735,7 @@ await step("kept", async () => {
   const reload = await v.typed();
   // The last step comes back too, and nobody agreed to anything meanwhile. A pickup needs no
   // postal code, which this store may ask for by now.
-  await box.getByLabel(/^Pickup · /).check({ force: true });
+  await box.locator(".chip", { hasText: "Pickup · " }).click();
   await v.last();
   await box.getByLabel(/I accept/).check();
   await shop.reload({ waitUntil: "networkidle" });
@@ -3273,7 +3273,8 @@ await step("marqueeAway", async () => {
       d.limit = limit;
       d.products = d.products.filter((p) => p.deliveryOnly);
     });
-  await days(none.shop);
+  // Before somebody chose dates an item that is gone asks for them, and says nothing.
+  for (const v of [full, none]) await days(v.shop);
   return {
     said,
     send,
