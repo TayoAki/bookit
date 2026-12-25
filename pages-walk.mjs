@@ -390,6 +390,22 @@ await step("refundFailed", async () => {
     gone: await rows(),
   };
 });
+await step("refundOfDraft", async () => {
+  await order(orders.draft);
+  const note = dialog.locator(".warnNote", { hasText: "still waits for" }),
+    told = await note.innerText(),
+    rows = await dialog.locator(".paidRow").allInnerTexts();
+  await note.getByRole("button", { name: "Refund it again" }).click();
+  return {
+    told,
+    rows,
+    at: await page.evaluate(() => [
+      document.activeElement.innerText,
+      document.activeElement.parentElement.open,
+    ]),
+    offers: await dialog.locator("#stripe button").allInnerTexts(),
+  };
+});
 await step("later", async () => {
   // A charge, another end, and money at the counter, on one that is out.
   await order(orders.later);

@@ -21,6 +21,7 @@ import {
   written,
 } from "./app/same.js";
 import { operate, setStatus } from "./app/ops.js";
+import { failedRefunds } from "./app/refunds.js";
 import { requests, todo } from "./app/waits.js";
 import { words } from "./app/words.js";
 import { wholeForm } from "./app/api/settings.js";
@@ -1047,6 +1048,27 @@ for (const [row, says] of [
       ],
     };
   }
+
+  // What went back to the card of another payment since may have been for the one that failed, but
+  // not what that payment had to give back itself.
+  const pi_2 = { pi: "pi_2" },
+    since = (...more) =>
+      failedRefunds(
+        held([
+          came(5000),
+          came(9000, "pi_2"),
+          lost(5000),
+          failed(5000),
+          ...more,
+        ]),
+      ).map((v) => [v.pi, v.left, v.other]),
+    alike = [lost(8000, pi_2), failed(8000, pi_2)];
+  assert.deepEqual(since(went(2000, pi_2)), [["pi_1", 5000, 2000]]);
+  assert.deepEqual(since(...alike, went(8000, pi_2)), [["pi_1", 5000, 0]]);
+  assert.deepEqual(since(...alike, went(9000, { ...pi_2, ...wait() })), [
+    ["pi_1", 5000, 1000],
+    ["pi_2", 0, 0],
+  ]);
 
   // The latest one first, below what needs a connection and above every request.
   const late = held(

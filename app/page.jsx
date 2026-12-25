@@ -4808,7 +4808,9 @@ export default function App({ shop: own }) {
                 p.note,
                 p.deposit && p.amount > 0 && "Deposit kept",
                 p.reason,
-                p.card > 0 && "For a card refund that failed",
+                p.card > 0 &&
+                  (p.card < -p.amount ? money(p.card) + " of it for" : "For") +
+                    " a card refund that failed",
                 p.waived != null && "Not owed again",
                 p.pending && "Stripe has not finished it yet",
               ]

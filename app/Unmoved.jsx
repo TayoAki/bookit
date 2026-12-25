@@ -21,13 +21,14 @@ export default function Unmoved({ o, person, money, may, busy, again, send }) {
               {said([
                 v.unsure
                   ? `On ${fullDay(v.date)} Relay asked Stripe to refund ${money(v.amount)} to the card, and Stripe does not let Relay see whether that worked.`
-                  : `The refund of ${money(v.amount)} to the card failed on ${fullDay(v.date)}. That money is on this order again.`,
-                v.amount > v.left + v.way &&
-                  `${money(v.amount - v.left - v.way)} of it went back since.`,
+                  : `The refund of ${money(v.amount)} to the card failed on ${fullDay(v.date)}.`,
+                v.amount > v.left + v.way
+                  ? `${money(v.amount - v.left - v.way)} of it went back since.`
+                  : !v.unsure && !v.way && "That money is still with you.",
                 v.way > 0 &&
                   `${money(v.way)} of it is on its way to the card again.`,
                 v.other > 0 &&
-                  `Since then ${money(v.other)} of another card payment went back. If that was for this, nothing is left to give back.`,
+                  `Since then ${money(v.other)} of another card payment went back. If that was for this, ${v.other < v.left ? "only " + money(v.left - v.other) : "nothing"} is left to give back.`,
               ])}
             </span>
             <span>
