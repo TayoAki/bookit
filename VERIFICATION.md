@@ -302,6 +302,12 @@ The store page itself, on a phone unless it says otherwise, in pages-test.py in 
 
 On the page as it was before, all of these fail except the last. The page was looked at with 29, 50 and 300 items, with one category, without photos, with long names in another language, in both layouts, with both themes, with accounts and quotes in each setting and with own colors, at 320, 390, 768 and 1360 pixels. The contrast of all text on it was worked out in 13 such settings, and none is below 4.5:1.
 
+## A customer's account
+
+- account-rules-test.mjs, in verify.sh: what the server gives away of an order to its customer, and what its card in the account says. The pill in the customer's words, the days, the way it gets there, each item with its amount, the sums, the security deposit apart from the total, until when it is held, and the one thing to do next: accept, sign, pay, or contact the store by phone, else by email. A quote without a price shows none, nor one the store is changing. What is ahead stands above what is over, and a booking with something left to do counts as ahead.
+- checkout-test.py: a quote the store sent can be opened from the account of whoever asked for it and accepted there, by nobody else, and not while the store changes it.
+- pages-test.py: a new account starts with what was typed at checkout, the link in the email leads to one password and one button, and the bar and the card for sign-ups come and go when they should.
+
 ## The look of a store and a phone's home screen
 
 home-test.py, in verify.sh, passed 53 checks against the running app:

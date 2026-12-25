@@ -9,16 +9,17 @@ const parts = {
     app/Item.jsx app/listwork.jsx app/Received.jsx app/Status.jsx app/Storefront.jsx app/Sum.jsx app/cartwork.jsx
     app/lines.jsx app/parts.jsx app/written.js
     app/Dates.jsx app/Home.jsx app/Menu.jsx app/Rentals.jsx app/Tabs.jsx app/days.js app/screens.js
-    app/KeepCart.jsx app/Modal.jsx app/Portal.jsx app/Questions.jsx app/Quotes.jsx app/Shelf.jsx
+    app/KeepCart.jsx app/Modal.jsx app/Account.jsx app/MyBookings.jsx app/mine.js app/Questions.jsx app/Quotes.jsx app/Shelf.jsx
     app/Short.jsx app/Sign.jsx app/Signup.jsx app/shop.js
     app/balance/page.jsx app/cart.js app/here.js app/layout.jsx app/lib.js app/limit.js app/look.js
     app/phone.js app/policies/Choice.jsx app/policies/page.jsx app/pricing.js
-    app/questions.js app/quotes.js app/store/lookup.js app/store/not-found.jsx
+    app/questions.js app/quotes.js app/store/lookup.js app/not-found.jsx app/Beside.jsx
     app/store/icon/route.js app/store/manifest/route.js app/store/page.jsx app/steps.js app/sums.js app/tab.js app/track.js app/unsubscribe/page.jsx app/useDistance.js
     app/useWords.js app/words.js`,
   staff: `
+    app/Dispatch.jsx app/DayBar.jsx app/RouteMap.jsx app/board.js app/placing.js
     app/CustomerForm.jsx app/Inventory.jsx app/ItemForm.jsx app/Office.jsx app/Order.jsx
-    app/Dispatch.jsx app/DayBar.jsx app/board.js app/OrderForm.jsx app/Orders.jsx app/Overview.jsx app/Schedule.jsx app/Search.jsx
+    app/OrderForm.jsx app/Orders.jsx app/Overview.jsx app/Schedule.jsx app/Search.jsx
     app/SettingsForm.jsx app/Table.jsx app/pages.js
     app/AccountSettings.jsx app/Coupons.jsx app/Part.jsx app/SettingsRules.jsx
     app/Between.jsx app/Pick.jsx app/ask.js app/staff.js app/draft.js app/find.js app/same.js
@@ -27,8 +28,8 @@ const parts = {
     app/DnsRecord.jsx app/EmailDomain.jsx app/EmailEditor.jsx app/Emails.jsx app/Fold.jsx app/Going.jsx
     app/ItemType.jsx app/Limit.jsx app/Modules.jsx app/OnWay.jsx app/Operations.jsx
     app/OrderLife.jsx app/Outdated.jsx
-    app/Photos.jsx app/photos.js app/Plans.jsx app/Returns.jsx app/placing.js app/RouteMap.jsx app/Run.jsx app/save.js app/SalesTax.jsx app/Sections.jsx app/Split.jsx
-    app/Paper.jsx app/Standing.jsx app/Stock.jsx app/TextHistory.jsx app/Todo.jsx app/Unmoved.jsx app/Unsaved.jsx app/Visitors.jsx app/waits.js app/Words.jsx
+    app/Photos.jsx app/photos.js app/Plans.jsx app/Returns.jsx app/Run.jsx app/save.js app/SalesTax.jsx app/Sections.jsx app/Split.jsx
+    app/Paper.jsx app/Portal.jsx app/Standing.jsx app/Stock.jsx app/TextHistory.jsx app/Todo.jsx app/Unmoved.jsx app/Unsaved.jsx app/Visitors.jsx app/waits.js app/Words.jsx
     app/attention.js app/seek.js app/states.js
     app/Workspace.jsx app/api/crew.js app/api/delivery.js app/areas.js app/business/route.js
     app/connections/domain.jsx app/connections/quickbooks.jsx app/connections/route.js
@@ -44,7 +45,7 @@ const parts = {
     server/recovery.mjs server/secrets.mjs server/sending.mjs server/shelf.mjs server/standing.mjs server/stats.mjs
     server/text-account.mjs server/text-card.mjs server/umami.mjs`,
   mail: `
-    app/agreement/route.js app/api/accounts.js app/api/book.js app/api/route.js app/api/settings.js
+    app/agreement/route.js app/api/accounts.js app/api/book.js app/api/mine.js app/api/route.js app/api/settings.js
     app/contract.js app/contract/route.js app/emails.js app/emails/route.js
     app/hooks/route.js app/list/route.js app/mail-hook/route.js app/pay/route.js
     app/sign-hook/route.js app/templates.js app/text-hook/route.js app/texts.js

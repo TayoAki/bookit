@@ -1892,44 +1892,6 @@ div.fullDays {
   clip-path: inset(50%);
   white-space: nowrap;
 }
-.signupCard {
-  position: fixed;
-  right: calc(24px + env(safe-area-inset-right));
-  bottom: 24px;
-  z-index: 7;
-  width: min(380px, calc(100vw - 24px));
-  max-height: calc(100dvh - 48px);
-  margin: 0 !important;
-  padding: 24px;
-  overflow: auto;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  box-shadow: var(--lift);
-  animation: signupIn 0.25s ease-out;
-}
-.signupCard h2,
-.signupCard .signupDone {
-  padding-right: 40px;
-}
-.shop:has(.cartBar, .cartTab, :is(input, select, textarea):focus) .signupBar,
-body:has(dialog[open]) .signupBar {
-  display: none;
-}
-@keyframes signupIn {
-  from {
-    opacity: 0;
-    translate: 0 16px;
-  }
-}
-.signupFoot .signup {
-  grid-template-columns: minmax(0, 1fr) minmax(200px, 300px) auto;
-  align-items: end;
-  gap: 12px 20px;
-}
-.signupFoot .signup > :is(small, [role="alert"]) {
-  grid-column: 1/-1;
-}
 .signupSetup {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 400px);
@@ -2315,8 +2277,7 @@ article > .files {
   .cbcharts {
     grid-template-columns: minmax(0, 1fr);
   }
-  .signupSetup,
-  .signupFoot .signup {
+  .signupSetup {
     grid-template-columns: minmax(0, 1fr);
   }
 }
