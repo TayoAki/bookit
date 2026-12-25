@@ -50,7 +50,8 @@ import { mostByHand, stillOwed } from "./refunds";
 import { askedBy, requests, todo } from "./waits";
 import Fold from "./Fold";
 import { outdated } from "./Outdated";
-import { endpoint, here, keepStep, onStep, storeSlug } from "./here";
+import { askEarly, endpoint, here, takeEarly } from "./here";
+import { keepStep, onStep, storeSlug } from "./here";
 import { track } from "./track";
 import {
   answerCharge,
@@ -464,7 +465,7 @@ export default function App({ shop: own }) {
     try {
       error("");
       const [res] = await Promise.all([
-        fetch(endpoint(pub), { cache: "no-store" }),
+        takeEarly(endpoint(pub)),
         pub || bring(),
       ]);
       if (res.status === 401) {
@@ -1129,7 +1130,14 @@ export default function App({ shop: own }) {
               {locked ? (
                 <staff.SignIn />
               ) : (
-                !err && <p role="status">Loading…</p>
+                !err && (
+                  <>
+                    <script
+                      dangerouslySetInnerHTML={{ __html: askEarly(own) }}
+                    />
+                    <p role="status">Loading…</p>
+                  </>
+                )
               )}
             </>
           )}
