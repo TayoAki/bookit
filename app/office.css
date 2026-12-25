@@ -949,6 +949,12 @@ table.orders td:nth-child(5) {
     font-size: 28px;
   }
   /* How it stands goes below what it is, and the button to the thumb. */
+  .now .listRow {
+    flex-wrap: wrap;
+  }
+  .now .listRow > .grow {
+    flex: 1 1 min(240px, 100% - 53px);
+  }
   .now .listRow > .pill {
     margin-left: 53px;
   }
