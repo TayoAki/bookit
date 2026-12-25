@@ -46,13 +46,15 @@ export const site = (name) => ({
   cookies:
     "This store keeps your cart in your browser. It has no advertising cookies.",
   links: "",
-  theme: "Studio",
-  font: "Modern",
+  theme: "Party",
+  font: "Playful",
   layout: "Grid",
-  accent: "#0f6f83",
+  accent: "#3d1fa3",
   logo: "",
   icon: "",
 });
+// The photo at the top of the store on a phone, a file name as in `items`.
+export const cover = "home";
 
 const areas = [
   { name: "Atlanta", codes: "303", fee: 4500, minimum: 10000 },
@@ -142,12 +144,71 @@ export const headings = [
   "Staff",
 ];
 
-// In the order the store shows them under each heading. The top of its page shows the photos
-// of the first three.
+// In the order the store shows them under each heading. The photo of the first one stands for
+// its heading on a phone, so it is bright and shows what there is. The top of the page shows the
+// photos of the first three on a computer.
 // `photos` are file names in the folder photos, without the ending. An item that has none of
 // its photos there stays out of the store. What only a crew can put up, or two people cannot
 // lift, is `deliveryOnly`: the tents, the big inflatables and the garland.
 export const items = {
+  obstacle: {
+    name: "Climb and slide park, 40 ft",
+    brief:
+      "Up to 12 children, ages 5 and up · needs 45 × 25 ft and two outlets",
+    category: "Inflatables",
+    photos: ["obstacle-course"],
+    basis: "Tiered",
+    plan: {
+      tiers: [{ count: 1, unit: "Days", amount: 39500 }],
+      extra: { count: 1, unit: "Days", amount: 19500 },
+    },
+    stock: 1,
+    deliveryOnly: true,
+    deposit: 15000,
+    replace: 510000,
+    times: { setup: 60, clean: 90 },
+    description:
+      "Doorways and arches to climb through, and wide slides down the front. For up to 12 children from 5 years on. It needs flat ground of 45 by 25 feet and two outlets on different circuits.",
+    prep: "Find two outlets on different circuits, or add a generator.",
+    related: ["generator", "speaker"],
+  },
+  tent: {
+    name: "White party tent, 20 × 20 ft",
+    brief: "Shade for 40 seated guests · on grass or concrete",
+    category: "Tents and lights",
+    photos: ["tent"],
+    basis: "Tiered",
+    plan: {
+      tiers: [{ count: 1, unit: "Days", amount: 28000 }],
+      extra: { count: 1, unit: "Days", amount: 7500 },
+    },
+    stock: 3,
+    deliveryOnly: true,
+    deposit: 10000,
+    replace: 180000,
+    times: { setup: 90, clean: 45 },
+    description:
+      "Shade for 40 seated guests, with window walls that come off. Several in a row make a long tent like the one in the photo. It stands on grass with stakes, or on concrete with weights that we bring.",
+    prep: "Mark sprinkler lines and cables in the ground where the tent goes.",
+    related: ["lights", "chair", "tableRound"],
+  },
+  arch: {
+    name: "Balloon garland",
+    brief: "Up to 4 colors · 12 ft for a door, 20 ft for a dessert table",
+    category: "Balloons and decor",
+    photos: ["balloon-arch", "balloon-arch-2"],
+    basis: "Fixed",
+    rate: 1600,
+    unit: "foot",
+    keep: true,
+    stock: 900,
+    deliveryOnly: true,
+    times: { setup: 60, clean: 0 },
+    description:
+      "Made for your event in up to four colors and put up by us. 12 feet go over a door or a backdrop, 20 feet over a dessert table. The balloons are yours to keep. Tell us your colors when you book. The curtain and the numbers in the photos are not part of it.",
+    prep: "Decide where the garland goes. It lasts longest in the shade.",
+    related: ["backdrop", "bouquet"],
+  },
   bounce: {
     name: "Bounce house with roof",
     brief: "Up to 8 children, ages 3 to 10 · needs 17 × 17 ft and an outlet",
@@ -167,55 +228,6 @@ export const items = {
     prep: "Clear toys, branches and pet waste from the lawn, and turn the sprinklers off the evening before.",
     related: ["party", "cotton", "generator"],
     bundles: ["Seats for 32 guests", "Popcorn and drinks for 50"],
-  },
-  tentWedding: {
-    name: "Wedding tent with lights, 40 × 60 ft",
-    brief: "120 to 160 guests at round tables · needs 50 × 70 ft, level",
-    category: "Tents and lights",
-    photos: ["tent-inside", "tent"],
-    basis: "Fixed",
-    rate: 145000,
-    stock: 1,
-    deliveryOnly: true,
-    deposit: 30000,
-    replace: 950000,
-    times: { setup: 240, clean: 120 },
-    description:
-      "A white frame tent for 120 to 160 guests at round tables, with lights along the roof, a lined ceiling and window walls. Tables and chairs are booked on their own. One price for the whole weekend. We need the space clear on the day before, 50 by 70 feet and level.",
-    prep: "Mark sprinkler lines and cables in the ground, and keep cars off the area from the morning before.",
-    related: ["gold", "tableRound", "cloth"],
-    bundles: ["Wedding table for 80"],
-  },
-  arch: {
-    name: "Balloon garland",
-    brief: "Up to 4 colors · 12 ft for a door, 20 ft for a dessert table",
-    category: "Balloons and decor",
-    photos: ["balloon-arch", "balloon-arch-2"],
-    basis: "Fixed",
-    rate: 1600,
-    unit: "foot",
-    keep: true,
-    stock: 900,
-    deliveryOnly: true,
-    times: { setup: 60, clean: 0 },
-    description:
-      "Made for your event in up to four colors and put up by us. 12 feet go over a door or a backdrop, 20 feet over a dessert table. The balloons are yours to keep. Tell us your colors when you book. The curtain and the numbers in the photos are not part of it.",
-    prep: "Decide where the garland goes. It lasts longest in the shade.",
-    related: ["backdrop", "bouquet"],
-  },
-  party: {
-    name: "Birthday table set for 8",
-    brief: "For 8 children · plates, cups, napkins, hats and candles",
-    category: "Balloons and decor",
-    photos: ["cover"],
-    basis: "Fixed",
-    rate: 2900,
-    keep: true,
-    stock: 90,
-    times: { setup: 0, clean: 0 },
-    description:
-      "Paper plates, cups, napkins and hats, with a cake topper, candles and confetti. The cake is up to you.",
-    related: ["bouquet", "clown"],
   },
   slide: {
     name: "Water slide, 18 ft",
@@ -238,27 +250,6 @@ export const items = {
     related: ["cooler", "generator"],
     bundles: ["Seats for 32 guests"],
   },
-  obstacle: {
-    name: "Climb and slide park, 40 ft",
-    brief:
-      "Up to 12 children, ages 5 and up · needs 45 × 25 ft and two outlets",
-    category: "Inflatables",
-    photos: ["obstacle-course"],
-    basis: "Tiered",
-    plan: {
-      tiers: [{ count: 1, unit: "Days", amount: 39500 }],
-      extra: { count: 1, unit: "Days", amount: 19500 },
-    },
-    stock: 1,
-    deliveryOnly: true,
-    deposit: 15000,
-    replace: 510000,
-    times: { setup: 60, clean: 90 },
-    description:
-      "Doorways and arches to climb through, and wide slides down the front. For up to 12 children from 5 years on. It needs flat ground of 45 by 25 feet and two outlets on different circuits.",
-    prep: "Find two outlets on different circuits, or add a generator.",
-    related: ["generator", "speaker"],
-  },
   clown: {
     name: "Clown bouncer for small children",
     brief: "Up to 6 children, ages 2 to 6 · needs 16 × 18 ft and an outlet",
@@ -278,25 +269,51 @@ export const items = {
     prep: "Clear toys, branches and pet waste from the lawn, and turn the sprinklers off the evening before.",
     related: ["bouquet", "party"],
   },
-  tent: {
-    name: "White party tent, 20 × 20 ft",
-    brief: "Shade for 40 seated guests · on grass or concrete",
+  tentWedding: {
+    name: "Wedding tent with lights, 40 × 60 ft",
+    brief: "120 to 160 guests at round tables · needs 50 × 70 ft, level",
     category: "Tents and lights",
-    photos: ["tent"],
-    basis: "Tiered",
-    plan: {
-      tiers: [{ count: 1, unit: "Days", amount: 28000 }],
-      extra: { count: 1, unit: "Days", amount: 7500 },
-    },
-    stock: 3,
+    photos: ["tent-inside", "tent"],
+    basis: "Fixed",
+    rate: 145000,
+    stock: 1,
     deliveryOnly: true,
-    deposit: 10000,
-    replace: 180000,
-    times: { setup: 90, clean: 45 },
+    deposit: 30000,
+    replace: 950000,
+    times: { setup: 240, clean: 120 },
     description:
-      "Shade for 40 seated guests, with window walls that come off. Several in a row make a long tent like the one in the photo. It stands on grass with stakes, or on concrete with weights that we bring.",
-    prep: "Mark sprinkler lines and cables in the ground where the tent goes.",
-    related: ["lights", "chair", "tableRound"],
+      "A white frame tent for 120 to 160 guests at round tables, with lights along the roof, a lined ceiling and window walls. Tables and chairs are booked on their own. One price for the whole weekend. We need the space clear on the day before, 50 by 70 feet and level.",
+    prep: "Mark sprinkler lines and cables in the ground, and keep cars off the area from the morning before.",
+    related: ["gold", "tableRound", "cloth"],
+    bundles: ["Wedding table for 80"],
+  },
+  party: {
+    name: "Birthday table set for 8",
+    brief: "For 8 children · plates, cups, napkins, hats and candles",
+    category: "Balloons and decor",
+    photos: ["cover"],
+    basis: "Fixed",
+    rate: 2900,
+    keep: true,
+    stock: 90,
+    times: { setup: 0, clean: 0 },
+    description:
+      "Paper plates, cups, napkins and hats, with a cake topper, candles and confetti. The cake is up to you.",
+    related: ["bouquet", "clown"],
+  },
+  tableLong: {
+    name: "Long table, 6 ft",
+    brief: "Seats 6 to 8 · 72 × 30 in · folding legs",
+    category: "Tables and chairs",
+    photos: ["table-long"],
+    basis: "Daily",
+    rate: 1000,
+    stock: 40,
+    replace: 9500,
+    times: { setup: 0, clean: 0 },
+    description:
+      "Seats 6 to 8, or holds the food. 72 by 30 inches, white, with folding legs. Easy to wipe clean. Put several in a row for a long table.",
+    related: ["chair"],
   },
   chair: {
     name: "White folding chair",
@@ -339,20 +356,6 @@ export const items = {
     description:
       "Seats 8. A wooden top with folding legs. A cloth of 120 inches reaches the floor, as in the photos. Cloth and chairs are booked on their own.",
     related: ["cloth", "chair", "gold"],
-  },
-  tableLong: {
-    name: "Long table, 6 ft",
-    brief: "Seats 6 to 8 · 72 × 30 in · folding legs",
-    category: "Tables and chairs",
-    photos: ["table-long"],
-    basis: "Daily",
-    rate: 1000,
-    stock: 40,
-    replace: 9500,
-    times: { setup: 0, clean: 0 },
-    description:
-      "Seats 6 to 8, or holds the food. 72 by 30 inches, white, with folding legs. Easy to wipe clean. Put several in a row for a long table.",
-    related: ["chair"],
   },
   farm: {
     name: "Wooden farm table, 8 ft",
@@ -439,20 +442,6 @@ export const items = {
     times: { setup: 0, clean: 30 },
     description: "Bring your own ice and drinks.",
   },
-  cornhole: {
-    name: "Cornhole set",
-    brief: "Two wooden boards and eight bags · set 27 ft apart",
-    category: "Fun and games",
-    photos: ["cornhole"],
-    basis: "Daily",
-    rate: 2500,
-    stock: 6,
-    replace: 14000,
-    times: { setup: 0, clean: 15 },
-    description:
-      "The bags come in two colors. For children, put the boards closer together.",
-    related: ["giant"],
-  },
   giant: {
     name: "Giant lawn games",
     brief: "Four in a row, chess and a block tower · ages 6 and up",
@@ -466,6 +455,20 @@ export const items = {
     description:
       "Four in a row, a chess set with pieces two feet high and a tower of wooden blocks. They stand on a lawn or a patio. For players from 6 years on.",
     related: ["cornhole"],
+  },
+  cornhole: {
+    name: "Cornhole set",
+    brief: "Two wooden boards and eight bags · set 27 ft apart",
+    category: "Fun and games",
+    photos: ["cornhole"],
+    basis: "Daily",
+    rate: 2500,
+    stock: 6,
+    replace: 14000,
+    times: { setup: 0, clean: 15 },
+    description:
+      "The bags come in two colors. For children, put the boards closer together.",
+    related: ["giant"],
   },
   arcade: {
     name: "Arcade cabinet",

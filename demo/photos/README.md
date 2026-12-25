@@ -4,7 +4,7 @@ These photos are for the example store that `npm run demo` makes. They come from
 
 The photographers and the people in the photos have nothing to do with Relay or with the example store.
 
-The photos are smaller than the originals and most are cropped. Names of makers and shapes of people are covered or blurred in `bounce-house.jpg`, `water-slide.jpg`, `arcade.jpg`, `speaker.jpg`, `cooler.jpg` and `generator.jpg`. In `bounce-house.jpg` the Dutch words on the wall and on the sign are painted over too.
+The photos are smaller than the originals and most are cropped. Names of makers and shapes of people are covered or blurred in `bounce-house.jpg`, `water-slide.jpg`, `arcade.jpg`, `speaker.jpg`, `cooler.jpg`, `generator.jpg` and `giant-games.jpg`. In `bounce-house.jpg` the Dutch words on the wall and on the sign are painted over too. `home.jpg`, the photo at the top of the store, is the right part of its picture, and a ride and a sign with figures on them are painted out of the lawn.
 
 `photos.json` holds the same list for the command, with a sentence on what each photo shows. To change a photo, put the new file here and change its line in both places.
 
@@ -43,3 +43,4 @@ The photos are smaller than the originals and most are cropped. Names of makers 
 | cooler.jpg           | Sandrene Zhang                  | [Unsplash](https://unsplash.com/photos/drink-bottles-inside-cooler-chest-8S7ZoRyYOTY)                           |
 | generator.jpg        | Dima Solomin                    | [Unsplash](https://unsplash.com/photos/a-car-is-parked-in-a-parking-lot-8gXzLPWPu7E)                            |
 | cover.jpg            | Lidya Nada                      | [Unsplash](https://unsplash.com/photos/birthday-decor-lot-MD_ha01Bk7c)                                          |
+| home.jpg             | Samuel Lopez Cruz               | [Unsplash](https://unsplash.com/photos/two-inflatable-bounce-houses-on-a-grassy-lawn-syoXDCzzFzA)               |
