@@ -52,6 +52,21 @@ export const changed = [
     now: "Could not load this page. Check your connection and retry.",
     why: "Nobody knows the store's words before its page is there.",
   },
+  {
+    was: "Rental notes[…]",
+    now: "Rental notes (optional)",
+    why: "It is one of the store's questions now, and each of those says whether it is optional.",
+  },
+  {
+    was: "[…] holds your date. The other […] is due before your rental.",
+    now: "Counts toward total; […] due before rental.",
+    why: "The amount stands in the line above it.",
+  },
+  {
+    was: "[…]I accept the rental terms",
+    now: "I accept the rental terms",
+    why: "The words of the tick lead to the terms.",
+  },
 ];
 
 // Usual words that stay for every store: {file, text, why}, without `text` for a whole file.

@@ -1,545 +1,346 @@
-// The cart and the way to book it, in one dialog: what is in it and when, what goes with it, who
-// it is for, where it goes, the store's questions, what it costs and the button.
-import { Destination } from "./Customer";
+// The cart and the way to book it, in three steps with an address each: what and when
+// (Review.jsx), who and where to (Details.jsx), and the terms and the button that sends it
+// (Confirm.jsx). This is what they stand in: the head, the bar with the steps, the sums at the
+// side of a computer and the button at the bottom. It checks a step before it goes on, and
+// brings somebody to the step that a refusal of the store is about. What the steps hold and
+// what is wrong in them is worked out in steps.js.
+import { useEffect, useRef, useState } from "react";
 import * as I from "lucide-react";
-import Art from "./Art";
-import {
-  asksTimes,
-  clockText,
-  date,
-  deliveryOnlyText,
-  duration,
-  left,
-  period,
-} from "./lib";
-import { byPlace, farText, noTrip } from "./areas";
-import Modal from "./Modal";
-import PhoneAndTexts from "./AgreeTexts";
-import { endpoint, storeSlug } from "./here";
 import { answerCharge, answerRows } from "./questions";
-import { AnswerFields } from "./Questions.jsx";
+import { asDelivered, renewed } from "./cart";
+import { duration, onlyDelivered } from "./lib";
+import {
+  check,
+  faultAt,
+  stepAfter,
+  stepBefore,
+  stepsOf,
+  toKeep,
+  viewOf,
+} from "./steps";
+import { listAmount, sums } from "./sums";
+import { track } from "./track";
+import { useWords } from "./useWords";
+import { applied, unapplied } from "./Coupon";
 import { cartFull } from "./Limit.jsx";
-import Coupon from "./Coupon";
-import KeepCart from "./KeepCart";
-import { offersText } from "./emails";
-import { datesText } from "./shop";
-import { Empty } from "./parts";
-import DateBoxes from "./DateBoxes";
-import Sum from "./Sum";
+import { BottomBar, Empty, Note, ScreenHead, StepBar } from "./parts";
+import Review, { Sums } from "./Review.jsx";
+import Details from "./Details.jsx";
+import Confirm, { Summary } from "./Confirm.jsx";
+
+// Brings the first thing that is wrong into view, with the keyboard in it.
+const toFault = (box, { field, question, item }) =>
+  requestAnimationFrame(() => {
+    const at =
+      box?.querySelector(
+        `[data-at="${[field, question ?? item].filter(Boolean).join("-")}"]`,
+      ) || box?.querySelector(`[data-at="${field}"]`);
+    if (!at) return;
+    const el = at.matches("input,select,textarea,button,[tabindex]")
+      ? at
+      : at.querySelector(
+          "input:enabled:not(.offscreen),select,textarea,button:enabled",
+        );
+    el?.focus({ preventScroll: true });
+    at.scrollIntoView({ block: "center" });
+  });
 
 export default function Cart(props) {
-  const {
-    d,
-    s,
-    our,
-    money,
-    titled,
-    m,
-    x,
-    show,
-    close,
-    busy,
-    wait,
-    error,
-    send,
-    load,
-    form,
-    submit,
-    cart,
-    basket,
-    inCart,
-    kept,
-    checking,
-    trip,
-    away,
-    brought,
-    askDates,
-    typed,
-    remember,
-    app,
-    products,
-    storeNow,
-    today,
-    quotesOnly,
-    asking,
-    full,
-    asked,
-    answers,
-    r,
-    now,
-    all,
-    open,
-    unpriced,
-    wrong,
-    shut,
-    quoteNote,
-    slug,
-    prod,
-    add,
-    addKit,
-    withMore,
-    alwaysBrought,
-    kitText,
-    room,
-    priced,
-    steps,
-  } = props;
-  // One item of the cart, with its counter.
-  function line(p) {
-    const at = room(cart, p),
-      { qty, max, free } = at;
-    return (
-      <div className="row between line" key={p.id}>
-        <Art p={p} />
-        <div className="grow">
-          <b>{p.name}</b>
-          <small className={qty > max && !asking ? "danger" : ""}>
-            {priced(cart, p)}
-            {p.keep && " · yours to keep"}
-            {alwaysBrought(p) && " · delivery only"}
-            {!p.service &&
-              " · " +
-                (max
-                  ? s.hideQty
-                    ? "Available"
-                    : max + " available"
-                  : "Not available then") +
-                (free ? " · free from " + clockText(free) : "")}
-          </small>
-        </div>
-        {steps(cart, p, basket, at)}
-      </div>
-    );
+  const { d, s, app, cart, basket, inCart, checking, away, trip } = props,
+    { typed, remember, screens, step, moved, picked, leave, storeNow } = props,
+    { busy, send, load, error, warning, x, money } = props,
+    { r, now, all, open, asking, answers } = props,
+    our = useWords(),
+    // What is typed outside of the cart, and what is ticked: only here, so that whoever comes
+    // back later has to agree again.
+    [form, fill] = useState(() => ({ ...typed.current })),
+    [shown, reveal] = useState(moved ? step : ""), // the step whose faults are said
+    [no, refuse] = useState(null), // what the store said no to, and at which field
+    [seen, look] = useState(null), // the price and the items before the last step
+    [going, go] = useState(false),
+    box = useRef(),
+    title = useRef(),
+    aim = useRef(null), // the fault to go to once it is on the page
+    more = {
+      ...{ now: storeNow, checking },
+      ...{ far: away.far, failed: away.failed },
+    },
+    faults = check(step, d, cart, form, more),
+    all3 = stepsOf(d, cart, form, { at: step, far: away.far }),
+    here = all3.find((v) => v.id === step),
+    // One press, and it is wrong: until then nobody is told off for an empty field.
+    said = [
+      ...(no?.step === step ? [no] : []),
+      ...(shown === step ? faults.filter((v) => !v.wait) : []),
+    ],
+    // What to say at a field, or at one of the questions or the items.
+    fault = (field, id) =>
+      said.find(
+        (v) =>
+          v.field === field &&
+          (id === undefined || (v.question ?? v.item) === id),
+      )?.text || "",
+    change = (v) => {
+      fill((old) => ({ ...old, ...v }));
+      remember(toKeep({ ...typed.current, ...v }));
+      // What was wrong is being mended.
+      if (no) refuse(null);
+      // That they fill in the form counts, not what they write.
+      if ("name" in v || "phone" in v) track(d.visits, "checkout_started");
+    },
+    to = (id, way = app ? "in" : "") =>
+      screens.go({ view: viewOf(id) }, { way });
+  // Somebody who came to another step reads it from its top. One who was sent there because
+  // something is wrong gets to that.
+  const was = useRef("");
+  useEffect(() => {
+    if (moved) {
+      reveal(step);
+      aim.current ||= {};
+    } else if (was.current !== step && !aim.current)
+      title.current?.focus({ preventScroll: true });
+    was.current = step;
+  }, [step, moved]);
+  useEffect(() => {
+    if (!aim.current) return;
+    const at = aim.current.field ? aim.current : said[0];
+    if (!at) return;
+    aim.current = null;
+    toFault(box.current, at);
+  });
+  // The first thing that is wrong, said and in view.
+  const stop = (v) => {
+    aim.current = v;
+    reveal(step);
+  };
+  async function forward() {
+    if (busy || going) return;
+    refuse(null);
+    // A code that nobody applied counts as meant: the total has to be right before they go on.
+    if (step === "review" && unapplied(cart) && !s.noCodes) {
+      aim.current = { field: "coupon" };
+      return inCart(applied(cart));
+    }
+    const wrong = faults.filter((v) => !v.wait);
+    if (wrong.length) return stop(wrong[0]);
+    if (faults.length) return;
+    if (step === "confirm") return book();
+    if (step === "details") {
+      // The last step shows the prices of now, and what is gone.
+      go(true);
+      const fresh = await load(true);
+      go(false);
+      if (!fresh) return;
+      look({ all, lines: cart.lines });
+    }
+    to(stepAfter(step));
   }
-  const email = (
-      <label>
-        Email
-        <input
-          type="email"
-          name="email"
-          autoComplete="email"
-          required
-          readOnly={!!d.profile}
-          defaultValue={d.profile?.email || cart.email}
-          onInput={(e) => inCart({ email: e.target.value })}
-        />
-      </label>
-    ),
-    phone = (
-      <PhoneAndTexts
-        autoComplete="tel"
-        required={s.requirePhone}
-        value={d.profile?.phone}
-        typed={typed.current.phone}
-        booking
-        texts={d.texts}
-        mine={d.profile?.texts}
-        slug={slug}
-      />
-    );
-  const customerFields = (
-    <>
-      <label>
-        Full name
-        <input
-          required
-          name="name"
-          autoComplete="name"
-          defaultValue={d.profile?.name || typed.current.name}
-          readOnly={!!d.profile}
-        />
-      </label>
-      {email}
-      {d.remember && !d.profile && (!cart.quote || quotesOnly) && (
-        <KeepCart v={d.remember} {...{ cart, kept }} change={inCart} />
-      )}
-      {phone}
-    </>
-  );
-  return (
-    <Modal title={asking ? "Ask for a quote" : titled(m)} close={close}>
-      {s.accounts === "Checkout" && !d.profile ? (
-        <>
-          <p>
-            {asking
-              ? "Sign in to ask for a quote."
-              : "Sign in to complete your booking."}
-          </p>
-          <button onClick={() => show("Store account", { back: true })}>
-            Open account
-          </button>
-        </>
-      ) : (
-        form(
-          (f) =>
-            send({
-              ...f,
-              ...cart,
-              email: f.email,
-              op: "request",
-              quote: asking,
-              answers: answerRows(cart.answers),
-              // What the answers cost when the customer saw them.
-              charges: answerCharge(answers, cart.lines),
-              // What the customer saw, or null when we could not say.
-              feeSeen: !trip ? undefined : trip.waiting ? null : trip.fee,
-              seen: open ? undefined : { total: all, now, deposit: r.deposit },
-            }),
-          <>
-            {x.hint && <p role="status">{x.hint}</p>}
-            {cart.lines.length > 0 && (
-              <>
-                {s.quotes === "Instead" && quoteNote}
-                {app ? (
-                  <div className="cartDates">
-                    <I.CalendarDays aria-hidden="true" />
-                    <b>
-                      {duration(cart) > 0 ? datesText(cart) : "No dates yet"}
-                    </b>
-                    <button type="button" onClick={() => askDates("cart")}>
-                      Change
-                      <span className="offscreen"> dates</span>
-                    </button>
-                  </div>
-                ) : (
-                  <DateBoxes
-                    r={cart}
-                    set={basket}
-                    first={date(s.lead || 0, today)}
-                    asks={asksTimes(d)}
-                  />
-                )}
-                {shut}
-              </>
-            )}
-            <div>{cart.lines.map((l) => line(prod(l.id)))}</div>
-            {s.crossSell &&
-              cart.lines.length > 0 &&
-              (() => {
-                const items = cart.lines.map((l) => prod(l.id)).filter(Boolean),
-                  selected = (id) => items.some((p) => p.id === id);
-                const rec = products.filter(
-                  (p) =>
-                    !selected(p.id) &&
-                    items.some((v) => v.related?.includes(p.id)),
-                );
-                const kits = (d.kits || []).filter(
-                  (k) =>
-                    items.some((p) => p.relatedKits?.includes(k.id)) &&
-                    k.ids.every((id) => !selected(id) && prod(id)),
-                );
-                if (!rec.length && !kits.length) return null;
-                // Whether the store has not got them, or no delivery left for them.
-                const none = (ids, counts) => {
-                  const more = withMore(cart, ids);
-                  return (
-                    !asking &&
-                    (ids.some(
-                      (id) =>
-                        left(
-                          d,
-                          prod(id),
-                          cart.start,
-                          cart.end,
-                          null,
-                          more,
-                          storeNow,
-                        ) < (counts?.[id] || 1),
-                    ) ||
-                      (more.delivery !== cart.delivery &&
-                        !!cartFull(d, more, asking)))
-                  );
-                };
-                return (
-                  <article>
-                    <b>Recommended for your {our.booking}</b>
-                    {rec.map((p) => (
-                      <button
-                        type="button"
-                        key={p.id}
-                        className="result"
-                        disabled={none([p.id])}
-                        onClick={() => basket(add(cart, p, 1))}
-                      >
-                        Include {p.name} · {money(p.rate)}
-                        {period(p)}
-                        {alwaysBrought(p) && " · delivery only"}
-                      </button>
-                    ))}
-                    {kits.map((k) => (
-                      <button
-                        className="result"
-                        key={k.id}
-                        type="button"
-                        disabled={none(k.ids, k.counts)}
-                        onClick={() => basket(addKit(cart, k))}
-                      >
-                        Include bundle · {k.name}
-                        {k.ids.some((id) => alwaysBrought(prod(id))) &&
-                          " · delivery only"}
-                        <small>{kitText(k)}</small>
-                      </button>
-                    ))}
-                  </article>
-                );
-              })()}
-            {cart.lines.length ? (
-              <>
-                {s.accounts === "Optional" && !d.profile && (
-                  <button
-                    type="button"
-                    onClick={() => show("Store account", { back: true })}
-                  >
-                    Sign in or create account
-                  </button>
-                )}
-                {customerFields}
-                {(s.delivery || brought.length > 0) && (
-                  <>
-                    {s.delivery && !s.deliveryOnly && (
-                      <label className="check">
-                        <input
-                          type="checkbox"
-                          checked={!!cart.delivery}
-                          disabled={brought.length > 0}
-                          aria-describedby={
-                            brought.length ? "onlyDelivered" : undefined
-                          }
-                          onChange={(e) =>
-                            basket({
-                              ...cart,
-                              delivery: e.target.checked,
-                            })
-                          }
-                        />
-                        Delivery
-                        {!byPlace(s)
-                          ? " · " + money(s.deliveryFee || 0)
-                          : !s.areas?.length && " · priced by distance"}
-                      </label>
-                    )}
-                    {!s.deliveryOnly && brought.length > 0 && (
-                      <p id="onlyDelivered" role="status">
-                        {deliveryOnlyText(brought) +
-                          (s.delivery
-                            ? `, so we deliver this ${our.booking}.`
-                            : ", and this store does not deliver now.")}
-                      </p>
-                    )}
-                    {/* Only the delivery is full, so it is said where it is chosen too. */}
-                    {cart.delivery &&
-                      full &&
-                      d.limit.counts === "Deliveries" && (
-                        <p className="fullDays">{full}</p>
-                      )}
-                    {cart.delivery && s.delivery && (
-                      <Destination
-                        profile={d.profile}
-                        typed={typed.current.address}
-                        keep={(address) => remember({ address })}
-                        zip={cart.zip}
-                        setZip={byPlace(s) ? (zip) => inCart({ zip }) : null}
-                      />
-                    )}
-                    {trip?.waiting && away.failed ? (
-                      <div role="alert">
-                        We could not check the delivery price. Check your
-                        connection.{" "}
-                        <button type="button" onClick={away.retry}>
-                          Try again
-                        </button>
-                      </div>
-                    ) : (
-                      trip &&
-                      !trip.missing && (
-                        <div>
-                          <p
-                            role={
-                              trip.problem && !unpriced ? "alert" : "status"
-                            }
-                          >
-                            {trip.waiting
-                              ? "Checking the delivery price…"
-                              : unpriced
-                                ? "The store will price the delivery."
-                                : (trip.problem && noTrip(trip, brought)) ||
-                                  "Delivery" +
-                                    (trip.area ? " to " + trip.area : "") +
-                                    (trip.far === undefined
-                                      ? ""
-                                      : " · about " +
-                                        farText(trip.far, s.miles.unit)) +
-                                    " · " +
-                                    (trip.fee ? money(trip.fee) : "Free")}
-                          </p>
-                          {trip.far !== undefined && (
-                            <small>Distance estimated from postal codes.</small>
-                          )}
-                        </div>
-                      )
-                    )}
-                  </>
-                )}
-                <AnswerFields
-                  list={asked}
-                  value={cart.answers}
-                  {...{ money, products }}
-                  store={storeSlug()}
-                  onChange={(q, value) =>
-                    basket((v) => ({
-                      ...v,
-                      answers: { ...v.answers, [q.id]: value },
-                    }))
-                  }
-                />
-                <label>
-                  {our.Booking} notes
-                  <textarea
-                    name="note"
-                    maxLength={1500}
-                    defaultValue={typed.current.note}
-                  />
-                </label>
-                {/* Nobody sees it. A robot that fills in every field
-                                  gives itself away. */}
-                <input
-                  name="website"
-                  className="offscreen"
-                  tabIndex={-1}
-                  autoComplete="off"
-                  aria-hidden="true"
-                />
-                {!s.noCodes && (
-                  <Coupon cart={cart} change={inCart} busy={checking} />
-                )}
-                <Sum
-                  r={r}
-                  {...{ asking, money, prod }}
-                  after={
-                    open && (
-                      <small>
-                        The delivery charge is not in this total yet.
-                      </small>
-                    )
-                  }
-                />
-                {!asking && duration(r) > 0 && now < all && (
-                  <p className="dueNow">
-                    {now > 0 ? (
-                      <>
-                        <b>Booking deposit {money(now)}</b> holds your date. The
-                        other {money(all - now)} is due before your{" "}
-                        {our.booking}.
-                      </>
-                    ) : (
-                      `Nothing to pay now. The total is due before your ${our.booking}.`
-                    )}
-                  </p>
-                )}
-                {d.profile && !asking && (
-                  <>
-                    <button
-                      type="button"
-                      disabled={busy || (!d.hold && !!full)}
-                      onClick={async () => {
-                        wait(true);
-                        try {
-                          const r = await fetch(endpoint(true), {
-                            method: "POST",
-                            headers: {
-                              "Content-Type": "application/json",
-                            },
-                            body: JSON.stringify({
-                              ...cart,
-                              op: d.hold ? "dropHold" : "cartHold",
-                            }),
-                          });
-                          if (!r.ok) {
-                            const v = await r.json();
-                            if (v.deliver) await load(true);
-                            return error(v.error);
-                          }
-                          await load(true);
-                        } catch {
-                          error("Could not update hold.");
-                        } finally {
-                          wait(false);
-                        }
-                      }}
-                    >
-                      {d.hold
-                        ? "Release hold"
-                        : `Hold ${our.items} for 10 minutes`}
-                    </button>
-                    {d.hold && (
-                      <small>
-                        Original selection held until{" "}
-                        {new Date(d.hold.until).toLocaleTimeString()}. Changes
-                        are checked at booking.
-                      </small>
-                    )}
-                  </>
-                )}
-                {d.signup && !d.profile?.marketing && (
-                  <label className="check">
-                    <input type="checkbox" name="offers" />
-                    {offersText(s.name)}
-                  </label>
-                )}
-                {s.terms && !asking && (
-                  <>
-                    <p className="asTyped">{s.terms}</p>
-                    <label className="check">
-                      <input type="checkbox" required name="accepted" />I accept
-                      the {our.booking} terms
-                    </label>
-                  </>
-                )}
-                {s.quotes === "Beside" && asking && quoteNote}
-                {(wrong || full) && <p role="alert">{wrong || full}</p>}
-                <div className="row between payBar">
-                  <span>
-                    <b>{duration(r) > 0 ? money(all) : "—"}</b>
-                    <small>
-                      {open
-                        ? "Before delivery"
-                        : asking
-                          ? "Estimated total"
-                          : duration(r) > 0 && now < all
-                            ? money(now) + " to pay first"
-                            : "Total"}
-                    </small>
-                  </span>
-                  {submit(
-                    asking ? "Send quote request" : "Request booking",
-                    !!wrong ||
-                      !!full ||
-                      checking ||
-                      (!!trip &&
-                        (trip.waiting
-                          ? !away.failed
-                          : !!trip.problem && !trip.missing && !unpriced)),
-                  )}
-                </div>
-                {s.quotes === "Beside" && (
-                  <button
-                    type="button"
-                    className="other"
-                    disabled={!asking && !!cartFull(d, cart, true)}
-                    onClick={() => basket((v) => ({ ...v, quote: !asking }))}
-                  >
-                    {asking ? "Book instead" : "Ask for a quote instead"}
-                  </button>
-                )}
-              </>
-            ) : (
-              <Empty action={close} text={`Browse ${our.things}`}>
-                Your cart is empty.
-              </Empty>
-            )}
-          </>,
+  async function book() {
+    const answer = await send({
+      name: form.name,
+      phone: form.phone ?? d.profile?.phone,
+      note: form.note,
+      website: form.website,
+      ...(cart.delivery ? { address: form.address ?? d.profile?.address } : {}),
+      ...Object.fromEntries(
+        ["accepted", "offers", "texts"].flatMap((k) =>
+          form[k] ? [[k, "on"]] : [],
+        ),
+      ),
+      ...cart,
+      email: d.profile?.email || cart.email,
+      op: "request",
+      quote: asking,
+      answers: answerRows(cart.answers),
+      // What the answers cost when the customer saw them.
+      charges: answerCharge(answers, cart.lines),
+      // What the customer saw, or null when we could not say.
+      feeSeen: !trip ? undefined : trip.waiting ? null : trip.fee,
+      seen: open ? undefined : { total: all, now, deposit: r.deposit },
+    });
+    if (answer?.refused) await refused(answer.refused);
+  }
+  // The store said no: at the button, or at the field it is about, in the step that has it.
+  async function refused(answer) {
+    const v = faultAt(answer, d, cart),
+      fresh = v.reload && (await load(true));
+    if (!v.step) return error(v.text);
+    if (fresh) {
+      const lines = renewed(cart.lines, fresh.products),
+        must =
+          fresh.settings.deliveryOnly ||
+          onlyDelivered(lines, fresh.products).length > 0,
+        next = asDelivered({ ...cart, lines }, must);
+      // Only prices moved, and nothing is missing: the total here is right again.
+      if (
+        JSON.stringify(lines) !== JSON.stringify(cart.lines) &&
+        ["review", "details"].every(
+          (id) => !check(id, fresh, next, form, more).length,
         )
+      ) {
+        look({ all, lines: cart.lines });
+        return refuse({ step: "confirm", field: "price", text: "" });
+      }
+    }
+    refuse(v);
+    aim.current = v;
+    if (v.step !== step) to(v.step, "");
+  }
+  // What is another way than before they came to the last step.
+  const lost = (seen?.lines || []).filter(
+      (l) => !cart.lines.some((v) => v.id === l.id),
+    ),
+    news = step === "confirm" &&
+      seen &&
+      (lost.length > 0 || all !== seen.all) && (
+        <div role="alert">
+          <Note
+            kind="warn"
+            icon={I.CircleAlert}
+            title={
+              lost.length
+                ? `Your ${our.booking} has changed`
+                : "The price has changed"
+            }
+          >
+            {lost.map((l) => (
+              <p key={l.id}>
+                {l.name} is no longer available and was taken out.
+              </p>
+            ))}
+            {all !== seen.all && (
+              <p>
+                The total is now {money(all)}. It was {money(seen.all)}.
+              </p>
+            )}
+          </Note>
+        </div>
+      );
+  const work = { ...props, form, change, fault, said, money },
+    empty = !cart.lines.length,
+    gate = step === "details" && s.accounts === "Checkout" && !d.profile,
+    bill = !empty && sums(d, cart, { far: away.far, at: step }),
+    waits = faults.length > 0 && faults.every((v) => v.wait),
+    dated = duration(r) > 0,
+    // What a phone has at the bottom, and a computer below the sums at the side.
+    ends = (
+      <>
+        {warning}
+        {no?.step === step && no.field === "price" && no.text && (
+          <p role="alert" className="fault" data-at="price" tabIndex={-1}>
+            {no.text}
+          </p>
+        )}
+        <button className="primary" disabled={busy || going || waits}>
+          {step === "review" && <I.ChevronRight aria-hidden="true" />}
+          {busy
+            ? "Sending…"
+            : going || (waits && step === "details")
+              ? "Checking…"
+              : here.button}
+        </button>
+        {step === "review" && <small>{here.under}</small>}
+        {here.other && (
+          <button
+            type="button"
+            className="link"
+            disabled={busy || (!asking && !!cartFull(d, cart, true))}
+            onClick={() => basket((v) => ({ ...v, quote: !asking }))}
+          >
+            {here.other}
+          </button>
+        )}
+      </>
+    ),
+    bar =
+      !empty &&
+      !gate &&
+      (app ? (
+        <BottomBar
+          amount={
+            step === "details" &&
+            (dated ? listAmount(all, s.currency || "USD") : "\u2014")
+          }
+          note={open ? "Before delivery" : "Estimated total"}
+        >
+          {ends}
+        </BottomBar>
+      ) : (
+        <div className="coEnd">{ends}</div>
+      )),
+    Step = { review: Review, details: Details, confirm: Confirm }[step],
+    back = () =>
+      screens.back(
+        stepBefore(step) ? { view: viewOf(stepBefore(step)) } : props.offers,
+      );
+  return (
+    <div className={"checkout " + step}>
+      {app ? (
+        <ScreenHead title={here.head} back={back}>
+          <button
+            type="button"
+            className="iconButton"
+            aria-label={`Cart (${picked})`}
+            aria-current={step === "review" ? "page" : undefined}
+            onClick={() => step !== "review" && to("review", "")}
+          >
+            <I.ShoppingCart aria-hidden="true" />
+          </button>
+        </ScreenHead>
+      ) : (
+        <button type="button" className="link coBack" onClick={back}>
+          <I.ChevronLeft aria-hidden="true" />
+          {stepBefore(step) ? "Back" : "Continue browsing"}
+        </button>
       )}
-    </Modal>
+      <form
+        ref={box}
+        className="coPage"
+        // The faults are said at their fields, in our own words.
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          forward();
+        }}
+      >
+        <div className="coTop">
+          <StepBar
+            steps={all3.map((v) => v.name)}
+            now={all3.indexOf(here)}
+            go={(i) => to(all3[i].id, "")}
+          />
+          <h1 ref={title} tabIndex={-1}>
+            {empty ? "Your cart is empty" : here.title}
+          </h1>
+          {!empty && <p>{here.text}</p>}
+          {x.hint && step === "review" && <p role="status">{x.hint}</p>}
+        </div>
+        {empty ? (
+          <div className="coMain">
+            <Empty action={leave} text={`Browse ${our.things}`}>
+              What you add is kept here until you book it.
+            </Empty>
+          </div>
+        ) : (
+          <>
+            <div className="coMain">
+              <Step {...work} {...{ bill, news, here }} />
+            </div>
+            {app ? (
+              bar
+            ) : (
+              <aside className="coSide" aria-label="Price">
+                {step === "confirm" ? (
+                  <Summary {...work} {...{ bill }} />
+                ) : (
+                  <Sums {...work} {...{ bill }} coupon={step === "review"} />
+                )}
+                {bar}
+              </aside>
+            )}
+          </>
+        )}
+      </form>
+    </div>
   );
 }

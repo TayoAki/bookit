@@ -577,7 +577,7 @@ export function greeting(d, at = Date.now(), name = "") {
   return {
     day: longDay.format(new Date(today + "T12:00:00Z")),
     title: `Good ${part}${name ? ", " + name.trim().split(/\s+/)[0] : ""}.`,
-    line: "Here's what needs your attention and what's moving today.",
+    line: "Here’s what needs your attention and what’s moving today.",
   };
 }
 const longDay = new Intl.DateTimeFormat("en-US", {

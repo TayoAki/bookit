@@ -1,228 +1,241 @@
-// The first page of the staff: the figures, what needs somebody, what goes out and comes back
-// today, the week and the money of the last 30 days.
-import { counted, moneyByDay } from "./figures";
+// The first page of the office: the four figures, what needs somebody, what the crews drive and
+// what goes out and comes back today, and below that the money of the last 30 days. The rows come
+// from attention.js, each with the button of its next step.
 import * as I from "lucide-react";
-import { date, spanEnd } from "./lib";
+import { useMemo, useState } from "react";
+import { figures, greeting, toDoToday, todaysStops } from "./attention";
+import { moneyByDay } from "./figures";
+import { date } from "./lib";
 import { fmt } from "./written";
-import Todo from "./Todo";
-import { OrderTable } from "./Orders";
-import Schedule from "./Schedule";
+import { CardHead, ListRow, Onward, PageHead, Pill } from "./parts";
+import FirstSteps from "./FirstSteps";
+import Standing from "./Standing";
 
-function Spark({ values, color }) {
-  let peak = Math.max(1, ...values),
-    points = values.map((v, i) => [
-      2 + (i * 92) / (values.length - 1),
-      30 - (v / peak) * 25,
-    ]);
-  let d =
-    "M" +
-    points[0] +
-    points
-      .slice(1)
-      .map(
-        ([x, y], i) =>
-          " C" +
-          (x - 4) +
-          " " +
-          points[i][1] +
-          "," +
-          (x - 4) +
-          " " +
-          y +
-          "," +
-          x +
-          " " +
-          y,
-      )
-      .join("");
-  return (
-    <svg
-      className="spark"
-      viewBox="0 0 96 36"
-      aria-hidden="true"
-      style={{ color }}
+// The figures on top of Overview and Orders. Each opens what it counts.
+export const Figures = ({ list, visit }) => (
+  <div className="figures">
+    {list.map((v) => (
+      <button
+        key={v.key}
+        type="button"
+        className={"figure" + (v.alert ? " urgent" : "")}
+        onClick={() => visit(v.open)}
+      >
+        <span>{v.label}</span>
+        <strong>{v.value}</strong>
+        <small>{v.line}</small>
+      </button>
+    ))}
+  </div>
+);
+// So many rows are there at once: the stops are higher, and both cards end at the same place.
+const few = 5,
+  fewStops = 4;
+// One thing to do, or one stop: what it is, how it stands and the button that opens it.
+const Row = ({ r, icon, visit }) => (
+  <ListRow icon={icon} title={r.title} note={r.line}>
+    <Pill kind={r.pill.kind}>{r.pill.text}</Pill>
+    <button
+      type="button"
+      className="small"
+      aria-label={r.words + ": " + r.title}
+      onClick={() => visit(r.open)}
     >
-      <defs>
-        <linearGradient id={color.slice(1)} x2="0" y2="1">
-          <stop stopColor="currentColor" stopOpacity=".18" />
-          <stop offset="1" stopColor="currentColor" stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <path d={d + " L94 36H2Z"} fill={"url(" + color + ")"} />
-      <path d={d} fill="none" stroke="currentColor" strokeWidth="2" />
-    </svg>
-  );
-}
-function figures(props) {
-  const { d, s, today, activeOrders } = props;
-  const queue = activeOrders.filter(
-    (o) =>
-      o.status !== "Requested" &&
-      (o.status === "Out" ? o.end <= today : o.start === today),
-  );
-  // Money that came in on these days, whatever its bookings are for and became.
-  let income;
-  const cameIn = (from, days) => {
-    income ??= moneyByDay(d);
-    let sum = 0;
-    for (let i = 0; i < days; i++) sum += income.get(date(i, from)) || 0;
-    return sum;
-  };
-  const inUse = activeOrders.filter((o) => o.status === "Out");
-
-  // A store that delivers everything has no pickups or returns.
-  const handing = s.deliveryOnly
-    ? ["Deliveries", "Collections"]
-    : ["Pickups", "Returns"];
-  return { queue, cameIn, inUse, handing };
-}
-export function Stats(props) {
-  const { money, orders } = props,
-    { queue, cameIn, inUse, handing } = figures(props);
-  let metrics = [
-    ["Revenue", money(cameIn(date(-29), 30)), I.Wallet, "Paid, last 30 days"],
-    ["Out", inUse.length, I.Box, "Active orders"],
-    [
-      handing[0],
-      queue.filter((o) => o.status === "Reserved").length,
-      I.ArrowUpRight,
-      "Due today",
-    ],
-    [
-      handing[1],
-      queue.filter((o) => o.status === "Out").length,
-      I.ArrowDownLeft,
-      "Due or overdue",
-    ],
-  ];
+      {r.words}
+    </button>
+  </ListRow>
+);
+function Attention({ rows, visit }) {
+  const [all, show] = useState(false);
   return (
-    <section className="stats">
-      {metrics.map(([t, v, Icon, desc], i) => (
-        <div key={t}>
-          <span className="row">
-            <Icon size={18} />
-            {t}
-          </span>
-          <strong>{v}</strong>
-          <small>{desc}</small>
-          <Spark
-            color="var(--second)"
-            values={Array.from({ length: 14 }, (_, j) => {
-              let a = date(j - 13);
-              if (!i) return Math.max(0, cameIn(a, 1));
-              return orders.filter(
-                (o) =>
-                  counted(o) &&
-                  (i === 1
-                    ? o.start <= a && spanEnd(o) > a
-                    : i === 2
-                      ? o.start === a
-                      : o.end === a),
-              ).length;
-            })}
-          />
-        </div>
+    <article className="card todo">
+      <CardHead
+        title={
+          <>
+            Needs attention{" "}
+            {rows.length > 0 && <Pill kind="warn">{rows.length}</Pill>}
+          </>
+        }
+        note="Decisions first, in priority order"
+        action={
+          rows.length > few && (
+            <Onward aria-expanded={all} onClick={() => show(!all)}>
+              {all ? "Show fewer" : "Show all"}
+            </Onward>
+          )
+        }
+      />
+      {(all ? rows : rows.slice(0, few)).map((r) => (
+        <Row key={r.key} r={r} icon={I[r.icon]} visit={visit} />
       ))}
-    </section>
+      {!rows.length && <p className="calm">Nothing is waiting for you.</p>}
+    </article>
+  );
+}
+function Stops({ day, visit }) {
+  const run = () => visit({ tab: "Delivery run" });
+  // On a full day what is done makes room for what is still to come.
+  let shown = day.rows;
+  while (shown.length > fewStops && shown[0].done) shown = shown.slice(1);
+  shown = shown.slice(0, fewStops);
+  const more = day.rows.length - shown.length;
+  return (
+    <article className="card todaysStops">
+      <CardHead
+        title="Today’s stops"
+        note={day.line}
+        action={<Onward onClick={run}>Delivery run</Onward>}
+      />
+      {shown.map((r) => (
+        <Row key={r.key} r={r} icon={I.Truck} visit={visit} />
+      ))}
+      {more > 0 && (
+        <button type="button" className="link" onClick={run}>
+          {more} more {more === 1 ? "stop" : "stops"} today
+        </button>
+      )}
+      {!shown.length && (
+        <p className="calm">Nothing is delivered or collected today.</p>
+      )}
+    </article>
+  );
+}
+function ToDo({ rows, stops, our, visit }) {
+  return (
+    <article className="card toDo">
+      <CardHead
+        title="To do today"
+        action={
+          <Onward onClick={() => visit({ tab: "Orders" })}>All orders</Onward>
+        }
+      />
+      {rows.length ? (
+        <table className="office">
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Order</th>
+              <th>{our.Person}</th>
+              <th>Action</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.key} onClick={() => visit(r.open)}>
+                <td>{r.time}</td>
+                <td>
+                  {/* For the keyboard. A press anywhere in the row does the same. */}
+                  <button type="button" className="name">
+                    #{r.id}
+                  </button>
+                </td>
+                <td>{r.name}</td>
+                <td>{r.action}</td>
+                <td>
+                  <Pill kind={r.pill.kind}>{r.pill.text}</Pill>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className="calm">
+          Nothing {stops ? "else " : ""}to hand over or take back.
+        </p>
+      )}
+    </article>
+  );
+}
+// What came in, by the day it was paid. Reports has the rest.
+function Money({ d, our, money, visit }) {
+  const income = useMemo(() => moneyByDay(d), [d]),
+    cameIn = (from, days) => {
+      let sum = 0;
+      for (let i = 0; i < days; i++) sum += income.get(date(i, from)) || 0;
+      return sum;
+    },
+    bars = Array.from({ length: 10 }, (_, i) => {
+      const day = date(-29 + i * 3);
+      return { day, value: cameIn(day, 3) };
+    }),
+    most = Math.max(1, ...bars.map((v) => v.value)),
+    all = cameIn(date(-29), 30);
+  return (
+    <article className="card lately">
+      <CardHead
+        title={our.Booking + " revenue"}
+        note="Last 30 days, by the day it was paid"
+        action={
+          <Onward onClick={() => visit({ tab: "Reports" })}>Reports</Onward>
+        }
+      />
+      <div>
+        <p>
+          <strong>{money(all)}</strong>
+          {!all && <small>Nothing was paid in this time.</small>}
+        </p>
+        <div className="bars">
+          {bars.map(({ day, value }) => (
+            <div key={day} title={fmt(day) + " · " + money(value)}>
+              <i style={{ height: Math.max(2, (100 * value) / most) + "%" }} />
+              <small>{fmt(day)}</small>
+            </div>
+          ))}
+        </div>
+      </div>
+    </article>
   );
 }
 export default function Overview(props) {
-  const {
-      d,
-      our,
-      money,
-      handoff,
-      switchHandoff,
-      go,
-      attention,
-      activeOrders,
-      detail,
-    } = props,
-    { queue, cameIn, inUse, handing } = figures(props);
+  const { d, s, our, money, rows, rights, visit, standing } = props,
+    { may, order } = props,
+    { day, title, line } = greeting(d),
+    // By the store's own clock, whatever this computer says.
+    list = useMemo(() => figures(d, Date.now(), rights, rows), [d, rows]),
+    stops = useMemo(() => todaysStops(d, Date.now(), rights), [d]),
+    todo = useMemo(() => toDoToday(d), [d]),
+    drives = !!s.delivery || !!s.deliveryOnly || stops.rows.length > 0;
   return (
     <>
-      <Stats {...props} />
-      <Todo
-        rows={attention.map(({ text, tab, o }) => ({
-          text,
-          open: () => (tab ? go(tab) : detail(o)),
-        }))}
-      />
-      <article>
-        <div className="row between head">
-          <h2>To do today</h2>
-          <div className="segments">
-            {["Today", "Pickups", "Returns"].map((n) => (
+      <PageHead
+        eyebrow={day}
+        title={title}
+        action={
+          <>
+            {/* On a computer it stands in the head of every page. */}
+            {may("order") && (
               <button
-                key={n}
-                className={handoff === n ? "on" : ""}
-                onClick={() => switchHandoff(n)}
+                type="button"
+                className="primary newOrder"
+                onClick={() => order()}
               >
-                {{ Pickups: handing[0], Returns: handing[1] }[n] || "All"}
+                <I.Plus /> New order
               </button>
-            ))}
-          </div>
-        </div>
-        <OrderTable
-          {...props}
-          rows={queue.filter(
-            (o) =>
-              handoff === "Today" ||
-              (handoff === "Returns") === (o.status === "Out"),
-          )}
-          none="Nothing to hand over or take back."
-        />
-      </article>
-      <Schedule {...props} />
-      <div className="cbcharts">
-        <article className="trend">
-          <div className="row between">
-            <h2>{our.Booking} revenue</h2>
-            <small>Last 30 days · by the day it was paid</small>
-          </div>
-          <div className="bars">
-            {Array.from({ length: 10 }, (_, i) => {
-              const day = date(-29 + i * 3);
-              return { day, value: cameIn(day, 3) };
-            }).map(({ day, value }, i, all) => (
-              <div key={day} title={fmt(day) + " · " + money(value)}>
-                <i
-                  style={{
-                    height:
-                      Math.max(
-                        2,
-                        (100 * value) / Math.max(1, ...all.map((x) => x.value)),
-                      ) + "%",
-                  }}
-                />
-                <small>{fmt(day)}</small>
-              </div>
-            ))}
-          </div>
-          {!cameIn(date(-29), 30) && <p>Nothing was paid in this time.</p>}
-        </article>
-        <article>
-          <h2>Order activity</h2>
-          <div className="ringrow">
-            <div
-              className="ring"
-              style={{
-                "--ratio":
-                  (100 * inUse.length) / Math.max(1, activeOrders.length) + "%",
-              }}
-            >
-              <strong>{activeOrders.length}</strong>
-              <span>Active orders</span>
-            </div>
-            <div>
-              <b>Out</b>
-              <strong>{inUse.length}</strong>
-              <b>Other active</b>
-              <strong>{activeOrders.length - inUse.length}</strong>
-            </div>
-          </div>
-        </article>
+            )}
+            <button type="button" onClick={() => visit({ tab: "Schedule" })}>
+              <I.Calendar /> View schedule
+            </button>
+          </>
+        }
+      >
+        {line}
+      </PageHead>
+      <Figures list={list} visit={visit} />
+      <FirstSteps {...props} />
+      <div className={"now" + (drives ? "" : " one")}>
+        <Attention rows={rows} visit={visit} />
+        {drives && <Stops day={stops} visit={visit} />}
       </div>
+      <ToDo
+        // What the crews drive stands above.
+        rows={drives ? todo.filter((r) => !r.delivery) : todo}
+        stops={stops.rows.length > 0}
+        {...{ our, visit }}
+      />
+      {rights.money && <Money {...{ d, our, money, visit }} />}
+      {/* A plan that ends some day is no news. One that ends soon stands on top (Office.jsx). */}
+      {standing && !standing.over && !standing.soon && <Standing d={d} />}
     </>
   );
 }

@@ -294,6 +294,7 @@
   gap: 0 24px;
 }
 .answerMore .link {
+  text-align: center;
   display: inline-flex;
   align-items: center;
   min-height: 44px;

@@ -8,6 +8,7 @@ import {
   clockText,
   closure,
   date,
+  deliveryOnlyText,
   deposit,
   duration,
   lineTotal,
@@ -17,20 +18,20 @@ import {
   subtotal,
   terms,
 } from "./lib";
-import Art from "./Art";
 import { pictures } from "./photos";
 import Modal from "./Modal";
 import SignAgreement, { unsigned } from "./Sign";
-import { renameStep, storeSlug } from "./here";
+import { calm, renameStep, storeSlug } from "./here";
 import { track } from "./track";
 import { answerLines } from "./questions";
 import { cartFull } from "./Limit.jsx";
+import { dayIs, onlyClosed } from "./limit.js";
 import { firstDates } from "./cart";
 import { SignupForm, SignupPopup } from "./Signup";
 import { heading, ownHeading } from "./words";
 import { headed } from "./Shelf";
 import Rentals from "./Rentals";
-import { Cover, DatesButton, Explore, Facts as Short, Tiles } from "./Home";
+import { Cover, DatesButton, Explore, Tiles, Ways } from "./Home";
 import Menu from "./Menu";
 import Dates from "./Dates";
 import { together } from "./days";
@@ -47,17 +48,22 @@ import {
   datesText,
   daysText,
   deliveryText,
+  feeText,
   lowest,
   phoneIn,
   screenUrl,
   shortDates,
+  townIn,
+  waysText,
 } from "./shop";
 import { BottomBar, DateLine, Empty, ScreenHead } from "./parts";
 import DateBoxes from "./DateBoxes";
 import { cartWork } from "./cartwork";
+import { useStep } from "./useStep";
 import Cart from "./Cart.jsx";
 import Received from "./Received";
 import "./shop.css";
+import "./home.css";
 import "./checkout.css";
 import "./list.css";
 
@@ -83,8 +89,8 @@ export default function Storefront(props) {
       mails,
       picking,
       askDates,
+      brought,
       typed,
-      remember,
       toList,
       sought,
       app,
@@ -147,6 +153,11 @@ export default function Storefront(props) {
   // while it is paused. A phone shows it beside the request that was just sent.
   const barred = s.accounts === "Browse" && !d.profile,
     live = !barred && !!s.open && (!receipt || app),
+    // The cart and the way to book it have the page to themselves (Cart.jsx).
+    { step, moved: sentBack } = useStep({
+      ...all,
+      live: !barred && !!s.open,
+    }),
     // What the cart comes to so far, and what that leaves out.
     goods = subtotal({ ...cart, extras: answerLines(answers, cart.lines) }),
     sum = money(goods),
@@ -215,8 +226,21 @@ export default function Storefront(props) {
     ].filter(Boolean),
     // One item. The link to one that is gone just opens the store.
     item = live && screens.view === "item" && prod(screens.item),
-    view = item ? "item" : tabs.includes(screens.view) ? screens.view : "home",
+    // The steps of a booking have the page to themselves, and no name among the tabs.
+    view =
+      step ||
+      (item
+        ? "item"
+        : screens.view !== "cart" && tabs.includes(screens.view)
+          ? screens.view
+          : "home"),
     onHome = app && view === "home",
+    // A screen of a phone that the bar at the bottom leads to. An item, the steps of a booking
+    // and the answer to it have a head of their own with a way back.
+    tabbed = !step && view !== "item" && !(onHome && receipt),
+    // From the cart back to what there is to add.
+    offers = { view: grouped ? "rentals" : "home" },
+    leave = () => screens.go(offers, { way: "" }),
     // The photo with the headline, and one on the tile of each heading. Where the first
     // heading has another one, its tile does not repeat the one above it.
     { cover } = s.siteDesign || {},
@@ -280,11 +304,12 @@ export default function Storefront(props) {
         <b>{datesText(cart)}</b>.
       </>
     ),
-    toCart = (open) => (
+    // `name` where the bar at the bottom has a "Cart" as well.
+    toCart = (open, name) => (
       <button
         type="button"
         className="iconButton"
-        aria-label={`Cart (${picked})`}
+        aria-label={name || `Cart (${picked})`}
         onClick={open}
       >
         <I.ShoppingCart />
@@ -292,7 +317,77 @@ export default function Storefront(props) {
       </button>
     ),
     // A store with nothing in it yet.
-    none = !products.length && <Empty>No {our.things} listed yet.</Empty>;
+    none = !products.length && <Empty>No {our.things} listed yet.</Empty>,
+    // How they get it and where the store is.
+    ways = (
+      <Ways
+        text={waysText(s)}
+        place={!s.deliveryOnly && (townIn(s.pickup) || s.pickup)}
+      />
+    ),
+    // What stands in the photo card of a computer: the dates, or why there is nothing to
+    // book. A phone has only the second, under its photo.
+    welcome = barred ? (
+      <article className="when">
+        <h2>Sign in to browse</h2>
+        <p>This store is for account holders.</p>
+        <button className="primary" onClick={() => show("Store account")}>
+          Open account
+        </button>
+      </article>
+    ) : !s.open ? (
+      <article className="when">
+        <h2>Bookings are paused</h2>
+        <p>
+          We are not taking new {our.bookings} right now.
+          {s.email && (
+            <>
+              {" "}
+              Write to <a href={"mailto:" + s.email}>{s.email}</a>.
+            </>
+          )}
+        </p>
+      </article>
+    ) : (
+      !none && (
+        <section className="when">
+          <h2>Choose your dates</h2>
+          <DateFields
+            fields={
+              <DateBoxes
+                r={cart}
+                set={basket}
+                first={date(s.lead || 0, today)}
+                asks={asksTimes(d)}
+              />
+            }
+            timed={cart.timed}
+            wrong={ofTimes && wrong}
+            start={() =>
+              basket({
+                ...cart,
+                timed: true,
+                fromTime: cart.fromTime || "09:00",
+                toTime: cart.toTime || "17:00",
+              })
+            }
+            text={says}
+          />
+          {shut}
+          <button
+            type="button"
+            className="primary"
+            onClick={() =>
+              document
+                .querySelector(".shop > .catalog")
+                ?.scrollIntoView({ behavior: calm() ? "instant" : "smooth" })
+            }
+          >
+            See available {our.goods}
+          </button>
+        </section>
+      )
+    );
   return (
     <main
       className={
@@ -310,14 +405,6 @@ export default function Storefront(props) {
         fontFamily:
           s.siteDesign?.font === "Editorial" ? "Georgia,serif" : undefined,
       }}
-      onInput={({ target: { name, value } }) => {
-        if (m !== "Your rental") return;
-        if (["name", "phone", "note"].includes(name))
-          remember({ [name]: value });
-        // That they fill in the form counts, not what they write.
-        if (["name", "email", "phone"].includes(name))
-          track(d.visits, "checkout_started");
-      }}
     >
       {app && view === "item" && (
         <ScreenHead
@@ -329,23 +416,19 @@ export default function Storefront(props) {
           {toCart(() => show("Your rental"))}
         </ScreenHead>
       )}
-      {(!app || (onHome && !receipt)) && (
+      {(!app || tabbed) && (
         <header>
-          {s.siteDesign?.logo && (
+          {s.siteDesign?.logo ? (
             <img alt="" src={"/files?id=" + s.siteDesign.logo} />
+          ) : (
+            // A store without a logo has its first letter.
+            <span className="mark letter" aria-hidden="true">
+              {[...s.name.trim()][0]}
+            </span>
           )}
           <b className="grow storeName">{s.name}</b>
-          {/* On a phone these are icons, and the words are there for a screen reader. As an
-                app it has the others in its bar, and room for the word "Call". */}
-          {call && app && (
-            <a
-              className="call"
-              href={call.href}
-              aria-label={`Call ${s.name} ${call.text}`}
-            >
-              <I.Phone /> Call
-            </a>
-          )}
+          {/* On a phone the number and the account are in its menu. In a small window of another
+            website these are icons, and the words are there for a screen reader. */}
           {call && !app && (
             <a className="button call" href={call.href}>
               <I.Phone />
@@ -361,13 +444,20 @@ export default function Storefront(props) {
               </span>
             </button>
           )}
+          {live &&
+            app &&
+            toCart(
+              () => show("Your rental"),
+              "Your " + our.booking + ", " + our.count(picked, "thing"),
+            )}
           {!app && !receipt && !barred && (
             <button
               disabled={!s.open}
+              aria-current={step === "review" ? "page" : undefined}
               className={"cart" + (picked ? " primary" : "")}
               onClick={() => show("Your rental")}
             >
-              <I.ShoppingBag />
+              <I.ShoppingCart />
               <span className="word">Cart ({picked})</span>
               {picked > 0 && (
                 <em className="phoneOnly" aria-hidden="true">
@@ -378,39 +468,21 @@ export default function Storefront(props) {
           )}
         </header>
       )}
-      {onHome && !receipt && news}
-      {onHome && !receipt && (
-        <Cover {...{ eyebrow, title, cover }} photo={front} />
-      )}
-      {!app && !receipt && view === "home" && (
-        <section className={"siteHero" + (cover ? " photo" : "")}>
-          {cover && (
-            <img
-              className="heroCover"
-              alt=""
-              src={"/files?id=" + cover}
-              loading="lazy"
-            />
-          )}
-          <div>
-            {eyebrow && <p className="eyebrow">{eyebrow}</p>}
-            <h1
-              style={{
-                "--long": Math.max(...title.split(/\s/).map((v) => v.length)),
-              }}
-            >
-              {title}
-            </h1>
-            {intro && <Cut>{intro}</Cut>}
-          </div>
-          {!cover && pictured.length > 2 && (
-            <div className="heroItems" aria-hidden="true">
-              {pictured.slice(0, 3).map((p) => (
-                <Art key={p.id} p={p} />
-              ))}
-            </div>
-          )}
-        </section>
+      {(app ? onHome : view === "home") && !receipt && (
+        <>
+          {news}
+          <Cover
+            intro={app ? s.siteDesign?.hero : intro}
+            photo={front}
+            {...{ eyebrow, title, cover }}
+          >
+            {!app ? (
+              welcome
+            ) : live && !none ? (
+              <DatesButton dates={dated} ask={askNow} />
+            ) : null}
+          </Cover>
+        </>
       )}
       {m === "Store account" && (
         <Modal
@@ -426,7 +498,7 @@ export default function Storefront(props) {
             cart={cart}
             // Signing in may have opened the cart from an email, or was asked for in it.
             close={() =>
-              x.back
+              x.back && !step
                 ? show("Your rental")
                 : modal((v) => (v === "Store account" ? "" : v))
             }
@@ -456,7 +528,14 @@ export default function Storefront(props) {
           />
         </Modal>
       )}
-      {app && view === "menu" ? (
+      {step ? (
+        // Whoever signs in or out starts with what is theirs.
+        <Cart
+          key={d.profile?.id || 0}
+          {...{ ...all, step, leave, offers }}
+          moved={sentBack}
+        />
+      ) : app && view === "menu" ? (
         <Menu
           {...{ s, d, money, slug, call }}
           hours={short}
@@ -466,23 +545,10 @@ export default function Storefront(props) {
             s.accounts && s.accounts !== "Off" && (() => show("Store account"))
           }
         />
-      ) : barred ? (
-        <article className="when">
-          <h2>Sign in to browse</h2>
-          <p>This store is for account holders.</p>
-          <button className="primary" onClick={() => show("Store account")}>
-            Open account
-          </button>
-        </article>
       ) : (
         <>
-          {!s.open ? (
-            <article className="when">
-              <h2>Bookings are paused</h2>
-              <p>
-                Contact <a href={"mailto:" + s.email}>{s.email}</a>.
-              </p>
-            </article>
+          {!live && !receipt ? (
+            app && welcome
           ) : view === "item" ? (
             <ItemPage
               key={item.family || item.id}
@@ -510,10 +576,10 @@ export default function Storefront(props) {
             />
           ) : app ? (
             <>
-              {!none && <DatesButton dates={dated} ask={askNow} />}
               {shut}
               {grouped ? (
                 <Explore
+                  title="Shop by category"
                   all={
                     <a
                       href={screen("rentals")}
@@ -522,14 +588,13 @@ export default function Storefront(props) {
                         screens.go({ view: "rentals" }, { way: "in" });
                       }}
                     >
-                      <span>
-                        View all <I.ArrowUpRight aria-hidden="true" />
-                      </span>
+                      View all <I.ArrowRight aria-hidden="true" />
                     </a>
                   }
                 >
+                  {/* The rest of them are one press away, above the whole list. */}
                   <Tiles
-                    list={kinds}
+                    list={kinds.slice(0, 4)}
                     href={(name) => screen("rentals", name)}
                     open={(i) =>
                       screens.go(
@@ -542,84 +607,48 @@ export default function Storefront(props) {
               ) : (
                 <div ref={toList}>
                   {none || (
-                    <Explore>
+                    <Explore title={our.Goods}>
                       <Rentals {...listed} inside="bare" />
                     </Explore>
                   )}
                 </div>
               )}
-              <Short
-                facts={[
-                  closure(s, today) && {
-                    icon: I.CalendarOff,
-                    text: closure(s, today),
-                  },
-                  s.delivery
-                    ? { icon: I.Truck, text: deliveryText(s, money, true) }
-                    : s.pickup && {
-                        icon: I.MapPin,
-                        text: "Pickup at " + s.pickup,
-                      },
-                  holds && { icon: I.Wallet, text: holds },
-                  short && { icon: I.Clock, text: "Open " + short },
-                ].filter(Boolean)}
-                message={s.message}
-                more={() => screens.go({ view: "menu" })}
-              />
+              {ways}
+              {closure(s, today) && (
+                <p className="homeSays">{closure(s, today)}.</p>
+              )}
+              {s.message && <Cut className="homeSays">{s.message}</Cut>}
             </>
           ) : (
             <>
-              <section className="when">
-                {news}
-                <h2>Choose your date</h2>
-                <DateFields
-                  fields={
-                    <DateBoxes
-                      r={cart}
-                      set={basket}
-                      first={date(s.lead || 0, today)}
-                      asks={asksTimes(d)}
-                    />
-                  }
-                  timed={cart.timed}
-                  wrong={ofTimes && wrong}
-                  start={() =>
-                    basket({
-                      ...cart,
-                      timed: true,
-                      fromTime: cart.fromTime || "09:00",
-                      toTime: cart.toTime || "17:00",
-                    })
-                  }
-                  text={says}
-                />
-                {shut}
-                <Facts
-                  list={[
-                    brings && [brings, true, !!areasText(s, money)],
-                    areasText(s, money),
-                    s.deliveryOnly
-                      ? "We deliver, set up and collect"
-                      : s.pickup && ["Pickup at " + s.pickup, !brings],
-                    holds && [holds, true],
-                    hours && "Open " + hours,
-                    closure(s, today) && [closure(s, today), true],
-                    ...rules,
-                  ]
-                    .filter(Boolean)
-                    .map((v) => [v].flat())
-                    .map(([text, first, sum]) => ({ text, first, sum }))}
-                />
-              </section>
+              {ways}
+              <Facts
+                list={[
+                  brings && [brings, true, !!areasText(s, money)],
+                  areasText(s, money),
+                  s.deliveryOnly
+                    ? "We deliver, set up and collect"
+                    : s.pickup && ["Pickup at " + s.pickup, !brings],
+                  holds && [holds, true],
+                  hours && "Open " + hours,
+                  closure(s, today) && [closure(s, today), true],
+                  ...rules,
+                ]
+                  .filter(Boolean)
+                  .map((v) => [v].flat())
+                  .map(([text, first, sum]) => ({ text, first, sum }))}
+              />
               {message && <Cut className="shopPart">{message}</Cut>}
               {none || (
                 <>
                   {grouped && (
-                    <Tiles
-                      list={kinds}
-                      href={(name) => screen("rentals", name)}
-                      open={(i) => toKind(kinds[i].name)}
-                    />
+                    <Explore title="Shop by category">
+                      <Tiles
+                        list={kinds}
+                        href={(name) => screen("rentals", name)}
+                        open={(i) => toKind(kinds[i].name)}
+                      />
+                    </Explore>
                   )}
                   <Rentals {...listed} inside="page" choose={toKind} />
                 </>
@@ -628,7 +657,6 @@ export default function Storefront(props) {
           )}
         </>
       )}
-      {live && m === "Your rental" && <Cart {...all} />}
       {live && picking && (
         <Dates
           {...{ cart }}
@@ -639,8 +667,31 @@ export default function Storefront(props) {
             problem: (r) =>
               restriction(s, r.start, r.end, r, storeNow) ||
               cartFull(d, { ...cart, ...r }, asking),
+            // A request for a quote takes no place, so no day is full for one.
+            day: (day, delivery) =>
+              dayIs(asking ? onlyClosed(d.limit) : d.limit, day, delivery),
+            limited: !!d.limit && !asking,
           }}
-          label={picking === "cart" ? "Use these dates" : "Show what is free"}
+          way={
+            s.delivery &&
+            !s.deliveryOnly && {
+              text: feeText(s, money),
+              only: brought.length > 0 && deliveryOnlyText(brought) + ".",
+            }
+          }
+          basket={
+            picking !== "cart"
+              ? toCart(() => {
+                  askDates("");
+                  show("Your rental");
+                })
+              : null
+          }
+          label={
+            picking === "cart"
+              ? "Use these dates"
+              : `See available ${our.goods}`
+          }
           close={() => glide("down", () => askDates(""))}
           done={(dates) => {
             const choose = () => {
@@ -681,10 +732,12 @@ export default function Storefront(props) {
         <SignupPopup
           v={d.signup}
           slug={slug}
-          busy={!!m || !!picking || !!receipt || !!d.profile?.marketing}
+          busy={
+            !!m || !!picking || !!step || !!receipt || !!d.profile?.marketing
+          }
         />
       )}
-      {!app && (
+      {!app && !step && (
         <>
           <section className="storeInfo">
             {s.siteDesign?.about && (
@@ -731,7 +784,7 @@ export default function Storefront(props) {
         </>
       )}
       {/* An item, and what was just sent, have buttons of their own at the bottom. */}
-      {app && view !== "item" && !(onHome && receipt) && (
+      {app && tabbed && (
         <Tabs
           at={view}
           tabs={tabs}
