@@ -1,8 +1,9 @@
 "use client";
 import { useState, useEffect } from "react";
-import * as I from "lucide-react";
+import "../field.css";
+import "../settings.css";
+import "../console/console.css";
 import { Logo } from "../parts";
-import "../account.css";
 const flows = {
   request: ["Recover access", "Request verification", "recover"],
   verify: ["Verify your work email", "Send to support", "verifyRecovery"],
@@ -48,126 +49,115 @@ export default function Recover() {
     }
   }
   return (
-    <main className="beside">
-      <header className="screenHead">
-        <a className="iconButton" href="/" aria-label="Back to the sign-in">
-          <I.ChevronLeft aria-hidden="true" />
-        </a>
+    <main className="entry recover">
+      <article>
         <Logo />
-      </header>
-      <div className="besideBody small">
-        <article className="card">
-          {step === "done" ? (
-            data.codes ? (
-              <>
-                <h1>Access restored</h1>
-                <p>
-                  Save these new single-use recovery codes now. Your previous
-                  codes and sessions are invalid. Sign in with your new password
-                  and the next authenticator code.
-                </p>
-                <pre className="besideCodes">{data.codes.join("\n")}</pre>
-                <a className="button primary" href="/">
-                  I saved my codes. Sign in
-                </a>
-              </>
-            ) : (
-              <>
-                <span className="besideMark done">
-                  <I.Check aria-hidden="true" />
-                </span>
-                <p role="status">{data.message}</p>
-              </>
-            )
+        {step === "done" ? (
+          data.codes ? (
+            <>
+              <h1>Access restored</h1>
+              <p>
+                Save these new single-use recovery codes now. Your previous
+                codes and sessions are invalid. Sign in with your new password
+                and the next authenticator code.
+              </p>
+              <section className="recoverySheet">
+                <pre>{data.codes.join("\n")}</pre>
+              </section>
+              <a href="/">I saved my codes · Sign in →</a>
+            </>
           ) : (
-            <form key={step} className="boxes" onSubmit={submit}>
-              <h1>{flows[step][0]}</h1>
-              {step === "request" && (
-                <>
-                  <p>
-                    Lost both your authenticator and your recovery codes? Verify
-                    your work email first. Support will use an existing trusted
-                    contact channel to confirm your identity. Never send
-                    passwords, authenticator codes or identity documents here.
-                  </p>
-                  <label>
-                    Work email
-                    <input
-                      type="email"
-                      name="email"
-                      autoComplete="email"
-                      required
-                    />
-                  </label>
-                </>
-              )}
-              {step === "verify" && (
+            <p role="status">{data.message}</p>
+          )
+        ) : (
+          <form key={step} className="boxes" onSubmit={submit}>
+            <h1>{flows[step][0]}</h1>
+            {step === "request" && (
+              <>
                 <p>
-                  Continue only if you requested access. Your current sign-in
-                  will still work during review.
+                  Lost both your authenticator and your recovery codes? Verify
+                  your work email first. Support will use an existing trusted
+                  contact channel to confirm your identity. Never send
+                  passwords, authenticator codes or identity documents here.
                 </p>
-              )}
-              {step === "cancel" && (
-                <p>
-                  This closes the pending case and invalidates its links. Your
-                  current credentials stay unchanged.
-                </p>
-              )}
-              {step === "finish" && (
-                <>
-                  <p>
-                    Use the 16-character code supplied during your verified
-                    support callback. Five incorrect attempts close the case.
-                  </p>
-                  <label>
-                    Callback code
-                    <input name="handoff" autoComplete="off" required />
-                  </label>
-                </>
-              )}
-              {step === "setup" && (
-                <>
-                  <p>
-                    Scan this QR code or add the key manually. Finish in ten
-                    minutes without reloading. Your existing credentials work
-                    until you complete this step.
-                  </p>
-                  <img
-                    className="besideQr"
-                    src={data.qr}
-                    alt="Replacement authenticator QR"
+                <label>
+                  Work email
+                  <input
+                    type="email"
+                    name="email"
+                    autoComplete="email"
+                    required
                   />
-                  <code>{data.secret}</code>
-                  <label>
-                    New password
-                    <input
-                      type="password"
-                      name="password"
-                      autoComplete="new-password"
-                      required
-                      minLength={12}
-                      maxLength={128}
-                    />
-                  </label>
-                  <label>
-                    New authenticator code
-                    <input
-                      name="code"
-                      required
-                      inputMode="numeric"
-                      pattern="[0-9]{6}"
-                    />
-                  </label>
-                </>
-              )}
-              {err && <p role="alert">{err}</p>}
-              <button disabled={busy} className="primary">
-                {flows[step][1]}
-              </button>
-            </form>
-          )}
-        </article>
-      </div>
+                </label>
+              </>
+            )}
+            {step === "verify" && (
+              <p>
+                Continue only if you requested access. Your current sign-in will
+                still work during review.
+              </p>
+            )}
+            {step === "cancel" && (
+              <p>
+                This closes the pending case and invalidates its links. Your
+                current credentials stay unchanged.
+              </p>
+            )}
+            {step === "finish" && (
+              <>
+                <p>
+                  Use the 16-character code supplied during your verified
+                  support callback. Five incorrect attempts close the case.
+                </p>
+                <label>
+                  Callback code
+                  <input name="handoff" autoComplete="off" required />
+                </label>
+              </>
+            )}
+            {step === "setup" && (
+              <>
+                <p>
+                  Scan this QR code or add the key manually. Finish in ten
+                  minutes without reloading. Your existing credentials work
+                  until you complete this step.
+                </p>
+                <img src={data.qr} alt="Replacement authenticator QR" />
+                <code>{data.secret}</code>
+                <label>
+                  New password
+                  <input
+                    type="password"
+                    name="password"
+                    autoComplete="new-password"
+                    required
+                    minLength={12}
+                    maxLength={128}
+                  />
+                </label>
+                <label>
+                  New authenticator code
+                  <input
+                    name="code"
+                    required
+                    inputMode="numeric"
+                    pattern="[0-9]{6}"
+                  />
+                </label>
+              </>
+            )}
+            {err && <p role="alert">{err}</p>}
+            <button disabled={busy} className="primary">
+              {flows[step][1]}
+            </button>
+          </form>
+        )}
+        {!data.codes && (
+          <div className="entryMore">
+            <a href="/">Back to sign in</a>
+          </div>
+        )}
+      </article>
     </main>
   );
 }

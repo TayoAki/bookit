@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import * as I from "lucide-react";
+import { Pill } from "./parts";
 import { hourText, kindsFor } from "./emails";
 import { newsChanged } from "./Going";
 import { outdated } from "./Outdated";
@@ -208,7 +209,7 @@ export default function Announcements(props) {
       />
     );
   return (
-    <article className="pad mailPane">
+    <article className="mailPane">
       <div className="row between">
         <h2 ref={top} tabIndex={-1}>
           Announcements
@@ -252,7 +253,7 @@ export default function Announcements(props) {
                   <small>{a.state !== "draft" && text}</small>
                   <small>{resultText(a, money, true)}</small>
                 </span>
-                <span className={"mailState " + tone}>{stateName(a)}</span>
+                <Pill kind={tone || "quiet"}>{stateName(a)}</Pill>
                 <button
                   disabled={waiting}
                   onClick={() => enter(() => ask("?news=" + a.id))}
@@ -438,7 +439,7 @@ function Announcement({
         <button disabled={!!busy} onClick={() => leave()}>
           <I.ArrowLeft /> Announcements
         </button>
-        <span className={"mailState " + tone}>{stateName(a)}</span>
+        <Pill kind={tone || "quiet"}>{stateName(a)}</Pill>
       </div>
       <h2 ref={top} tabIndex={-1} className="newsTitle">
         {a.title}
@@ -450,7 +451,7 @@ function Announcement({
         </p>
       )}
       {a.state !== "draft" && (
-        <article className="pad mailPane">
+        <article className="mailPane">
           <p role="status">{text}</p>
           {results && a.state !== "sending" && <p>{results}</p>}
           {a.state === "sending" && (
@@ -504,7 +505,7 @@ function Announcement({
           )}
         </article>
       )}
-      <article className="pad mailPane">
+      <article className="mailPane">
         <h3>{editable ? "1. Message" : "Message"}</h3>
         <p className="newsText">{a.text}</p>
         <p>
@@ -530,7 +531,7 @@ function Announcement({
           </button>
         </div>
       </article>
-      <article className="pad mailPane">
+      <article className="mailPane">
         <h3>{editable ? "2. Who gets it" : "Who gets it"}</h3>
         {editable ? <Group d={d} who={who} group={group} /> : <p>{a.group}.</p>}
         {(editable || a.state === "scheduled" || a.state === "draft") && (
@@ -559,7 +560,7 @@ function Announcement({
         )}
       </article>
       {editable && (
-        <article className="pad mailPane">
+        <article className="mailPane">
           <h3>3. When</h3>
           <fieldset className="newsWhen">
             <legend className="offscreen">When it goes out</legend>

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as I from "lucide-react";
 import { Value } from "./DnsRecord";
+import { Chip, Figure } from "./parts";
 import { useWords } from "./useWords";
 const count = (n) => n.toLocaleString("en-US"),
   day = (v, more) =>
@@ -217,17 +218,11 @@ export default function Visitors({ d }) {
     <div className="visitors" aria-busy={asked}>
       {!r?.waiting && (
         <div className="row between">
-          <div className="segments" role="group" aria-label="Period">
+          <div className="chips" role="group" aria-label="Period">
             {[7, 30, 90].map((n) => (
-              <button
-                key={n}
-                type="button"
-                className={days === n ? "on" : ""}
-                aria-pressed={days === n}
-                onClick={() => choose(n)}
-              >
+              <Chip key={n} on={days === n} onClick={() => choose(n)}>
                 {n} days
-              </button>
+              </Chip>
             ))}
           </div>
           <span role="status">
@@ -277,17 +272,15 @@ export default function Visitors({ d }) {
             </div>
           ) : (
             <>
-              <section className="stats three">
+              <section className="figures">
                 {[
                   [
                     "Visitors",
-                    I.Eye,
                     count(r.visitors),
                     compared(r, r.visitors, r.before),
                   ],
                   [
                     word,
-                    quotes ? I.MessageSquareQuote : I.ShoppingBag,
                     count(made),
                     compared(
                       r,
@@ -297,7 +290,6 @@ export default function Visitors({ d }) {
                   ],
                   [
                     quotes ? "Share who asked" : "Share who booked",
-                    I.Percent,
                     r.share == null
                       ? "Too few to say"
                       : percent(r.booked, r.visitors),
@@ -305,17 +297,8 @@ export default function Visitors({ d }) {
                       ? "From 20 visitors on"
                       : count(r.booked) + " of " + people(r.visitors),
                   ],
-                ].map(([title, Icon, value, more]) => (
-                  <div key={title}>
-                    <span className="row">
-                      <Icon size={18} />
-                      {title}
-                    </span>
-                    <strong className={/^T/.test(value) ? "few" : ""}>
-                      {value}
-                    </strong>
-                    <small>{more}</small>
-                  </div>
+                ].map(([title, value, more]) => (
+                  <Figure key={title} label={title} value={value} note={more} />
                 ))}
               </section>
               <Days {...{ r, word }} />

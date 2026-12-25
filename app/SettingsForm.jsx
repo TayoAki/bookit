@@ -1,17 +1,51 @@
-// The settings of a business.
-import { AccountSettings } from "./Portal";
+// The settings of a business: what every booking stands on in the first two cards, the rest in
+// sections that say what is set in them (Part.jsx). Beside them the way to what is not in this
+// form: staff and payments, the business and its plan, the contracts.
+import {
+  Building2,
+  ChevronRight,
+  FileText,
+  LogOut,
+  UsersRound,
+} from "lucide-react";
+import AccountSettings from "./AccountSettings";
+import { Parts } from "./Part.jsx";
 import { RuleLibrary, Templates } from "./Plans";
 import { outdated } from "./Outdated";
 import Unsaved, { mayLeave } from "./Unsaved";
-import { Options } from "./Advanced";
+import { DeliverySettings, DepositSettings, TimeSettings } from "./Operations";
+import {
+  AskRules,
+  DayRules,
+  JobRules,
+  SecurityDeposit,
+  StoreRules,
+} from "./SettingsRules";
 import WordSettings from "./Words.jsx";
 import dynamic from "next/dynamic";
+import { byHour } from "./lib";
 
 // Only the owner opens this, so its editor is not part of the page everyone loads.
 const ContractEditor = dynamic(
   () => import("./ContractEditor").catch(outdated),
   { ssr: false },
 );
+// A row that leads somewhere else. Its name alone is what a screen reader calls it.
+function Go({ icon: Icon, title, children, ...rest }) {
+  const id = "go-" + title.split(" ")[0];
+  return (
+    <button type="button" className="setGo" aria-labelledby={id} {...rest}>
+      <span className="iconBox" aria-hidden="true">
+        <Icon />
+      </span>
+      <span>
+        <b id={id}>{title}</b>
+        <small>{children}</small>
+      </span>
+      <ChevronRight aria-hidden="true" />
+    </button>
+  );
+}
 export default function Settings(props) {
   const {
     d,
@@ -46,126 +80,169 @@ export default function Settings(props) {
       send({ ...f, only: true, op: "settings" }, "Settings saved");
     },
     <>
-      <h2>{our.Booking} business</h2>
-      <button type="button" data-free onClick={() => show("Workspace")}>
-        Workspace and staff
-      </button>
-      <label>
-        Business name
-        <input required name="name" defaultValue={s.name} />
-      </label>
-      <label>
-        Contact email
-        <input required type="email" name="email" defaultValue={s.email} />
-      </label>
-      <label>
-        Tax rate (%)
-        <input
-          required
-          type="number"
-          inputMode="decimal"
-          name="tax"
-          min="0"
-          max="100"
-          step=".001"
-          defaultValue={s.tax}
-        />
-      </label>
-      <label>
-        Sales tax on delivery
-        <select
-          name="taxDelivery"
-          defaultValue={s.taxDelivery === false ? "no" : "yes"}
-          data-saved={s.taxDelivery === false ? "no" : "yes"}
-        >
-          <option value="yes">Charge it</option>
-          <option value="no">Do not charge it</option>
-        </select>
-      </label>
-      <small>
-        Some places tax delivery and some do not. Ask your tax office or your
-        accountant if you are not sure. A changed rate or answer is for new
-        bookings. The ones you have keep theirs, unless you press “Use today’s
-        prices” in Edit order.
-      </small>
-      <label className="check">
-        <input type="checkbox" name="open" defaultChecked={s.open} />
-        Accept online booking requests
-      </label>
-      <div className="two">
-        <label>
-          Minimum days
-          <input
-            type="number"
-            inputMode="numeric"
-            min="1"
-            max="365"
-            name="minimum"
-            defaultValue={s.minimum || 1}
-          />
+      <article>
+        <h2>{our.Booking} business</h2>
+        <div className="two">
+          <label>
+            Business name
+            <input required name="name" defaultValue={s.name} />
+          </label>
+          <label>
+            Contact email
+            <input required type="email" name="email" defaultValue={s.email} />
+          </label>
+          <label>
+            Tax rate (%)
+            <input
+              required
+              type="number"
+              inputMode="decimal"
+              name="tax"
+              min="0"
+              max="100"
+              step=".001"
+              defaultValue={s.tax}
+            />
+          </label>
+          <label>
+            Sales tax on delivery
+            <select
+              name="taxDelivery"
+              defaultValue={s.taxDelivery === false ? "no" : "yes"}
+              data-saved={s.taxDelivery === false ? "no" : "yes"}
+            >
+              <option value="yes">Charge it</option>
+              <option value="no">Do not charge it</option>
+            </select>
+          </label>
+        </div>
+        <small>
+          Some places tax delivery and some do not. Ask your tax office or your
+          accountant if you are not sure. A changed rate or answer is for new
+          bookings. The ones you have keep theirs, unless you press “Use today’s
+          prices” in Edit order.
+        </small>
+      </article>
+      <article>
+        <h2>Online bookings</h2>
+        <label className="check">
+          <input type="checkbox" name="open" defaultChecked={s.open} />
+          Accept online booking requests
         </label>
+        <div className="two">
+          <label>
+            Minimum days
+            <input
+              type="number"
+              inputMode="numeric"
+              min="1"
+              max="365"
+              name="minimum"
+              defaultValue={s.minimum || 1}
+            />
+          </label>
+          <label>
+            Advance notice (days)
+            <input
+              type="number"
+              inputMode="numeric"
+              min="0"
+              max="365"
+              name="lead"
+              defaultValue={s.lead || 0}
+            />
+          </label>
+        </div>
         <label>
-          Advance notice (days)
-          <input
-            type="number"
-            inputMode="numeric"
-            min="0"
-            max="365"
-            name="lead"
-            defaultValue={s.lead || 0}
-          />
+          {our.Booking} terms
+          <textarea name="terms" rows={5} defaultValue={s.terms} />
         </label>
-      </div>
-      <label>
-        {our.Booking} terms
-        <textarea name="terms" defaultValue={s.terms} />
-      </label>
-      {d.workspace.kind === "Owner" && (
-        <div className="row between">
+        {d.workspace.kind === "Owner" && (
           <small>
             {our.People} accept these at checkout. For agreements and quotes,
             you can write full contracts with headings, tables and booking
             details.
           </small>
-          <button
-            type="button"
-            style={{ flexShrink: 0 }}
-            onClick={() => write(true)}
-          >
-            Contracts
-          </button>
-        </div>
+        )}
+      </article>
+      <article>
+        <h2>Days and times</h2>
+        <DayRules s={s} />
+        <TimeSettings
+          s={s}
+          hourly={products.find((p) => p.visible && byHour(p))}
+        />
+        <JobRules {...{ s, products }} />
+      </article>
+      <article>
+        <h2>Delivery and crews</h2>
+        <DeliverySettings {...{ s, d }} />
+      </article>
+      <article>
+        <h2>Prices and deposits</h2>
+        <SecurityDeposit s={s} />
+        <DepositSettings s={s} />
+        <RuleLibrary d={d} money={money} />
+        <Templates d={d} money={money} />
+      </article>
+      <article>
+        <h2>Your store</h2>
+        <StoreRules {...{ s, products }} />
+        <AskRules {...{ s, products }} />
+        <AccountSettings d={d} />
+        <WordSettings {...{ d, send, busy }} />
+      </article>
+      {may("settings") && (
+        <div className="setSave">{submit("Save settings")}</div>
       )}
-      <WordSettings {...{ d, send, busy }} />
-      <RuleLibrary d={d} money={money} />
-      <Templates d={d} money={money} />
-      <AccountSettings d={d} />
-      <Options {...{ s, d, products }} />
-      {may("settings") && submit("Save settings")}
-      <button
-        type="button"
-        data-free
-        onClick={() => mayLeave(edits.current) && send({ op: "logout" })}
-      >
-        Sign out
-      </button>
     </>,
   );
   return (
-    <article className="pad">
-      <Unsaved
-        edits={edits}
-        saved={d}
-        locked={
-          !may("settings") &&
-          (standing?.over
-            ? "You can read the settings here, and change them once there is a plan again."
-            : "Only the owner can change the settings. You can read them here" +
-              (may("words") ? ", and choose your words below." : "."))
-        }
-      >
-        {settingsForm}
-      </Unsaved>
+    <div className="settings boxes">
+      <Parts>
+        <Unsaved
+          edits={edits}
+          saved={d}
+          locked={
+            !may("settings") &&
+            (standing?.over
+              ? "You can read the settings here, and change them once there is a plan again."
+              : "Only the owner can change the settings. You can read them here" +
+                (may("words") ? ", and choose your words below." : "."))
+          }
+        >
+          {settingsForm}
+        </Unsaved>
+      </Parts>
+      <article className="setSide">
+        <h2>More settings</h2>
+        <Go
+          icon={UsersRound}
+          title="Workspace and staff"
+          onClick={() => show("Workspace")}
+        >
+          Team, time zone, card payments
+        </Go>
+        {d.workspace.kind === "Owner" && (
+          <Go icon={FileText} title="Contracts" onClick={() => write(true)}>
+            Agreements and quotes to sign
+          </Go>
+        )}
+        <Go
+          icon={Building2}
+          title="Business and plan"
+          onClick={() => location.assign("/console")}
+        >
+          Opening hours, store page, security
+        </Go>
+        <Go
+          icon={LogOut}
+          title="Sign out"
+          onClick={() => mayLeave(edits.current) && send({ op: "logout" })}
+        >
+          {d.workspace.email}
+        </Go>
+      </article>
       {writing && (
         <ContractEditor
           d={d}
@@ -175,6 +252,6 @@ export default function Settings(props) {
           }}
         />
       )}
-    </article>
+    </div>
   );
 }
