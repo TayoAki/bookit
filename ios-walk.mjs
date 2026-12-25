@@ -231,6 +231,8 @@ try {
     await look("item");
     await click(".itemBar .primary");
     await look("item in the cart");
+    // The same button leads on, once a second tap by mistake would be over.
+    await wait(600);
     await click(".itemBar .primary");
     const step = (name) =>
       until(
