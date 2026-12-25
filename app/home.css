@@ -449,7 +449,7 @@
     font-size: 21px;
   }
   /* A store in a small window of another website has its strip of headings. */
-  .shop:not(.app) .catalog > .explore {
+  .shop:not(.app) > .explore {
     display: none;
   }
   .shop > .ways {
@@ -536,8 +536,7 @@
   padding-bottom: calc(var(--bar) + var(--foot) + 24px);
 }
 /* Holding a finger on one of these marks no words and shows no preview of a page. */
-.app
-  :is(.storeTabs, .titleBar, .chips, .category, .askDates, .month, .dayBoxes) {
+.app :is(.storeTabs, .chips, .category, .askDates, .month, .dayBoxes) {
   -webkit-touch-callout: none;
   user-select: none;
 }

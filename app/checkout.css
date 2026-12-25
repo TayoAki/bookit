@@ -262,7 +262,7 @@ fieldset.answer legend {
   }
 }
 .app > .signupBar {
-  bottom: calc(var(--bar) + 8px + env(safe-area-inset-bottom));
+  bottom: calc(var(--bar) + 8px + var(--foot));
   right: 10px;
   left: 10px;
   padding-bottom: 4px;
@@ -270,7 +270,7 @@ fieldset.answer legend {
   border-radius: var(--card-r);
 }
 .app.app:has(.signupBar) {
-  padding-bottom: calc(var(--bar) + 84px + env(safe-area-inset-bottom));
+  padding-bottom: calc(var(--bar) + 84px + var(--foot));
 }
 .app .payBar {
   border-top: 1px solid var(--line);

@@ -159,17 +159,21 @@ export const phoneIn = (text) => {
 
 // ---- The screens of the store on a phone (screens.js)
 const VIEWS = ["rentals", "menu"];
-// Which one an address shows. What nobody knows is the home screen.
+// Which one an address shows. What nobody knows is the home screen. An item has the address
+// that people send to one another, "?item=12", and then its number is there too.
 export function screenIn(search) {
   const q = new URLSearchParams(search),
-    view = VIEWS.includes(q.get("view")) ? q.get("view") : "home";
+    item = /^\d{1,9}$/.test(q.get("item")) ? Number(q.get("item")) : 0;
+  if (item) return { view: "item", category: "", item };
+  const view = VIEWS.includes(q.get("view")) ? q.get("view") : "home";
   return { view, category: (view === "rentals" && q.get("category")) || "" };
 }
 // The address of one, with all else it says: which store this is, or that it is a preview.
-export function screenUrl(href, { view, category }) {
+export function screenUrl(href, { view, category, item }) {
   const url = new URL(href);
   for (const k of ["view", "category", "item"]) url.searchParams.delete(k);
-  if (view !== "home") url.searchParams.set("view", view);
+  if (view === "item") url.searchParams.set("item", item);
+  else if (view !== "home") url.searchParams.set("view", view);
   if (category) url.searchParams.set("category", category);
   return url.pathname + url.search;
 }

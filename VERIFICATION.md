@@ -290,10 +290,10 @@ At 390 and 1300 pixels the form of an item, the order in Settings and the import
 
 The store page itself, on a phone unless it says otherwise, in pages-test.py in Chromium:
 
-- The strip of categories, the headings with their counts, two items side by side and the first price on the first screen. A category leads to its heading and is marked while its items are on the screen. "Show all" brings the rest, and the keyboard goes on with the first new one. One category, seven items, or headings switched off: no strip and no headings.
-- At 320, 360, 390, 430, 768 and 1360 pixels nothing moves sideways and no text of an entry is cut at its side, with a name of 50 letters, a price of $1,250 and one per person. Short facts of 80 characters are there to their end.
+- The chips of the categories, how many items the list says it has, two items side by side and the first price on the first screen. A chip and a tile show one category, which Back leaves in one step. "Show all" brings the rest, and the keyboard goes on with the first new one. One category, seven items, or headings switched off: no chips. Before somebody chose dates nothing says how many are there; after that what is taken is out of the way, and one press shows it last, with why.
+- At 195, 320, 360, 390, 430, 768, 1024 and 1360 pixels nothing moves sideways and no text of a card is cut at its side, with a name of 50 letters, a price of $1,250 and one per person. On a tablet and a computer, where cards have them, short facts of 80 characters are there to their end.
 - The search by name, short facts and description, what is called so before what mentions it, how many there are, nothing found, and clearing it with the button and Escape.
-- The page of an item: it fills a phone and not a computer, has the whole description and the button to add it on the screen. After Back the list is where it was, with the keyboard on that item. It counts as one look at the item. A link to an item opens it, also after a reload, and one to an item that is gone opens the store.
+- The page of an item: it has an address, the whole description and the button to add it on the screen, which says what the amount comes to and leads to the cart afterwards. After Back the list is where it was, with the keyboard on that item. It counts as one look at the item. A link to an item opens it, also after a reload, and leads to the list from there; one to an item that is gone opens the store.
 - The sentence about the dates before and after somebody chose them, the times behind "Change times", the price of two days beside the rate, delivery in short and in full, a long introduction, links in the contact text, and the bar with total and dates, which leaves while a number is typed. On a computer all of that is in view at once.
 - A store that is paused, and one that asks for a sign-in first, say so.
 
@@ -301,8 +301,9 @@ On the page as it was before, all of these fail except the last. The page was lo
 
 ## The look of a store and a phone's home screen
 
-home-test.py, in verify.sh, passed 47 checks against the running app:
+home-test.py, in verify.sh, passed 53 checks against the running app:
 
+- The small line above the headline is kept in the draft and shown in the preview, and visitors read it once it is published. One of more than 40 characters is refused with a sentence, and a store may have none.
 - The theme "Party" and the letters "Playful" are kept in the draft, shown in the preview and seen by visitors once they are published. A name that is not on the list becomes the first one. Only a store that chose the letters names their file in its page. A store that never chose anything has neither theme, letters nor photo, and works.
 - The photo for the home screen: a noisy one of nothing but grass has at most 300 KB, and its small copy at most 120 KB. It is not cut, stands upright, and has forgotten where it was taken; a small one is not made larger. A page named .jpg, a PDF, half a photo and one over 10 MB are refused. A draft's photo opens for the owner alone, a live one for every visitor. Every other role is refused, and so is a photo that is no home screen photo in its place. Removed, it goes from the draft at once and from the store with the next publishing.
 - What a phone keeps: the manifest has the name of the store as it is, a short one, its own address and the color of its theme, and the page names it together with an icon for an iPhone. The icon is the favicon, else the logo on the color of the store, else the first letter of the name on the accent color, and a sign when there is no such letter. Pictures that cannot be read leave the letter. A new look gets a new address, and sizes nobody asks for get a 404.
@@ -310,7 +311,7 @@ home-test.py, in verify.sh, passed 47 checks against the running app:
 
 Also in other suites:
 
-- store-rules-test.mjs reads the colors from style.css: text has at least 4.5:1 on each ground of the plain look and of "Party", also in an accent color that was far too light. The two font files have every letter of English, German, Spanish, Polish and French. Names of a store and the short ones that come out of them.
+- store-rules-test.mjs reads the look from the first part of style.css. Text has at least 4.5:1 on each ground of all four themes, and what shows by its edge alone 3:1. The same holds for the owner's own color: as white on buttons, as words on the page and as words on the tints that come from it, also when it is far too light. Each rule of every style sheet that sets words on a ground of its own is worked out in each theme with five such colors. No style sheet writes a color of its own, and none uses a name without a value. The files of Inter have every letter of English, German, Spanish, Polish, Czech and Turkish and the signs of the currencies, and those of "Playful" every letter of English, German, Spanish, Polish and French. Names of a store and the short ones that come out of them.
 - files-test.py and files-s3-test.py: a home screen photo of the draft stays, one that nobody uses goes after two days, and both copies leave S3.
 - domains-qa.sh: on a store's own address the manifest and the icon come without the name of the store, whatever name is added.
 - demo-test.py: the test business has all of it.
