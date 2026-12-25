@@ -2353,6 +2353,11 @@ form > .gear {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
 }
+/* The owner's short facts are 80 characters at most, and what the item needs often comes
+   last in them. Only the start of a description is cut. */
+.shelf .offer > .whole {
+  -webkit-line-clamp: none;
+}
 .notes {
   display: flex;
   flex-wrap: wrap;

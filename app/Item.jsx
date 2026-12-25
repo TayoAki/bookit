@@ -87,7 +87,7 @@ export function Entry(props) {
             {titleOf(p, items)}
           </button>
         </h3>
-        {text && <p>{text}</p>}
+        {text && <p className={p.brief ? "whole" : ""}>{text}</p>}
         <div className="notes">
           <Notes notes={notes} />
         </div>

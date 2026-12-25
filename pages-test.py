@@ -333,7 +333,7 @@ check("on a phone two items stand side by side, with the first price on the firs
       and v["first"][1][0] < v["first"][2][0] and v["first"][3][0] == v["first"][1][0] and v["first"][3][1] > v["first"][1][1], why("shelf"))
 check("a heading leads to its items and is marked while they are on the screen", v.get("start") == "Seats" and v["there"] == ["Games", "H2 Games 7", True] and v["back"] == "Seats", why("shelf"))
 check("a long heading shows its first 12 and all of them when asked, and the keyboard goes on with the next one", v.get("few") == 21 and v["all"] == [25, "BUTTON Bench 12"], why("shelf"))
-check("no width from 320 pixels on moves sideways or cuts what an item says", v.get("wide") == {str(w): [0, 0] for w in (320, 360, 390, 430, 768, 1360)}, why("shelf"))
+check("no width from 320 pixels on moves sideways or cuts what an item says", v.get("wide") == {str(w): [0, 0, [True, True]] for w in (320, 360, 390, 430, 768, 1360)}, why("shelf"))
 v = see("shelfOne")
 check("one category or a handful of items has no headings, and so has a store that switched them off", v == {"one": [0, 0, 1, 25], "few": [0, 0, 0, 7], "off": [0, 0, 1, 25]}, why("shelfOne"))
 check("a store that is paused or asks for a sign-in says so on top", went.get("shut") == [["Bookings are paused", True], ["Sign in to browse", True]], why("shut"))
@@ -343,7 +343,7 @@ check("or that there is nothing, and it is easy to clear", v.get("none") == [[],
 check("the keyboard gets from the search to the categories", v.get("next") == ["BUTTON Seats", True], why("shelfFound"))
 v = see("itemPage")
 check("an item has a page of its own, which fills a phone, with all of its description and the button to add it in reach",
-      v.get("box") == {"x": 0, "y": 0, "width": 390, "height": 664} and "$1,250 / day" in " ".join(v["text"].split()) and "Needs flat ground" in v["text"] and v["text"].count("Four sides") == 9
+      v.get("box") == {"x": 0, "y": 0, "width": 390, "height": 664} and "$1,250 / day" in " ".join(v["text"].split()) and "needs flat ground" in v["text"] and v["text"].count("Four sides") == 9
       and v["foot"]["y"] + v["foot"]["height"] <= 664 and v["many"] == ["1", "BUTTON Add Tent, 10 x 10 ft"] and v["desk"] == [True, True], why("itemPage"))
 check("Back closes it, on the same place of the list and with the keyboard on the item", v.get("back", [""])[0] == "BUTTON Tent, 10 x 10 ft" and abs(v["back"][1]) < 2 and "(1)" in v["back"][2], why("itemPage"))
 check("it counts as looked at, once", v.get("looked") == [7015], why("itemPage"))

@@ -1746,7 +1746,9 @@ const stocked = (d) => {
         Array.from({ length: 15 }, (_, n) => "Bench " + (n + 1)),
       ),
       ...made("Tents", ["Tent, 10 x 10 ft", "Tent, 20 x 20 ft"], {
-        brief: "Needs flat ground",
+        // As long as they can be.
+        brief:
+          "Up to 20 people · needs flat ground, 14 x 14 ft, and an outlet within 50 ft away",
         description: "Four sides and a roof. ".repeat(9).trim(),
         ...{ rate: 125000, basis: "Daily", stock: 2 },
       }),
@@ -1822,6 +1824,12 @@ await step("shelf", async () => {
             .filter((e) => e.clientWidth && e.scrollWidth > e.clientWidth + 1)
             .length,
       ),
+      // Nor the end of the short facts.
+      await shop
+        .getByText(/an outlet within 50 ft away$/)
+        .evaluateAll((all) =>
+          all.map((e) => e.scrollHeight <= e.clientHeight + 1),
+        ),
     ];
   }
   return { names, heads, first, screens, start, there, back, few, all, wide };
