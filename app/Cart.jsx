@@ -271,7 +271,7 @@ export default function Cart(props) {
     Step = { review: Review, details: Details, confirm: Confirm }[step],
     back = () =>
       screens.back(
-        stepBefore(step) ? { view: viewOf(stepBefore(step)) } : props.list,
+        stepBefore(step) ? { view: viewOf(stepBefore(step)) } : props.offers,
       );
   return (
     <div className={"checkout " + step}>

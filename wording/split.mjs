@@ -6,7 +6,7 @@
 const parts = {
   store: `
     app/AgreeTexts.jsx app/Art.jsx app/Box.jsx app/Cart.jsx app/Confirm.jsx app/Coupon.jsx app/DateBoxes.jsx app/Details.jsx app/Fields.jsx
-    app/Item.jsx app/listwork.jsx app/Received.jsx app/Status.jsx app/Storefront.jsx app/Sum.jsx app/cartwork.jsx
+    app/Item.jsx app/listwork.jsx app/Received.jsx app/Review.jsx app/Status.jsx app/Storefront.jsx app/Sum.jsx app/cartwork.jsx
     app/lines.jsx app/parts.jsx app/written.js
     app/Dates.jsx app/Home.jsx app/Menu.jsx app/Rentals.jsx app/Tabs.jsx app/days.js app/screens.js
     app/KeepCart.jsx app/Modal.jsx app/Portal.jsx app/Questions.jsx app/Quotes.jsx app/Shelf.jsx

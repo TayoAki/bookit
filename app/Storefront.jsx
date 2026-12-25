@@ -92,6 +92,7 @@ export default function Storefront(props) {
       openItem,
     } = props,
     work = cartWork(props),
+    all = { ...props, ...work },
     {
       prod,
       add,
@@ -148,7 +149,7 @@ export default function Storefront(props) {
     live = !barred && !!s.open && (!receipt || app),
     // The cart and the way to book it have the page to themselves (Cart.jsx).
     { step, moved: sentBack } = useStep({
-      ...{ ...props, ...work },
+      ...all,
       live: !barred && !!s.open,
     }),
     // What the cart comes to so far, and what that leaves out.
@@ -225,9 +226,8 @@ export default function Storefront(props) {
           : "home"),
     onHome = app && view === "home",
     // From the cart back to what there is to add.
-    list = { view: grouped ? "rentals" : "home" },
-    leave = () => screens.go(list, { way: "" }),
-    all = { ...props, ...work, step, moved: sentBack, leave, list },
+    offers = { view: grouped ? "rentals" : "home" },
+    leave = () => screens.go(offers, { way: "" }),
     // The photo with the headline, and one on the tile of each heading. Where the first
     // heading has another one, its tile does not repeat the one above it.
     { cover } = s.siteDesign || {},
@@ -456,7 +456,11 @@ export default function Storefront(props) {
       )}
       {step ? (
         // Whoever signs in or out starts with what is theirs.
-        <Cart key={d.profile?.id || 0} {...all} />
+        <Cart
+          key={d.profile?.id || 0}
+          {...{ ...all, step, leave, offers }}
+          moved={sentBack}
+        />
       ) : app && view === "menu" ? (
         <Menu
           {...{ s, d, money, slug, call }}
