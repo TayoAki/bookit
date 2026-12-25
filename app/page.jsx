@@ -3762,30 +3762,21 @@ export default function App({ shop: own }) {
                       } catch (e) {
                         return error(e.message);
                       }
-                      const a = document.createElement("a");
-                      a.download = our.person + "-" + x.id + ".json";
-                      a.href = URL.createObjectURL(
-                        new Blob([
-                          JSON.stringify(
-                            {
-                              customer: d.people.find((v) => v.id === x.id),
-                              // Other records with the same email.
-                              records: d.people.filter(
-                                (v) => v.id !== x.id && ids.includes(v.id),
-                              ),
-                              orders: d.orders.filter((o) => ids.includes(o.c)),
-                              accounts: d.clients.filter((v) =>
-                                ids.includes(v.cid),
-                              ),
-                              files,
-                            },
-                            null,
-                            2,
-                          ),
-                        ]),
+                      const all = {
+                        customer: d.people.find((v) => v.id === x.id),
+                        // Other records with the same email.
+                        records: d.people.filter(
+                          (v) => v.id !== x.id && ids.includes(v.id),
+                        ),
+                        orders: d.orders.filter((o) => ids.includes(o.c)),
+                        accounts: d.clients.filter((v) => ids.includes(v.cid)),
+                        files,
+                      };
+                      staff.saveFile(
+                        our.person + "-" + x.id + ".json",
+                        JSON.stringify(all, null, 2),
+                        "application/json",
                       );
-                      a.click();
-                      setTimeout(() => URL.revokeObjectURL(a.href), 3000);
                     }}
                   >
                     Export {our.person} data

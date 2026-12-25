@@ -13,6 +13,7 @@ import {
   spread,
 } from "./figures";
 import SalesTax from "./SalesTax";
+import { saveFile } from "./save";
 import Between from "./Between";
 import { TimeSettings, DeliverySettings, DepositSettings } from "./Operations";
 import { QuestionSettings } from "./Questions.jsx";
@@ -21,16 +22,9 @@ import { SectionSettings } from "./Sections.jsx";
 import { heading, ownHeading, worded, words } from "./words";
 import { useSign, useWords } from "./useWords";
 export function download(name, headers, rows) {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(
-    // The mark in front tells Excel that names with accents are in UTF-8.
-    new Blob(["\ufeff" + csv([headers, ...rows])], {
-      type: "text/csv;charset=utf-8",
-    }),
-  );
-  a.download = name + ".csv";
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  // The mark in front tells Excel that names with accents are in UTF-8.
+  const text = "\ufeff" + csv([headers, ...rows]);
+  saveFile(name + ".csv", text, "text/csv;charset=utf-8");
 }
 // What a rule looks at and what it does: the name it is saved under, and what the owner
 // reads.
