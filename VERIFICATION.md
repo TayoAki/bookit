@@ -62,6 +62,7 @@ Rules that run without a server:
 - steps-test.mjs: the steps of the checkout, and what stands there after sending: a request with and without card payments, one that needs no payment, one that a payment confirms, a quote request, and what the same page says once it is paid, reserved, changed or over. Its sums, how long it is held in the store's own time, and that "reserved" is never said before it is.
 - due-test.mjs: the page of a payment link in every state of a quote or a booking, with its sums, the amounts a card can pay, the security deposit and the agreement. Whoever comes back from the card page before Relay hears of the payment is not asked to pay again.
 - pages-test.py, in Chromium on a phone: a quote from the store is opened by its link and accepted. It asks for the name and then for the tick, reading the rental terms does not set the tick, and afterwards the page and the order both say that the date is reserved.
+- payments-test.py: all that the server sends to the page of a payment link, name by name, so that nothing else of the store, an item or the customer gets there unseen. A store that wrote a phone number about reaching it is called from there, as on its store page.
 - store-rules-test.mjs: see [The list in the store](#the-list-in-the-store).
 - text-rules-test.mjs: phone numbers of several countries and which of them Relay texts, how many texts some words take, the fields, what counts as STOP, START and HELP in a reply, when a text may go in the store's time zone, that no reminder asks for money the store gave back, and what the crew's button may do.
 - visitors-rules-test.mjs, against a stand-in for Umami: when a day begins in several zones and on the nights the clocks change, which countries ask first, everything a visit sends, who is never counted, one website for a store whatever fails and none for a deleted store, and the numbers of the page.
@@ -542,6 +543,7 @@ An order is a page and no longer a dialog. office-rules-test.mjs checks what it 
 - From the list to the page and back: the address, and the list as it was left, with its search. A link to an order, a reload, and one that is not there.
 - "View history" and "Edit order" open above it, and closing them leaves it as it was. Handing over, counting back, a charge, another end, money in and out, a deposit and a cancellation each start there and are seen there afterwards.
 - With a deposit held on a card, "Edit order" and "Cancel order" are not there, and the page says why. Somebody else's change while a form is open leads back to the page, with what happened.
+- A deposit that the card let go of by itself stands there also after the return, with the day and the buttons to take it again. The email about it sends the owner to this page.
 - Looked at next to its picture at 1440 pixels, and at 1024, 768, 430, 390 and 320 pixels, on phones in WebKit too.
 
 ## What waits for the store
