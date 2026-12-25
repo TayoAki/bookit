@@ -2161,22 +2161,41 @@ html:has(.Party) {
 }
 .siteHero.photo > div {
   position: relative;
-  max-width: 620px;
+  max-width: min(620px, 54%);
+}
+/* Its longest word fits beside the photo (--long letters). */
+.tenant .siteHero.photo h1 {
+  font-size: min(
+    clamp(28px, 4.9vw, 52px),
+    calc(min(620px, 52vw) / (var(--long) * 0.64))
+  );
 }
 .heroCover {
   position: absolute;
   inset: 0 0 0 auto;
-  width: min(72%, 1400px);
+  width: 52%;
   height: 100%;
   object-fit: cover;
-  mask-image: linear-gradient(to right, transparent 8%, #000 52%);
+  object-position: 50% 70%;
+  mask-image: linear-gradient(to right, transparent, #000 44%);
 }
 /* What a store offers, as tiles: a photo with the name and the lowest price on its foot
    (Home.jsx). */
 .categories {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  grid-template-columns: repeat(var(--across), minmax(0, 280px));
   gap: 14px;
+}
+@media (max-width: 1099px) {
+  .categories {
+    grid-template-columns: repeat(var(--tablet), minmax(0, 280px));
+  }
+}
+/* A store in a small window of another website has its strip of headings, as before. */
+@media (max-width: 720px) {
+  .shop:not(.app) .categories {
+    display: none;
+  }
 }
 .category {
   position: relative;
@@ -4953,8 +4972,10 @@ article > .files {
 /* On a phone, unless the store stands inside another website (app/screens.js): a few screens
    with a bar at the bottom. The page itself scrolls. */
 .app {
-  --bar: 58px;
-  --side: 14px;
+  --bar: 60px;
+  --side: 12px;
+  /* What the photo fades into behind the headline, and a clear sky for a party. */
+  --veil: var(--ground);
   padding-bottom: calc(var(--bar) + 20px + env(safe-area-inset-bottom));
   color: var(--ink);
   background: var(--ground);
@@ -4976,9 +4997,14 @@ article > .files {
   scale: 0.97;
   transition: scale 0.08s;
 }
-.app :is(h1, h2),
-.app .category b {
+.app.Party {
+  --veil: #d9edfb;
+}
+.app :is(h1, .explore h2, .catalog section > h2) {
   font-family: var(--head);
+}
+.app .howMany {
+  font-family: "Schibsted Grotesk", system-ui, sans-serif;
 }
 .app :is(.primary, .itemBar button, .cartDates button, .allOf) {
   border-radius: var(--pill);
@@ -4986,12 +5012,13 @@ article > .files {
 
 /* The line at the top. */
 .app > header {
-  min-height: 52px;
-  padding: 4px 6px 4px var(--side);
+  min-height: 46px;
+  padding: 1px 4px 1px var(--side);
   background: var(--ground);
   border: 0;
 }
 .app > header .storeName {
+  margin-block: 5px;
   font-size: 19px;
   color: var(--headline);
 }
@@ -5016,39 +5043,47 @@ article > .files {
 .app > .payNote {
   margin-block: 0 12px;
 }
+.app > .when {
+  margin-top: 14px;
+}
 .front {
   position: relative;
   display: grid;
   align-items: center;
-  min-height: clamp(190px, 58vw, 270px);
+  min-height: clamp(180px, 52vw, 250px);
   margin-inline: 0 !important;
-  padding: 14px var(--side) 44px;
+  padding: 10px var(--side) 40px;
   overflow: hidden;
-  background: var(--ground);
+  background: var(--veil);
 }
-/* The photo fades into the ground where the headline is. At most 38% of it is left under the
-   letters, so that they keep 4.5:1 on any photo, a black one too. */
+/* The photo fades away where the headline is, as far as that reaches (--till, from Home.jsx).
+   At most 38% of it is left under the letters, so that they keep 4.5:1 on any photo, a black
+   one too. */
 .front img {
   position: absolute;
   inset: 0 0 0 auto;
   width: 78%;
   height: 100%;
   object-fit: cover;
+  /* What stands on the ground counts more than the sky, and the button covers the edge. */
+  object-position: 50% 80%;
+  /* Its left edge is at 22% of the screen. */
+  --at: calc((var(--till, 64%) - 22%) / 0.78);
   mask-image: linear-gradient(
     to right,
     transparent,
-    rgb(0 0 0 / 0.2) 22%,
-    rgb(0 0 0 / 0.38) 46%,
-    #000 74%
+    rgb(0 0 0 / 0.38) var(--at),
+    #000 calc(var(--at) + 30%)
   );
 }
 .front.whole img {
+  --at: var(--till, 64%);
   width: 100%;
   mask-image: linear-gradient(
     to right,
-    rgb(0 0 0 / 0.3),
-    rgb(0 0 0 / 0.38) 56%,
-    #000 82%
+    rgb(0 0 0 / 0.1),
+    rgb(0 0 0 / 0.38) var(--at),
+    #000 calc(var(--at) + 22%)
   );
 }
 .front h1 {
@@ -5066,17 +5101,40 @@ article > .files {
 .front.plain h1 {
   width: auto;
 }
+/* Words too long to stand beside anything: the whole photo is the ground they stand on. */
+.front.wide h1 {
+  width: auto;
+  font-size: max(17px, var(--size));
+}
+.front.wide img {
+  width: 100%;
+  mask-image: linear-gradient(rgb(0 0 0 / 0.38) 60%, rgb(0 0 0 / 0.6));
+}
+.front h1 > span {
+  position: relative;
+}
+/* A stroke of the brush under the last word. */
+.Party .front h1 > span::after {
+  content: "";
+  position: absolute;
+  inset: calc(100% + 0.05em) -2% auto;
+  height: 0.5em;
+  border-top: 0.13em solid #ffb81f;
+  border-radius: 50%;
+  rotate: -1deg;
+}
 /* The one button of the first screen, over the lower edge of the photo. */
 .askDates {
   position: relative;
   display: flex;
   gap: 12px;
+  align-items: center;
   min-height: 56px;
   margin: 0 var(--side);
   padding: 6px 20px;
-  font-size: 19px;
+  font-size: clamp(18px, 5.4vw, 21px);
   white-space: normal;
-  box-shadow: 0 0 0 5px var(--ground);
+  box-shadow: 0 0 0 4px var(--ground);
 }
 .app > .askDates {
   width: calc(100% - 2 * var(--side));
@@ -5086,10 +5144,13 @@ article > .files {
   width: 26px;
   height: 26px;
 }
+/* The calendar and the words stand in the middle, and the arrow at the end. */
+.askDates > svg:first-child {
+  margin-left: auto;
+}
 .askDates b {
-  flex: 1;
+  margin-right: auto;
   line-height: 1.2;
-  text-align: center;
   text-wrap: balance;
 }
 .askDates > span {
@@ -5102,8 +5163,8 @@ article > .files {
 .askDates:has(> span) {
   font-size: 17px;
 }
-.askDates:has(> span) b {
-  text-align: left;
+.askDates:has(> span) svg {
+  margin-left: 0;
 }
 .app > .fullDays {
   margin-block: 14px 0;
@@ -5113,8 +5174,8 @@ article > .files {
 }
 .explore {
   display: grid;
-  gap: 8px;
-  margin-top: 12px;
+  gap: 4px;
+  margin-top: 8px;
 }
 .explore > .row {
   min-height: 44px;
@@ -5131,21 +5192,34 @@ article > .files {
   align-items: center;
   gap: 5px;
   min-height: 44px;
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 600;
   color: var(--headline);
+  text-decoration: none;
+}
+/* One line under the words and the arrow. */
+.explore > .row a > span {
+  display: inherit;
+  gap: inherit;
+  align-items: center;
+  border-bottom: 1.5px solid;
 }
 .explore > .row svg {
-  width: 19px;
-  height: 19px;
+  width: 20px;
+  height: 20px;
 }
+/* Two in a row, and one where everything is shown twice as large. */
 .app .categories {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(max(34%, 130px), 1fr));
+  gap: 8px;
 }
 .app .category {
   min-height: 0;
-  aspect-ratio: 1.23;
+  aspect-ratio: 1.24;
+  border-radius: min(var(--tile), 18px);
+}
+.app .category b {
+  font-size: 18px;
 }
 /* The last one of an odd number goes across. */
 .app .category:last-child:nth-child(odd) {
@@ -5237,11 +5311,14 @@ article > .files {
   border-color: var(--line);
   border-radius: 999px;
 }
+/* On a narrow phone the dates take two lines. */
 .datesPill b {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: clamp(14px, 4.1vw, 16px);
+  line-height: 1.15;
+  white-space: normal;
+  text-wrap: balance;
 }
 .datesPill svg:first-child {
   color: var(--blue);
@@ -5337,7 +5414,7 @@ article > .files {
   min-width: 0;
   min-height: var(--bar);
   padding: 0;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   line-height: 1.2;
   color: var(--headline);
@@ -5347,9 +5424,9 @@ article > .files {
 }
 .storeTabs svg:nth-child(n) {
   display: block;
-  width: 25px;
-  height: 25px;
-  stroke-width: 1.9;
+  width: 27px;
+  height: 27px;
+  stroke-width: 1.8;
 }
 .storeTabs .word {
   max-width: 100%;
@@ -5729,14 +5806,15 @@ body:has(dialog[open]) .storeTabs {
 .month .first.last {
   background: none;
 }
+/* A circle, also where the week is narrower than it is high. */
 .month :is(.first, .last) button {
-  width: 46px;
-  max-width: 100%;
-  margin: auto;
   color: #fff;
   text-decoration: none;
-  background: var(--blue);
-  border-radius: 23px;
+  background: radial-gradient(
+    circle closest-side,
+    var(--blue) calc(100% - 1px),
+    transparent
+  );
 }
 .datesEnd {
   position: sticky;
@@ -5749,6 +5827,7 @@ body:has(dialog[open]) .storeTabs {
   border-top: 1px solid var(--line);
 }
 .datesEnd > p {
+  text-wrap: balance;
   font-weight: 600;
   line-height: 1.35;
   color: var(--ink);
@@ -5760,12 +5839,48 @@ body:has(dialog[open]) .storeTabs {
   min-height: 46px;
   font-size: 16px;
 }
+.datesEnd .two:has(input) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.6em), 1fr));
+  gap: 8px;
+}
 .datesEnd .two label {
   gap: 3px;
 }
 .datesEnd > .primary {
   min-height: 52px;
   font-size: 17px;
+}
+/* A phone that shows everything twice as large. */
+@media (max-width: 260px) {
+  .explore > .row,
+  .cartDates,
+  .app .payBar {
+    flex-wrap: wrap;
+  }
+  .cartDates b {
+    flex: 1 1 calc(100% - 40px);
+  }
+  .app .payBar button {
+    flex: 1 0 100%;
+  }
+  .askDates > svg:last-child,
+  .datesPill > svg:last-child {
+    display: none;
+  }
+  .askDates {
+    padding-inline: 12px;
+    font-size: 16px;
+  }
+  .app .menuItem {
+    padding-inline: 12px;
+  }
+  .storeTabs > * {
+    font-size: 12.5px;
+  }
+  /* The number stays, and what it comes to is in the cart. */
+  .cartTab .word {
+    display: none;
+  }
 }
 /* A small screen, or one that shows everything twice as large, has no room for what stays. */
 @media (max-height: 520px) {
@@ -5786,41 +5901,47 @@ body:has(dialog[open]) .storeTabs {
     inset: 0;
     z-index: 1;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     align-content: start;
-    gap: 12px;
-    padding: 52px 14px 0;
+    justify-items: stretch;
+    gap: 8px;
+    padding: 46px 12px 0;
     overflow: hidden;
     background: var(--page);
   }
   .waiting i {
     display: block;
+    justify-self: stretch;
+    width: auto;
+    height: auto;
     background: color-mix(in srgb, var(--ink) 8%, var(--page));
     border-radius: 14px;
     animation: breathe 1.4s ease-in-out infinite alternate;
   }
   .waiting .waitPhoto {
-    height: clamp(190px, 58vw, 270px);
-    margin: 0 -14px;
+    height: clamp(180px, 52vw, 250px);
+    margin: 0 -12px;
     border-radius: 0;
   }
   .waiting .waitButton {
     height: 56px;
-    margin-top: -42px;
+    margin-top: -38px;
     background: color-mix(in srgb, var(--ink) 16%, var(--page));
   }
   .waiting .waitHead {
+    justify-self: start;
     width: 46%;
     height: 22px;
-    margin-block: 9px 3px;
+    margin-block: 11px 7px;
     border-radius: 7px;
   }
   .waiting > div {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
-    gap: 10px;
+    gap: 8px;
   }
   .waiting > div i {
-    aspect-ratio: 1.23;
+    aspect-ratio: 1.24;
   }
   .waiting nav {
     position: fixed;
@@ -5828,12 +5949,13 @@ body:has(dialog[open]) .storeTabs {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     place-items: center;
-    height: calc(58px + env(safe-area-inset-bottom));
+    height: calc(60px + env(safe-area-inset-bottom));
     padding-bottom: env(safe-area-inset-bottom);
     background: var(--card);
     box-shadow: 0 -1px 0 var(--line);
   }
   .waiting nav i {
+    justify-self: center;
     width: 34px;
     height: 34px;
     border-radius: 10px;
@@ -5848,6 +5970,7 @@ body:has(dialog[open]) .storeTabs {
     border-radius: 22px;
   }
   [data-wait="rentals"] .waitButton {
+    justify-self: start;
     width: 70%;
     height: 40px;
     margin-top: -4px;

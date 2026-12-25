@@ -150,26 +150,29 @@ export function lowest(items) {
     all = whole.length ? whole : known;
   return all.length ? Math.min(...all.map((p) => p.rate)) : 0;
 }
-// How large a headline is set beside the photo of the home screen, in hundredths of the
-// screen's width: as large as three lines of it, and its longest word, have room for. A letter
-// of a bold headline is a little over half as wide as the type is high.
+// How large a headline is set on the photo of the home screen, in hundredths of the screen's
+// width: as large as three lines of it, and its longest word, have room for beside what the
+// photo shows. A letter of a bold headline is up to 0.6 of the height of the type. A headline
+// with a word that is too long for that gets the whole width: {size, wide}.
 export function headlineSize(text) {
-  const all = String(text).trim().split(/\s+/);
-  for (const size of [11, 10, 9, 8, 7.2]) {
-    const room = Math.floor(60 / (size * 0.58));
-    let lines = 1,
-      used = 0;
-    for (const { length } of all) {
-      if (used && used + 1 + length > room) {
-        lines++;
+  const all = String(text).trim().split(/\s+/),
+    fits = (size, width) => {
+      const room = Math.floor(width / (size * 0.6));
+      let lines = 1,
         used = 0;
+      for (const { length } of all) {
+        if (used && used + 1 + length > room) {
+          lines++;
+          used = 0;
+        }
+        used += (used ? 1 : 0) + length;
       }
-      used += (used ? 1 : 0) + length;
-    }
-    if (lines <= (size > 8 ? 3 : 4) && all.every((v) => v.length <= room))
-      return size;
-  }
-  return 6.4;
+      return lines <= (size > 8 ? 3 : 4) && all.every((v) => v.length <= room);
+    },
+    beside = [11, 10, 9, 8, 7.2, 6.6].find((size) => fits(size, 62));
+  return beside
+    ? { size: beside, wide: false }
+    : { size: [8, 7, 6, 5.4].find((size) => fits(size, 94)) || 5, wide: true };
 }
 // Every place the store delivers to and what that costs, for a list to look yours up in:
 // [{place, price, note}]. `note` is the smallest order, or how it is worked out.

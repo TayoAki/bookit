@@ -46,7 +46,7 @@ export default function Tabs({ at, tabs, href, go, cart }) {
             onClick={cart.open}
           >
             <span className="tabIcon">
-              <I.ShoppingBag />
+              <I.ShoppingCart />
               {cart.n > 0 && <em>{cart.n}</em>}
             </span>
             <span className="word">{cart.n ? cart.sum : "Cart"}</span>

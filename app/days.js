@@ -96,25 +96,25 @@ export function quickDays(c) {
       r,
     }));
 }
+// "Jan 2" and "10 AM" stay on one line.
+export const together = (text) =>
+  text
+    .replace(/([A-Z][a-z]{2}) (\d)/g, "$1\u00a0$2")
+    .replace(/ ([AP]M\b)/g, "\u00a0$1");
 // What the dates come to: "1 day: pickup Sat, Jan 2, 10 AM, back 4 PM", or for what the store
 // brings "2 days: Sat, Jan 2, 10 AM to Sun, Jan 3, 4 PM".
 export function meaning(r) {
   const n = billDays(r),
     time = (v) => clockText(v).replace(":00", ""),
-    // "Jan 2" and "10 AM" stay on one line.
-    at = (day, v) =>
-      (dayText(day) + (r.timed ? ", " + time(v) : "")).replace(
-        / (?=\d+\b|[AP]M)/g,
-        "\u00a0",
-      ),
+    at = (day, v) => dayText(day) + (r.timed ? ", " + time(v) : ""),
     same = r.start === r.end;
-  return (
+  return together(
     n +
-    (n === 1 ? " day: " : " days: ") +
-    (r.delivery ? "" : "pickup ") +
-    at(r.start, r.fromTime) +
-    (r.delivery ? " to " : ", back ") +
-    (same ? time(r.toTime) : at(r.end, r.toTime))
+      (n === 1 ? " day: " : " days: ") +
+      (r.delivery ? "" : "pickup ") +
+      at(r.start, r.fromTime) +
+      (r.delivery ? " to " : ", back ") +
+      (same ? time(r.toTime) : at(r.end, r.toTime)),
   );
 }
 // The weeks of a month as rows of seven days, with "" for those of the months around it.

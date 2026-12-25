@@ -1,7 +1,7 @@
 // The first screen of a store on a phone: its photo with the headline on it, one button for
 // the dates, and what it offers as tiles, a photo with the name and the lowest price. Wide
 // screens show the same tiles above the list (page.jsx).
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import * as I from "lucide-react";
 import { forStore } from "./photos";
 import { headlineSize } from "./shop";
@@ -18,11 +18,26 @@ function Photo({ v, ...rest }) {
     )
   );
 }
+// How many tiles stand side by side: all of them if they can, else as many as leave the fewest
+// places empty in the last row.
+const across = (n, most) =>
+  n <= most
+    ? n
+    : [0, 1, 2]
+        .map((v) => most - v)
+        .sort((a, b) => ((a - (n % a)) % a) - ((b - (n % b)) % b))[0];
 // `list` is [{name, photo, from}]. A tile is a link, so that it can also be opened in a tab
 // of its own, and `open(i)` is what a press does.
 export function Tiles({ list, href, open }) {
   return (
-    <nav className="categories" aria-label="Categories">
+    <nav
+      className="categories"
+      aria-label="Categories"
+      style={{
+        "--across": across(list.length, 6),
+        "--tablet": across(list.length, 4),
+      }}
+    >
       {list.map(({ name, photo, from }, i) => (
         <a
           key={name}
@@ -51,19 +66,59 @@ export function Tiles({ list, href, open }) {
   );
 }
 
+// The last word stands alone, for the line that a theme draws under it.
+const Headline = ({ children }) => {
+  const [, before, last] = children.trim().match(/^(.*\s)?(\S+)$/s) || [];
+  return last ? (
+    <>
+      {before}
+      <span>{last}</span>
+    </>
+  ) : (
+    children
+  );
+};
 // The photo and the headline. A `cover` was chosen for this and fills the width. The photo of
 // an item has the item in its middle, so it stands to the right, where the headline is not.
 export function Cover({ title, photo, cover, children }) {
+  const { size, wide } = headlineSize(title),
+    box = useRef(),
+    words = useRef();
+  // The photo begins where the words end. How wide they are is known once they are set, and
+  // changes with the letters of the store's font.
+  useLayoutEffect(() => {
+    const all = document.createRange(),
+      see = () => {
+        const { left, width } = box.current.getBoundingClientRect();
+        all.selectNodeContents(words.current);
+        box.current.style.setProperty(
+          "--till",
+          ((all.getBoundingClientRect().right - left) / width) * 100 + "%",
+        );
+      },
+      sizes = new ResizeObserver(see);
+    see();
+    sizes.observe(words.current);
+    document.fonts?.ready.then(() => box.current && see());
+    return () => sizes.disconnect();
+  }, [title]);
   return (
-    <section className={"front" + (cover ? " whole" : photo ? "" : " plain")}>
+    <section
+      ref={box}
+      className={
+        "front" +
+        (cover ? " whole" : photo ? "" : " plain") +
+        (wide ? " wide" : "")
+      }
+    >
       <Photo
         key={cover || photo?.src}
         v={cover ? { src: "/files?id=" + cover } : photo}
         fetchPriority="high"
         draggable={false}
       />
-      <h1 style={{ "--size": headlineSize(title) + "vw" }}>
-        <span>{title}</span>
+      <h1 ref={words} style={{ "--size": size + "vw" }}>
+        <Headline>{title}</Headline>
       </h1>
       {children}
     </section>

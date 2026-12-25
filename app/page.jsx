@@ -91,6 +91,7 @@ import { Cover, DatesButton, Explore, Facts as Short } from "./Home";
 import { Tiles, Waiting } from "./Home";
 import Menu from "./Menu";
 import Dates from "./Dates";
+import { together } from "./days";
 import Tabs from "./Tabs";
 import { usePhone, useScreens, glide } from "./screens";
 import { Entry, ItemPage, Lazy } from "./Item.jsx";
@@ -1803,7 +1804,7 @@ export default function App({ shop: own }) {
         .filter(Boolean)
         .join(", "),
       // The same on a phone, "8 AM to 8 PM".
-      short = hours.replaceAll(":00", ""),
+      short = together(hours.replaceAll(":00", "")),
       brings = deliveryText(s, money),
       call = phoneIn(s.siteDesign?.contact),
       // Relay filled in the first dates the store takes, and nobody chose any yet.
@@ -1876,13 +1877,13 @@ export default function App({ shop: own }) {
       // On a phone what is not there for these dates comes last under its heading, and says
       // why. On a computer it keeps its place: more of the list is in view.
       sorted = (all) => {
+        if (!app) return all;
         const gone = new Set(
-          app &&
-            all.filter((items) =>
-              items.every((p) =>
-                offered(cart, p, basket).notes.some((v) => v.gone),
-              ),
+          all.filter((items) =>
+            items.every((p) =>
+              offered(cart, p, basket).notes.some((v) => v.gone),
             ),
+          ),
         );
         return [...all].sort((a, b) => gone.has(a) - gone.has(b));
       },
@@ -2111,7 +2112,13 @@ export default function App({ shop: own }) {
               />
             )}
             <div>
-              <h1>{title}</h1>
+              <h1
+                style={{
+                  "--long": Math.max(...title.split(/\s/).map((v) => v.length)),
+                }}
+              >
+                {title}
+              </h1>
               {intro && <Cut>{intro}</Cut>}
             </div>
             {!cover && pictured.length > 2 && (
@@ -2187,7 +2194,9 @@ export default function App({ shop: own }) {
             {!s.open ? (
               <article className="when">
                 <h2>Bookings are paused</h2>
-                <p>Contact {s.email}.</p>
+                <p>
+                  Contact <a href={"mailto:" + s.email}>{s.email}</a>.
+                </p>
               </article>
             ) : app && view === "rentals" ? (
               <Rentals
@@ -2272,7 +2281,7 @@ export default function App({ shop: own }) {
               </article>
             ) : app ? (
               <>
-                <DatesButton dates={dated} ask={askNow} />
+                {!none && <DatesButton dates={dated} ask={askNow} />}
                 {shut}
                 {grouped ? (
                   <Explore
@@ -2284,7 +2293,9 @@ export default function App({ shop: own }) {
                           screens.go({ view: "rentals" }, { way: "in" });
                         }}
                       >
-                        View all <I.ArrowUpRight aria-hidden="true" />
+                        <span>
+                          View all <I.ArrowUpRight aria-hidden="true" />
+                        </span>
                       </a>
                     }
                   >
