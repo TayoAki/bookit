@@ -5,8 +5,8 @@
 // wording-test.mjs fails.
 const parts = {
   store: `
-    app/AgreeTexts.jsx app/Art.jsx app/Cart.jsx app/Coupon.jsx app/DateBoxes.jsx app/Fields.jsx
-    app/Item.jsx app/Received.jsx app/Status.jsx app/Storefront.jsx app/Sum.jsx app/cartwork.jsx
+    app/AgreeTexts.jsx app/Art.jsx app/Box.jsx app/Cart.jsx app/Confirm.jsx app/Coupon.jsx app/DateBoxes.jsx app/Details.jsx app/Fields.jsx
+    app/Item.jsx app/listwork.jsx app/Received.jsx app/Status.jsx app/Storefront.jsx app/Sum.jsx app/cartwork.jsx
     app/lines.jsx app/parts.jsx app/written.js
     app/Dates.jsx app/Home.jsx app/Menu.jsx app/Rentals.jsx app/Tabs.jsx app/days.js app/screens.js
     app/KeepCart.jsx app/Modal.jsx app/Portal.jsx app/Questions.jsx app/Quotes.jsx app/Shelf.jsx
@@ -14,7 +14,7 @@ const parts = {
     app/balance/page.jsx app/cart.js app/here.js app/layout.jsx app/lib.js app/limit.js app/look.js
     app/phone.js app/policies/Choice.jsx app/policies/page.jsx app/pricing.js
     app/questions.js app/quotes.js app/store/lookup.js app/store/not-found.jsx
-    app/store/icon/route.js app/store/manifest/route.js app/store/page.jsx app/steps.js app/sums.js app/tab.js app/track.js app/unsubscribe/page.jsx app/useDistance.js
+    app/store/icon/route.js app/store/manifest/route.js app/store/page.jsx app/steps.js app/sums.js app/tab.js app/track.js app/unsubscribe/page.jsx app/useDistance.js app/useStep.js
     app/useWords.js app/words.js`,
   staff: `
     app/CustomerForm.jsx app/Inventory.jsx app/ItemForm.jsx app/Office.jsx app/Order.jsx
