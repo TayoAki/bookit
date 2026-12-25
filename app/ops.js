@@ -311,6 +311,7 @@ export function checkTimes(d, r, was) {
     !l,
     l &&
       `${l.name} is charged by the hour. Set the start and end times of this ${words(d.settings).booking}.`,
+    { at: "times" },
   );
 }
 // The order in a form with the prices it will be saved with: those of `was`, the order as
