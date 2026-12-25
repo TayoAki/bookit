@@ -16,7 +16,7 @@ export function askFind(open) {
   el.select();
 }
 const mac = () => /Mac|iPhone|iPad/.test(navigator.platform);
-const icons = { orders: "FileText", people: "User", items: "Package" };
+const icons = { orders: I.FileText, people: I.User, items: I.Package };
 // `page` is the one that fills a phone.
 export default function Search({ d, our, rights, visit, go, page }) {
   const [text, type] = useState(""),
@@ -122,7 +122,7 @@ export default function Search({ d, our, rights, visit, go, page }) {
           ) : (
             <ul id="found" role="listbox" aria-label="What was found">
               {rows.map((r, i) => {
-                const Icon = I[icons[r.group.key]];
+                const Icon = icons[r.group.key];
                 return (
                   <li
                     key={r.key}

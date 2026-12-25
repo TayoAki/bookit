@@ -2,8 +2,8 @@
 // attention", the figures, today's stops and the search in the head (app/states.js,
 // app/attention.js and app/seek.js). No server or database.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import * as icons from "lucide-react";
+import { readFileSync, readdirSync } from "node:fs";
+import * as all from "lucide-react";
 import {
   attention,
   figures,
@@ -15,6 +15,7 @@ import {
   under,
   urgent,
 } from "./app/attention.js";
+import { icons } from "./app/icons.js";
 import { mayDo, total } from "./app/lib.js";
 import { operate, setStatus } from "./app/ops.js";
 import { find } from "./app/seek.js";
@@ -804,6 +805,18 @@ for (const [o, text] of [
   assert.ok(named.length > 9);
   for (const name of [...named, ...rows.map((r) => r.icon)])
     assert.ok(icons[name], name);
+  // Those of what happened to an order and of the parts that fold as well. No page looks an icon
+  // up among all there are: then all of them would be in the script of the store page.
+  const app = new URL("app/", import.meta.url),
+    read = (name) => readFileSync(new URL(name, app), "utf8");
+  for (const [, name] of read("happened.js").matchAll(/"([A-Z]\w+)"/g))
+    assert.ok(!all[name] || name === "View" || icons[name], name);
+  for (const file of readdirSync(app).filter((f) => f.endsWith(".jsx"))) {
+    const text = read(file);
+    for (const [, name] of text.matchAll(/ icon="(\w+)"/g))
+      assert.ok(icons[name], file + " " + name);
+    assert.ok(!/\bI\[/.test(text), file + " takes an icon by a name");
+  }
   // All that the rows before this knew is here, for the same orders and as urgent. Those go by
   // the clock of the computer, so for them this one is in New York.
   const zone = process.env.TZ;

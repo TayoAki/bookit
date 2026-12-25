@@ -129,8 +129,9 @@ function faults() {
     if (!moves(e) && (size(e).left < -1 || size(e).right > wide + 1))
       found.push(name(e) + " is outside of the page");
   for (const e of fields) {
-    // With its label inside the box, all of the box leads into the field.
-    if (size(e.closest("label.box") || e).height < 43.5)
+    // With its label inside the box, all of the box leads into the field, and the one of an
+    // amount has the line around it and its two buttons.
+    if (size(e.closest("label.box, .step") || e).height < 43.5)
       found.push(name(e) + " is too low for a finger");
     if (
       style(e).position !== "absolute" &&
