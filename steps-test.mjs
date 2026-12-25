@@ -684,7 +684,7 @@ assert.equal(
   "Counts toward total; $150 due before rental.",
 );
 assert.deepEqual(shown(quarter, c, { at: "confirm" }), [
-  ["1 × Bounce house and 10 × White chair", "$200.00"],
+  ["1 × Bounce house, 10 × White chair", "$200.00"],
   ["Total", "$200.00"],
   ["Booking deposit (part of total)", "$50.00"],
   ["Remaining balance", "$150.00"],
@@ -1004,18 +1004,21 @@ const cards = store({}, { requests: { hours: 24, cards: true, sign: true } }),
 {
   const v = got(cards, { card, sign: key, mailed: "pat@example.com" });
   assert.deepEqual(
-    [v.main, ...v.more].map((b) => [b.does, b.text]),
+    [v.main, ...v.more, v.contact].map((b) => [b.does, b.text]),
     [
       ["pay", "Pay $50 deposit by card"],
-      ["sign", "Sign the rental agreement"],
       ["pay", "Pay all $200 now"],
-      ["email", "Contact Sunny Rentals"],
       ["continue", "Continue browsing"],
+      ["email", "Contact Sunny Rentals"],
     ],
   );
-  assert.deepEqual([v.main.amount, v.more[1].amount], [5000, 20000]);
+  assert.deepEqual([v.main.amount, v.more[0].amount], [5000, 20000]);
+  assert.deepEqual(v.sign, {
+    title: "Rental agreement",
+    text: "Read and sign the rental agreement here.",
+  });
   assert.match(v.steps[2].text, /^Payment alone does not confirm it/);
-  assert.match(v.notice, /goes to pat@example\.com by email/);
+  assert.match(v.later, /goes to pat@example\.com by email/);
   assert.match(v.hold.text, /^Pay before then/);
   assert.match(
     got(cards, { card }, {}, { returned: "canceled" }).notice,
@@ -1042,7 +1045,11 @@ assert.equal(
   got(d, {}, { now: 0 }).steps[1].title,
   "The store checks your request",
 );
-assert.equal(got(d, { sign: key }).main.does, "sign");
+// Signing has a place of its own, and the button is for the store that waits for the money.
+assert.deepEqual(
+  [got(d, { sign: key }).main.does, !!got(d, { sign: key }).sign, got(d).sign],
+  ["email", true, null],
+);
 // Paid, and the store still has to say yes: no hold that runs out, and nothing to pay twice.
 {
   const v = got(cards, { card }, { paid: 5000, until: null });
@@ -1059,6 +1066,22 @@ assert.equal(got(d, { sign: key }).main.does, "sign");
       ["Left to pay", 15000],
     ],
   );
+}
+// Back from the card page, before Stripe told the store: paid, without knowing how much, and
+// nobody is asked to pay again or told that it runs out.
+{
+  const came = { returned: "received" },
+    v = got(cards, { card: { ...card, mails: true }, sign: key }, {}, came);
+  assert.deepEqual(
+    [v.kind, states(v), v.hold, v.main.does, v.steps[1].title],
+    ["request", "done,done,now", null, "email", "Payment received"],
+  );
+  assert.equal(v.sums.rows.length, 1);
+  assert.equal(v.notice, "Our email about your payment is on its way.");
+  assert.equal(v.sign.text, "One thing is left: your rental agreement.");
+  assert.equal(got(cards, { card }, {}, came).notice, "");
+  const late = received(cards, { id: 1, sent: sent(), card }, UNTIL, came);
+  assert.equal(late.kind, "request");
 }
 // Reserved at once.
 {

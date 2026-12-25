@@ -40,6 +40,7 @@ import OrderForm from "./OrderForm";
 import Overview, { Stats } from "./Overview";
 import SearchAll, { Requests } from "./Search";
 import { SchedulePage } from "./Schedule";
+import Dispatch from "./Dispatch";
 import Inventory from "./Inventory";
 import ItemForm from "./ItemForm";
 import CustomersPage, { CustomerForm } from "./CustomerForm";
@@ -196,7 +197,7 @@ export default function Office(props) {
       Overview,
       Orders: OrdersPage,
       Schedule: SchedulePage,
-      "Delivery run": SchedulePage,
+      "Delivery run": Dispatch,
       Inventory,
       Customers: CustomersPage,
       Settings: SettingsPage,
@@ -451,7 +452,8 @@ export default function Office(props) {
               {about}
             </PageHead>
           )}
-          {!about && tab !== "Coupons" && (
+          {/* The board and the coupons have a head of their own, with their buttons. */}
+          {!about && !["Coupons", "Delivery run"].includes(tab) && (
             <div className="row title between">
               <div>
                 <h1>{titled(tab)}</h1>
@@ -494,7 +496,7 @@ export default function Office(props) {
                   newOrder}
             </div>
           )}
-          {!m && tab !== "Settings" && warning}
+          {!m && !["Settings", "Delivery run"].includes(tab) && warning}
           {tab === "Inventory" && (
             <div className="segments invTabs">
               {["Products", "Bundles", "Collections", "Downtime"].map((k) => (

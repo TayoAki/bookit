@@ -363,6 +363,19 @@
 .app:has(.cartBar) {
   padding-bottom: calc(var(--bar) + 100px + var(--foot));
 }
+/* Seven digits and the button beside each other on the narrowest phones. */
+@media (max-width: 350px) {
+  .cartBar .bottomBar {
+    column-gap: 10px;
+  }
+  .cartBar .bottomBar strong {
+    font-size: 18px;
+  }
+  .cartBar .bottomBar .primary {
+    padding-inline: 14px;
+    font-size: 15px;
+  }
+}
 /* Not over a phone's keyboard, where the field and its results need the room. */
 @media (max-width: 720px) {
   .shop:has(input:is([type="text"], [type="search"], [type="email"]):focus)
@@ -529,6 +542,10 @@
 }
 .howMuch .step input {
   width: 58px;
+}
+/* The ring around the number does not touch the word behind it. */
+.howMuch .step > span {
+  padding-left: 6px;
 }
 .itemBar {
   position: fixed;

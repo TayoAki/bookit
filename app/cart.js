@@ -54,6 +54,12 @@ export const asDelivered = (cart, must) =>
   must
     ? { ...cart, delivery: true, chose: ownDelivery(cart) }
     : { ...cart, delivery: ownDelivery(cart), chose: undefined };
+// The lines of a cart with the names and the prices of now, without what is gone.
+export const renewed = (lines, products) =>
+  lines.flatMap((l) => {
+    const p = products.find((p) => p.id === l.id);
+    return p ? [{ ...l, ...terms(p), name: p.name }] : [];
+  });
 // A cart as people send it, down to what Relay keeps of one, or null when it holds nothing
 // that `products` still offers. `gone` counts the items it does not.
 export function cleanCart(raw, products) {

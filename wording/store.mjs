@@ -38,9 +38,34 @@ export const changed = [
     why: "Nobody knows the store's words before its page is there.",
   },
   {
+    was: "[…]I accept this quote and the rental terms",
+    now: "I accept this quote and the […]rental terms[…].",
+    why: "The words “rental terms” are a button now that opens them.",
+  },
+  {
+    was: "Pay the booking deposit of […] to hold your date. The other […] is due before your rental.",
+    now: "Pay […] deposit by card. The other […] is due before your rental.",
+    why: "It stands in the second of three steps now.",
+  },
+  {
     was: "Could not load the rental desk. Check your connection and retry.",
     now: "Could not load this page. Check your connection and retry.",
     why: "Nobody knows the store's words before its page is there.",
+  },
+  {
+    was: "Rental notes[…]",
+    now: "Rental notes (optional)",
+    why: "It is one of the store's questions now, and each of those says whether it is optional.",
+  },
+  {
+    was: "[…] holds your date. The other […] is due before your rental.",
+    now: "Counts toward total; […] due before rental.",
+    why: "The amount stands in the line above it.",
+  },
+  {
+    was: "[…]I accept the rental terms",
+    now: "I accept the rental terms",
+    why: "The words of the tick lead to the terms.",
   },
 ];
 

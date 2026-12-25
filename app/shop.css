@@ -148,7 +148,7 @@
 .app :is(h1, .explore h2) {
   font-family: var(--head);
 }
-.app :is(.primary, .cartDates button) {
+.app .primary {
   border-radius: var(--r);
 }
 /* What is in the cart: the photo beside the name, and under them how many. */

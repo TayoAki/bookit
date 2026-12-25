@@ -523,6 +523,8 @@ fieldset.sheet {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 22px;
+  margin: 0;
+  padding: 2px 16px 8px;
 }
 .sheet .crewTicks legend {
   margin: 0;

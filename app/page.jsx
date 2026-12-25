@@ -36,9 +36,10 @@ import {
   cartHint,
   firstDates,
   ownDelivery,
+  renewed,
   workday,
 } from "./cart";
-import { noCoupon, toCoupon, useCoupon } from "./Coupon";
+import { noCoupon, useCoupon } from "./Coupon";
 import { fromTab, toTab } from "./tab";
 import { useKeptCart } from "./KeepCart";
 import { words, worded } from "./words";
@@ -184,32 +185,52 @@ export default function App({ shop: own }) {
     if (shop && d) remember();
   }, [shop, d, chosen, receipt, m]);
   // The request a tab shows may be paid, accepted or canceled from an email meanwhile. So it
-  // asks when it opens and when somebody comes back to it.
-  const mine = shop && receipt?.mine;
-  useEffect(() => {
-    if (!mine?.key) return;
-    const look = async () => {
-      if (document.visibilityState !== "visible") return;
-      const r = await fetch("/pay", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            op: "waiting",
-            key: mine.key,
-            slug: mine.slug,
-            id: mine.id,
-          }),
-        }).catch(() => null),
-        v = r?.ok && (await r.json().catch(() => null));
-      if (v?.waiting !== false) return;
+  // asks when it opens and when somebody comes back to it, and says how it stands now.
+  const mine = shop && receipt?.mine,
+    paying = shop && /[?&]card=received/.test(location.search);
+  const askHow = async () => {
+    const r = await fetch("/pay", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          op: "waiting",
+          key: mine.key,
+          slug: mine.slug,
+          id: mine.id,
+        }),
+      }).catch(() => null),
+      v = r?.ok && (await r.json().catch(() => null));
+    if (v?.sent)
+      confirm((old) => old && { ...old, sent: v.sent, waiting: v.waiting });
+    else if (v?.waiting === false) {
       confirm(null);
       gone(mine.id);
-      load(true);
+    }
+    return v;
+  };
+  useEffect(() => {
+    if (!mine?.key) return;
+    let timer,
+      tries = 0,
+      was;
+    const look = async () => {
+      if (document.visibilityState !== "visible") return;
+      const v = await askHow();
+      // Stripe tells the store about a payment a moment after it sent the customer back.
+      clearTimeout(timer);
+      if (paying && v?.sent && !v.sent.paid && tries++ < 20)
+        timer = setTimeout(look, 3000);
+      // What is free for others changed with it.
+      if (v?.waiting === false && was !== v.sent?.status) {
+        was = v.sent?.status;
+        load(true);
+      }
     };
     look();
     const back = ["focus", "pageshow", "visibilitychange"];
     for (const k of back) window.addEventListener(k, look);
     return () => {
+      clearTimeout(timer);
       for (const k of back) window.removeEventListener(k, look);
     };
   }, [mine?.key]);
@@ -225,6 +246,12 @@ export default function App({ shop: own }) {
       lost.current = null;
       error("");
       again(typed);
+      // The cart is a screen of the store, not a dialog on it.
+      if (n === "Your rental") {
+        edit(r);
+        modal("");
+        return screens.go({ view: "cart" }, { way: app ? "in" : "" });
+      }
       begun.current = n.endsWith(" order") && typedOrder(r);
       edit(r);
       modal(n);
@@ -286,10 +313,7 @@ export default function App({ shop: own }) {
       if (pub)
         basket((prev) => ({
           ...prev,
-          lines: prev.lines.flatMap((l) => {
-            const p = data.products.find((p) => p.id === l.id);
-            return p ? [{ ...l, ...terms(p), name: p.name }] : [];
-          }),
+          lines: renewed(prev.lines, data.products),
         }));
       if (pub && data.hold) {
         const { start, end, timed, fromTime, toTime, lines } = data.hold,
@@ -347,11 +371,12 @@ export default function App({ shop: own }) {
         (data.settings.accounts !== "Browse" || data.profile)
       ) {
         const link = cartFrom(location.hash, data, now);
+        // Before the cart has a step of its own, or Back would find the link again.
+        history.replaceState(null, "", location.pathname + location.search);
         if (data.settings.open) {
           if (link) inCart({ chose: undefined, ...link.cart });
           show("Your rental", { hint: cartHint(link, words(data.settings)) });
         }
-        history.replaceState(null, "", location.pathname + location.search);
       }
       // A link to one item. One that is gone or hidden just opens the store. Before a sign-in
       // the link stays too.
@@ -411,10 +436,10 @@ export default function App({ shop: own }) {
           await load();
           inCart({ ...noCoupon, ...data.price, tried: data.price.applied });
         }
-        if (data.coupon) {
+        if (data.coupon)
           inCart({ ...noCoupon, tried: b.code, refused: data.error });
-          return toCoupon();
-        }
+        // The checkout says it at the field that it is about (Cart.jsx).
+        if (b.op === "request") return { refused: data };
         // They can still save it, now that they know which bookings it gets in the way of.
         if (data.clash)
           return error({
@@ -441,12 +466,12 @@ export default function App({ shop: own }) {
           const { receipt: id, asked, mailed, mine, card, owes, sign } = data;
           confirm({
             ...{ id, asked, mailed, mine, card, owes, sign },
+            sent: data.sent,
             delivery: cart.delivery,
           });
           typed.current = {};
-          // The shorter page would open below its heading. On a phone it is on Home.
-          window.scrollTo(0, 0);
-          if (app) screens.go({ view: "home" }, { way: "" });
+          // Instead of the last step: Back does not lead to a form that was sent.
+          screens.go({ view: "received" }, { way: "", instead: true });
           basket({
             start: cart.start,
             end: cart.end,
@@ -493,7 +518,7 @@ export default function App({ shop: own }) {
       else {
         // It is paid already.
         alert(result.message);
-        confirm(null);
+        if (!(await askHow())?.sent) confirm(null);
         await load();
       }
     } catch (e) {
@@ -541,8 +566,9 @@ export default function App({ shop: own }) {
       if (was.cart) basket(was.cart);
       typed.current = was.typed || {};
       if (paid) told(!!was.receipt?.card?.mails);
-      else if (!(was.receipt?.owes?.until < Date.now()))
-        confirm(was.receipt || null);
+      // One that ran out is over, unless it was just paid. Not every one runs out.
+      const until = was.receipt?.owes?.until;
+      if (paid || !until || until >= Date.now()) confirm(was.receipt || null);
     }
     if (!pub && location.hash.startsWith("#key=")) {
       bring().then(() => lock(true), unread);

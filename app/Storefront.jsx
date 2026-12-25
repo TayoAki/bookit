@@ -21,7 +21,7 @@ import {
 import { pictures } from "./photos";
 import Modal from "./Modal";
 import SignAgreement, { unsigned } from "./Sign";
-import { calm, storeSlug } from "./here";
+import { calm, renameStep, storeSlug } from "./here";
 import { track } from "./track";
 import { answerLines } from "./questions";
 import { cartFull } from "./Limit.jsx";
@@ -59,6 +59,7 @@ import {
 import { BottomBar, DateLine, Empty, ScreenHead } from "./parts";
 import DateBoxes from "./DateBoxes";
 import { cartWork } from "./cartwork";
+import { useStep } from "./useStep";
 import Cart from "./Cart.jsx";
 import Received from "./Received";
 import "./shop.css";
@@ -90,7 +91,6 @@ export default function Storefront(props) {
       askDates,
       brought,
       typed,
-      remember,
       toList,
       sought,
       app,
@@ -153,6 +153,11 @@ export default function Storefront(props) {
   // while it is paused. A phone shows it beside the request that was just sent.
   const barred = s.accounts === "Browse" && !d.profile,
     live = !barred && !!s.open && (!receipt || app),
+    // The cart and the way to book it have the page to themselves (Cart.jsx).
+    { step, moved: sentBack } = useStep({
+      ...all,
+      live: !barred && !!s.open,
+    }),
     // What the cart comes to so far, and what that leaves out.
     goods = subtotal({ ...cart, extras: answerLines(answers, cart.lines) }),
     sum = money(goods),
@@ -202,6 +207,10 @@ export default function Storefront(props) {
     // From the request that was sent on to the list.
     browse = () => {
       confirm(null);
+      // What the card page said when it sent them back is read by now.
+      const url = new URL(location.href);
+      url.searchParams.delete("card");
+      renameStep(url);
       if (app && headed(list.shelves()))
         screens.go({ view: "rentals" }, { way: "in" });
     };
@@ -217,8 +226,18 @@ export default function Storefront(props) {
     ].filter(Boolean),
     // One item. The link to one that is gone just opens the store.
     item = live && screens.view === "item" && prod(screens.item),
-    view = item ? "item" : tabs.includes(screens.view) ? screens.view : "home",
+    // The steps of a booking have the page to themselves, and no name among the tabs.
+    view =
+      step ||
+      (item
+        ? "item"
+        : screens.view !== "cart" && tabs.includes(screens.view)
+          ? screens.view
+          : "home"),
     onHome = app && view === "home",
+    // From the cart back to what there is to add.
+    offers = { view: grouped ? "rentals" : "home" },
+    leave = () => screens.go(offers, { way: "" }),
     // The photo with the headline, and one on the tile of each heading. Where the first
     // heading has another one, its tile does not repeat the one above it.
     { cover } = s.siteDesign || {},
@@ -375,20 +394,13 @@ export default function Storefront(props) {
         (s.siteDesign?.font || "") +
         " " +
         (s.siteDesign?.layout || "") +
-        (app ? " app" : "")
+        (app ? " app" : "") +
+        (app && receipt && view === "home" ? " answered" : "")
       }
       style={{
         ...colorsOf(s.siteDesign?.accent || s.brand),
         fontFamily:
           s.siteDesign?.font === "Editorial" ? "Georgia,serif" : undefined,
-      }}
-      onInput={({ target: { name, value } }) => {
-        if (m !== "Your rental") return;
-        if (["name", "phone", "note"].includes(name))
-          remember({ [name]: value });
-        // That they fill in the form counts, not what they write.
-        if (["name", "email", "phone"].includes(name))
-          track(d.visits, "checkout_started");
       }}
     >
       {app && view === "item" && (
@@ -401,7 +413,7 @@ export default function Storefront(props) {
           {toCart(() => show("Your rental"))}
         </ScreenHead>
       )}
-      {!(app && view === "item") && (
+      {!(app && (view === "item" || (onHome && receipt))) && (
         <header>
           {s.siteDesign?.logo ? (
             <img alt="" src={"/files?id=" + s.siteDesign.logo} />
@@ -438,6 +450,7 @@ export default function Storefront(props) {
           {!app && !receipt && !barred && (
             <button
               disabled={!s.open}
+              aria-current={step === "review" ? "page" : undefined}
               className={"cart" + (picked ? " primary" : "")}
               onClick={() => show("Your rental")}
             >
@@ -482,7 +495,7 @@ export default function Storefront(props) {
             cart={cart}
             // Signing in may have opened the cart from an email, or was asked for in it.
             close={() =>
-              x.back
+              x.back && !step
                 ? show("Your rental")
                 : modal((v) => (v === "Store account" ? "" : v))
             }
@@ -512,7 +525,14 @@ export default function Storefront(props) {
           />
         </Modal>
       )}
-      {app && view === "menu" ? (
+      {step ? (
+        // Whoever signs in or out starts with what is theirs.
+        <Cart
+          key={d.profile?.id || 0}
+          {...{ ...all, step, leave, offers }}
+          moved={sentBack}
+        />
+      ) : app && view === "menu" ? (
         <Menu
           {...{ s, d, money, slug, call }}
           hours={short}
@@ -546,7 +566,11 @@ export default function Storefront(props) {
               note={shut}
             />
           ) : receipt ? (
-            <Received {...all} {...{ returned, browse }} />
+            <Received
+              {...all}
+              {...{ returned, browse }}
+              toCart={toCart(() => show("Your rental"))}
+            />
           ) : app ? (
             <>
               {shut}
@@ -630,7 +654,6 @@ export default function Storefront(props) {
           )}
         </>
       )}
-      {live && m === "Your rental" && <Cart {...all} />}
       {live && picking && (
         <Dates
           {...{ cart }}
@@ -706,10 +729,12 @@ export default function Storefront(props) {
         <SignupPopup
           v={d.signup}
           slug={slug}
-          busy={!!m || !!picking || !!receipt || !!d.profile?.marketing}
+          busy={
+            !!m || !!picking || !!step || !!receipt || !!d.profile?.marketing
+          }
         />
       )}
-      {!app && (
+      {!app && !step && (
         <>
           <section className="storeInfo">
             {s.siteDesign?.about && (
@@ -755,7 +780,8 @@ export default function Storefront(props) {
           </footer>
         </>
       )}
-      {app && view !== "item" && (
+      {/* An item, and what was just sent, have buttons of their own at the bottom. */}
+      {app && !step && view !== "item" && !(onHome && receipt) && (
         <Tabs
           at={view}
           tabs={tabs}

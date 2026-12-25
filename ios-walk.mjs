@@ -217,21 +217,49 @@ try {
     await dialog(false);
     await click(".step [aria-label^='Add ']", ".step [aria-label^='Ask ']");
     await click("Cart");
-    await until(
-      () => page(() => !!document.querySelector("[name=note]")),
-      "cart",
-    );
+    const step = (name) =>
+      until(
+        () => page((v) => !!document.querySelector(".checkout." + v), name),
+        "the step " + name,
+      );
+    await step("review");
+    await click("Add a coupon code");
     await look("cart");
-    // As full as it gets: brought, with everything unfolded.
+    await click("Continue to details");
+    await step("details");
+    // As full as it gets: brought, and with every fault said.
     await page(() => {
-      for (const e of document.querySelectorAll("dialog summary, summary"))
-        if (!e.parentElement.open) e.click();
       const e = [...document.querySelectorAll("label")].find((v) =>
         /^Deliver/.test(v.innerText.trim()),
       );
       if (e?.control && !e.control.checked) e.click();
     });
-    await look("cart with delivery");
+    await click("Review & confirm");
+    await look("details with delivery");
+    await page(() => {
+      const type = (name, text) => {
+        const e = document.querySelector(`.checkout [name=${name}]`);
+        if (!e) return;
+        Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          "value",
+        ).set.call(e, text);
+        e.dispatchEvent(new Event("input", { bubbles: true }));
+      };
+      type("name", "Gwen Hale");
+      type("email", "gwen@example.com");
+      type("phone", "+1 727 555 0140");
+      type("address", "5 Bay St");
+      type("zip", "33601");
+      const pickup = [...document.querySelectorAll("label")].find((v) =>
+        /^Pickup/.test(v.innerText.trim()),
+      );
+      if (!pickup?.control?.disabled) pickup?.control?.click();
+    });
+    await wait(400);
+    await click("Review & confirm");
+    await step("confirm");
+    await look("confirm");
     // The next width begins with an empty cart.
     await page(() => sessionStorage.clear());
     await call("POST", session + "/url", { url: "about:blank" });
