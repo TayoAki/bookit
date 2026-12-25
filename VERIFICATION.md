@@ -433,9 +433,20 @@ A second look, as the owner of the business and as three of its customers, found
 - The buttons under "Recommended for your rental" in the cart touched each other.
 - The owners of all stores on one Relay together could save their sign-up form 12 times in five minutes, and put a text of an email back 12 times, because both were counted like signing up. Now they are counted for each owner, like the rest of the Emails page.
 
-Seen and left as it was: Overview lists a request for a quote under Needs attention, but not a booking that waits to be reserved. That one is only in the number beside Orders and on the Orders page. The address `/#Storefront`, which no button leads to, shows the customers under the title Storefront.
+Seen then and changed since: Overview listed a request for a quote under Needs attention, but not a booking that waits to be reserved. See [What waits for the store](#what-waits-for-the-store). Left as it was: the address `/#Storefront`, which no button leads to, shows the customers under the title Storefront.
 
 Not tested: the command on a Mac, for which README.md is written, and whether the rental terms would hold up in court.
+
+## What waits for the store
+
+The rows of Needs attention come from app/waits.js, and so do the number beside Orders and the list of the bell. The checks without a browser are in desk-rules-test.mjs:
+
+- Whose turn it is with 14 kinds of request, each in a store that confirms bookings itself and in one where the payment does: unpaid, paid in part, paid and given back, with a deposit held, with the card page open, closed a moment ago or closed days ago, with a time that is over, from before Relay noted a time, with nothing to pay at first, and with a coupon that was used up meanwhile. Also in a store that takes no cards.
+- What each row says and opens, the order of all kinds of rows, and that 60 requests stay below an accepted quote and an order that is short of stock.
+
+In pages-test.py, in Chromium: two requests from the store come up on Overview while it is open. The number beside Orders and the bell say two as well. The one that is paid in part goes first and says how much. The other one is reserved from its row, and the row goes. A canceled one goes too. In a store where payments reserve, an unpaid one is only in the bell, and not counted.
+
+Looked at with 1, 6 and 60 requests and long names, at 1360 and 390 pixels, as Owner, Manager, Clerk and Viewer. A crew has a page of its own and gets none of this.
 
 ## The store's own words
 
