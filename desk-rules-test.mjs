@@ -1,6 +1,7 @@
 // What the pages work out by themselves: whether a change may go again after somebody else
 // saved something, what the page says when both changed the same, how orders and customers
-// are found, and what an imported file says. No server or database.
+// are found, what an imported file says, and what "Needs attention" on Overview lists. No
+// server or database.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import {
@@ -19,6 +20,7 @@ import {
   unchanged,
   written,
 } from "./app/same.js";
+import { requests, todo } from "./app/waits.js";
 import { words } from "./app/words.js";
 import { wholeForm } from "./app/api/settings.js";
 const our = words({});
@@ -592,6 +594,189 @@ for (const [row, says] of [
     ],
   );
   assert.equal(form({}, { verify: false }).verify, false);
+}
+
+// ---- What waits for the store: "Needs attention", the number beside Orders and the bell
+{
+  const now = new Date(2027, 3, 20, 10).getTime(),
+    HOUR = 3600000,
+    // Sent in an hour ago, with a day to pay in.
+    ask = (id, more) =>
+      order(id, 1, {
+        status: "Requested",
+        until: now + 23 * HOUR,
+        fee: 0,
+        tax: 0,
+        discount: 0,
+        ...more,
+      }),
+    shop = (orders, settings, more) => {
+      const d = store();
+      return {
+        ...d,
+        orders,
+        settings: { ...d.settings, ...settings },
+        workspace: { connected: true },
+        ...more,
+      };
+    },
+    // Whose turn it is: the store's, or its customer's.
+    turn = (o, settings, more) => {
+      const v = requests(shop([o], settings, more), now);
+      assert.equal(v.store.length + v.customer.length, 1);
+      return v.store.length ? "store" : "customer";
+    },
+    itself = { autoReserve: true },
+    paid = { paid: 900, until: undefined },
+    // The page to pay by card on, which closes then.
+    page = (hours) => ({ checkout: { until: now + hours * HOUR } });
+  // First where the store confirms each request, then where a payment reserves it.
+  for (const [name, o, ...whose] of [
+    ["nobody paid yet", {}, "store", "customer"],
+    ["it is paid", paid, "store", "store"],
+    ["the card page is open", page(0.5), "customer", "customer"],
+    [
+      "it is open for the rest",
+      { ...paid, ...page(0.5) },
+      "customer",
+      "customer",
+    ],
+    ["it closed, and Relay asks Stripe how", page(-0.1), "store", "customer"],
+    ["Relay never heard how", page(-25), "store", "store"],
+    [
+      "it is from before Relay kept until when",
+      { checkout: {} },
+      "store",
+      "store",
+    ],
+    // These do not run out either.
+    [
+      "the money went back",
+      { payments: [{}, {}], until: undefined },
+      "store",
+      "store",
+    ],
+    ["a deposit is held", { authorization: "pi_1" }, "store", "store"],
+    ["it is not to be paid first", { upfront: 0 }, "store", "store"],
+    [
+      "it costs nothing",
+      { lines: [line({ ...chair, rate: 0 }, 1)] },
+      "store",
+      "store",
+    ],
+    [
+      "its day has passed",
+      { start: "2027-04-18", end: "2027-04-19" },
+      "store",
+      "customer",
+    ],
+    // Relay cancels it within a minute.
+    ["its time has passed", { until: now - 1 }, "customer", "customer"],
+  ])
+    assert.deepEqual([turn(ask(1, o)), turn(ask(1, o), itself)], whose, name);
+  assert.equal(
+    turn(ask(1), itself, { workspace: { connected: false } }),
+    "store",
+    "the store takes no cards",
+  );
+  // Another booking of the same customer has used up the code, so this one cannot be paid.
+  const v = shop(
+    [ask(1, { code: "SPRING" }), order(2, 1, { code: "SPRING" })],
+    itself,
+  );
+  v.coupons[0].once = true;
+  assert.deepEqual(
+    requests(v, now).store.map((o) => o.id),
+    [1],
+  );
+
+  // What starts first is first. One that starts at a time comes after one for the whole day.
+  const at = (id, day, more) =>
+      ask(id, { start: day, end: "2027-06-09", ...more }),
+    first = (list) => requests(shop(list), now).store.map((o) => o.id);
+  assert.deepEqual(
+    first([
+      at(5, "2027-06-01"),
+      at(4, "2027-05-02", { timed: true, fromTime: "14:00", toTime: "18:00" }),
+      at(3, "2027-05-02", { timed: true, fromTime: "09:00", toTime: "18:00" }),
+      at(2, "2027-05-02"),
+      at(1, "2027-05-02"),
+    ]),
+    [1, 2, 3, 4, 5],
+  );
+
+  // The rows: what each says, and how urgent it is.
+  const plain = (rows) => rows.map((r) => r.text.replaceAll("\u00a0", " ")),
+    says = (d) => plain(todo(d, { now, short: [], trouble: [] }));
+  assert.deepEqual(
+    says(
+      shop([
+        ask(43, { until: now + 30 * HOUR * 24 }),
+        ask(42),
+        ask(41, { until: now + 6.5 * HOUR }),
+        ask(40, { paid: 12000, until: undefined }),
+      ]),
+    ),
+    [
+      "Booking request #40 · José Muñoz · May 1 · paid $120",
+      "Booking request #41 · José Muñoz · May 1 · runs out 4:30 PM",
+      "Booking request #42 · José Muñoz · May 1 · runs out tomorrow",
+      "Booking request #43 · José Muñoz · May 1",
+    ],
+  );
+  assert.deepEqual(says(shop([ask(1)], itself)), [], "a payment settles it");
+  assert.deepEqual(says(shop([ask(1, { status: "Reserved" })])), []);
+  assert.deepEqual(says(shop([ask(1, { status: "Canceled" })])), []);
+  const late = order(9, 2, { start: "2027-04-18", end: "2027-04-19" }),
+    quote = { status: "Draft", asked: "2027-04-19T10:00:00Z" },
+    all = shop(
+      [
+        late,
+        order(8, 2, quote),
+        order(7, 2, { ...quote, asked: "2027-04-18T10:00:00Z" }),
+        order(6, 2, { ...quote, quote: { status: "accepted" } }),
+        order(5, 2),
+        ask(4),
+        ask(3, { paid: 100, until: undefined }),
+      ],
+      {},
+      { expiring: [{ order: 5, expires: "2027-05-01" }] },
+    );
+  all.workspace.priceless = "Look at it.";
+  const list = todo(all, {
+    now,
+    trouble: ["QuickBooks", "Texts"],
+    short: [{ o: all.orders[4] }, { o: all.orders[4] }, { o: late }],
+  });
+  assert.deepEqual(plain(list), [
+    "QuickBooks needs attention. Open Connections.",
+    "Texts need attention. Open Connections.",
+    "Customers get no delivery price. Look at it.",
+    "Quote #6 accepted, not reserved · Derek Nolan · May 1",
+    "Order #5 is short of stock · Derek Nolan · May 1",
+    "Booking request #3 · José Muñoz · May 1 · paid $1",
+    "Booking request #4 · José Muñoz · May 1 · runs out tomorrow",
+    "Quote request #7 · Derek Nolan · May 1",
+    "Quote request #8 · Derek Nolan · May 1",
+    "Order #9 was never marked as picked up · Derek Nolan · Apr 18",
+    "Certificate for #5 runs out May 1, before the rental ends. Add a new one.",
+  ]);
+  // What each opens.
+  assert.deepEqual(
+    list.map((r) => r.tab || r.o.id),
+    ["Connections", "Connections", "Settings", 6, 5, 3, 4, 7, 8, 9, 5],
+  );
+  // However many requests there are, what is more urgent stands above them.
+  const many = shop([
+    ...Array.from({ length: 60 }, (_, i) => ask(100 + i)),
+    ...all.orders,
+  ]);
+  assert.deepEqual(
+    todo(many, { now, trouble: [], short: [{ o: all.orders[4] }] })
+      .slice(0, 4)
+      .map((r) => r.o.id),
+    [6, 5, 3, 4],
+  );
 }
 
 // ---- No page writes the sign of one currency: useSign() has the one of the store
