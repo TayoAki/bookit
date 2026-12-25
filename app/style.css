@@ -417,6 +417,15 @@ input:is([type="checkbox"], [type="radio"]) {
 input[type="color"] {
   padding: 4px;
 }
+/* iPhones add the padding of a date or time to its full width as long as it has their own look,
+   and one box then covers the next. Without that look it is as wide as its place. */
+input:is([type="date"], [type="time"]) {
+  -webkit-appearance: none;
+  appearance: none;
+}
+input::-webkit-date-and-time-value {
+  text-align: start;
+}
 .check {
   display: flex;
   align-items: center;

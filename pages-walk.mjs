@@ -1471,6 +1471,10 @@ await step("days", async () => {
     folded,
     early,
     closed: await alert.innerText(),
+    // With the look of the iPhone a box is wider than its place and covers the next one.
+    looks: await when
+      .locator("input:is([type=date], [type=time])")
+      .evaluateAll((all) => all.map((e) => getComputedStyle(e).appearance)),
     facts: (await when.locator(".facts li").allInnerTexts()).map((t) =>
       t.trim(),
     ),
