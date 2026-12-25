@@ -173,13 +173,13 @@ day_ = f"{long_ago:%b %-d}" + ("" if long_ago.year == today.year else f", {long_
 failed_row = f"Refund of $50 to Ann failed on {day_} · order #{orders['failed']}"
 check("a refund that failed stands on top of Needs attention, with whose money it is, how much and since when", v.get("listed") == [failed_row, [failed_row]] and max(v["narrow"]) <= 0, why("refundFailed"))
 check("its order says on top what happened and what to do, and a press leads to where it goes back to the card", v.get("seen") and all(t in v.get("told", "") for t in (
-    "Ann still waits for $50.", f"The refund of $50 to the card failed on {short_day(long_ago)}.", "Refund it to the card again.", "record that with “Refund”")) and v["at"] == ["Stripe payments", True] and v["again"] == "50.00", why("refundFailed"))
+    "Ann still waits for $50.", f"The refund of $50 to the card failed on {short_day(long_ago)}.", "Refund it to the card again.", "record that with “Refund”")) and v["at"] == "order-payment" and v["again"] == "50.00", why("refundFailed"))
 check("given back in cash, the form starts with that amount and takes no more", v.get("asks") == ["A refund to the card failed, and Ann still waits for $50.", "50.00", 0] and v["most"] is True, why("refundFailed"))
 check("what is left of it is on Overview and on the order", v.get("part") == [f"$30 left to give back to Ann, a refund failed on {day_} · order #{orders['failed']}"] and "Ann still waits for $30." in v["since"] and "$20 of it went back since." in v["since"], why("refundFailed"))
 check("whoever only looks reads it and has no button", "Ann still waits for $30." in (v.get("looks") or [""])[0] and "The owner can refund it to the card again." in v["looks"][0] and "record that" not in v["looks"][0] and v["looks"][1] == 0, v.get("looks"))
 check("that nothing is to be given back any more asks first, and then the row is gone and no payment changed", "No money moves, and nobody gets an email." in (v.get("said") or "") and (v["kept"], v["same"], v["gone"]) == (1, True, []), why("refundFailed"))
 v = see("refundOfDraft")
-check("on a draft the button leads to where it goes back to the card, and nothing new can be charged there", v.get("at") == ["Stripe payments", True] and v["offers"] == ["Refund up to $40", "Refund up to $30"], why("refundOfDraft"))
+check("on a draft the button leads to where it goes back to the card, and nothing new can be charged there", v.get("at") == "order-payment" and v["offers"] == ["Refund up to $40", "Refund up to $30"], why("refundOfDraft"))
 check("the note says what is left if the refund of another payment was for this one", "The refund of $40 to the card failed" in v.get("told", "") and "That money is still with you. Since then $10 of another card payment went back. If that was for this, only $30 is left to give back." in v["told"], why("refundOfDraft"))
 check("money given back by hand says how much of it was for a card refund that failed", any("$20 of it for a card refund that failed" in t for t in v.get("rows", [])), why("refundOfDraft"))
 v = see("later")

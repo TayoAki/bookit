@@ -198,7 +198,7 @@ const lacking = (o) =>
 const openLink = (crew) =>
   crew
     ? "The card page for this order is open, and this would change what it costs. Try again in half an hour, or ask the office."
-    : "A card payment link is open on this order. It ends by itself. To change the order before that, the owner presses “Expire link” under Stripe payments.";
+    : "A card payment link is open on this order. It ends by itself. To change the order before that, the owner presses “Expire link” under Payment on the order.";
 const check = (v, msg) => {
   need(v, msg, 400);
 };
@@ -2236,13 +2236,13 @@ async function handle(req) {
                 b.op !== "order")),
           o?.checkout
             ? openLink(b.crew)
-            : `A deposit is held on the ${our.whose("person")} card. Release or capture it under Stripe payments first.`,
+            : `A deposit is held on the ${our.whose("person")} card. Release or capture it under Security deposit first.`,
           409,
         );
         if (b.refund)
           need(
             !o?.cardPaid || b.amount <= mostByHand(o, b.apart),
-            "Card payments are refunded under Stripe payments on the order.",
+            "What came by card goes back to the card. The owner does that under Payment on the order.",
             409,
           );
       }

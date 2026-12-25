@@ -284,15 +284,18 @@ export function blocked(d, o) {
     : null;
 }
 // "2:30 PM" from "14:30".
-// An amount in cents as every page writes it: $49, and $49.50. One formatter for each
-// currency, with and without cents: lists show thousands of amounts.
+// An amount in cents as every page writes it: $49, and $49.50. With `exact` always $49.00, where
+// amounts stand below each other. One formatter for each currency, with and without cents:
+// lists show thousands of amounts.
 const amounts = {};
-export const currencyAmount = (v, currency) =>
-  (amounts[currency + !(v % 100)] ??= new Intl.NumberFormat("en-US", {
+export const currencyAmount = (v, currency, exact) => {
+  const whole = !exact && !(v % 100);
+  return (amounts[currency + whole] ??= new Intl.NumberFormat("en-US", {
     style: "currency",
     currency,
-    minimumFractionDigits: v % 100 ? 2 : 0,
+    minimumFractionDigits: whole ? 0 : 2,
   })).format(v / 100);
+};
 // What stands before an amount in that currency: "$", "£" or "CA$".
 export const currencySign = (currency) =>
   currencyAmount(0, currency).replace(/[\d\s]/g, "");

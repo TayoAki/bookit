@@ -17,6 +17,7 @@ import { Empty, Logo } from "./parts";
 import Sum from "./Sum";
 import {
   AddCharge,
+  CancelOrder,
   ChangeReturn,
   LowerPrice,
   ClashList,
@@ -35,7 +36,8 @@ import CountBack from "./Returns";
 import Visitors from "./Visitors";
 import Table from "./Table";
 import OrdersPage, { exportOrders } from "./Orders";
-import Order, { CancelOrder, Packing } from "./Order";
+import Order from "./Order";
+import { OrderHistory, Packing } from "./OrderPapers";
 import OrderForm from "./OrderForm";
 import Overview, { Stats } from "./Overview";
 import SearchAll, { Requests } from "./Search";
@@ -97,8 +99,11 @@ export default function Office(props) {
     hidden,
     trouble,
     go,
+    at,
     typedIn,
   } = props;
+  // The page of an order belongs to the orders, wherever it was opened.
+  const on = at ? "Orders" : tab;
   const { products, orders, people } = d;
   // What orders need and the store will not have.
   const short = useMemo(() => shortages(d), [d]);
@@ -288,8 +293,8 @@ export default function Office(props) {
           person={who(x)}
         />
       );
-    if (m.startsWith("Cancel order")) return <CancelOrder {...all} />;
-    return <Order {...all} />;
+    if (m.startsWith("History of #")) return <OrderHistory d={d} x={x} />;
+    return <CancelOrder {...all} />;
   }
   return (
     <div className="layout">
@@ -326,8 +331,8 @@ export default function Office(props) {
                   </small>
                 )}
                 <button
-                  className={tab === n ? "selected" : ""}
-                  aria-current={tab === n ? "page" : undefined}
+                  className={on === n ? "selected" : ""}
+                  aria-current={on === n ? "page" : undefined}
                   onClick={() => go(n)}
                 >
                   <Icon />
@@ -389,7 +394,16 @@ export default function Office(props) {
             {d.workspace.email.slice(0, 2).toUpperCase()}
           </button>
         </header>
-        <div className="body">
+        {/* The page below stays as it is, for whoever goes back to it. */}
+        {at && (
+          <div className="body orderPage">
+            {(halted || standing?.over) && (
+              <Standing d={halted ? { workspace: halted } : d} />
+            )}
+            <Order {...all} />
+          </div>
+        )}
+        <div className="body" hidden={!!at}>
           {(halted || standing?.over || tab === "Overview") && (
             <Standing d={halted ? { workspace: halted } : d} />
           )}
@@ -467,7 +481,7 @@ export default function Office(props) {
             return (
               <button
                 key={n}
-                aria-current={tab === n ? "page" : undefined}
+                aria-current={on === n ? "page" : undefined}
                 onClick={() => go(n)}
               >
                 <Icon />
