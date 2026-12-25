@@ -128,7 +128,7 @@ whose = lambda o, leg: (o.get("crew") or {}).get(leg) or first
 check("Both crews bring and fetch something today",
       len(crews) == 2 and {(whose(o, leg), leg) for (_, leg), o in stops.items()} == {(c, leg) for c in crews.values() for leg in ("out", "back")}, list(stops))
 check("Every delivery has an address with a real postal code",
-      all(re.search(r", FL 3\d{4}$", o["address"]) and o["zip"] == o["address"][-5:] and o["distance"]["n"] >= 0 for o in orders if o["delivery"]))
+      all(re.search(r", GA 30\d{3}$", o["address"]) and o["zip"] == o["address"][-5:] and o["distance"]["n"] >= 0 for o in orders if o["delivery"]))
 fee = {o["area"]: o["fee"] for o in orders if o["delivery"]}
 check("A delivery costs what its area costs, or what the miles cost",
       all(fee[v["name"]] == v["fee"] for v in d["settings"]["areas"]) and fee[""] == 7500 + 300 * max(0, next(o for o in orders if o["delivery"] and not o["area"])["distance"]["n"] - 15), fee)
@@ -206,7 +206,7 @@ def booking(s, lines, start, who="party@example.com", **more):
         if q["charge"] and pick == "Yes":
             charges += q["charge"]["amount"] * (sum(l["qty"] for l in lines if l["id"] in q["items"]) if q["charge"]["each"] else 1)
     r = s.post(url + path, json={"op": "request", "lines": lines, "start": start, "end": start, "timed": True, "fromTime": "10:00", "toTime": "16:00",
-                                 "name": "Party Guest", "email": who, "phone": "(813) 555-0100", "delivery": False, "address": "", "answers": answers,
+                                 "name": "Party Guest", "email": who, "phone": "(404) 555-0100", "delivery": False, "address": "", "answers": answers,
                                  "charges": charges, "accepted": True, **more})
     return r.status_code, r.json()
 
@@ -224,7 +224,7 @@ wedding = next(p for p in shown if p["stock"] == 1 and any(l["id"] == p["id"] fo
 taken = next(o for o in state("Reserved") if o["start"] > days(7) and any(l["id"] == wedding["id"] for l in o["lines"]))
 code, body = booking(guest, [{"id": wedding["id"], "qty": 1}], free)
 check("The wedding tent is delivery only, and nobody can book it to pick it up", wedding["name"].startswith("Wedding tent") and wedding["deliveryOnly"] and code == 400 and body["error"].endswith("is delivery only. Choose delivery and enter an address."), body)
-brought = {"delivery": True, "address": "12 Oak Avenue, Tampa, FL 33606", "zip": "33606"}
+brought = {"delivery": True, "address": "12 Oak Avenue, Atlanta, GA 30309", "zip": "30309"}
 code, body = booking(guest, [{"id": wedding["id"], "qty": 1}], taken["start"], **brought)
 check("A visitor cannot book what somebody else has that day", code == 400 and "unavailable" in body["error"], body)
 code, body = booking(guest, [{"id": wedding["id"], "qty": 1}], free, **brought)

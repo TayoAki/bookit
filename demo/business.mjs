@@ -5,12 +5,14 @@
 
 export const profile = {
   industry: "Events",
-  address: "2190 Harbor Trade Way, Tampa, FL 33605",
-  phone: "(813) 555-0142",
+  address: "2190 Foundry Trade Way NW, Atlanta, GA 30318",
+  phone: "(404) 555-0142",
   country: "United States",
   zone: "America/New_York",
   currency: "USD",
-  tax: "7.5",
+  // What Georgia lists for the City of Atlanta from October 1, 2026:
+  // https://dor.georgia.gov/sales-tax-rates-general
+  tax: "8.9",
   opens: "08:00",
   closes: "20:00",
 };
@@ -18,17 +20,17 @@ export const profile = {
 // What the storefront says. The rental terms and the other policies are an example of what
 // such a business writes, and no legal advice: the command and the README tell the owner.
 export const site = (name) => ({
-  title: name + " | Party rentals around Tampa Bay",
+  title: name + " | Party rentals in Atlanta",
   description:
-    "Bounce houses, tents, tables, chairs and party extras in Tampa, St. Petersburg and nearby. Choose your day and book online.",
-  heading: "Party rentals around Tampa Bay, set up and picked up again",
-  hero: "Bounce houses, tents, tables, chairs and the extras. Choose your day, see what is free and book online.",
+    "Bounce houses, tents, tables, chairs and party extras in Atlanta, Decatur, Marietta and nearby. Choose your day and book online.",
+  heading: "Party rentals in Atlanta",
+  hero: "Bounce houses, tents, tables, chairs and the extras, set up and picked up again. Choose your day, see what is free and book online.",
   about:
     name +
-    " rents party equipment to families, schools, churches and companies in Tampa, St. Petersburg and the towns around them. Our two crews bring everything, set it up and take it down again. Most of it you can also pick up yourself.",
+    " rents party equipment to families, schools, churches and companies in Atlanta, Decatur, Marietta and the towns around them. Our two crews bring everything, set it up and take it down again. Most of it you can also pick up yourself.",
   contact:
-    "Call or text (813) 555-0142, every day we are open from 8 AM to 8 PM. For a large event, ask for a quote and tell us what you are planning.",
-  footer: name + ", 2190 Harbor Trade Way, Tampa, FL 33605",
+    "Call or text (404) 555-0142, every day we are open from 8 AM to 8 PM. For a large event, ask for a quote and tell us what you are planning.",
+  footer: name + ", 2190 Foundry Trade Way NW, Atlanta, GA 30318",
   conditions: [
     "1. Your booking. Your date is held once we confirm it. A part of the price is due when you book. The rest is due before we unload.",
     "2. The place. You make sure that the ground is flat and clear, that our crew can get there, and that we may set up there. Inflatables need the space their page asks for on all sides.",
@@ -53,16 +55,16 @@ export const site = (name) => ({
 });
 
 const areas = [
-  { name: "Tampa", codes: "336", fee: 4500, minimum: 10000 },
+  { name: "Atlanta", codes: "303", fee: 4500, minimum: 10000 },
   {
-    name: "Brandon and Riverview",
-    codes: "33510, 33511, 33569, 33578, 33579",
+    name: "Decatur and Smyrna",
+    codes: "30030, 30032, 30033, 30034, 30035, 30080, 30082",
     fee: 6000,
     minimum: 15000,
   },
   {
-    name: "St. Petersburg and Clearwater",
-    codes: "337",
+    name: "Marietta and Roswell",
+    codes: "30008, 30060, 30062, 30064, 30066, 30067, 30068, 30075, 30076",
     fee: 8500,
     minimum: 25000,
   },
@@ -79,8 +81,9 @@ export const settings = (name, quiet) => ({
   setupTime: 30,
   travelTime: 30,
   cleanTime: 30,
-  taxRate: "7.5",
-  taxDelivery: "no",
+  taxRate: profile.tax,
+  // Georgia taxes what a store charges for delivering something that is taxed.
+  taxDelivery: "yes",
   policy: "Product deposits",
   amount: 0,
   upfront: "Percentage",
@@ -97,7 +100,7 @@ export const settings = (name, quiet) => ({
   registration: true,
   verify: true,
   pickup:
-    "2190 Harbor Trade Way, Tampa. Drive to the roll-up door on the left side.",
+    "2190 Foundry Trade Way NW, Atlanta. Drive to the roll-up door on the left side.",
   delivery: true,
   deliveryFee: 0,
   areas: JSON.stringify(areas),
@@ -109,8 +112,8 @@ export const settings = (name, quiet) => ({
     most: 60,
     minimum: 30000,
   }),
-  startAddress: "2190 Harbor Trade Way, Tampa",
-  startZip: "33605",
+  startAddress: "2190 Foundry Trade Way NW, Atlanta",
+  startZip: "30318",
   startLeave: "08:00",
   stopTime: 15,
   crews: JSON.stringify([
@@ -212,7 +215,7 @@ export const items = {
     replace: 420000,
     times: { setup: 60, clean: 90 },
     description:
-      "18 feet high between two palm trees, with a splash pool at the end. For ages 5 and up, one at a time on the slide. It needs flat ground of 35 by 15 feet, a garden hose that reaches it and a power outlet within 50 feet.",
+      "18 feet high between two inflatable palm trees, with a splash pool at the end. For ages 5 and up, one at a time on the slide. It needs flat ground of 35 by 15 feet, a garden hose that reaches it and a power outlet within 50 feet.",
     prep: "Have a garden hose ready that reaches the slide, and a place where the water can run off.",
     related: ["cooler", "generator"],
     bundles: ["Seats for 32 guests"],
@@ -691,55 +694,55 @@ const person = (name, phone, address, zip, more) => {
 export const people = {
   james: person(
     "James Whitfield",
-    "(813) 555-0118",
-    "1415 Heron Walk Dr, Tampa, FL",
-    "33604",
+    "(404) 555-0118",
+    "1415 Wren Walk Dr SE, Atlanta, GA",
+    "30316",
     { tags: "Repeat customer" },
   ),
   maria: person(
     "Maria Delgado",
-    "(813) 555-0127",
-    "2907 W Palmetto Bend Ln, Tampa, FL",
-    "33611",
+    "(470) 555-0127",
+    "2907 Magnolia Bend Ln NE, Atlanta, GA",
+    "30306",
     { tags: "Repeat customer" },
   ),
   priya: person(
     "Priya Natarajan",
-    "(813) 555-0164",
-    "8822 Cedar Hollow Ct, Tampa, FL",
-    "33647",
+    "(678) 555-0164",
+    "8822 Cedar Hollow Ct, Atlanta, GA",
+    "30350",
   ),
   school: person(
-    "Mangrove Point Elementary School",
-    "(727) 555-0133",
-    "640 Mangrove School Rd, St. Petersburg, FL",
-    "33710",
+    "Sweetgum Ridge Elementary School",
+    "(770) 555-0133",
+    "640 Sweetgum School Rd, Marietta, GA",
+    "30062",
     {
       contact: "Denise Carter",
       customerType: "Company",
+      // A public school. A church in Georgia pays the tax like everybody else.
       customerTax: 0,
       discount: 1000,
       tags: "School, Pays by check",
     },
   ),
   church: person(
-    "Grace Harbor Community Church",
-    "(813) 555-0171",
-    "3310 E Lantern Oak Ave, Tampa, FL",
-    "33610",
+    "Lantern Oak Community Church",
+    "(404) 555-0171",
+    "3310 Lantern Oak Ave SW, Atlanta, GA",
+    "30311",
     {
       contact: "Paul Merritt",
       customerType: "Company",
-      customerTax: 0,
       depositPolicy: "No deposit",
       tags: "Church, Pays by check",
     },
   ),
   company: person(
-    "Gulfline Marine Supply",
-    "(813) 555-0186",
-    "5725 Causeway Dock Rd, Tampa, FL",
-    "33619",
+    "Millrace Hardware Supply",
+    "(404) 555-0186",
+    "5725 Millrace Works Rd SW, Atlanta, GA",
+    "30336",
     {
       contact: "Victor Ramos",
       customerType: "Company",
@@ -747,10 +750,10 @@ export const people = {
     },
   ),
   neighbors: person(
-    "Old Palm Homeowners Association",
-    "(813) 555-0109",
-    "10240 Old Palm Clubhouse Dr, Riverview, FL",
-    "33578",
+    "Old Quarry Homeowners Association",
+    "(770) 555-0109",
+    "1240 Old Quarry Clubhouse Dr, Smyrna, GA",
+    "30082",
     {
       contact: "Susan Keller",
       customerType: "Company",
@@ -760,74 +763,74 @@ export const people = {
   ),
   tasha: person(
     "Tasha Greene",
-    "(727) 555-0150",
-    "218 Bayfront Terrace N, St. Petersburg, FL",
-    "33701",
+    "(678) 555-0150",
+    "218 Millpond Terrace, Roswell, GA",
+    "30075",
     { tags: "Wedding" },
   ),
   ellen: person(
     "Ellen Kowalski",
-    "(727) 555-0122",
-    "1960 Sunset Quay Blvd, Clearwater, FL",
-    "33756",
+    "(770) 555-0122",
+    "1960 Sunset Meadow Blvd, Marietta, GA",
+    "30064",
   ),
   andre: person(
     "Andre Baptiste",
-    "(813) 555-0145",
-    "706 Lithia Bend Rd, Brandon, FL",
-    "33511",
+    "(404) 555-0145",
+    "706 Hickory Bend Rd, Decatur, GA",
+    "30033",
   ),
   sofia: person(
     "Sofia Marino",
-    "(813) 555-0193",
-    "4411 W San Marcos Cir, Tampa, FL",
-    "33629",
+    "(404) 555-0193",
+    "4411 Fernlight Cir NW, Atlanta, GA",
+    "30327",
   ),
   kevin: person(
     "Kevin Tran",
-    "(813) 555-0136",
-    "7018 N Willow Glen Ave, Tampa, FL",
-    "33614",
+    "(470) 555-0136",
+    "2018 Willow Glen Ave NE, Atlanta, GA",
+    "30324",
   ),
   linda: person(
     "Linda Osgood",
-    "(727) 555-0114",
-    "1305 Orange Grove Way, Largo, FL",
-    "33771",
+    "(770) 555-0114",
+    "1305 Pecan Grove Way, Marietta, GA",
+    "30066",
   ),
   marcus: person(
     "Marcus Hill",
-    "(813) 555-0178",
-    "9127 Alafia Trace Dr, Riverview, FL",
-    "33569",
+    "(678) 555-0178",
+    "3127 Sourwood Trace Dr, Decatur, GA",
+    "30032",
   ),
   hannah: person(
     "Hannah Pruitt",
-    "(727) 555-0161",
-    "835 Snell Garden Dr NE, St. Petersburg, FL",
-    "33704",
+    "(470) 555-0161",
+    "835 Larkspur Garden Dr, Roswell, GA",
+    "30076",
     { tags: "Wedding" },
   ),
   rosa: person(
     "Rosa Iglesias",
-    "(863) 555-0129",
-    "2450 Lake Hollow Rd, Lakeland, FL",
-    "33803",
+    "(770) 555-0129",
+    "2450 Lake Hollow Rd, Canton, GA",
+    "30114",
   ),
 };
 // These two are no customers yet: they write through the store.
 export const visitors = {
   chloe: person(
     "Chloe Barnes",
-    "(813) 555-0182",
-    "3618 Bayshore Pines Ct, Tampa, FL",
-    "33606",
+    "(404) 555-0182",
+    "3618 Whistling Pines Ct NE, Atlanta, GA",
+    "30307",
   ),
   dev: person(
     "Dev Patel",
-    "(813) 555-0157",
-    "1102 Channel Works Dr, Tampa, FL",
-    "33602",
+    "(678) 555-0157",
+    "1102 Loom Works Dr NW, Atlanta, GA",
+    "30309",
   ),
 };
 // Who has an account in the store with a confirmed address, and who asked for its emails.
