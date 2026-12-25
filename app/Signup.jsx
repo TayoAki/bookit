@@ -99,8 +99,12 @@ export function SignupPopup({ v, slug, busy }) {
       const rest = document.documentElement.scrollHeight - innerHeight - 1;
       if (!matchMedia(PHONE).matches) show("card");
       // The first screen of a phone belongs to the store alone. A store with few items may not
-      // have a second one: there it is the end of the page.
-      else if (scrollY > 0 && scrollY >= Math.min(innerHeight, rest))
+      // have a second one: there it is the end of the page, or the time alone where nothing
+      // is below.
+      else if (
+        rest <= 0 ||
+        (scrollY > 0 && scrollY >= Math.min(innerHeight, rest))
+      )
         show("bar");
     };
     look();

@@ -341,7 +341,7 @@ export default function App({ shop: own }) {
     // The variation that is chosen in each entry of the store that has some.
     [picks, pick] = state({}),
     // The calendar of a phone, open over the "page" or over the "cart".
-    [asks, askDates] = state(""),
+    [picking, askDates] = state(""),
     // The other fields of the checkout, for the next time it opens (tab.js).
     typed = useRef({}),
     toList = useRef(), // the list of a store that has it on Home
@@ -2099,7 +2099,7 @@ export default function App({ shop: own }) {
             )}
           </header>
         )}
-        {onHome && news}
+        {onHome && !receipt && news}
         {onHome && !receipt && <Cover {...{ title, cover }} photo={front} />}
         {!app && !receipt && (
           <section className={"siteHero" + (cover ? " photo" : "")}>
@@ -2334,7 +2334,7 @@ export default function App({ shop: own }) {
                     holds && { icon: I.Wallet, text: holds },
                     short && { icon: I.Clock, text: "Open " + short },
                   ].filter(Boolean)}
-                  {...{ message }}
+                  message={s.message}
                   more={() => screens.go({ view: "menu" })}
                 />
               </>
@@ -2795,7 +2795,7 @@ export default function App({ shop: own }) {
             )}
           </Modal>
         )}
-        {live && asks && (
+        {live && picking && (
           <Dates
             {...{ cart }}
             times={asksTimes(d)}
@@ -2806,14 +2806,14 @@ export default function App({ shop: own }) {
                 restriction(s, r.start, r.end, r, storeNow) ||
                 cartFull(d, { ...cart, ...r }, asking),
             }}
-            label={asks === "cart" ? "Use these dates" : "Show what is free"}
+            label={picking === "cart" ? "Use these dates" : "Show what is free"}
             close={() => glide("down", () => askDates(""))}
             done={(dates) => {
               const choose = () => {
                 basket({ ...cart, ...dates, sure: dates.start });
                 askDates("");
               };
-              if (asks === "cart") return glide("down", choose);
+              if (picking === "cart") return glide("down", choose);
               if (view === "home" && grouped)
                 return screens.go(
                   { view: "rentals" },
@@ -2848,7 +2848,7 @@ export default function App({ shop: own }) {
           <SignupPopup
             v={d.signup}
             slug={slug}
-            busy={!!m || !!asks || !!receipt || !!d.profile?.marketing}
+            busy={!!m || !!picking || !!receipt || !!d.profile?.marketing}
           />
         )}
         {!app && (

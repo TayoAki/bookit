@@ -61,12 +61,23 @@ const load = async () => (await context.request.get(url + "/api")).json(),
     }),
   // One step that goes wrong does not hide the others.
   step = async (name, work) => {
+    // ONLYSTEPS
+    if (
+      process.env.PAGES_ONLY &&
+      !process.env.PAGES_ONLY.split(",").includes(name)
+    )
+      return;
     // Walks of their own, once the trial of the store is over and once Relay suspended it.
     if (ended !== { ended: "over", stopped: "over", halted: "halted" }[name])
       return;
     try {
       if (name in out) throw Error("There are two steps with this name.");
       out[name] = await work();
+      if (process.env.PAGES_SHOTS)
+        (await import("node:fs")).writeFileSync(
+          `${process.env.PAGES_SHOTS}/out-${name}.json`,
+          JSON.stringify(out[name], null, 1),
+        ); // ONLYSTEPS
     } catch (e) {
       out.failed[name] = e.message.split("\n").slice(0, 3).join(" ");
       // PAGES_SHOTS=<folder> saves what was there, for review.
@@ -74,6 +85,15 @@ const load = async () => (await context.request.get(url + "/api")).json(),
         await page.screenshot({
           path: `${process.env.PAGES_SHOTS}/pages-${name}.png`,
         });
+      if (process.env.PAGES_SHOTS) {
+        const v = browser.contexts().at(-1).pages()[0];
+        if (v !== page)
+          await v
+            .screenshot({
+              path: `${process.env.PAGES_SHOTS}/visit-${name}.png`,
+            })
+            .catch(() => {});
+      } // ONLYSTEPS
       // One that stopped at the size of a phone does not take the next ones with it.
       await page.setViewportSize({ width: 1360, height: 900 });
     }
@@ -1427,14 +1447,20 @@ await step("halted", async () => {
   return { seen, link, out: await main.innerText() };
 });
 // The store on a phone. Every step has a tab of its own, some of a store with other
-// `settings`, or at another moment, `now`.
-const visit = async (settings, now, change = () => {}) => {
-    const { page: shop, context } = await start({
-      viewport: { width: 390, height: 844 },
+// `settings`, or at another moment, `now`. It can also be the page of a computer that is
+// `wide`, or the store inside another website (`framed`).
+const visit = async (
+    settings,
+    now,
+    change = () => {},
+    { wide, framed } = {},
+  ) => {
+    const { page: tab, context } = await start({
+      viewport: { width: wide || 390, height: 844 },
     });
-    if (now) await shop.clock.setFixedTime(now);
+    if (now) await tab.clock.setFixedTime(now);
     if (settings)
-      await shop.route(url + "/api?shop*", async (route) => {
+      await tab.route(url + "/api?shop*", async (route) => {
         if (route.request().method() !== "GET") return route.continue();
         const response = await route.fetch(),
           d = await response.json();
@@ -1442,8 +1468,17 @@ const visit = async (settings, now, change = () => {}) => {
         change(d);
         await route.fulfill({ response, json: d });
       });
-    await shop.goto(store, { waitUntil: "networkidle" });
-    const cart = shop.getByRole("dialog"),
+    await tab.route(url + "/framed", (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: `<body style="margin:0"><iframe src="${store}" style="border:0;width:100%;height:800px"></iframe>`,
+      }),
+    );
+    await tab.goto(framed ? url + "/framed" : store, {
+      waitUntil: "networkidle",
+    });
+    const shop = framed ? tab.frames()[1] : tab,
+      cart = shop.getByRole("dialog"),
       field = (name) => cart.getByLabel(name, { exact: true });
     return {
       shop,
@@ -1467,6 +1502,21 @@ const visit = async (settings, now, change = () => {}) => {
       ],
     };
   },
+  // "Cart (2), $90 before tax"
+  inCart = (shop) =>
+    // Out of sight while a dialog is open.
+    shop
+      .getByRole("button", { name: /^Cart/, includeHidden: true })
+      .getAttribute("aria-label"),
+  // A screen of the phone, by its name in the bar at the bottom.
+  turn = async (shop, name) => {
+    await shop
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("link", { name })
+      .click();
+    await rested(shop);
+  },
+  rested = (shop) => shop.waitForTimeout(700),
   mine = {
     name: "Gwen Hale",
     phone: "+1 727 555 0140",
@@ -1578,13 +1628,13 @@ await step("days", async () => {
     { shop } = await visit(
       { week, clock: true, opens: "08:00", closes: "18:00" },
       now,
+      undefined,
+      { wide: 1024 },
     );
   const when = shop.locator(".when"),
     from = when.getByLabel("Pickup time"),
     alert = when.getByRole("alert"),
     first = [await from.inputValue(), await alert.count()];
-  // On a phone the times are behind the sentence that says them.
-  await when.getByRole("button", { name: "Change times" }).click();
   await from.fill("10:00");
   const early = await alert.innerText();
   await from.fill("16:00");
@@ -1747,7 +1797,7 @@ await step("account", async () => {
     fields,
     buttons: buttons.filter(Boolean),
     cart,
-    here: await v.shop.getByRole("button", { name: /^Cart/ }).innerText(),
+    here: await inCart(v.shop),
   };
 });
 // A store with 25 items under three headings, one of them with 16.
@@ -1780,85 +1830,222 @@ const stocked = (d) => {
     ];
   },
   sideways = (shop) =>
-    shop.evaluate(() => document.documentElement.scrollWidth - innerWidth),
-  rested = (shop) => shop.waitForTimeout(700);
+    shop.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    ),
+  // How far a page moves sideways, how much of what a tile says is cut off at its side, and
+  // whether the end of the short facts is there.
+  uncut = async (shop, tiles) => [
+    await sideways(shop),
+    await tiles.evaluateAll(
+      (all) =>
+        all
+          .flatMap((e) => [...e.querySelectorAll("*")])
+          .filter((e) => e.clientWidth && e.scrollWidth > e.clientWidth + 1)
+          .length,
+    ),
+    await shop
+      .getByText(/an outlet within 50 ft away$/)
+      .evaluateAll((all) =>
+        all.map((e) => e.scrollHeight <= e.clientHeight + 1),
+      ),
+  ];
+// On a computer: the tiles and the strip lead to the headings of one long list.
 await step("shelf", async () => {
-  const { shop } = await visit({ sort: "", sections: null }, null, stocked),
-    strip = shop.getByRole("navigation", { name: "Categories" }),
+  const { shop } = await visit({ sort: "", sections: null }, null, stocked, {
+      wide: 1360,
+    }),
+    [kinds, strip] = [".categories", ".groupRow"].map((v) => shop.locator(v)),
     marked = () => strip.locator("[aria-current]").innerText(),
     tiles = shop.locator(".offer"),
+    wide = {},
+    names = await strip.getByRole("button").allInnerTexts(),
+    heads = await shop.locator("section > h2:has(.howMany)").allInnerTexts(),
+    start = await marked();
+  // To a heading, which stands under the strip then, with the keyboard on it.
+  const under = async (press) => {
+    await press.click();
+    await rested(shop);
+    return [
+      await marked(),
+      await focused(shop),
+      await shop.evaluate(() => {
+        const top = document.activeElement.getBoundingClientRect().top,
+          at = document.querySelector(".groups").getBoundingClientRect();
+        return (
+          at.top >= 0 && at.top < 12 && top >= at.bottom && top - at.bottom < 60
+        );
+      }),
+    ];
+  };
+  const there = [await under(kinds.getByRole("link", { name: /^Games/ }))];
+  await shop.evaluate(() => scrollTo(0, 0));
+  await rested(shop);
+  const back = await marked(),
+    few = await tiles.count();
+  there.push(await under(strip.getByRole("button", { name: "Games" })));
+  await shop.getByRole("button", { name: "Show all 16 in Seats" }).click();
+  await rested(shop);
+  const all = [await tiles.count(), await focused(shop)];
+  for (const width of [768, 1024, 1360]) {
+    await shop.setViewportSize({ width, height: 664 });
+    await shop.waitForTimeout(100);
+    wide[width] = await uncut(shop, tiles);
+  }
+  return { names, heads, start, there, back, few, all, wide };
+});
+// On a phone Home has the tiles, and the list is a screen of its own.
+await step("home", async () => {
+  const { shop } = await visit(
+      {
+        ...{ sort: "", sections: null, delivery: true, deliveryFee: 4500 },
+        ...{ miles: null, areas: [], upfront: "Percentage" },
+        ...{
+          upfrontAmount: 2500,
+          message: "Thank you for looking. ".repeat(20),
+        },
+        siteDesign: { contact: "Call (404) 555-0142.", heading: "Party time" },
+      },
+      null,
+      stocked,
+    ),
+    tiles = shop.locator(".categories a"),
+    bar = shop.getByRole("navigation", { name: "Main" }),
     wide = {};
   // The size an iPhone leaves to the page.
   await shop.setViewportSize({ width: 390, height: 664 });
-  const place = (name) =>
+  const first = {
+      kinds: (await tiles.allInnerTexts()).map((t) => t.replace(/\s+/g, " ")),
+      links: await tiles.evaluateAll((all) =>
+        all.map((e) => new URL(e.href).searchParams.get("category")),
+      ),
+      title: await shop.getByRole("heading", { level: 1 }).innerText(),
+      call: await shop
+        .getByRole("link", { name: /^Call/ })
+        .getAttribute("href"),
+      // The first two are whole above the bar, and the last of three goes across.
+      seen: await tiles.evaluateAll((all) => {
+        const end = document.querySelector(".storeTabs").offsetTop,
+          at = all.map((e) => e.getBoundingClientRect());
+        return [
+          at.slice(0, 2).every((v) => v.top > 0 && v.bottom <= end),
+          at[2].width > 2 * at[0].width,
+        ];
+      }),
+      screens: await shop.evaluate(
+        () => document.documentElement.scrollHeight / innerHeight,
+      ),
+      facts: await shop.locator(".calm li").allInnerTexts(),
+    },
+    tabs = await bar.locator("a, button").evaluateAll((all) =>
+      all.map((e) => [
+        e.getAttribute("aria-label") || e.innerText.trim(),
+        e.getAttribute("aria-current"),
+        // A finger finds it.
+        e.offsetWidth >= 48 && e.offsetHeight >= 48,
+      ]),
+    );
+  // What is long waits behind a button.
+  const said = shop.locator(".calm .cut p"),
+    short = await said.evaluate((e) => e.clientHeight);
+  await shop.getByRole("button", { name: "More", exact: true }).click();
+  const whole = await said.evaluate((e) => e.clientHeight);
+  // 195 is what is left of a phone that shows everything twice as large.
+  for (const width of [195, 320, 375, 430, 720, 721]) {
+    await shop.setViewportSize({ width, height: 664 });
+    await shop.waitForTimeout(100);
+    wide[width] = [await sideways(shop), await bar.count()];
+  }
+  return { ...first, tabs, grown: whole > 2 * short, wide };
+});
+await step("rentals", async () => {
+  const { shop } = await visit({ sort: "", sections: null }, null, (d) => {
+      stocked(d);
+      // The first tent is the one that is not there any more.
+      d.products.find((p) => p.name.startsWith("Tent, 10")).stock = 0;
+    }),
+    chips = shop.locator(".chips"),
+    marked = () => chips.locator("[aria-current]").allInnerTexts(),
+    heads = () => shop.locator(".catalog h2").allInnerTexts(),
+    names = () => shop.locator(".offer h3").allInnerTexts(),
+    at = () => shop.evaluate(() => Math.round(scrollY)),
+    look = async () => [
+      new URL(shop.url()).search.replace(/^\?store=[^&]+/, ""),
+      await marked(),
+      await heads(),
+    ];
+  await shop.setViewportSize({ width: 390, height: 664 });
+  await shop.locator(".categories a", { hasText: "Tents" }).click();
+  await rested(shop);
+  const tents = [...(await look()), await names(), await at()];
+  await chips.getByRole("button", { name: "All" }).click();
+  await rested(shop);
+  const all = await look(),
+    price = await shop
+      .getByText("$5", { exact: true })
+      .first()
+      .evaluate((e) => e.getBoundingClientRect().bottom < innerHeight),
+    place = (name) =>
       shop
         .getByRole("button", { name: "Add " + name, exact: true })
         .evaluate((e) => {
           const { x, y } = e.getBoundingClientRect();
           return [Math.round(x), Math.round(y)];
         }),
-    first = [
-      await shop
-        .getByText("$5", { exact: true })
-        .first()
-        .evaluate((e) => e.getBoundingClientRect().bottom < innerHeight),
+    places = [
       await place("Chair"),
       await place("Bench 1"),
       await place("Bench 2"),
-    ],
-    screens = await shop.evaluate(
-      () => document.documentElement.scrollHeight / innerHeight,
-    ),
-    names = await strip.getByRole("button").allInnerTexts(),
-    heads = await shop.locator("section > h2:has(.howMany)").allInnerTexts(),
-    start = await marked();
-  // To a heading, which stands under the strip then, with the keyboard on it.
-  await strip.getByRole("button", { name: "Games" }).click();
+    ];
+  // Every screen keeps its place, by the bar and by Back.
+  await shop.evaluate(() => scrollTo(0, 900));
   await rested(shop);
-  const there = [
-    await marked(),
-    await focused(shop),
-    await shop.evaluate(() => {
-      const top = document.activeElement.getBoundingClientRect().top,
-        at = document.querySelector("nav").getBoundingClientRect();
-      return at.top >= 0 && at.top < 12 && top >= at.bottom && top < 90;
-    }),
+  await turn(shop, "Menu");
+  const menu = await at();
+  await turn(shop, "Rentals");
+  const kept = await at(),
+    top = await shop
+      .locator(".rentalsTop")
+      .evaluate((e) => e.getBoundingClientRect().top);
+  await shop.goBack();
+  await rested(shop);
+  const back = [
+    await shop.getByRole("heading", { level: 1 }).innerText(),
+    (await shop.goBack(), await rested(shop), await at()),
   ];
-  await shop.evaluate(() => scrollTo(0, 0));
+  // The chips took no steps: before the list was Home.
+  await shop.goBack();
   await rested(shop);
-  const back = await marked(),
-    few = await tiles.count();
+  const home = await shop.locator(".categories a").count();
+  await shop.goto(store + "&view=rentals&category=Games", {
+    waitUntil: "networkidle",
+  });
+  const link = await look(),
+    tiles = shop.locator(".offer"),
+    wide = {};
+  await chips.getByRole("button", { name: "All" }).click();
   await shop.getByRole("button", { name: "Show all 16 in Seats" }).click();
   await rested(shop);
-  const all = [await tiles.count(), await focused(shop)];
-  for (const width of [320, 360, 390, 430, 768, 1360]) {
+  for (const width of [195, 320, 360, 390, 430]) {
     await shop.setViewportSize({ width, height: 664 });
     await shop.waitForTimeout(100);
-    wide[width] = [
-      await sideways(shop),
-      // Nothing that a tile says is cut off at its side.
-      await tiles.evaluateAll(
-        (all) =>
-          all
-            .flatMap((e) => [...e.querySelectorAll("*")])
-            .filter((e) => e.clientWidth && e.scrollWidth > e.clientWidth + 1)
-            .length,
-      ),
-      // Nor the end of the short facts.
-      await shop
-        .getByText(/an outlet within 50 ft away$/)
-        .evaluateAll((all) =>
-          all.map((e) => e.scrollHeight <= e.clientHeight + 1),
-        ),
-    ];
+    wide[width] = await uncut(shop, tiles);
   }
-  return { names, heads, first, screens, start, there, back, few, all, wide };
+  return {
+    ...{ tents, all, price, places, menu, kept, top, back, home, link, wide },
+  };
 });
 await step("shelfOne", async () => {
   // One category, or a handful of items: no headings and nothing to search.
   const seen = async (change, settings = {}) => {
     const { shop } = await visit(settings, null, change);
     return [
+      await shop
+        .getByRole("navigation", { name: "Main" })
+        .getByRole("link")
+        .allInnerTexts(),
       await shop.getByRole("navigation", { name: "Categories" }).count(),
       await shop.locator(".howMany").count(),
       await shop.getByLabel("Search", { exact: true }).count(),
@@ -1897,6 +2084,7 @@ await step("shelfFound", async () => {
       return shop.locator(".offer h3").allInnerTexts();
     },
     said = shop.getByRole("status").filter({ hasText: "“" });
+  await turn(shop, "Rentals");
   await field.fill("tents");
   // By name first, then by what the description says.
   const found = [await names(), await said.innerText()];
@@ -1912,9 +2100,13 @@ await step("shelfFound", async () => {
   ];
   await field.fill("darts");
   await names();
+  // What was looked for is there again after the cart or the menu.
+  await field.blur();
+  await turn(shop, "Menu");
+  await turn(shop, "Rentals");
+  const again = [await names(), await field.inputValue()];
   await field.press("Escape");
   const left = (await names()).length;
-  // The field covers the categories, and the Tab key still comes to them from it.
   await field.press("Tab");
   await rested(shop);
   const next = [
@@ -1924,7 +2116,7 @@ await step("shelfFound", async () => {
       return left > 0 && right <= innerWidth;
     }),
   ];
-  return { found, facts, none, cleared, left, next };
+  return { found, facts, none, cleared, again, left, next };
 });
 // An item on a page of its own: opened from its photo or name, and by its address.
 await step("itemPage", async () => {
@@ -1939,6 +2131,7 @@ await step("itemPage", async () => {
     return route.fulfill({ status: 204 });
   });
   await shop.setViewportSize({ width: 390, height: 664 });
+  await turn(shop, "Rentals");
   await shop
     .getByRole("navigation", { name: "Categories" })
     .getByRole("button", { name: "Tents" })
@@ -1964,7 +2157,7 @@ await step("itemPage", async () => {
   const back = [
     await focused(shop),
     (await shop.evaluate(() => scrollY)) - y,
-    await shop.getByRole("button", { name: /^Cart/ }).innerText(),
+    await inCart(shop),
   ];
   // What somebody was sent. The address is the store's again, and a reload keeps the item.
   const to = async (id) => {
@@ -1992,26 +2185,24 @@ await step("itemPage", async () => {
     desk: [desk.width < 1000, desk.height < 900],
   };
 });
-// What the top of the store says of the dates, and the bar once something is in the cart.
+// A small window of another website has the store as one page: what its top says of the dates,
+// and the bar once something is in the cart. It is no app there.
 await step("dated", async () => {
   const fixed = new Date(Date.UTC(2027, 4, 5, 16)),
-    { shop, add } = await visit(
-      {
-        ...{ clock: true, opens: "09:00", closes: "17:00", lead: 2 },
-        ...{ week: [0, 1, 2, 3, 4, 5, 6], closed: "", reopen: "" },
-        ...{ delivery: true, deliveryFee: 8000, miles: null, areasOnly: true },
-        areas: [
-          { name: "Lakes", codes: ["1"], fee: 4500, minimum: 0 },
-          { name: "Hills", codes: ["2"], fee: 8500, minimum: 0 },
-        ],
-        siteDesign: {
-          hero: "We bring it. ".repeat(30),
-          contact:
-            "Call (404) 555-0142 or write to hi@example.com, since 2019.",
-        },
+    settings = {
+      ...{ clock: true, opens: "09:00", closes: "17:00", lead: 2 },
+      ...{ week: [0, 1, 2, 3, 4, 5, 6], closed: "", reopen: "" },
+      ...{ delivery: true, deliveryFee: 8000, miles: null, areasOnly: true },
+      areas: [
+        { name: "Lakes", codes: ["1"], fee: 4500, minimum: 0 },
+        { name: "Hills", codes: ["2"], fee: 8500, minimum: 0 },
+      ],
+      siteDesign: {
+        hero: "We bring it. ".repeat(30),
+        contact: "Call (404) 555-0142 or write to hi@example.com, since 2019.",
       },
-      fixed,
-    ),
+    },
+    { shop, add } = await visit(settings, fixed, undefined, { framed: true }),
     when = shop.locator(".when"),
     time = when.getByLabel("Pickup time"),
     line = () => when.locator(".whenSays p").innerText(),
@@ -2053,16 +2244,184 @@ await step("dated", async () => {
     grown: whole > 2 * short,
     price: await price.innerText(),
     links: [await links(/555-0142/), await links("hi@example.com")],
+    app: await shop.locator(".storeTabs, .categories:visible").count(),
   };
   // A computer has room for all of it.
-  await shop.setViewportSize({ width: 1360, height: 900 });
-  await shop.reload({ waitUntil: "networkidle" });
+  const { shop: wide } = await visit(settings, fixed, undefined, {
+    wide: 1360,
+  });
   return {
     ...out,
     desk: [
-      await time.isVisible(),
-      await shop.getByRole("button", { name: /^(More|Change times)/ }).count(),
+      await wide.locator(".when").getByLabel("Pickup time").isVisible(),
+      await wide.getByRole("button", { name: /^(More|Change times)/ }).count(),
     ],
+  };
+});
+// "When is your event?" on a phone: Wednesday noon at a store that is closed on Mondays,
+// needs two days and works by times.
+await step("calendar", async () => {
+  const fixed = new Date(Date.UTC(2027, 4, 5, 16)),
+    { shop, cart } = await visit(
+      {
+        ...{ clock: true, opens: "09:00", closes: "17:00", lead: 2 },
+        ...{ week: [0, 2, 3, 4, 5, 6], closed: "", reopen: "", minimum: 1 },
+        ...{ sort: "", sections: null },
+      },
+      fixed,
+      stocked,
+    ),
+    say = () => cart.locator(".datesEnd [role=status]").innerText(),
+    day = (date) => cart.locator(`[data-day="2027-${date}"]`),
+    state = async (date) => [
+      await day(date).getAttribute("aria-label"),
+      await day(date).getAttribute("aria-disabled"),
+    ],
+    on = () => cart.locator("[aria-selected=true] button").allInnerTexts(),
+    open = () => shop.getByRole("button", { name: /^Check avail/ }).click();
+  await open();
+  const box = await cart.boundingBox(),
+    quick = await cart
+      .getByRole("group", { name: "Soon" })
+      .getByRole("button")
+      .allInnerTexts(),
+    first = [await say(), await on()],
+    days = [await state("05-06"), await state("05-07"), await state("05-10")];
+  // What cannot be had says why, and changes nothing.
+  await day("05-10").click({ force: true });
+  const closed = [await say(), await on()];
+  await day("05-06").click({ force: true });
+  const soon = [await say(), await on()];
+  await day("05-15").click();
+  const one = [await say(), await on()];
+  await day("05-17").click({ force: true });
+  const over = [await say(), await on()];
+  await day("05-15").click();
+  await day("05-16").click();
+  const two = [await say(), await on()];
+  // With the keyboard: one stop for the Tab key, and the arrows go by day and week.
+  await day("05-15").focus();
+  await shop.keyboard.press("ArrowDown");
+  await shop.keyboard.press("ArrowRight");
+  const moved = await focused(shop);
+  await shop.keyboard.press("Enter");
+  const keys = [
+    await say(),
+    await cart.locator("[data-day][tabindex='0']").count(),
+  ];
+  await cart.getByLabel("Return time").fill("18:30");
+  const late = [
+    await say(),
+    await cart.getByRole("button", { name: "Show what is free" }).isDisabled(),
+  ];
+  await cart.getByLabel("Return time").fill("15:00");
+  const wide = {};
+  for (const width of [195, 320, 430]) {
+    await shop.setViewportSize({ width, height: 700 });
+    await shop.waitForTimeout(100);
+    wide[width] = await cart.evaluate((e) => e.scrollWidth - e.clientWidth);
+  }
+  await shop.setViewportSize({ width: 390, height: 844 });
+  await cart.getByRole("button", { name: "Show what is free" }).click();
+  await cart.waitFor({ state: "detached" });
+  await rested(shop);
+  const list = [
+    new URL(shop.url()).searchParams.get("view"),
+    await shop.locator(".datesPill").innerText(),
+    await shop
+      .locator(".offer", { hasText: "Tent, 10" })
+      .locator(".price")
+      .innerText(),
+  ];
+  // The list came after Home, without the calendar between them.
+  await shop.goBack();
+  await rested(shop);
+  const home = [
+    await shop.locator(".askDates").innerText(),
+    await shop.locator("dialog[open]").count(),
+  ];
+  // From the cart it leads back to the cart, and closing it changes nothing.
+  await turn(shop, "Rentals");
+  await shop.getByRole("button", { name: "Add Chair", exact: true }).click();
+  await shop.getByRole("button", { name: /^Cart/ }).click();
+  await cart.getByRole("button", { name: "Change" }).click();
+  await shop.keyboard.press("Escape");
+  await rested(shop);
+  const kept = await cart.locator(".cartDates b").innerText();
+  await cart.getByRole("button", { name: "Change" }).click();
+  await cart
+    .last()
+    .getByRole("button", { name: /^Saturday/ })
+    .first()
+    .click();
+  await cart.last().getByRole("button", { name: "Use these dates" }).click();
+  await rested(shop);
+  const changed = [
+    await cart.locator(".cartDates b").innerText(),
+    await cart.count(),
+  ];
+  return {
+    ...{ box, quick, first, days, closed, soon, one, over, two, moved, keys },
+    ...{ late, wide, list, home, kept, changed },
+  };
+});
+// The bar at the bottom of a phone, and what is behind its last button.
+await step("tabs", async () => {
+  const { shop, add, cart } = await visit({
+      ...{ clock: true, opens: "09:00", closes: "17:00" },
+      ...{ week: [1, 2, 3, 4, 5], delivery: true, miles: null },
+      ...{ areasOnly: true, pickup: "2 Dock Road", accounts: "Optional" },
+      ...{ upfront: "Percentage", upfrontAmount: 2500, tax: 8 },
+      areas: [
+        { name: "Lakes", codes: ["1"], fee: 4500, minimum: 10000 },
+        { name: "Hills", codes: ["2"], fee: 0, minimum: 0 },
+      ],
+      siteDesign: {
+        ...{ about: "Since 2019.", hero: "We bring it. ".repeat(30) },
+        ...{ contact: "Call (404) 555-0142.", footer: "Tents of Tampa" },
+        links: "https://example.com/us",
+      },
+    }),
+    bar = shop.locator(".storeTabs"),
+    many = shop.getByLabel("How many Chair"),
+    tabs = () =>
+      bar
+        .locator("a, button")
+        .evaluateAll((all) =>
+          all.map((e) => e.getAttribute("aria-label") || e.innerText.trim()),
+        ),
+    empty = await tabs();
+  await shop.getByRole("button", { name: /^Cart/ }).click();
+  const none = [
+    (await cart.innerText()).replace(/\s+/g, " "),
+    await bar.isVisible(),
+  ];
+  await shop.goBack();
+  await cart.waitFor({ state: "detached" });
+  await add();
+  const full = await tabs();
+  await many.focus();
+  const typing = await bar.isVisible();
+  await many.blur();
+  const after = await bar.isVisible();
+  await turn(shop, "Menu");
+  const menu = await shop.locator(".menu").innerText(),
+    links = await shop
+      .locator(".menu a")
+      .evaluateAll((all) => all.map((e) => e.getAttribute("href"))),
+    at = [
+      new URL(shop.url()).searchParams.get("view"),
+      await bar.locator("[aria-current]").innerText(),
+    ];
+  await shop.getByRole("button", { name: /^Sign in/ }).click();
+  const account = await cart.getAttribute("aria-label");
+  await shop.keyboard.press("Escape");
+  await cart.waitFor({ state: "detached" });
+  await rested(shop);
+  await shop.reload({ waitUntil: "networkidle" });
+  const again = await shop.getByRole("heading", { level: 1 }).innerText();
+  return {
+    ...{ empty, none, full, typing, after, menu, links, at, account, again },
   };
 });
 // What a visitor waits for. The page asks for the store's data once, before its script is
@@ -2117,23 +2476,24 @@ await step("signup", async () => {
     card = shop.locator(".signupCard"),
     form = shop.getByRole("dialog"),
     seen = {};
+  // Small enough that there is something below.
+  await shop.setViewportSize({ width: 390, height: 600 });
   await shop.waitForTimeout(3500);
   seen.first = await bar.count();
   await shop.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
   await bar.waitFor();
   seen.bar = (await bar.innerText()).split(/\s*\n\s*/).filter(Boolean);
   seen.size = await bar.evaluate((e) => [e.offsetWidth, e.offsetHeight]);
-  const pickup = shop.getByLabel("Pickup", { exact: true }).first();
-  await pickup.focus();
-  seen.typing = await bar.isVisible();
-  await pickup.blur();
-  seen.after = await bar.isVisible();
+  // It stands on the bar with the screens, not over it.
+  seen.over = await bar.evaluate(
+    (e) =>
+      e.getBoundingClientRect().bottom <=
+      document.querySelector(".storeTabs").getBoundingClientRect().top,
+  );
   await add();
-  seen.cart = [
-    await bar.isVisible(),
-    await shop.locator(".cartBar").isVisible(),
-  ];
+  seen.cart = [await bar.isVisible(), await inCart(shop)];
   await shop.getByRole("button", { name: "Remove Chair" }).click();
+  seen.after = await bar.isVisible();
   await bar.getByRole("button", { name: "Send me the code" }).click();
   await form.getByLabel("Email").waitFor();
   seen.form = [await form.innerText(), await bar.count()];
@@ -2208,9 +2568,14 @@ await step("marqueeBooked", async () => {
     visible: true,
   });
   const { id } = await marquee(),
-    v = await visit({ crossSell: true }, undefined, (d) => {
-      d.products.find((p) => p.name === "Chair").related = [id];
-    }),
+    v = await visit(
+      { crossSell: true },
+      undefined,
+      (d) => {
+        d.products.find((p) => p.name === "Chair").related = [id];
+      },
+      { wide: 1024 },
+    ),
     { shop, cart, field } = v,
     delivery = cart.getByLabel(/^Delivery · /),
     now = async () => ({
@@ -2323,9 +2688,9 @@ await step("marqueeAway", async () => {
     said,
     send,
     full: [await add("Marquee"), await add("Chair")],
-    note: await full.shop.locator(".when .fullDays").innerText(),
+    note: await full.shop.locator(".fullDays").innerText(),
     card: await card(none),
-    tents: await tents.shop.locator(".when .fullDays").innerText(),
+    tents: await tents.shop.locator(".fullDays").innerText(),
   };
 });
 // Staff: such an order starts as a delivery, and is only a pickup when they say so.

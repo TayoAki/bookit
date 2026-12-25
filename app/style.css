@@ -3207,7 +3207,7 @@ div.fullDays {
 .shop:has(.signupBar) {
   padding-bottom: 72px;
 }
-.shop:has(.cartBar, :is(input, select, textarea):focus) .signupBar,
+.shop:has(.cartBar, .cartTab, :is(input, select, textarea):focus) .signupBar,
 body:has(dialog[open]) .signupBar {
   display: none;
 }
@@ -5760,6 +5760,11 @@ body:has(dialog[open]) .storeTabs {
   width: 100%;
   table-layout: fixed;
   border-spacing: 0 2px;
+}
+/* The rows of other tables lead somewhere as a whole. */
+.month tr:has(button):hover {
+  background: none;
+  cursor: auto;
 }
 .month td {
   height: 46px;
