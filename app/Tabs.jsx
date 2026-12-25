@@ -1,6 +1,6 @@
 // The bar at the bottom of a store on a phone: Home, the list, the cart and the menu. The one
 // that is open has a tinted pill behind its icon, and the cart the number of what is in it. It
-// is out of the way while a dialog is open or somebody types (shop.css).
+// is out of the way while a dialog is open or somebody types (home.css).
 import * as I from "lucide-react";
 import { useWords } from "./useWords";
 

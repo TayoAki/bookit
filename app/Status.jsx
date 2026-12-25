@@ -38,18 +38,24 @@ export const quoteFilters = {
   "Quote requests": (o) => waiting(o),
   "Quotes sent": (o) => /^Quote (sent|out of date|accepted)/.test(quoteText(o)),
 };
+const kinds = {
+  Requested: "warn",
+  Reserved: "violet",
+  Out: "warn",
+  Returned: "good",
+};
+// The color of that: `bad` for what is late, `warn` where the store has something to do.
+export const statusKind = (o) =>
+  isLate(o)
+    ? "bad"
+    : waiting(o) || notHanded(o) || /accepted|out of date/.test(quoteText(o))
+      ? "warn"
+      : /^Quote sent/.test(quoteText(o))
+        ? "violet"
+        : (!o.declined && kinds[o.status]) || "quiet";
 export default function Status({ o }) {
   return (
-    <span
-      className={
-        "status " +
-        // The store has something to do here.
-        (waiting(o) || notHanded(o) || /accepted|out of date/.test(quoteText(o))
-          ? "Requested"
-          : o.status)
-      }
-    >
-      <i />
+    <span className={"status pill " + statusKind(o)}>
       {notHanded(o) ? "Hand-over not marked" : statusText(o)}
       {isLate(o) ? " · Late" : ""}
     </span>

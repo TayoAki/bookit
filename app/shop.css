@@ -1,9 +1,5 @@
-/* The store page: its home screen, the list, an item, the calendar, the menu and the bar at the
-   bottom, and the frame around them. Shared parts and the values are in style.css. */
-
-.filters > button[aria-expanded] {
-  display: none;
-}
+/* The frame of the store page, its list and an item. The first screen, the menu, the calendar
+   and the bar at the bottom are in home.css, shared parts and the values in style.css. */
 
 /* ---------------------------------------------------------------- Public store */
 .shop {
@@ -15,15 +11,9 @@
 .shop > :where(:not(dialog)) {
   margin-inline: var(--side);
 }
-/* The store's own photos: one large, two beside it. */
-.tenant.Party > header {
-  background: var(--ground);
-}
 .tenant.Party .shelf article:hover {
   border-color: var(--edge);
 }
-/* A store in a small window of another website has its strip of headings, as before. */
-/* What the dates mean stands beside the heading, where it takes no line of its own. */
 /* "More" and what stands for a word are for phones, where there is no room for all of it. */
 .more,
 .phoneOnly {
@@ -167,8 +157,8 @@
     border-color 0.16s;
 }
 .shelf article:hover {
-  border-color: #c3ccda;
   box-shadow: var(--lift);
+  border-color: var(--edge);
 }
 /* What the keyboard reaches is not left under the headings, nor under the bar with the cart. */
 .shelf :is(button, input, select) {
@@ -207,7 +197,7 @@
   border: 0;
 }
 .itemName:hover {
-  color: var(--blue);
+  color: var(--link);
   background: none;
 }
 .offer > p {
@@ -418,9 +408,9 @@
   left: 6px;
   padding: 2px 8px;
   font-size: 13px;
-  color: #fff;
-  background: #0f1b30d9;
   border-radius: 6px;
+  color: var(--on-accent);
+  background: var(--dark-glass);
 }
 @media (max-width: 960px) {
   .signupFoot {
@@ -431,25 +421,12 @@
   }
 }
 @media (max-width: 720px) {
-  /* The rest of the order filters open with a button, so the orders come first. */
-  .filters > button[aria-expanded] {
-    display: flex;
-  }
-  .filters:not(.open) > :nth-child(n + 3),
-  .filters:not(.open) + .summary {
-    display: none;
-  }
-  .filters > button {
-    flex: 1 1 40%;
-  }
-
   .shop {
     --side: 16px;
   }
   .phoneOnly {
     display: inline-block;
   }
-  /* Icons, with their names for a screen reader. */
   .cut .lines {
     display: -webkit-box;
     overflow: hidden;
@@ -484,12 +461,11 @@
   .cut > .more {
     margin-bottom: -12px;
   }
-  /* The names of the two fields say it on a phone. */
+  /* The strip has the first heading already. */
   .groups ~ section:first-of-type > h2 {
     position: absolute;
     clip-path: inset(50%);
   }
-  /* The times, and the tick for them, until somebody asks for them. */
   .shop > .shopPart {
     margin-block: 7px;
     font-size: 14px;
@@ -545,7 +521,7 @@
   .find:focus-within input,
   .typed .find input {
     padding-inline: 40px;
-    background: #fff;
+    background: var(--card);
     border-color: var(--edge);
     cursor: text;
   }
@@ -792,7 +768,7 @@
     padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
     background: var(--card);
     border-top: 1px solid var(--line);
-    box-shadow: 0 -10px 28px -14px #0f1b3059;
+    box-shadow: var(--above);
   }
   .cartBar > span {
     overflow-wrap: anywhere;
@@ -853,30 +829,21 @@
 /* On a phone, unless the store stands inside another website (app/screens.js): a few screens
    with a bar at the bottom. The page itself scrolls. */
 .app {
-  --bar: 60px;
-  --side: 12px;
-  /* What the photo fades into behind the headline, and a clear sky for a party. */
-  --veil: var(--ground);
-  padding-bottom: calc(var(--bar) + 20px + env(safe-area-inset-bottom));
   color: var(--ink);
-  background: var(--ground);
+  background: var(--page);
   -webkit-tap-highlight-color: transparent;
 }
 .app :is(button, a, label, input, select) {
   touch-action: manipulation;
 }
-/* What is pressed gives way a little. */
-.app.Party {
-  --veil: #d9edfb;
-}
 .app :is(h1, .explore h2, .catalog section > h2) {
   font-family: var(--head);
 }
 .app .howMany {
-  font-family: "Schibsted Grotesk", system-ui, sans-serif;
+  font-family: var(--text);
 }
 .app :is(.primary, .itemBar button, .cartDates button, .allOf) {
-  border-radius: var(--pill);
+  border-radius: var(--r);
 }
 
 /* ---- The list */
@@ -888,7 +855,7 @@
   top: 0;
   z-index: 5;
   padding-top: env(safe-area-inset-top);
-  background: var(--ground);
+  background: var(--page);
   border-bottom: 1px solid var(--line);
 }
 .titleBar {
@@ -903,7 +870,7 @@
   gap: 9px;
   min-height: 44px;
   padding: 4px 12px;
-  color: var(--headline);
+  color: var(--ink);
   text-align: left;
   background: var(--card);
   border-color: var(--line);
@@ -919,7 +886,7 @@
   text-wrap: balance;
 }
 .datesPill svg:first-child {
-  color: var(--blue);
+  color: var(--link);
 }
 .titleBar .find:nth-child(n) {
   flex: 0 0 44px;
@@ -957,15 +924,15 @@
   flex: none;
   min-height: 44px;
   padding: 0 15px;
-  color: var(--headline);
+  color: var(--ink);
   background: var(--card);
   border-color: var(--line);
   border-radius: 999px;
 }
 .chips [aria-current] {
-  color: #fff;
-  background: var(--blue);
-  border-color: var(--blue);
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
 }
 .rentals > :is(.says, .fullDays, [role="status"]:not(.offscreen)) {
   margin: 10px var(--side) 0;
@@ -979,11 +946,11 @@
   font-size: 22px;
   font-weight: 800;
   letter-spacing: -0.02em;
-  color: var(--headline);
+  color: var(--ink);
 }
 .app .shelf article {
   border-color: transparent;
-  border-radius: var(--tile);
+  border-radius: var(--card-r);
 }
 .app .shelf :is(button, input, select) {
   scroll-margin-block: 120px 90px;

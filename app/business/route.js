@@ -4,7 +4,7 @@ import { discard, storage } from "../../server/media.mjs";
 import { percent } from "../lib.js";
 import { currencies } from "../currencies.js";
 import { endless } from "../pricing.js";
-import { fonts, themes } from "../look.js";
+import { EYEBROW, fonts, themes } from "../look.js";
 import {
   one,
   tx,
@@ -332,6 +332,7 @@ async function handle(req) {
               "description",
               "hero",
               "heading",
+              "eyebrow",
               "about",
               "contact",
               "links",
@@ -349,6 +350,11 @@ async function handle(req) {
               "cover",
             ])
               draft[k] = clean(b[k], 4000);
+            need(
+              draft.eyebrow.length <= EYEBROW,
+              `The small line above the headline takes ${EYEBROW} characters at most.`,
+              400,
+            );
             for (const k of ["logo", "icon", "cover"])
               need(
                 !draft[k] ||

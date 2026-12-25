@@ -62,7 +62,7 @@
   position: relative;
   display: grid;
   overflow: hidden;
-  color: #fff;
+  color: var(--dark-ink);
   background: var(--dark);
   border-radius: var(--photo-r);
   isolation: isolate;
@@ -82,7 +82,7 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: rgb(0 0 0 / 0.3);
+  background: color-mix(in srgb, var(--dark) 30%, transparent);
 }
 .front h1 {
   font-family: var(--head);
@@ -159,7 +159,7 @@
   min-width: 0;
   aspect-ratio: 1.7;
   overflow: hidden;
-  color: #fff;
+  color: var(--dark-ink);
   text-decoration: none;
   background: color-mix(in srgb, var(--dark) 60%, var(--accent));
   border-radius: var(--card-r);
@@ -315,7 +315,7 @@
         color-mix(in srgb, var(--dark) 62%, transparent) 50%,
         transparent
       ),
-      rgb(0 0 0 / 0.16);
+      color-mix(in srgb, var(--dark) 16%, transparent);
   }
   .shop > .ways {
     margin-bottom: 10px;
@@ -526,11 +526,11 @@
   font-size: 15px;
   white-space: normal;
   color: var(--accent);
-  background: #fff;
+  background: var(--card);
   border: 0;
 }
 .askDates:hover {
-  background: #fff;
+  background: var(--card);
 }
 .askDates > svg:nth-child(n) {
   width: 21px;
