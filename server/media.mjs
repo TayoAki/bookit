@@ -263,6 +263,8 @@ export async function claim(c, space, ids, order, name) {
     rowCount === ids.length,
     "One of your photos is no longer here. Add it again.",
     409,
+    // The question it answers, for faultAt in steps.js.
+    { at: "question", ask: name },
   );
 }
 
