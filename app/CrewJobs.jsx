@@ -127,12 +127,8 @@ function Next({ v, order, ...screen }) {
       </h2>
       <p>
         Order #{o.id} · {plural(loadOf(v).length, our.booking + " line")}
-        {whenLines(v, our)
-          // The time itself is above the name already.
-          .filter((s) => !(timeOf(v) && s.endsWith("ends " + timeOf(v))))
-          .map((s) => (
-            <span key={s}> · {s}</span>
-          ))}
+        {/* Why it is that time stands on the stop's own screen. */}
+        {v.overdue && " · " + whenLines(v, our)[0]}
       </p>
       <Address o={o} />
       <Troubles list={troubles(d, v, order, today, our)} />
