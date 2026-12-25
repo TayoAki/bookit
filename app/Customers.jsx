@@ -5,6 +5,7 @@ import { customerValues } from "./figures";
 import { accountElsewhere } from "./find";
 import { rainCheck } from "./lib";
 import { quoteText } from "./quotes";
+import { Pill } from "./parts";
 import { useWords } from "./useWords";
 // Made once: a list of thousands of customers is drawn again on every click.
 const dayText = new Intl.DateTimeFormat("en-US", {
@@ -26,7 +27,7 @@ export const others = ({ ids, key }) =>
 export function CustomerValue({ v, money }) {
   const our = useWords();
   return (
-    <div className="sum">
+    <section className="worth">
       <h3>
         {v.bookings > 1
           ? `Repeat ${our.person}`
@@ -60,7 +61,7 @@ export function CustomerValue({ v, money }) {
         </>
       )}
       {v.ids.length > 1 && <small>Includes {others(v)}.</small>}
-    </div>
+    </section>
   );
 }
 // Beside the discount in a customer's form: which record it has to be on for their account.
@@ -81,29 +82,44 @@ export function OtherRecord({ d, p, open }) {
   );
 }
 // Every booking of this person, also those kept under another record of theirs.
-export function OrderHistory({ orders, id, ids, labels, money, open }) {
+export function OrderHistory({ orders, id, ids, labels, money, open, start }) {
   const theirs = orders
     .filter((o) => ids.includes(o.c))
     .sort((a, b) => b.start.localeCompare(a.start) || b.id - a.id);
   return (
-    <>
-      <h3>Order history</h3>
-      {theirs.map((o) => (
-        <button
-          type="button"
-          className="result"
-          key={o.id}
-          onClick={() => open(o)}
-        >
-          <span>
-            #{o.id} · {day(o.start)} · {quoteText(o) || labels[o.status]}
-            {rainCheck(o) > 0 && " · Rain check " + money(rainCheck(o))}
-            {o.c !== id && " · on another record"}
-          </span>
-        </button>
-      ))}
+    <section className="part">
+      <div className="partHead">
+        <h3>Order history</h3>
+        {start && (
+          <button type="button" onClick={start}>
+            Create order
+          </button>
+        )}
+      </div>
+      <div className="results">
+        {theirs.map((o) => (
+          <button
+            type="button"
+            className="result"
+            key={o.id}
+            onClick={() => open(o)}
+          >
+            <span className="twoLines">
+              <b>#{o.id}</b>
+              <small>
+                {day(o.start)}
+                {rainCheck(o) > 0 && " · Rain check " + money(rainCheck(o))}
+                {o.c !== id && " · on another record"}
+              </small>
+            </span>
+            <span className={"status " + o.status}>
+              {quoteText(o) || labels[o.status]}
+            </span>
+          </button>
+        ))}
+      </div>
       {!theirs.length && <small>No orders yet.</small>}
-    </>
+    </section>
   );
 }
 const late = (key) => (a, b) => (key(b) || "").localeCompare(key(a) || "");
@@ -119,7 +135,8 @@ const sorts = {
 // Every guest checkout makes a record, so a list can hold thousands. A phone gets them a
 // part at a time; sorting, searching and the export still take all of them.
 const part = 200;
-export function CustomerList({ d, clients, money, table, open, Avatar }) {
+export function CustomerList(props) {
+  const { d, clients, money, table, open, Avatar, find, asked } = props;
   const our = useWords(),
     [sort, by] = useState("As added"),
     [most, show] = useState(part),
@@ -128,58 +145,70 @@ export function CustomerList({ d, clients, money, table, open, Avatar }) {
   if (sorts[sort]) rows.sort(sorts[sort]);
   return (
     <>
-      {clients.length > 1 && (
-        <div className="head row sortBy">
-          <label>
-            Sort by
-            <select value={sort} onChange={(e) => by(e.target.value)}>
+      <div className="listFind">
+        {find}
+        {clients.length > 1 && (
+          <label className="sortBy">
+            <span>Sort by</span>
+            <select
+              className="chip"
+              value={sort}
+              onChange={(e) => by(e.target.value)}
+            >
               {Object.keys(sorts).map((k) => (
                 <option key={k}>{k}</option>
               ))}
             </select>
           </label>
-        </div>
-      )}
+        )}
+      </div>
       {table(
-        [
-          our.Person,
-          "Email",
-          "Phone",
-          "Bookings",
-          "Total spent",
-          "Last booking",
-        ],
+        [our.Person, "Phone", "Bookings", "Total spent", "Last booking", ""],
         rows.slice(0, most).map(({ p, v }) => (
           <tr key={p.id} onClick={() => open(p)}>
             <td>
-              <button className="link">
+              <div className="faced">
                 <Avatar person={p} />
-                <span>
-                  {p.name}
+                <span className="twoLines">
+                  <button className="link">{p.name}</button>
+                  <small>{p.email || "No email"}</small>
                   {v.ids.length > 1 && (
                     <small>
                       Same {p.email ? "email" : "person"} as another record
                     </small>
                   )}
                 </span>
-              </button>
+              </div>
             </td>
-            <td>{p.email || "No email"}</td>
-            <td>{p.phone || "No phone"}</td>
+            <td>{p.phone || <span className="none">No phone</span>}</td>
             <td>{v.bookings}</td>
-            <td>{money(v.spent)}</td>
             <td>
-              {v.last
-                ? day(v.last)
-                : v.next
-                  ? "Next " + day(v.next)
-                  : "None yet"}
+              <span className="pills">
+                {money(v.spent)}
+                {v.due > 0 && <Pill kind="warn">{money(v.due)} due</Pill>}
+              </span>
+            </td>
+            <td>
+              {v.last ? (
+                day(v.last)
+              ) : v.next ? (
+                "Next " + day(v.next)
+              ) : (
+                <span className="none">None yet</span>
+              )}
+            </td>
+            <td>
+              <button>Open</button>
             </td>
           </tr>
         )),
+        asked
+          ? undefined
+          : `No ${our.people} yet. Everybody who books in your store is added by itself.`,
+        "people",
       )}
       {rows.length > most && (
-        <div className="head row">
+        <div className="listMore">
           <small>
             Showing {most} of {our.count(rows.length, "person")}
           </small>

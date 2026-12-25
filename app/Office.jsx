@@ -28,7 +28,8 @@ import {
 } from "./OrderLife";
 import { Workspace } from "./Workspace";
 import { Modules, ModuleForm } from "./Modules";
-import { Reports, CsvImport } from "./Advanced";
+import { CsvImport } from "./Advanced";
+import Reports from "./Reports";
 import Emails from "./Emails.jsx";
 import Connections from "./Connections";
 import CountBack from "./Returns";
@@ -62,6 +63,8 @@ const icons = [
   I.Workflow,
   I.Cable,
 ];
+// The pages that write their own head.
+const heads = ["Inventory", "Customers", "Reports", "Documents", "Automations"];
 export default function Office(props) {
   const {
     d,
@@ -137,8 +140,9 @@ export default function Office(props) {
             choose("All");
           }
         : undefined,
-    table = (head, rows, none, kind) => (
-      <Table {...{ head, rows, none, kind, clear }} />
+    // `undo` shows the whole list again, for a page that narrows it down by itself.
+    table = (head, rows, none, kind, undo = clear) => (
+      <Table {...{ head, rows, none, kind }} clear={undo} />
     ),
     price = (r, after, listed) => (
       <Sum {...{ r, after, listed, money, prod }} />
@@ -215,10 +219,13 @@ export default function Office(props) {
       );
     if (tab === "Visitors") return <Visitors key={d.workspace.space} d={d} />;
     return (
-      <>
+      <Reports
+        {...{ d, table, money }}
+        title={titled(tab)}
+        exportCSV={() => exportOrders(all)}
+      >
         <Stats {...all} />
-        <Reports {...{ d, table, money }} exportCSV={() => exportOrders(all)} />
-      </>
+      </Reports>
     );
   }
   function dialog() {
@@ -393,68 +400,31 @@ export default function Office(props) {
           {(halted || standing?.over || tab === "Overview") && (
             <Standing d={halted ? { workspace: halted } : d} />
           )}
-          <div className="row title between">
-            <div>
-              <h1>{titled(tab)}</h1>
-              {tab === "Overview" && (
-                <p>
-                  {fmt(today, {
-                    weekday: "long",
-                    month: "long",
-                    day: "numeric",
-                    year: "numeric",
-                  })}
-                </p>
-              )}
-            </div>
-            {!(
-              [
-                "Settings",
-                "Emails",
-                "Documents",
-                "Coupons",
-                "Automations",
-                "Connections",
-                "Visitors",
-              ].includes(tab) ||
-              (tab === "Inventory" && inventory !== "Products") ||
-              !may(
-                { Inventory: "product", Customers: "customer" }[tab] || "order",
-              )
-            ) && (
-              <button
-                className="primary"
-                onClick={() =>
-                  tab === "Inventory"
-                    ? item()
-                    : tab === "Customers"
-                      ? person({})
-                      : order()
-                }
-              >
-                <I.Plus />
-                {tab === "Inventory"
-                  ? "New item"
-                  : tab === "Customers"
-                    ? `New ${our.person}`
-                    : "New order"}
-              </button>
-            )}
-          </div>
-          {!m && tab !== "Settings" && warning}
-          {tab === "Inventory" && (
-            <div className="segments invTabs">
-              {["Products", "Bundles", "Collections", "Downtime"].map((k) => (
-                <button
-                  key={k}
-                  className={inventory === k ? "on" : ""}
-                  onClick={() => inv(k)}
-                >
-                  {k}
-                </button>
-              ))}
+          {!heads.includes(tab) && (
+            <div className="row title between">
+              <div>
+                <h1>{titled(tab)}</h1>
+                {tab === "Overview" && (
+                  <p>
+                    {fmt(today, {
+                      weekday: "long",
+                      month: "long",
+                      day: "numeric",
+                      year: "numeric",
+                    })}
+                  </p>
+                )}
+              </div>
+              {["Overview", "Orders", "Schedule"].includes(tab) &&
+                may("order") && (
+                  <button className="primary" onClick={() => order()}>
+                    <I.Plus />
+                    New order
+                  </button>
+                )}
             </div>
           )}
+          {!m && tab !== "Settings" && warning}
           {content()}
         </div>
       </main>
