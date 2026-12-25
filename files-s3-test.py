@@ -46,6 +46,13 @@ full, small = see(guest, photo), see(guest, photo, True)
 check("a visitor gets both from S3", full.ok and small.ok and [len(full.content), len(small.content)] == [have[key_][0], have[key_ + "-s"][0]], (full.status_code, small.status_code))
 p = look(full.content)
 check("upright, 1600 at most and without where it was taken", (p["width"], p["height"], p["told"]) == (1200, 1600, False) and p["corners"][0] == "blue" and max(look(small.content)[k] for k in ("width", "height")) == 800, p)
+mode("down")
+check("a phone's smaller one cannot be made while S3 is down, and that is not remembered", tiny(guest, photo).status_code == 503)
+mode()
+seen = len(said())
+p, again = look(tiny(guest, photo).content), tiny(guest, photo)
+check("then it is made from the small copy, once, and stored nowhere", max(p["width"], p["height"]) == 540 and p["corners"][0] == "blue" and again.ok and
+      said()[seen:] == [["GET", f"{bucket}/{key_}-s"]] and set(keys()) == set(have), (p, said()[seen:]))
 check("kept by the browser as before", full.headers["Cache-Control"] == public)
 logo, paper = added(a, "logo.png")["id"], added(a, "paper.pdf", purpose="order", order=mine, kind="permit")["id"]
 only = {row(logo)["object_key"], row(paper)["object_key"]}
