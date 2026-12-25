@@ -18,7 +18,7 @@ import {
   toKeep,
   viewOf,
 } from "./steps";
-import { sums } from "./sums";
+import { listAmount, sums } from "./sums";
 import { track } from "./track";
 import { useWords } from "./useWords";
 import { applied, unapplied } from "./Coupon";
@@ -257,7 +257,10 @@ export default function Cart(props) {
       !gate &&
       (app ? (
         <BottomBar
-          amount={step === "details" && (dated ? money(all) : "\u2014")}
+          amount={
+            step === "details" &&
+            (dated ? listAmount(all, s.currency || "USD") : "\u2014")
+          }
           note={open ? "Before delivery" : "Estimated total"}
         >
           {ends}

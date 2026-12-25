@@ -9,7 +9,6 @@ import {
   deposit,
   dueNow,
   duration,
-  joined,
   lapse,
   lineText,
   lineTotal,
@@ -190,13 +189,20 @@ export const percentOf = (s, all, now) =>
   now === Math.round((all * s.upfrontAmount) / 10000)
     ? String(s.upfrontAmount / 100)
     : "";
-// "1 × Bounce house, 10 × White chair", with the first three of many.
-export const itemsText = (lines) =>
-  joined(
-    lines.length > 3
-      ? [...lines.slice(0, 3).map(lineText), lines.length - 3 + " more"]
-      : lines.map(lineText),
+// "1 × Bounce house, 10 × White chair", with the first three of many. A unit that the name of
+// the item has too is not said twice, as in "10 chairs × White chair".
+const shortLine = (l) =>
+  lineText(
+    l.unit &&
+      String(l.name).toLowerCase().split(/\W+/).includes(l.unit.toLowerCase())
+      ? { ...l, unit: "" }
+      : l,
   );
+export const itemsText = (lines) =>
+  [
+    ...lines.slice(0, 3).map(shortLine),
+    ...(lines.length > 3 ? [lines.length - 3 + " more"] : []),
+  ].join(", ");
 // What a cart shows as money. {rows, total, first, rest, deposit, price, note}: every row has
 // `id`, `label`, `amount` in cents and `text` as people read it. The amounts of `rows` add up
 // to `total`. `at` is the step: "review" has the tax and the way it gets there in any case,

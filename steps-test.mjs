@@ -684,7 +684,7 @@ assert.equal(
   "Counts toward total; $150 due before rental.",
 );
 assert.deepEqual(shown(quarter, c, { at: "confirm" }), [
-  ["1 × Bounce house and 10 × White chair", "$200.00"],
+  ["1 × Bounce house, 10 × White chair", "$200.00"],
   ["Total", "$200.00"],
   ["Booking deposit (part of total)", "$50.00"],
   ["Remaining balance", "$150.00"],

@@ -274,8 +274,11 @@ fieldset.answer legend {
 .app .coPage > .bottomBar {
   margin: 16px -17px 0;
 }
+.checkout .stepBar li {
+  font-size: 12px;
+}
 .coTop h1 {
-  margin-top: 13px;
+  margin-top: 11px;
   font-size: 27px;
 }
 .coTop h1:focus,
@@ -301,18 +304,27 @@ fieldset.answer legend {
 .checkout .cardHead {
   align-items: center;
 }
-.checkout .cardHead h2 {
-  font-size: 18px;
+.checkout .card h2 {
+  font-size: 17px;
 }
 /* A link in a line is as easy to hit as a button, and the line stays as low as its words. */
 .checkout .link {
   min-height: 44px;
   margin-block: -11px;
   padding-inline: 2px;
-  font-size: 16px;
+  font-size: 15px;
 }
-.coBack {
-  justify-self: start;
+/* What is wrong with a field, an item or a tick. */
+.checkout .fault {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--bad);
+}
+.checkout .fieldWith {
+  align-content: start;
+}
+.checkout .coBack {
+  margin: 0 0 6px -6px;
 }
 
 /* When it is. */
@@ -399,10 +411,9 @@ fieldset.answer legend {
   border: 0;
   border-radius: 6px;
 }
+/* The unit stands below the name of the item. */
 .coItems .step > span {
-  max-width: 60px;
-  color: var(--muted);
-  font-size: 13px;
+  display: none;
 }
 .coItems .step > small {
   position: absolute;
@@ -494,16 +505,24 @@ fieldset.answer legend {
 }
 
 /* How they get it. */
+.checkout .chips {
+  margin: 0;
+  padding: 0;
+}
 .checkout .chip {
   position: relative;
+  display: inline-flex;
+  align-items: center;
   min-height: 44px;
   margin: 0;
-  padding-inline: 11px;
+  padding: 4px 12px;
   font-size: 14px;
   font-weight: 650;
+  background: var(--card);
+  border: 1px solid var(--field);
   cursor: pointer;
 }
-.chip.on {
+.checkout .chip.on {
   color: var(--on-accent);
   background: var(--accent);
   border-color: var(--accent);
@@ -545,7 +564,7 @@ fieldset.answer legend {
   padding: 6px 0;
   font-size: inherit;
 }
-.coTerms > div > small {
+.coTerms > div > :is(small, .fault) {
   margin-left: 32px;
 }
 .coUnder {
