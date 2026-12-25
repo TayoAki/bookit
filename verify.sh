@@ -33,6 +33,8 @@ node names-test.mjs
 RELAY_RUNTIME=1 node checks-test.mjs
 node operations-rules-test.mjs
 node delivery-rules-test.mjs
+node placing-test.mjs
+node board-test.mjs
 node life-rules-test.mjs
 node orders-test.mjs
 node figures-test.mjs

@@ -132,6 +132,10 @@ html {
   --small-r: 9px;
   --day-r: 8px;
   --round: 999px;
+  /* The drawing of a route: its ground, what lies on it, and the names. */
+  --map-ground: #e5eae0;
+  --map-green: #d5e5cc;
+  --map-text: #59645a;
   /* How high the bar with the pages is at the bottom of a phone (without the edge a phone keeps
      free). What stands on it, such as the bar of the cart, counts with it. */
   --bar: 60px;
@@ -180,6 +184,45 @@ html:has(.Meadow) {
 }
 .tenant.Playful {
   --head: "Titan One", "Titan One stand-in", system-ui, sans-serif;
+}
+/* One color for each crew. White numbers on it reach 4.5:1, it reaches 3:1 on the ground of the
+   drawing, and any two differ also for people who do not see red or green. Each comes with a
+   shape and a dash as well (crewLook in placing.js). */
+[data-crew] {
+  --crew: var(--muted);
+  --crew-tint: var(--quiet-tint);
+}
+[data-crew="0"] {
+  --crew: #604596;
+  --crew-tint: #eeebf6;
+}
+[data-crew="1"] {
+  --crew: #127a62;
+  --crew-tint: #e6f5ea;
+}
+[data-crew="2"] {
+  --crew: #bc3d17;
+  --crew-tint: #fcece6;
+}
+[data-crew="3"] {
+  --crew: #2f62dd;
+  --crew-tint: #e8effd;
+}
+[data-crew="4"] {
+  --crew: #4c1e01;
+  --crew-tint: #f3ebe5;
+}
+[data-crew="5"] {
+  --crew: #8e0049;
+  --crew-tint: #f9e8f0;
+}
+[data-crew="6"] {
+  --crew: #001a81;
+  --crew-tint: #e7eaf7;
+}
+[data-crew="7"] {
+  --crew: #4d0154;
+  --crew-tint: #f3e8f4;
 }
 /* ---- End of the values */
 html {
@@ -1788,12 +1831,6 @@ form > .gear {
 .asTyped {
   white-space: pre-line;
 }
-.todo {
-  display: grid;
-  gap: 8px;
-  width: 100%;
-  padding: 20px 24px;
-}
 /* A few fields that belong together, with a button to remove them. */
 .choiceRow {
   display: grid;
@@ -2195,29 +2232,6 @@ article > .files {
   td {
     padding-inline: 12px;
   }
-  table.orders .avatar {
-    display: none;
-  }
-  table.orders td:nth-child(2) {
-    white-space: normal;
-  }
-  table.orders {
-    font-size: 14px;
-  }
-}
-/* Two days with their times, and the longest states, go on two lines before a table scrolls. */
-@media (min-width: 721px) and (max-width: 1500px) {
-  table.orders td:is(:nth-child(3), :nth-child(4)) {
-    min-width: 158px;
-    white-space: normal;
-    overflow-wrap: normal;
-  }
-  table.orders td:nth-child(4) {
-    min-width: 172px;
-  }
-  table.orders .status {
-    white-space: normal;
-  }
 }
 @media (max-width: 960px) {
   /* Four beside each other, each with room for "$12,345.67". */
@@ -2393,58 +2407,8 @@ article > .files {
   table.cards td:first-child::before {
     display: none;
   }
-  table.orders {
-    font-size: 15px;
-  }
-  table.orders .avatar {
-    display: inline-flex;
-  }
-  /* An order: who and its status, when, then the number and what is owed. */
-  table.orders tr {
-    grid-template-columns: minmax(0, 1fr) fit-content(55%);
-    gap: 4px 12px;
-    align-items: center;
-  }
   .status i {
     flex: none;
-  }
-  table.orders td {
-    grid-column: auto !important;
-  }
-  table.orders td::before {
-    display: none;
-  }
-  /* A long name goes on beside the initials, not under them. */
-  table.orders td:nth-child(2) {
-    display: flex;
-    order: 1;
-    align-items: center;
-    font-weight: 650;
-  }
-  table.orders td:nth-child(4) {
-    order: 2;
-    justify-self: end;
-  }
-  table.orders td:nth-child(3) {
-    order: 3;
-    grid-column: 1/-1 !important;
-    color: var(--muted);
-  }
-  table.orders td:nth-child(1) {
-    order: 4;
-  }
-  table.orders td:nth-child(6) {
-    order: 5;
-    justify-self: end;
-    font-weight: 650;
-  }
-  table.orders td:nth-child(6)::before {
-    display: inline;
-    margin-right: 8px;
-    font-weight: 400;
-  }
-  table.orders td:nth-child(5) {
-    display: none;
   }
   .body:has(.run) > [role="alert"] {
     bottom: calc(76px + env(safe-area-inset-bottom));

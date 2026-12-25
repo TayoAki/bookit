@@ -53,8 +53,10 @@ Rules that run without a server:
 - words-test.mjs and wording-test.mjs: see [The store's own words](#the-stores-own-words).
 - figures-test.mjs: what each item was charged after discounts, and 6,000 made-up orders (60,000 with ORDERS=60000) with discounts, items without tax, part payments, refunds, failed refunds, kept deposits, missing pieces and cancellations. The parts equal the total and the money paid to the cent on each, and the lines, groups and rows of the sales tax report equal the orders, by rental date and by payment date. Worked examples cover a period that stays as filed when a booking is canceled later, three guest records with one email, a rain check that counts once, money for a booking that is not confirmed yet, periods across years and leap days, three-decimal rates and reading CSV files.
 - delivery-rules-test.mjs: the order of a day's stops (along a road, without known places, promised times before distance, no collection before the rental ends, pieces that have to come back first, an order chosen by hand and when it lapses, a late collection that stays on today's run), splitting a day, the postal code a new order takes from an earlier one, distances in several countries, postal codes inside addresses, every branch of the price, and the texts and links of the run. A day of 150 stops, a split of 100 stops between 6 crews and a store with 5,000 orders have to stay within a time limit.
+- board-test.mjs, in verify.sh, for the dispatch board: who has which stop, the line under its heading, the hour, words and pill of a stop, what comes next on the day and only today, what needs a look before anybody opens a stop, and a run whose order is being changed.
 - domains-rules-test.mjs: which names are accepted, the domain a name belongs to, every state a domain can be in and the words for it, when to look again, that three bad looks in a row are needed before a working address counts as broken, and that Relay never opens an address inside its own network because a stranger's DNS record says so.
 - checkout-rules-test.mjs: rules for checkout questions, quote requests and jobs a day. Every refusal and its words, prices that a visitor cannot set, charges that never double, every reason why a coupon does not hold, the store's clock in another time zone, the edges of "too close together", and 20,000 orders in under 200 ms.
+- steps-test.mjs: what each step of a booking holds, what is still wrong in it, which step a refusal of the server belongs to, and that every sum is the server's own to the cent.
 - cart-rules-test.mjs: links to a cart that are old, cut off or made up, and whether a store would still take a cart, with the day's limit and in a store that prices each rental first. Nothing is offered for a day that is closed or full.
 - steps-test.mjs: the steps of the checkout, and what stands there after sending: a request with and without card payments, one that needs no payment, one that a payment confirms, a quote request, and what the same page says once it is paid, reserved, changed or over. Its sums, how long it is held in the store's own time, and that "reserved" is never said before it is.
 - due-test.mjs: the page of a payment link in every state of a quote or a booking, with its sums, the amounts a card can pay, the security deposit and the agreement. Whoever comes back from the card page before Relay hears of the payment is not asked to pay again.
@@ -253,6 +255,8 @@ delivery-test.py, in verify.sh, passed 174 checks:
 - Two crews and the office saving at the same time, an agreement that stays valid when a stop changes crew, a suspended store and a store whose trial is over.
 - Eleven rules on the server were broken on purpose. One was not caught at first and has a check of its own now.
 
+pages-test.py, also in verify.sh, walks over the dispatch board in Chromium: the numbers of the day, a stop that opens in its place with the call and the way there, a stop without a crew that gets one with two presses, another order by the keyboard alone, taken back and saved, "Split the day" that saves nothing by itself, all of it at 320 pixels, and a day without stops.
+
 In Chromium, a made-up party rental business in St. Petersburg with 14 stops on one day and two vans:
 
 - On a phone, the owner added two crews, split the day, moved one stop, saved, changed a run by keyboard and went back to the suggested order. The driver of Van 2 saw only that van's stops, marked deliveries while the office was saving, was asked to look again at an order the office had changed, and counted a collection back in.
@@ -299,6 +303,7 @@ The store page itself, on a phone unless it says otherwise, in pages-test.py in 
 - The page of an item: it has an address, the whole description and the button to add it on the screen, which says what the amount comes to and leads to the cart afterwards. After Back the list is where it was, with the keyboard on that item. It counts as one look at the item. A link to an item opens it, also after a reload, and leads to the list from there; one to an item that is gone opens the store.
 - The sentence about the dates before and after somebody chose them, the times behind "Change times", the price of two days beside the rate, delivery in short and in full, a long introduction, links in the contact text, and the bar with total and dates, which leaves while a number is typed. On a computer all of that is in view at once.
 - A store that is paused, and one that asks for a sign-in first, say so.
+- Booking in three steps: each has an address and begins at its name for the keyboard, going on names what is missing and puts the keyboard in that field, and Back goes one step back with everything still typed. A reload stays in the step and keeps all but the ticks. A tax that the owner raises between the last step and the press is said with the new total, and nothing is sent before a second press. A date that somebody else took meanwhile leads back to the dates.
 
 On the page as it was before, all of these fail except the last. The page was looked at with 29, 50 and 300 items, with one category, without photos, with long names in another language, in both layouts, with both themes, with accounts and quotes in each setting and with own colors, at 320, 390, 768 and 1360 pixels. The contrast of all text on it was worked out in 13 such settings, and none is below 4.5:1.
 
@@ -342,7 +347,7 @@ pages-test.py, in Chromium, checks the cause of each:
 - $13,625.75 stays on one line at 320 pixels.
 - Somebody opens the link to pay, goes to the card page and swipes back. The buttons work. Before, they stayed off until the page was loaded again.
 
-ios-walk.mjs goes through the store in WebKit itself, at 320 and 393 pixels: the list, days and times, an item, the cart, and the cart with delivery and everything unfolded. It gives the fields the sizes of an iPhone and fails when two things to press cover each other, stand outside of their place, are too low for a finger, or when the page moves sideways. With the two date boxes as they were before, it names them. pages-test.py runs it. It needs WebKitWebDriver (the packages webkit2gtk-driver and xvfb on Debian and Ubuntu), and prints that it was skipped where that is missing.
+ios-walk.mjs goes through the store in WebKit itself, at 320 and 393 pixels: the list, days and times, an item, and the three steps of a booking, with delivery, with everything unfolded and with what is missing said at the fields. It gives the fields the sizes of an iPhone and fails when two things to press cover each other, stand outside of their place, are too low for a finger, or when the page moves sideways. With the two date boxes as they were before, it names them. pages-test.py runs it. It needs WebKitWebDriver (the packages webkit2gtk-driver and xvfb on Debian and Ubuntu), and prints that it was skipped where that is missing.
 
 names-test.mjs fails when a field for a number does not ask for the digits. An iPhone shows its whole keyboard then. A field that takes less than zero is left alone, because the digits come without a minus.
 
@@ -525,14 +530,23 @@ Seen then and changed since: Overview listed a request for a quote under Needs a
 
 Not tested: the command on a Mac, for which README.md is written, and whether the rental terms would hold up in court.
 
+## The page of an order
+
+An order is a page and no longer a dialog. office-rules-test.mjs checks what it says of an order in every state: the pills, the five steps, the note on top and the next step, which is only offered where the server takes it. pages-test.py, in Chromium, goes through it as staff do:
+
+- From the list to the page and back: the address, and the list as it was left, with its search. A link to an order, a reload, and one that is not there.
+- "View history" and "Edit order" open above it, and closing them leaves it as it was. Handing over, counting back, a charge, another end, money in and out, a deposit and a cancellation each start there and are seen there afterwards.
+- With a deposit held on a card, "Edit order" and "Cancel order" are not there, and the page says why. Somebody else's change while a form is open leads back to the page, with what happened.
+- Looked at next to its picture at 1440 pixels, and at 1024, 768, 430, 390 and 320 pixels, on phones in WebKit too.
+
 ## What waits for the store
 
-The rows of Needs attention come from app/waits.js, and so do the number beside Orders and the list of the bell. The checks without a browser are in desk-rules-test.mjs:
+The rows of Needs attention come from app/attention.js, and so does the number at Overview in the menu. Whether a request waits for the store is decided in app/waits.js. The checks without a browser are in desk-rules-test.mjs and office-rules-test.mjs:
 
 - Whose turn it is with 14 kinds of request, each in a store that confirms bookings itself and in one where the payment does: unpaid, paid in part, paid and given back, with a deposit held, with the card page open, closed a moment ago or closed days ago, with a time that is over, from before Relay noted a time, with nothing to pay at first, and with a coupon that was used up meanwhile. Also in a store that takes no cards.
 - What each row says and opens, the order of all kinds of rows, and that 60 requests stay below an accepted quote and an order that is short of stock.
 
-In pages-test.py, in Chromium: two requests from the store come up on Overview while it is open. The number beside Orders and the bell say two as well. The one that is paid in part goes first and says how much. The other one is reserved from its row, and the row goes. A canceled one goes too. In a store where payments reserve, an unpaid one is only in the bell, and not counted.
+In pages-test.py, in Chromium: two requests from the store come up on Overview while it is open. The number in the menu, the one on the card and the figure above it go up by two as well. The one that is paid in part goes first and says how much, and the list of orders offers the same step for it. The other one is reserved from its row, and the row goes. A canceled one goes too. In a store where payments reserve, an unpaid one is not counted, and the list of orders asks nobody to review it. The search at the top opens with Ctrl K, finds orders, customers with their orders, and items, and Enter opens what is chosen.
 
 Looked at with 1, 6 and 60 requests and long names, at 1360 and 390 pixels, as Owner, Manager, Clerk and Viewer. A crew has a page of its own and gets none of this.
 

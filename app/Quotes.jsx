@@ -1,8 +1,9 @@
 // Quotes: the part of a draft's page where staff answer a request for one, or send one. The
 // rules are in quotes.js. A customer reads what became of a request on Received.jsx, and accepts
 // a quote on app/balance.
-import { useRef, useState } from "react";
+import { useState } from "react";
 import * as I from "lucide-react";
+import CopyLink from "./CopyLink";
 import Modal from "./Modal";
 import { date, left, total } from "./lib";
 import { limitFull } from "./limit";
@@ -22,44 +23,6 @@ const dayOf = (at) =>
     day: "numeric",
     year: "numeric",
   });
-
-// The link to a quote, to send in a text or another app. Relay keeps no copy of it.
-function QuoteLink({ link }) {
-  const [copied, copy] = useState(false),
-    field = useRef();
-  return (
-    <div className="quoteLink">
-      <label>
-        Link to this quote
-        <input
-          ref={field}
-          readOnly
-          value={link}
-          onFocus={(e) => e.target.select()}
-        />
-      </label>
-      <button
-        type="button"
-        onClick={async () => {
-          field.current.select();
-          try {
-            await navigator.clipboard.writeText(link);
-          } catch {
-            // An old browser, or one that does not allow it.
-            if (!document.execCommand("copy")) return;
-          }
-          copy(true);
-        }}
-      >
-        {copied ? <I.Check /> : <I.Copy />}
-        Copy link
-      </button>
-      <small role="status">
-        {copied && "Copied. Anyone with this link can accept the quote."}
-      </small>
-    </div>
-  );
-}
 
 // `x` is the order as its page was opened; what was sent since is in `d`.
 export function QuotePanel({ d, x, send, busy, money, warning, error }) {
@@ -155,7 +118,11 @@ export function QuotePanel({ d, x, send, busy, money, warning, error }) {
       {stands[state]}
       {signing && <p>A quote is out for signature.</p>}
       {said && <p role="status">{said}</p>}
-      {link && state === "open" && <QuoteLink link={link} />}
+      {link && state === "open" && (
+        <CopyLink label="Link to this quote" link={link}>
+          Copied. Anyone with this link can accept the quote.
+        </CopyLink>
+      )}
       {may && (
         <div className="row actions">
           {!signing && (

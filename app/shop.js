@@ -127,7 +127,8 @@ export const phoneIn = (text) => {
 };
 
 // ---- The screens of the store on a phone (screens.js)
-const VIEWS = ["rentals", "menu"];
+// The cart and the way to book it are screens too (steps.js has what is in them).
+const VIEWS = ["rentals", "menu", "cart", "details", "confirm", "received"];
 // Which one an address shows. What nobody knows is the home screen. An item has the address
 // that people send to one another, "?item=12", and then its number is there too.
 export function screenIn(search) {

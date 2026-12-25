@@ -1,26 +1,11 @@
 import { useState, useEffect } from "react";
 import { Check, ChevronRight } from "lucide-react";
-import {
-  awaited,
-  cover,
-  HOLD_DAYS,
-  firstDue,
-  holdMayLapse,
-  keptFor,
-  missingCharge,
-  missingDue,
-  fullDay,
-  fullTime,
-} from "./lib";
-import { isOver, StillOwed } from "./OrderLife";
-import { cash } from "./areas";
-import { failedRefunds } from "./refunds";
+import { fullTime } from "./lib";
 import { Pill } from "./parts";
 import { post } from "./same";
 import { saveFile } from "./save";
 import { endpoint } from "./here";
 import { useWords } from "./useWords";
-import { worded } from "./words";
 async function request(data, path = "/team") {
   const r = await fetch(
     path,
@@ -38,7 +23,7 @@ async function request(data, path = "/team") {
 }
 // Something about an order that is done elsewhere: Stripe or a signature. Whatever others
 // saved meanwhile, it goes through while the order is as the page shows it.
-async function about(path, b, d) {
+export async function about(path, b, d) {
   const { res, data } = await post(
     path,
     { ...b, space: d.workspace.space },
@@ -519,303 +504,46 @@ export function Workspace({ d, go }) {
     </div>
   );
 }
-export function Cards({ d, o, total }) {
-  const our = useWords();
+// The owner's Stripe account: connecting it, and whether it can take payments. What is done
+// with the card of an order is on that order (OrderStripe.jsx).
+export function Cards({ d }) {
   const [message, msg] = useState(""),
     [busy, wait] = useState(false),
-    // The refund or the deposit that somebody is about to move.
-    [moving, move] = useState(null);
-  // What a press on `op` ends with, and the page as it is then.
-  async function ask(b) {
-    wait(true);
-    try {
-      const result = await about("/pay", { id: o?.id, ...b }, d);
-      if (b.op === "connect" && result.url) location.assign(result.url);
-      else if (result.link) {
-        prompt(result.message, result.link);
-        location.reload();
-      } else {
-        if (result.message) alert(result.message);
-        location.reload();
-      }
-    } catch (e) {
-      msg(e.message);
-    } finally {
-      wait(false);
-    }
-  }
-  // `start` is the amount the prompt offers first; `max` is the most it can be.
-  const button = (op, label, max, start = max) => (
-    <button
-      type="button"
-      key={op}
-      disabled={busy}
-      onClick={async () => {
-        let amount = max;
-        if (max && op !== "hold") {
-          const input = prompt(
-            "Amount in " + (d.settings.currency || "USD"),
-            start ? (start / 100).toFixed(2) : "",
-          );
-          if (!input) return;
-          amount = Math.round(Number(input) * 100);
-        }
-        if (
-          confirm(
-            label + (amount ? " · " + cash(d.settings, amount) : "") + "?",
-          )
-        )
-          await ask({ op, amount });
-      }}
-    >
-      {label}
-    </button>
-  );
-  // These ask for more than an amount, so they open a form (MoveMoney).
-  const opens = (label, v) => (
-    <button
-      type="button"
-      key={v.op + (v.pi || "")}
-      disabled={busy}
-      onClick={() => {
-        msg("");
-        move(v);
-      }}
-    >
-      {label}
-    </button>
-  );
-  if (d.workspace.kind !== "Owner") return null;
-  // There money can only go back.
-  const off = ["Canceled", "Draft"].includes(o?.status),
-    waits = Object.fromEntries(
-      o ? failedRefunds(o).map((v) => [v.pi, v.left]) : [],
-    ),
-    // The pieces that did not come back are paid for, so nothing is left to keep a deposit for.
-    settled = o && missingCharge(o) > 0 && !missingDue(o),
-    remind = o && !off && total(o) - o.paid >= 50 && (
-      <>
-        {button("remind", "Email a payment link")}
-        <small>
-          The {our.person} can pay from it any time until the booking is paid.
-        </small>
-      </>
-    );
+    { kind, connected } = d.workspace;
+  if (kind !== "Owner") return null;
+  const label = connected
+    ? "Refresh Stripe status"
+    : "Connect or refresh Stripe";
   return (
-    <details className="screenOnly" id={o && "stripe"}>
+    <details>
       <summary>Stripe payments</summary>
       {message && <p role="alert">{message}</p>}
-      {!o ? (
-        <>
-          <p>
-            {d.workspace.connected
-              ? "Stripe connected. Charges and payouts are enabled."
-              : "Stripe is not connected."}
-          </p>
-          {button(
-            "connect",
-            d.workspace.connected
-              ? "Refresh Stripe status"
-              : "Connect or refresh Stripe",
-          )}
-        </>
-      ) : o.awaiting ? (
-        <>
-          <p role="status">
-            Relay asked Stripe to {awaited(o, (v) => cash(d.settings, v))} and
-            has no answer yet. It keeps asking. Do not do it in Stripe as well.
-          </p>
-          {button("sync", "Ask Stripe now")}
-        </>
-      ) : o.checkout ? (
-        <>
-          {remind}
-          <a href={o.checkout.url} target="_blank" rel="noreferrer">
-            Open the current checkout ↗
-          </a>
-          {button("sync", "Check payment status")}
-          {button("expire", "Expire link")}
-        </>
-      ) : moving ? (
-        <MoveMoney
-          {...{ d, o, busy, ask }}
-          v={moving}
-          close={() => move(null)}
-        />
-      ) : (
-        <>
-          {!off && total(o) - o.paid >= 50 && (
-            <>
-              {remind}
-              {button(
-                "charge",
-                "Take a card payment now (30 minutes)",
-                total(o) - o.paid,
-                firstDue(d.settings, o) || undefined,
-              )}
-            </>
-          )}
-          {!off && !!o.deposit && !o.held && !o.kept && holdMayLapse(o) && (
-            <p>
-              Card holds last about {HOLD_DAYS} days and this {our.booking} ends{" "}
-              {fullDay(o.end)}, so a hold placed now may lapse before the
-              return.
-            </p>
-          )}
-          {!off &&
-            !!o.deposit &&
-            !o.held &&
-            !o.kept &&
-            button("hold", "Authorize deposit", o.deposit)}
-          {o.holdAsked && !o.held && !o.kept && (
-            <p>
-              You asked for the deposit on {fullDay(o.holdAsked)}. The{" "}
-              {our.person} has not authorized it yet. The link in that email
-              keeps working.
-            </p>
-          )}
-          {o.authorization && (
-            <>
-              {o.heldAt && (
-                <p>
-                  Deposit held since {fullDay(o.heldAt)}. Card holds last about{" "}
-                  {HOLD_DAYS} days.
-                </p>
-              )}
-              {settled && (
-                <p>
-                  The missing or broken {our.items} are paid. Release the
-                  deposit.
-                </p>
-              )}
-              {opens("Capture deposit", {
-                op: "capture",
-                max: o.deposit,
-                // What is charged for missing pieces and not paid yet, if anything.
-                start: missingCharge(o)
-                  ? Math.min(o.deposit, missingDue(o))
-                  : o.deposit,
-                note:
-                  settled &&
-                  `The missing or broken ${our.items} are paid already. This comes on top.`,
-              })}
-              {button("release", "Release deposit")}
-            </>
-          )}
-          {o.holdLapsed && !o.held && (
-            <p role="alert">
-              The deposit hold expired on {fullDay(o.holdLapsed)}. Authorize it
-              again if you still need it.
-            </p>
-          )}
-          {o.kept > 0 && (
-            <p>
-              Security deposit kept · {cash(d.settings, o.kept)}
-              {keptFor(o) && " · " + keptFor(o)}
-            </p>
-          )}
-          {o.payments
-            ?.filter((p) => p.remaining > 0)
-            .map((p) =>
-              opens("Refund up to " + cash(d.settings, p.remaining), {
-                op: "refund",
-                max: p.remaining,
-                // The one that failed is what most likely goes back now.
-                start: Math.min(p.remaining, waits[p.pi] || Infinity),
-                pi: p.pi,
-                deposit: p.deposit,
-              }),
-            )}
-        </>
-      )}
+      <p>
+        {connected
+          ? "Stripe connected. Charges and payouts are enabled."
+          : "Stripe is not connected."}
+      </p>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={async () => {
+          if (!confirm(label + "?")) return;
+          wait(true);
+          try {
+            const result = await about("/pay", { op: "connect" }, d);
+            if (result.url) return location.assign(result.url);
+            if (result.message) alert(result.message);
+            location.reload();
+          } catch (e) {
+            msg(e.message);
+          } finally {
+            wait(false);
+          }
+        }}
+      >
+        {label}
+      </button>
     </details>
-  );
-}
-
-// Money that goes back to a card, or a deposit on hold that the store keeps: how much, and
-// what the customer has to know about it. `v` is {op, max, start, pi, note, deposit}.
-function MoveMoney({ d, o, v, busy, ask, close }) {
-  const our = useWords(),
-    [amount, type] = useState(v.start ? (v.start / 100).toFixed(2) : ""),
-    keeps = v.op === "capture",
-    given = Math.round(Number(amount) * 100),
-    sum = given > 0 && cash(d.settings, given),
-    // What is left of a kept deposit once this went back.
-    rest = v.deposit && { ...o, kept: Math.max(0, o.kept - given) };
-  if (rest) cover(rest, 0);
-  const again = rest && sum && (o.covered || 0) - rest.covered;
-  return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        const f = new FormData(e.currentTarget);
-        ask({
-          op: v.op,
-          amount: given,
-          pi: v.pi,
-          ...(keeps ? { reason: f.get("reason") } : {}),
-          ...(f.get("owed") ? { owed: f.get("owed") === "yes" } : {}),
-        });
-      }}
-    >
-      {v.note && <p>{v.note}</p>}
-      <label>
-        Amount in {d.settings.currency || "USD"}
-        <input
-          type="number"
-          inputMode="decimal"
-          autoFocus
-          required
-          min=".01"
-          max={v.max / 100}
-          step=".01"
-          value={amount}
-          onChange={(e) => type(e.target.value)}
-        />
-        <small>Up to {cash(d.settings, v.max)}.</small>
-      </label>
-      {keeps ? (
-        <>
-          <label>
-            What do you keep it for?
-            <input name="reason" required maxLength={150} />
-            <small>
-              The {our.person} reads this in an email and on their payment page.
-            </small>
-          </label>
-          {given < v.max && sum && (
-            <p>
-              The other {cash(d.settings, v.max - given)} is let go. It cannot
-              be taken later.
-            </p>
-          )}
-        </>
-      ) : (
-        <>
-          {!v.deposit && o.status !== "Canceled" && (
-            <StillOwed over={isOver(o)} />
-          )}
-          {again > 0 && (
-            <p>
-              The deposit paid for missing or broken {our.items}.{" "}
-              {cash(d.settings, again)} of that is then left to pay.
-            </p>
-          )}
-        </>
-      )}
-      <div className="row actions">
-        <button className="primary" disabled={busy}>
-          {busy
-            ? "Asking Stripe…"
-            : (keeps ? "Keep " : "Refund ") +
-              (sum || "") +
-              (keeps ? "" : " to the card")}
-        </button>
-        <button type="button" onClick={close}>
-          Cancel
-        </button>
-      </div>
-    </form>
   );
 }
 // Owner switch: ask guests to sign the rental agreement right after they book.
@@ -857,159 +585,6 @@ export function Agreements({ d }) {
         Contracts) or, without one, your {our.booking} terms. {our.People} sign
         it in your store; you can also send it by email from any order.
       </p>
-    </details>
-  );
-}
-const agreementText = worded((our) => ({
-  sent: `Sent, waiting for the ${our.person}`,
-  viewed: `The ${our.person} opened it`,
-  signed: "Signed",
-  declined: `The ${our.person} declined`,
-  voided: "Canceled",
-  expired: "Expired before it was signed",
-}));
-const quoteText = worded((our) => ({
-  ...agreementText(our),
-  sent: `Quote sent, waiting for the ${our.person}`,
-  viewed: `The ${our.person} opened the quote`,
-  signed: "Accepted",
-}));
-const paymentText = worded((our) => ({
-  pending: `A payment link is on its way to the ${our.person}.`,
-  sent: `A payment link was emailed to the ${our.person}.`,
-  failed:
-    "The payment link could not be created. Create one under Stripe payments.",
-}));
-// The order's rental agreement, or on a draft its quote: status, and sending, checking
-// or canceling it.
-export function Agreement({ d, o }) {
-  const our = useWords();
-  const [busy, wait] = useState(false);
-  const [message, msg] = useState("");
-  if (!d.workspace.signing || !["Owner", "Manager"].includes(d.workspace.kind))
-    return null;
-  const a = o.agreement,
-    draft = o.status === "Draft",
-    quote = draft || a?.kind === "quote",
-    open = a && ["sent", "viewed", "expired"].includes(a.status),
-    canceled = o.status === "Canceled",
-    unbooked = a?.accepted === "unconfirmed" && (draft || canceled),
-    inStore = open && a.status !== "expired" && a.delivery === "embedded",
-    ended = a && ["declined", "voided", "expired"].includes(a.status);
-  const act = (op, label, question) => (
-    <button
-      disabled={busy}
-      onClick={async () => {
-        if (question && !confirm(question)) return;
-        wait(true);
-        try {
-          const r = await about("/agreement", { op, id: o.id }, d);
-          if (r.message) alert(r.message);
-          location.reload();
-        } catch (e) {
-          msg(e.message);
-        } finally {
-          wait(false);
-        }
-      }}
-    >
-      {label}
-    </button>
-  );
-  const replace = quote
-    ? "Cancel the current quote and email a new one?"
-    : "Cancel the current agreement and email a new one?";
-  return (
-    <details>
-      <summary>
-        {draft
-          ? "Quote for signature"
-          : quote
-            ? "Quote"
-            : `${our.Booking} agreement`}
-      </summary>
-      {message && <p role="alert">{message}</p>}
-      <p>
-        {!a
-          ? draft
-            ? `Email this draft as a quote. When the ${our.person} signs it, the booking is reserved.`
-            : "Not sent yet."
-          : inStore
-            ? `Waiting for the ${our.person} to sign in the store`
-            : (quote ? quoteText : agreementText)(our)[a.status] +
-              (a.status === "signed" ? " on " + fullDay(a.signedAt) : "") +
-              (a.accepted === "reserved" ? ". The booking is reserved." : "") +
-              (a.reason ? ": " + a.reason : "") +
-              (open && a.validUntil
-                ? " (valid until " + fullDay(a.validUntil) + ")"
-                : "")}
-      </p>
-      {unbooked && (
-        <p role="alert">
-          The {our.person} accepted, but the booking is not reserved.{" "}
-          {a.problem}
-        </p>
-      )}
-      {a?.accepted === "reserved" && a.problem && (
-        <p role="alert">{a.problem}</p>
-      )}
-      {a?.payment && paymentText(our)[a.payment] && (
-        <p>{paymentText(our)[a.payment]}</p>
-      )}
-      {a?.outdated && !unbooked && (
-        <p role="alert">
-          The booking changed after this was sent. Send an updated one if the{" "}
-          {our.person} should sign the new terms.
-        </p>
-      )}
-      {draft &&
-        (!a || ended || a.outdated || a.accepted === "unconfirmed") &&
-        act(
-          "quote",
-          a ? "Send an updated quote" : "Send quote for signature",
-          open ? replace : undefined,
-        )}
-      {!draft && !canceled && !a && act("send", "Send by email")}
-      {!draft &&
-        !canceled &&
-        a &&
-        ["declined", "voided"].includes(a.status) &&
-        act("send", "Send a new agreement by email")}
-      {!draft &&
-        !canceled &&
-        inStore &&
-        act("send", "Send by email instead", replace)}
-      {!draft &&
-        !canceled &&
-        a?.status === "expired" &&
-        act("send", "Send a new agreement by email", replace)}
-      {!draft &&
-        !canceled &&
-        a?.outdated &&
-        (a.status === "signed" ||
-          (open && !inStore && a.status !== "expired")) &&
-        act("send", "Send an updated agreement", replace)}
-      {open && act("sync", "Check status")}
-      {open &&
-        act(
-          "void",
-          quote ? "Cancel quote" : "Cancel agreement",
-          quote ? "Cancel this quote?" : "Cancel this agreement?",
-        )}
-      {[...(a?.status === "signed" ? [a] : []), ...(o.signedDocs || [])].map(
-        (v) => (
-          <p key={v.round}>
-            <a href={`/agreement?file=signed&id=${o.id}&round=${v.round}`}>
-              {v.kind === "quote" ? "Signed quote" : "Signed agreement"}
-            </a>
-            {" · "}
-            <a href={`/agreement?file=certificate&id=${o.id}&round=${v.round}`}>
-              Audit certificate
-            </a>
-            {v !== a && " (" + fullDay(v.signedAt) + ", replaced)"}
-          </p>
-        ),
-      )}
     </details>
   );
 }

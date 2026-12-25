@@ -182,7 +182,6 @@ aside nav button > i {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.storeState,
 .portrait {
   flex: none;
   min-height: 44px;
@@ -190,11 +189,10 @@ aside nav button > i {
   background: none;
   border: 0;
 }
-.storeState:hover .pill {
-  text-decoration: underline;
-}
 .layout > main > header .newOrder {
   min-height: 41px;
+  padding-inline: 16px;
+  font-size: 13px;
 }
 .body {
   display: grid;
@@ -235,7 +233,7 @@ aside nav button > i {
 }
 @media (min-width: 961px) {
   /* The head of the page has it. */
-  .title > .newOrder {
+  :is(.title, .pageHead) > .newOrder {
     display: none;
   }
 }
@@ -246,69 +244,7 @@ aside nav button > i {
   bottom: 16px;
   width: 26%;
   max-width: 96px;
-}
-.ringrow {
-  display: flex;
-  align-items: center;
-  justify-content: space-evenly;
-  gap: 16px;
-  margin-top: 18px;
-}
-.ring {
-  display: grid;
-  place-content: center;
-  width: 144px;
-  height: 144px;
-  text-align: center;
-  background:
-    radial-gradient(circle, var(--card) 58%, transparent 59%),
-    conic-gradient(var(--second) var(--ratio), var(--tint-deep) 0);
-  border-radius: 50%;
-}
-.ring strong {
-  font-size: 32px;
-  line-height: 1.1;
-}
-.ring span {
-  font-size: 14px;
-  color: var(--muted);
-}
-.ringrow div > strong {
-  display: block;
-  font-size: 22px;
-}
-.ringrow b {
-  display: block;
-  font-size: 14px;
-  font-weight: 500;
-}
-.ringrow b::before {
-  content: "";
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  margin-right: 7px;
-  background: var(--second);
-  border-radius: 3px;
-}
-.ringrow b:last-of-type {
-  margin-top: 12px;
-}
-.ringrow b:last-of-type::before {
-  background: var(--tint-deep);
-}
-.trend {
-  position: relative;
-  padding-bottom: 44px !important;
-}
-.trend p {
-  position: absolute;
-  top: 48%;
-  width: calc(100% - 40px);
-  text-align: center;
-}
-.filters > button[aria-expanded] {
-  display: none;
+  color: var(--second);
 }
 /* Somebody else may stand in front of the screen: nothing shows until they sign in. */
 .signedOut::backdrop {
@@ -403,17 +339,9 @@ aside nav button > i {
     border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
     border-radius: 7px;
   }
-  .search kbd,
-  .storeState,
   .portrait,
   .layout > main > header > .newOrder {
     display: none;
-  }
-  /* The name of the button, for a screen reader. */
-  .search span {
-    position: absolute;
-    width: 1px;
-    clip-path: inset(50%);
   }
   .search {
     flex: none;
@@ -492,9 +420,17 @@ aside nav button > i {
     background: var(--accent);
   }
 }
-@media (max-width: 370px) {
+/* Between the name of the app, the state of the store and the search is no room for it. "More"
+   leads to the same. */
+@media (max-width: 480px) {
   .identity {
     display: none;
+  }
+}
+@media (max-width: 370px) {
+  .layout > main > header {
+    gap: 2px;
+    padding-inline: 12px 2px;
   }
 }
 @media (max-width: 720px) {
@@ -512,17 +448,694 @@ aside nav button > i {
   .orderHead a {
     padding-block: 11px;
   }
-  /* The rest of the order filters open with a button, so the orders come first. */
-  .filters > button[aria-expanded] {
-    display: flex;
-  }
-  .filters:not(.open) > :nth-child(n + 3),
-  .filters:not(.open) + .summary {
-    display: none;
-  }
 }
 @media (max-width: 340px) {
   .tabbar button {
     font-size: 11px;
+  }
+}
+
+/* ---------------------------------------------------------------- Overview and Orders */
+/* A figure opens what it counts. */
+button.figure {
+  align-content: space-between;
+  justify-content: stretch;
+  justify-items: start;
+  min-height: 117px;
+  color: var(--ink);
+  text-align: left;
+  white-space: normal;
+}
+button.figure:hover {
+  border-color: var(--edge);
+}
+.figure :is(span, small) {
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 1.25;
+}
+/* What stands below the name of a page and of a card is quieter than what it is about. */
+.pageHead p:not(.eyebrow),
+.now .cardHead p {
+  font-size: 12.5px;
+}
+:is(.listRow, table.office) .small {
+  font-size: 12.5px;
+}
+.todo h2 .pill {
+  letter-spacing: 0;
+  vertical-align: 2px;
+}
+/* Four in a row, or two and two on a phone. Three and one would look like a mistake. */
+.figures:has(> button) {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.now {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  gap: 20px;
+}
+.now.one {
+  grid-template-columns: minmax(0, 1fr);
+}
+:is(.todo, .todaysStops, .firstSteps) {
+  gap: 0;
+}
+:is(.todo, .todaysStops, .toDo, .lately, .firstSteps) .cardHead .onward {
+  margin-block: -9px;
+}
+.todo .cardHead {
+  align-items: center;
+}
+.listRow small {
+  font-size: 12.5px;
+}
+.todaysStops .cardHead {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.todaysStops .listRow {
+  padding-block: 15px;
+}
+.todaysStops > .link {
+  min-height: 44px;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+.calm {
+  padding: 22px 0 14px;
+}
+/* A table of the office: a quiet head in small capitals, and rows that open what they name. */
+table.office {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+table.office th {
+  height: 38px;
+  padding: 0 12px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-align: left;
+  text-transform: uppercase;
+  color: var(--muted);
+  background: var(--sunken);
+  border-top: 0;
+  border-bottom: 1px solid var(--line);
+}
+table.office td {
+  height: 47px;
+  padding: 4px 11px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+/* As wide as drawn, as long as nothing in them is wider. */
+.toDo th:nth-child(1) {
+  width: 16.2%;
+}
+.toDo th:nth-child(2) {
+  width: 13.2%;
+}
+.toDo th:nth-child(3) {
+  width: 23%;
+}
+.toDo th:nth-child(4) {
+  width: 27.3%;
+}
+.ordersCard th:first-child {
+  width: 24.2%;
+}
+.ordersCard th:nth-child(2) {
+  width: 15.9%;
+}
+.ordersCard th:last-child {
+  width: 19.5%;
+}
+table.office tbody tr {
+  cursor: pointer;
+}
+table.office tbody tr:hover {
+  background: var(--sunken);
+}
+table.office tbody tr:last-child td {
+  border-bottom: 0;
+}
+table.office .name {
+  justify-content: start;
+  min-height: 0;
+  padding: 0;
+  font-weight: 700;
+  color: var(--ink);
+  text-align: left;
+  white-space: normal;
+  background: none;
+  border: 0;
+}
+.toDo .name {
+  font-size: inherit;
+  font-weight: 400 !important;
+}
+.lately > div:last-child {
+  display: flex;
+  align-items: end;
+  gap: 28px;
+}
+.lately strong {
+  display: block;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  color: var(--ink);
+}
+/* Room for the days below the bars. */
+.lately .bars {
+  flex: 1;
+  height: 92px;
+  margin: 0 0 26px;
+}
+
+.ordersCard {
+  gap: 0;
+  padding: 0;
+}
+.views {
+  gap: 7px;
+  padding: 17px 17px 0;
+}
+.views {
+  align-items: center;
+}
+.views .chip,
+.chipPick {
+  min-height: 35px;
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.views .export {
+  gap: 4px;
+  min-height: 34px;
+  margin-left: auto;
+}
+.export svg {
+  width: 14px !important;
+  height: 14px !important;
+  stroke-width: 2.4 !important;
+}
+.sift {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 11px;
+  padding: 14px 17px 16px;
+}
+.sift .lookup {
+  flex: 0 1 320px;
+  margin: 0;
+}
+.sift .lookup input {
+  min-height: 45px;
+  background: var(--sunken);
+}
+.sift .moreFilters {
+  display: none;
+}
+/* A choice in the shape of a chip. */
+.chipPick {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink);
+  background: var(--card);
+  border: 1px solid var(--field);
+  border-radius: var(--round);
+  cursor: pointer;
+}
+.chipPick:hover {
+  border-color: var(--edge);
+}
+.chipPick.on {
+  color: var(--accent);
+  background: var(--tint);
+  border-color: var(--second);
+}
+.chipPick svg:not(.gear) {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2.8;
+}
+/* The browser's own list opens from anywhere on it. Smaller letters than these would make a
+   phone zoom in. */
+.chipPick select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  min-height: 0;
+  font-size: 16px;
+  opacity: 0;
+  cursor: pointer;
+}
+.chipPick:has(select:focus-visible) {
+  outline: 3px solid var(--link);
+  outline-offset: 2px;
+}
+.dayPick {
+  position: relative;
+  display: flex;
+}
+.dayPick .panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 4;
+  display: grid;
+  gap: 14px;
+  width: max-content;
+  max-width: min(460px, 90vw);
+  padding: 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--card-r);
+  box-shadow: var(--lift);
+}
+.dayPick .panel .on {
+  background: var(--tint);
+  border-color: var(--second);
+}
+table.orders td {
+  height: 59px;
+  line-height: 1.35;
+}
+table.orders small {
+  font-size: 12.5px;
+}
+table.orders td:nth-child(5) {
+  font-variant-numeric: tabular-nums;
+}
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 16px 17px 18px;
+  font-size: 13px;
+  color: var(--muted);
+  border-top: 1px solid var(--line);
+}
+.foot > :first-child {
+  flex: 1 1 260px;
+}
+.foot small {
+  font-size: 12.5px;
+}
+.pages {
+  display: flex;
+  flex: none;
+  gap: 9px;
+}
+.pages i {
+  align-self: center;
+  margin-bottom: 7px;
+}
+.pages span {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+.pages button {
+  width: 32px;
+  min-height: 35px;
+  padding: 0;
+  font-size: 12px;
+  color: var(--ink);
+  border-radius: var(--round);
+}
+.pages .on {
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.pages svg:not(.gear) {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.4;
+}
+
+/* ---------------------------------------------------------------- The search in the head */
+.finder {
+  position: relative;
+  flex: 0 1 375px;
+  min-width: 0;
+}
+.finder label {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 45px;
+  padding: 0 14px 0 16px;
+  background: var(--sunken);
+  border: 1px solid var(--field);
+  border-radius: var(--field-r);
+}
+.finder label:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.finder label > svg {
+  color: var(--muted);
+}
+.finder input {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  font-size: 14px;
+  background: none;
+  border: 0;
+  outline: 0;
+}
+.sift .lookup input {
+  text-overflow: ellipsis;
+}
+.finder input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+  text-overflow: ellipsis;
+}
+.finder kbd {
+  flex: none;
+  padding: 0;
+  font: inherit;
+  font-size: 12px;
+  color: var(--muted);
+  background: none;
+  border: 0;
+}
+.found {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  width: max(100%, 480px);
+  max-width: 90vw;
+  max-height: min(560px, 78vh);
+  padding: 8px;
+  overflow: auto;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--card-r);
+  box-shadow: var(--lift);
+}
+.found ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.found h3 {
+  margin: 8px 8px 4px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.found li > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 54px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.found li[aria-selected="true"] > div {
+  background: var(--tint);
+}
+.found :is(b, small) {
+  display: block;
+}
+.found small {
+  font-size: 12.5px;
+}
+.finder.page .found {
+  position: static;
+  width: 100%;
+  max-width: none;
+  max-height: none;
+  margin-top: 8px;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+.finder.page input {
+  font-size: 16px;
+}
+.finder.page > p {
+  margin-top: 14px;
+}
+/* Drawn low, and pressed in a place as high as a finger. */
+.live {
+  position: relative;
+  text-decoration: none;
+}
+.live::after {
+  content: "";
+  position: absolute;
+  inset: -10px 0;
+}
+.live:hover {
+  text-decoration: underline;
+}
+.live i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+@media (min-width: 961px) {
+  header > .search {
+    display: none;
+  }
+}
+@media (max-width: 1180px) {
+  .now {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  /* "$12,345.67" has room in a quarter of the width. */
+  button.figure strong {
+    font-size: 24px;
+  }
+}
+@media (max-width: 960px) {
+  header > :is(.finder, .newOrder) {
+    display: none;
+  }
+}
+@media (max-width: 560px) {
+  /* How it stands goes below what it is, and the button to the thumb. */
+  .now .listRow {
+    flex-wrap: wrap;
+  }
+  .now .listRow > .grow {
+    flex: 1 1 min(240px, 100% - 53px);
+  }
+  .now .listRow > .pill {
+    margin-left: 53px;
+  }
+  .now .listRow > .small {
+    margin-left: auto;
+  }
+}
+/* On a phone every order is a card of its own: who and how much, the days, how it stands, and
+   the next step across the whole width. */
+@media (max-width: 720px) {
+  .pageHead h1 {
+    font-size: 28px;
+  }
+  .figures:has(> button) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  button.figure {
+    min-height: 0;
+    gap: 6px;
+  }
+  button.figure strong {
+    font-size: 28px;
+  }
+  /* The two buttons of Overview stay beside each other, below its name. */
+  .pageHead:has(> .newOrder) > :first-child {
+    flex-basis: 100%;
+  }
+  .lately > div:last-child {
+    display: grid;
+    align-items: start;
+    gap: 14px;
+  }
+  .views {
+    flex-wrap: nowrap;
+    padding: 14px 14px 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .views .chip,
+  .sift .chipPick {
+    min-height: 44px;
+    padding-inline: 14px;
+    font-size: 13px;
+  }
+  .views .export {
+    min-height: 44px;
+  }
+  .sift {
+    padding: 12px 14px 14px;
+  }
+  .sift .lookup {
+    flex: 1 1 160px;
+  }
+  .sift .moreFilters {
+    display: inline-flex;
+  }
+  .sift:not(.open) > :nth-child(n + 3) {
+    display: none;
+  }
+  /* The days open in the place of the filters, not behind the bar at the bottom. */
+  .dayPick:has(.panel) {
+    flex: 1 1 100%;
+    flex-direction: column;
+    align-items: start;
+    gap: 8px;
+  }
+  .dayPick .panel {
+    position: static;
+    width: 100%;
+    max-width: none;
+    box-shadow: none;
+  }
+  /* As high as the screen, so that the field and what it finds stand above the keyboard. */
+  dialog:has(.finder.page) {
+    height: 94dvh;
+  }
+  :is(.toDo, .ordersCard) table.office,
+  :is(.toDo, .ordersCard) tbody {
+    display: block;
+  }
+  :is(.toDo, .ordersCard) thead {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  :is(.toDo, .ordersCard) td {
+    display: block;
+    height: auto !important;
+    padding: 0 !important;
+    border: 0 !important;
+  }
+  table.orders tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "who total" "days days" "pills pills" "next next";
+    gap: 8px 12px;
+    padding: 14px;
+    border-top: 1px solid var(--line);
+  }
+  table.orders td:nth-child(1) {
+    grid-area: who;
+  }
+  table.orders td:nth-child(2) {
+    grid-area: days;
+  }
+  table.orders td:nth-child(2) small {
+    display: inline;
+    margin-left: 8px;
+  }
+  table.orders td:nth-child(3),
+  table.orders td:nth-child(4) {
+    grid-row: 3;
+  }
+  table.orders td:nth-child(3) {
+    grid-column: 1;
+  }
+  table.orders td:nth-child(4) {
+    grid-column: 2;
+    justify-self: end;
+  }
+  table.orders td:nth-child(5) {
+    grid-area: total;
+    justify-self: end;
+    font-weight: 700;
+  }
+  table.orders td:last-child {
+    grid-area: next;
+  }
+  table.orders td:last-child button {
+    width: 100%;
+    min-height: 44px;
+    font-size: 14px;
+  }
+  .toDo tr {
+    display: grid;
+    grid-template-columns: 76px minmax(0, 1fr) auto;
+    gap: 2px 12px;
+    align-items: center;
+    padding-block: 12px;
+    border-top: 1px solid var(--line);
+  }
+  .toDo td {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .toDo td:nth-child(1) {
+    grid-row: 1 / span 2;
+    font-weight: 700;
+  }
+  .toDo td:nth-child(2) {
+    display: none;
+  }
+  .toDo td:nth-child(3) {
+    grid-area: 1 / 2;
+    font-weight: 700;
+  }
+  .toDo td:nth-child(4) {
+    grid-area: 2 / 2;
+    color: var(--muted);
+  }
+  .toDo td:nth-child(5) {
+    grid-area: 1 / 3 / span 2;
+  }
+  .foot {
+    padding: 14px;
+  }
+  .foot > :first-child {
+    flex-basis: 170px;
+  }
+  /* A line of its own, where all of them fit beside each other. */
+  .pages {
+    flex: 1 1 100%;
+    gap: 3px;
+    justify-content: center;
+  }
+  .pages span {
+    display: contents;
+  }
+  .pages button {
+    flex: 0 1 44px;
+    min-width: 32px;
+    min-height: 44px;
+  }
+  .foot .chipPick {
+    min-height: 44px;
+  }
+}
+/* A finger needs more than what is drawn for a mouse. */
+@media (pointer: coarse) {
+  :is(.listRow, table.office) .small,
+  .views .chip,
+  .chipPick,
+  .export,
+  .pages button {
+    min-height: 44px;
+  }
+  .pages button {
+    width: 44px;
   }
 }
