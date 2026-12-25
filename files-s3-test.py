@@ -139,9 +139,12 @@ mode("missing")
 worker()
 check("one that S3 does not have counts as deleted", trash() == [])
 mode()
-sql(f"update media set added=now()-interval '49 hours' where id='{logo}'")
+cover = added(a, "phone.jpg", purpose="brand", kind="cover")["id"]
+cover_ = row(cover)["object_key"]
+check("the home screen photo has a small copy there too", {cover_, cover_ + "-s"} <= set(keys()) and max(look(see(a, cover, True).content)[k] for k in ("width", "height")) == 1200, keys())
+sql(f"update media set added=now()-interval '49 hours' where id in ('{logo}','{cover}')")
 worker()
-check("a logo nobody uses goes from S3 too", gone(logo) and row(photo) and trash() == [], keys())
+check("a logo and a home screen photo nobody uses go from S3 too", gone(logo) and gone(cover) and row(photo) and trash() == [] and not {cover_, cover_ + "-s"} & set(keys()), keys())
 
 # ------------------------------------------------------------------ Deleting the business
 owner("status", id=mine, status="Canceled")

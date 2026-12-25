@@ -489,6 +489,8 @@ check("another photo for the one that could not be read moves too", len(item("Un
 again = added(a, "logo.png")["id"]
 favicon = added(a, "small.png")["id"]
 run("site", heading="Photos", accent="#cc0999", logo=again, icon=favicon)
+home = added(a, "phone.jpg", kind="cover")["id"]
+run("site", heading="Photos", accent="#cc0999", logo=again, icon=favicon, cover=home)
 spare = [added(a, "small.png", purpose=p)["id"] for p in ("item", "brand")]
 fresh = [added(a, "small.png", purpose=p)["id"] for p in ("item", "brand")]
 left = [answer()[1]["id"] for _ in range(2)]
@@ -499,7 +501,7 @@ worker()
 gone = lambda id: sql(f"select count(*) from media where id='{id}'") == "0"
 check("photos and logos nothing uses are gone after two days", gone(spare[0]) and gone(spare[1]) and gone(many[0]))
 check("not new ones, which a form may still hold", not gone(fresh[0]) and not gone(fresh[1]))
-check("nor the live logo, the one of the draft and its favicon", not gone(logo) and not gone(again) and not gone(favicon))
+check("nor the live logo, the one of the draft, its favicon and its home screen photo", not gone(logo) and not gone(again) and not gone(favicon) and not gone(home))
 check("nor a photo a variation still has", not gone(phone) and not gone(second), (gone(phone), gone(second)))
 check("nor files of orders and what a customer sent for one", not gone(pdf["id"]) and not gone(waiting) and count(f"and booking={mine}") > 10)
 check("a photo without a booking goes after a day", gone(left[0]) and not gone(left[1]))

@@ -1871,6 +1871,8 @@ export default function App({ shop: own }) {
           "shop tenant " +
           (s.siteDesign?.theme || "") +
           " " +
+          (s.siteDesign?.font || "") +
+          " " +
           (s.siteDesign?.layout || "")
         }
         style={{

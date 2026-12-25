@@ -8,7 +8,7 @@ const parts = {
     app/AgreeTexts.jsx app/Art.jsx app/Coupon.jsx app/Fields.jsx app/Item.jsx
     app/KeepCart.jsx app/Modal.jsx app/Portal.jsx app/Questions.jsx app/Quotes.jsx app/Shelf.jsx
     app/Short.jsx app/Sign.jsx app/Signup.jsx app/shop.js
-    app/balance/page.jsx app/cart.js app/here.js app/layout.jsx app/lib.js app/limit.js
+    app/balance/page.jsx app/cart.js app/here.js app/layout.jsx app/lib.js app/limit.js app/look.js
     app/phone.js app/policies/Choice.jsx app/policies/page.jsx app/pricing.js
     app/questions.js app/quotes.js app/store/lookup.js app/store/not-found.jsx
     app/store/page.jsx app/tab.js app/track.js app/unsubscribe/page.jsx app/useDistance.js

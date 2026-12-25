@@ -19,6 +19,38 @@
     U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB,
     U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
+/* The round letters of the choice "Playful", for the headlines and the name of a store that
+   chose them; no other page loads them. There is one weight, which stands for all, so that no
+   browser makes it bolder still. The second file has the letters of Polish, Czech and others. */
+@font-face {
+  font-family: "Titan One";
+  src: url(/titan-one.woff2) format("woff2");
+  font-weight: 400 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Titan One";
+  src: url(/titan-one-ext.woff2) format("woff2");
+  font-weight: 400 900;
+  font-display: swap;
+  unicode-range:
+    U+0100-0121, U+0124-0125, U+0127-012F, U+0132-0135, U+0139-013A,
+    U+013D-0144, U+0147-0148, U+014A-0151, U+0154-0155, U+0157-0161,
+    U+0164-0165, U+0168-017E, U+0192, U+02C7, U+02DD, U+2020;
+}
+/* Stands in until they are there, as wide and as high as they are, so that no line breaks
+   anew. */
+@font-face {
+  font-family: "Titan One stand-in";
+  src:
+    local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"),
+    local("Roboto Bold"), local("Roboto-Bold");
+  font-weight: 400 900;
+  size-adjust: 113%;
+  ascent-override: 85.8%;
+  descent-override: 15.5%;
+  line-gap-override: 0%;
+}
 html {
   --page: #f3f5f9;
   --card: #fff;
@@ -2063,6 +2095,64 @@ dialog article > .result {
 .tenant.Meadow .siteHero {
   color: #0c3a2c;
   background: #d5eadf;
+}
+/* What a theme and a choice of letters change (app/look.js), beside the store's own color. */
+.tenant {
+  /* The page, the corners of buttons and of tiles, and the headlines. */
+  --ground: var(--page);
+  --pill: var(--r);
+  --tile: var(--card-r);
+  --head: "Schibsted Grotesk", system-ui, sans-serif;
+  --headline: var(--ink);
+}
+.tenant.Editorial {
+  --head: Georgia, serif;
+}
+.tenant.Playful {
+  --head: "Titan One", "Titan One stand-in", system-ui, sans-serif;
+}
+/* Party: warm cream, violet ink, round corners. The colors are for the whole page, also for
+   what a browser shows around it.
+   Text has at least 6.5 to 1 on each of these grounds, and an edge 3.2 to 1. */
+html:has(.Party) {
+  --page: #fff6e9;
+  --sunken: #fdf0de;
+  --ink: #1f1147;
+  --muted: #5b4f7a;
+  --line: #eedfca;
+  --edge: #8e80aa;
+  --navy: #1f1147;
+  --r: 14px;
+  --card-r: 22px;
+  --shadow: 0 1px 2px #1f11470f;
+  --lift: 0 20px 48px -20px #1f114752;
+}
+.tenant.Party {
+  --pill: 999px;
+}
+.tenant.Party > header {
+  background: var(--ground);
+}
+.tenant.Party .siteHero {
+  color: var(--headline);
+  background: #ffe3ab;
+}
+.tenant.Party .shelf article:hover {
+  border-color: var(--edge);
+}
+:where(.tenant) button,
+:where(.tenant) a.button {
+  border-radius: var(--pill);
+}
+.tenant.Playful :is(.storeName, .siteHero h1) {
+  font-family: var(--head);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+/* They are wider than the others. */
+.tenant.Playful .siteHero h1 {
+  font-size: clamp(30px, 4.9vw, 50px);
+  line-height: 1.1;
 }
 .when {
   position: relative;

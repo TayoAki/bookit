@@ -17,7 +17,8 @@ import "./console.css";
 import { cash } from "../areas";
 import { clockText, fullDay, fullTime } from "../lib";
 import { currencies, currencyIn } from "../currencies";
-import { LIBRARY, shrink, upload } from "../photos";
+import { fonts, themes } from "../look";
+import { LIBRARY, photoUrl, shrink, upload } from "../photos";
 import { outdated } from "../Outdated";
 import { mayLeave, useAsking } from "../Unsaved";
 const Going = dynamic(() => import("../Going").catch(outdated), { ssr: false });
@@ -308,38 +309,69 @@ export default function Console() {
       )}
     </>
   );
-  const picture = (k) => (
-    <label key={k}>
-      {k === "icon" ? "Favicon" : "Logo"}
-      <input
-        type="file"
-        accept={LIBRARY}
-        onChange={async (e) => {
-          const file = e.target.files[0];
-          if (!file) return;
-          wait(true);
-          try {
-            const small = await shrink(file, {
-              edge: 1000,
-              // Any but a JPEG can have a see-through background.
-              png: file.type !== "image/jpeg",
-            });
-            const { id } = await upload(small, {
-              purpose: "brand",
-              workspace: d.space,
-            });
-            img((x) => ({ ...x, [k]: id }));
-          } catch (e) {
-            msg(e.message);
-          } finally {
-            wait(false);
-          }
-        }}
-      />
-      {(images[k] || site[k]) && (
-        <img width="58" alt={k} src={"/files?id=" + (images[k] || site[k])} />
+  // The pictures of the store: chosen just now, removed just now (""), or those of the draft.
+  const pictured = (k) => images[k] ?? site[k];
+  const picture = (k, label, note) => (
+    <div key={k} className="bPicture">
+      <label>
+        {label}
+        <input
+          type="file"
+          accept={LIBRARY}
+          onChange={async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            wait(true);
+            msg("");
+            try {
+              const photo = k === "cover",
+                small = await shrink(file, {
+                  edge: photo ? 2000 : 1000,
+                  // Any but a JPEG can have a see-through background.
+                  png: !photo && file.type !== "image/jpeg",
+                });
+              const { id } = await upload(small, {
+                purpose: "brand",
+                ...(photo && { kind: k }),
+                workspace: d.space,
+              });
+              img((x) => ({ ...x, [k]: id }));
+            } catch (e) {
+              msg(e.message);
+            } finally {
+              wait(false);
+            }
+          }}
+        />
+        {note && <small>{note}</small>}
+      </label>
+      {pictured(k) && (
+        <div className="bRow">
+          <img
+            className={k === "cover" ? "bCover" : undefined}
+            alt={label}
+            src={photoUrl(pictured(k), k === "cover")}
+          />
+          <button
+            type="button"
+            disabled={busy}
+            aria-label={"Remove " + label}
+            onClick={(e) => {
+              const field = e.currentTarget
+                .closest(".bPicture")
+                .querySelector("input");
+              // The name of the file goes too, and the keyboard goes on from there.
+              field.value = "";
+              field.focus();
+              img((x) => ({ ...x, [k]: "" }));
+              typed.current = { site: true };
+            }}
+          >
+            Remove
+          </button>
+        </div>
       )}
-    </label>
+    </div>
   );
   // Dates the store's own notice and minimum rules accept.
   const soon = Math.max(3, (d.settings.lead || 0) + 1);
@@ -451,26 +483,16 @@ export default function Console() {
         <>
           <h3>Visual identity</h3>
           <div className="bGrid">
-            {picture("logo")}
-            {picture("icon")}
-            <Field
-              k="theme"
-              label="Theme"
-              opts={["Studio", "Ink", "Meadow"]}
-              value={site.theme}
-            />
+            {picture("logo", "Logo")}
+            {picture("icon", "Favicon")}
+            <Field k="theme" label="Theme" opts={themes} value={site.theme} />
             <Field
               k="accent"
               label="Accent"
               type="color"
               value={site.accent || "#285ae1"}
             />
-            <Field
-              k="font"
-              label="Typography"
-              opts={["Modern", "Editorial"]}
-              value={site.font}
-            />
+            <Field k="font" label="Typography" opts={fonts} value={site.font} />
             <Field
               k="layout"
               label="Product layout"
@@ -479,6 +501,11 @@ export default function Console() {
             />
           </div>
           <h3>Homepage</h3>
+          {picture(
+            "cover",
+            "Home screen photo",
+            "Your store opens with it on a phone. A wide, bright photo works best, with the rental in the right or lower half, because your headline stands at the top left.",
+          )}
           {[
             ["heading", "Headline"],
             ["hero", "Introduction"],
@@ -510,7 +537,9 @@ export default function Console() {
           </details>
         </>,
         "Save draft",
-        { logo: images.logo || site.logo, icon: images.icon || site.icon },
+        Object.fromEntries(
+          ["logo", "icon", "cover"].map((k) => [k, pictured(k)]),
+        ),
       )}
       {launch}
       <h3>Share your store</h3>
