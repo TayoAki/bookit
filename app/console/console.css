@@ -19,6 +19,9 @@
   color: var(--dark-text);
   margin-left: auto;
 }
+.biz .workspace small {
+  color: var(--dark-text);
+}
 .biz .bizBack {
   display: inline-flex;
   align-items: center;
