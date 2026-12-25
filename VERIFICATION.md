@@ -516,6 +516,15 @@ Seen then and changed since: Overview listed a request for a quote under Needs a
 
 Not tested: the command on a Mac, for which README.md is written, and whether the rental terms would hold up in court.
 
+## The page of an order
+
+An order is a page and no longer a dialog. office-rules-test.mjs checks what it says of an order in every state: the pills, the five steps, the note on top and the next step, which is only offered where the server takes it. pages-test.py, in Chromium, goes through it as staff do:
+
+- From the list to the page and back: the address, and the list as it was left, with its search. A link to an order, a reload, and one that is not there.
+- "View history" and "Edit order" open above it, and closing them leaves it as it was. Handing over, counting back, a charge, another end, money in and out, a deposit and a cancellation each start there and are seen there afterwards.
+- With a deposit held on a card, "Edit order" and "Cancel order" are not there, and the page says why. Somebody else's change while a form is open leads back to the page, with what happened.
+- Looked at next to its picture at 1440 pixels, and at 1024, 768, 430, 390 and 320 pixels, on phones in WebKit too.
+
 ## What waits for the store
 
 The rows of Needs attention come from app/waits.js, and so do the number beside Orders and the list of the bell. The checks without a browser are in desk-rules-test.mjs:
