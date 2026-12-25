@@ -1983,6 +1983,13 @@ dialog article > .result {
 }
 
 /* ---------------------------------------------------------------- Public store */
+.tenant {
+  --ground: var(--page);
+  --pill: var(--r);
+  --tile: var(--card-r);
+  --head: "Schibsted Grotesk", system-ui, sans-serif;
+  --headline: var(--ink);
+}
 .shop {
   /* The full width of the window, with everything inside held to a readable column. */
   --side: max(20px, calc((100% - 1160px) / 2));
@@ -2063,6 +2070,99 @@ dialog article > .result {
 .tenant.Meadow .siteHero {
   color: #0c3a2c;
   background: #d5eadf;
+}
+/* The owner's photo for the home screen, behind the banner of a computer. It fades into the
+   color of the banner where the words are. */
+.siteHero.photo {
+  position: relative;
+}
+.siteHero.photo > div {
+  position: relative;
+  max-width: 620px;
+}
+.heroCover {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: min(72%, 1400px);
+  height: 100%;
+  object-fit: cover;
+  mask-image: linear-gradient(to right, transparent 8%, #000 52%);
+}
+/* What a store offers, as tiles: a photo with the name and the lowest price on its foot
+   (Home.jsx). */
+.categories {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 14px;
+}
+.category {
+  position: relative;
+  display: flex;
+  align-items: end;
+  min-height: 132px;
+  aspect-ratio: 1.24;
+  overflow: hidden;
+  color: #fff;
+  text-decoration: none;
+  /* Without a photo it is a calm block in the store's own color. */
+  background: color-mix(in srgb, var(--headline) 78%, var(--blue));
+  border-radius: var(--tile);
+  isolation: isolate;
+}
+.category img {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: scale 0.3s;
+}
+.category:hover img {
+  scale: 1.03;
+}
+/* The words stand on a dark foot, as high as they are and then gone. White keeps 4.5:1 on it
+   over any photo. */
+.category > span {
+  --foot: color-mix(in srgb, var(--headline) 62%, #000);
+  flex: 1;
+  min-width: 0;
+  padding: 30px 12px 11px;
+  line-height: 1.2;
+}
+.category:has(img) > span {
+  background: linear-gradient(
+    to top,
+    var(--foot) 12px,
+    color-mix(in srgb, var(--foot) 78%, transparent) calc(100% - 30px),
+    transparent
+  );
+}
+.category b {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.category small {
+  min-height: 1.4em;
+  margin-top: 1px;
+  padding-right: 22px;
+  font-size: 15px;
+  color: inherit;
+}
+.category > svg {
+  position: absolute;
+  right: 8px;
+  bottom: 11px;
+  width: 23px;
+  height: 23px;
+  stroke-width: 2.4;
 }
 .when {
   position: relative;
@@ -4766,10 +4866,969 @@ article > .files {
     font-size: 12px;
   }
 }
+/* ---------------------------------------------------------------- The store as an app */
+/* On a phone, unless the store stands inside another website (app/screens.js): a few screens
+   with a bar at the bottom. The page itself scrolls. */
+.app {
+  --bar: 58px;
+  --side: 14px;
+  padding-bottom: calc(var(--bar) + 20px + env(safe-area-inset-bottom));
+  color: var(--ink);
+  background: var(--ground);
+  -webkit-tap-highlight-color: transparent;
+}
+.app :is(button, a, label, input, select) {
+  touch-action: manipulation;
+}
+/* Holding a finger on a bar or a tile marks no words and shows no preview of a page. */
+.app :is(.storeTabs, .titleBar, .chips, .category, .askDates, .quick, .month) {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+/* What is pressed gives way a little. */
+.app
+  :is(button, a.category, .storeTabs a, .menuItem, .call):active:not(
+    :disabled
+  ) {
+  scale: 0.97;
+  transition: scale 0.08s;
+}
+.app :is(h1, h2),
+.app .category b {
+  font-family: var(--head);
+}
+.app :is(.primary, .itemBar button, .cartDates button, .allOf) {
+  border-radius: var(--pill);
+}
+
+/* The line at the top. */
+.app > header {
+  min-height: 52px;
+  padding: 4px 6px 4px var(--side);
+  background: var(--ground);
+  border: 0;
+}
+.app > header .storeName {
+  font-size: 19px;
+  color: var(--headline);
+}
+.app .call {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 10px;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--headline);
+  text-decoration: none;
+}
+.app .call svg {
+  width: 22px;
+  height: 22px;
+}
+
+/* ---- Home */
+.app > .payNote {
+  margin-block: 0 12px;
+}
+.front {
+  position: relative;
+  display: grid;
+  align-items: center;
+  min-height: clamp(190px, 58vw, 270px);
+  margin-inline: 0 !important;
+  padding: 14px var(--side) 44px;
+  overflow: hidden;
+  background: var(--ground);
+}
+/* The photo fades into the ground where the headline is. At most 38% of it is left under the
+   letters, so that they keep 4.5:1 on any photo, a black one too. */
+.front img {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 78%;
+  height: 100%;
+  object-fit: cover;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    rgb(0 0 0 / 0.2) 22%,
+    rgb(0 0 0 / 0.38) 46%,
+    #000 74%
+  );
+}
+.front.whole img {
+  width: 100%;
+  mask-image: linear-gradient(
+    to right,
+    rgb(0 0 0 / 0.3),
+    rgb(0 0 0 / 0.38) 56%,
+    #000 82%
+  );
+}
+.front h1 {
+  position: relative;
+  width: 64%;
+  font-size: clamp(24px, var(--size), 48px);
+  font-weight: 800;
+  line-height: 1.04;
+  letter-spacing: -0.02em;
+  color: var(--headline);
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  text-wrap: balance;
+}
+.front.plain h1 {
+  width: auto;
+}
+/* The one button of the first screen, over the lower edge of the photo. */
+.askDates {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  min-height: 56px;
+  margin: 0 var(--side);
+  padding: 6px 20px;
+  font-size: 19px;
+  white-space: normal;
+  box-shadow: 0 0 0 5px var(--ground);
+}
+.app > .askDates {
+  width: calc(100% - 2 * var(--side));
+  margin-top: -30px;
+}
+.askDates > svg:nth-child(n) {
+  width: 26px;
+  height: 26px;
+}
+.askDates b {
+  flex: 1;
+  line-height: 1.2;
+  text-align: center;
+  text-wrap: balance;
+}
+.askDates > span {
+  flex: none;
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.askDates:has(> span) {
+  font-size: 17px;
+}
+.askDates:has(> span) b {
+  text-align: left;
+}
+.app > .fullDays {
+  margin-block: 14px 0;
+}
+.app > div.fullDays > p {
+  color: var(--bad);
+}
+.explore {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+.explore > .row {
+  min-height: 44px;
+}
+.explore h2 {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--headline);
+}
+.explore > .row a {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--headline);
+}
+.explore > .row svg {
+  width: 19px;
+  height: 19px;
+}
+.app .categories {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.app .category {
+  min-height: 0;
+  aspect-ratio: 1.23;
+}
+/* The last one of an odd number goes across. */
+.app .category:last-child:nth-child(odd) {
+  grid-column: 1/-1;
+  aspect-ratio: 2.3;
+}
+.app .explore .catalog {
+  margin-block: 0;
+}
+.calm {
+  display: grid;
+  gap: 10px;
+  margin-top: 22px;
+  padding: 14px 16px 4px;
+  background: var(--card);
+  border-radius: var(--tile);
+}
+.calm ul {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  font-weight: 600;
+  list-style: none;
+}
+.calm li {
+  display: flex;
+  align-items: start;
+  gap: 12px;
+  line-height: 1.35;
+}
+.calm li svg {
+  flex: none;
+  width: 21px;
+  height: 21px;
+  color: var(--blue);
+}
+.calm .cut {
+  padding-top: 10px;
+  font-size: 15px;
+  border-top: 1px solid var(--line);
+}
+.calm > button {
+  justify-content: space-between;
+  min-height: 48px;
+  margin-inline: -16px;
+  padding-inline: 16px;
+  color: var(--blue);
+  text-align: left;
+  white-space: normal;
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+.app > .signupFoot {
+  margin-block: 20px 0;
+  padding: 20px 16px;
+  border-radius: var(--tile);
+}
+
+/* ---- The list */
+.rentals {
+  margin-inline: 0 !important;
+}
+.rentalsTop {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  padding-top: env(safe-area-inset-top);
+  background: var(--ground);
+  border-bottom: 1px solid var(--line);
+}
+.titleBar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 6px 0 var(--side);
+}
+.datesPill {
+  flex: 1;
+  justify-content: start;
+  gap: 9px;
+  min-height: 44px;
+  padding: 4px 12px;
+  color: var(--headline);
+  text-align: left;
+  background: var(--card);
+  border-color: var(--line);
+  border-radius: 999px;
+}
+.datesPill b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.datesPill svg:first-child {
+  color: var(--blue);
+}
+.titleBar .find:nth-child(n) {
+  flex: 0 0 44px;
+  margin: 0;
+}
+.titleBar .find:is(:focus-within, :has(button)):nth-child(n) {
+  flex: 1;
+  margin-right: calc(var(--side) - 6px);
+}
+.titleBar .find:not(:focus-within, :has(button)) input {
+  padding-inline: 40px 0;
+  color: transparent;
+  background: none;
+  border-color: transparent;
+}
+.titleBar .find input {
+  border-radius: 999px;
+}
+.titleBar .find:not(:focus-within, :has(button)) input::placeholder {
+  color: transparent;
+}
+.titleBar:has(.find:is(:focus-within, :has(button))) .datesPill {
+  display: none;
+}
+.chips {
+  position: relative;
+  display: flex;
+  gap: 8px;
+  padding: 6px var(--side) 8px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.chips button {
+  flex: none;
+  min-height: 44px;
+  padding: 0 15px;
+  color: var(--headline);
+  background: var(--card);
+  border-color: var(--line);
+  border-radius: 999px;
+}
+.chips [aria-current] {
+  color: #fff;
+  background: var(--blue);
+  border-color: var(--blue);
+}
+.rentals > :is(.says, .fullDays, [role="status"]:not(.offscreen)) {
+  margin: 10px var(--side) 0;
+  font-size: 14px;
+  line-height: 1.35;
+}
+.rentals > .catalog {
+  margin: 14px var(--side) 0;
+}
+.rentals .catalog h2 {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--headline);
+}
+.app .shelf article {
+  border-color: transparent;
+  border-radius: var(--tile);
+}
+.app .shelf :is(button, input, select) {
+  scroll-margin-block: 120px 90px;
+}
+
+/* ---- The bar at the bottom. Its color goes to the edges, where Safari takes it up. */
+.storeTabs {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 6;
+  display: grid;
+  grid-template-columns: repeat(var(--tabs), minmax(0, 1fr));
+  align-items: center;
+  margin: 0 !important;
+  padding: 0 max(4px, env(safe-area-inset-right)) env(safe-area-inset-bottom)
+    max(4px, env(safe-area-inset-left));
+  background: var(--card);
+  box-shadow: 0 -1px 0 var(--line);
+  view-transition-name: storeTabs;
+}
+.storeTabs > * {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 3px;
+  min-width: 0;
+  min-height: var(--bar);
+  padding: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--headline);
+  text-decoration: none;
+  background: none;
+  border: 0;
+}
+.storeTabs svg:nth-child(n) {
+  display: block;
+  width: 25px;
+  height: 25px;
+  stroke-width: 1.9;
+}
+.storeTabs .word {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.storeTabs [aria-current] {
+  font-weight: 800;
+}
+.storeTabs [aria-current] svg {
+  fill: currentColor;
+}
+.storeTabs button:not(.cartTab):hover {
+  background: none;
+}
+.storeTabs [aria-current] .lucide-menu {
+  stroke-width: 3;
+}
+.storeTabs.filled {
+  grid-template-columns:
+    minmax(0, 1fr) repeat(calc(var(--tabs) - 3), minmax(0, 1fr))
+    minmax(auto, max-content) minmax(0, 1fr);
+}
+.storeTabs .cartTab {
+  grid-auto-flow: column;
+  gap: 7px;
+  min-height: 46px;
+  padding: 0 13px 0 11px;
+  font-size: 16px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  background: var(--blue);
+  border-radius: 999px;
+}
+.cartTab .tabIcon {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.cartTab svg:nth-child(n) {
+  width: 21px;
+  height: 21px;
+}
+.cartTab em {
+  min-width: 0;
+  padding: 0;
+  font-size: inherit;
+  font-style: normal;
+  font-weight: inherit;
+  color: inherit;
+  background: none;
+}
+.cartTab .word::before {
+  content: "·";
+  margin-right: 7px;
+}
+.app:has(:is(textarea, input:not([type="checkbox"], [type="radio"])):focus)
+  > .storeTabs,
+body:has(dialog[open]) .storeTabs {
+  display: none;
+}
+.app > .signupBar {
+  bottom: calc(var(--bar) + 8px + env(safe-area-inset-bottom));
+  right: 10px;
+  left: 10px;
+  padding-bottom: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--tile);
+}
+.app.app:has(.signupBar) {
+  padding-bottom: calc(var(--bar) + 84px + env(safe-area-inset-bottom));
+}
+
+/* ---- Menu */
+.menu {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  padding-top: max(14px, env(safe-area-inset-top));
+}
+.menu h1 {
+  font-size: 28px;
+  font-weight: 800;
+  color: var(--headline);
+}
+.menuGroup h2 {
+  margin: 0 4px 8px;
+  font-size: 17px;
+  color: var(--headline);
+}
+.menuGroup > div {
+  overflow: hidden;
+  background: var(--card);
+  border-radius: var(--tile);
+}
+.menuGroup > div > * + * {
+  border-top: 1px solid var(--line);
+}
+.menuItem {
+  display: flex;
+  align-items: center;
+  justify-content: start;
+  gap: 14px;
+  width: 100%;
+  min-height: 54px;
+  padding: 9px 14px 9px 16px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: inherit;
+  text-align: left;
+  text-decoration: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+.menuItem > svg:first-child {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  color: var(--blue);
+}
+.menuItem > span {
+  flex: 1;
+  min-width: 0;
+}
+.menuItem .goes {
+  width: 20px;
+  height: 20px;
+  color: var(--muted);
+}
+.menuGroup :is(p, ul, ol) {
+  margin: 0;
+  padding: 14px 16px;
+  white-space: pre-wrap;
+}
+.menuGroup p a {
+  padding-block: 11px;
+  font-weight: 600;
+}
+.menuGroup :is(ul, ol) {
+  display: grid;
+  gap: 6px;
+  padding-left: 34px;
+  color: var(--muted);
+  white-space: normal;
+}
+.menuGroup dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 11px 16px;
+}
+.menuGroup dl > div + div {
+  border-top: 1px solid var(--line);
+}
+.menuGroup :is(dt, dd) {
+  font-weight: 600;
+}
+.menuGroup dd {
+  flex: none;
+  max-width: 45%;
+  text-align: right;
+}
+.installSteps svg {
+  width: 20px;
+  height: 20px;
+  vertical-align: -4px;
+}
+.menu footer {
+  display: grid;
+  gap: 4px;
+  padding: 0 4px;
+  font-size: 14px;
+}
+
+/* ---- Dialogs are whole screens that come from below, and go back there. */
+.app > dialog:nth-child(n) {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  background: var(--ground);
+  border-radius: 0;
+  overscroll-behavior: contain;
+  animation: rise 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.app > dialog > div {
+  align-content: start;
+  min-height: 100%;
+}
+.app > dialog .empty {
+  padding-top: 18vh;
+}
+/* What is in the cart: the photo beside the name, and under them how many. */
+.app .line {
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.app .line .gear {
+  width: 64px;
+  height: 64px;
+  border-radius: 12px;
+}
+.app .line .grow {
+  flex: 1 1 calc(100% - 80px);
+}
+.app .line .step {
+  margin-left: auto;
+}
+.app .line .step :is(button, input) {
+  min-height: 44px;
+}
+.app .line .step button {
+  width: 48px;
+}
+.app .payBar {
+  border-top: 1px solid var(--line);
+}
+.app > dialog > div > .row.between:first-child {
+  background: var(--ground);
+  border-radius: 0;
+}
+.app > dialog > div > .row.between:first-child h2 {
+  color: var(--headline);
+}
+.app > dialog > div > .row.between:first-child button {
+  width: 44px;
+  min-height: 44px;
+  background: none;
+  border-color: transparent;
+}
+@keyframes rise {
+  from {
+    translate: 0 60%;
+    opacity: 0.4;
+  }
+}
+.cartDates {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 6px 6px 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--tile);
+}
+.cartDates svg {
+  flex: none;
+  color: var(--blue);
+}
+.cartDates b {
+  flex: 1;
+  min-width: 0;
+}
+.cartDates button {
+  min-height: 44px;
+}
+
+/* ---- The calendar */
+.datesPage.datesPage > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+}
+.datesPage > div > .row.between:nth-child(n):first-child {
+  margin: 0;
+  padding: 6px 6px 4px var(--side);
+}
+.datesBody {
+  flex: 1;
+  padding: 0 var(--side) 12px;
+  outline: 0;
+}
+.quick {
+  display: grid;
+  grid-auto-columns: minmax(max-content, 1fr);
+  grid-auto-flow: column;
+  gap: 8px;
+  margin-inline: calc(-1 * var(--side));
+  padding: 4px var(--side) 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.quick button {
+  display: grid;
+  gap: 0;
+  min-height: 52px;
+  padding: 5px 14px;
+  line-height: 1.25;
+  background: var(--card);
+  border-color: var(--line);
+  border-radius: 16px;
+}
+.quick [aria-pressed="true"] {
+  color: #fff;
+  background: var(--blue);
+  border-color: var(--blue);
+}
+.quick [aria-pressed="true"] small {
+  color: inherit;
+}
+.weekdays {
+  position: sticky;
+  top: 54px;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  padding-block: 4px;
+  font-size: 13px;
+  color: var(--muted);
+  text-align: center;
+  background: var(--ground);
+}
+.month {
+  padding-top: 10px;
+  scroll-margin-top: 82px;
+}
+.month h3 {
+  padding: 0 4px 4px;
+  font-size: 17px;
+  color: var(--headline);
+}
+.month table {
+  width: 100%;
+  table-layout: fixed;
+  border-spacing: 0 2px;
+}
+.month td {
+  height: 46px;
+  padding: 0;
+  text-align: center;
+  border: 0;
+}
+.month td button {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 46px;
+  min-height: 0;
+  padding: 0;
+  font-size: 17px;
+  font-weight: 600;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  scroll-margin-block: 90px 230px;
+}
+.month [aria-disabled] {
+  font-weight: 400;
+  color: color-mix(in srgb, var(--muted) 78%, var(--ground));
+  text-decoration: line-through;
+  cursor: default;
+}
+.month .past [aria-disabled] {
+  text-decoration: none;
+}
+.month [aria-current="date"] {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.month :is(.first, .last, .within) {
+  background: var(--tint);
+}
+.month .first {
+  border-radius: 23px 0 0 23px;
+}
+.month .last {
+  border-radius: 0 23px 23px 0;
+}
+.month .first.last {
+  background: none;
+}
+.month :is(.first, .last) button {
+  width: 46px;
+  max-width: 100%;
+  margin: auto;
+  color: #fff;
+  text-decoration: none;
+  background: var(--blue);
+  border-radius: 23px;
+}
+.datesEnd {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  display: grid;
+  gap: 10px;
+  padding: 10px var(--side) calc(10px + env(safe-area-inset-bottom));
+  background: var(--card);
+  border-top: 1px solid var(--line);
+}
+.datesEnd > p {
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ink);
+}
+.datesEnd > .wrong {
+  color: var(--bad);
+}
+.datesEnd input[type="time"] {
+  min-height: 46px;
+  font-size: 16px;
+}
+.datesEnd .two label {
+  gap: 3px;
+}
+.datesEnd > .primary {
+  min-height: 52px;
+  font-size: 17px;
+}
+/* A small screen, or one that shows everything twice as large, has no room for what stays. */
+@media (max-height: 520px) {
+  .datesEnd,
+  .rentalsTop {
+    position: static;
+  }
+}
+
+/* ---- Until the store is there (Waiting in Home.jsx). `data-wait` is the screen the address
+   asks for, set only where the store is an app. */
+.waiting {
+  display: none;
+}
+@media (max-width: 720px) {
+  [data-wait] .waiting {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    display: grid;
+    align-content: start;
+    gap: 12px;
+    padding: 52px 14px 0;
+    overflow: hidden;
+    background: var(--page);
+  }
+  .waiting i {
+    display: block;
+    background: color-mix(in srgb, var(--ink) 8%, var(--page));
+    border-radius: 14px;
+    animation: breathe 1.4s ease-in-out infinite alternate;
+  }
+  .waiting .waitPhoto {
+    height: clamp(190px, 58vw, 270px);
+    margin: 0 -14px;
+    border-radius: 0;
+  }
+  .waiting .waitButton {
+    height: 56px;
+    margin-top: -42px;
+    background: color-mix(in srgb, var(--ink) 16%, var(--page));
+  }
+  .waiting .waitHead {
+    width: 46%;
+    height: 22px;
+    margin-block: 9px 3px;
+    border-radius: 7px;
+  }
+  .waiting > div {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+  .waiting > div i {
+    aspect-ratio: 1.23;
+  }
+  .waiting nav {
+    position: fixed;
+    inset: auto 0 0;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    place-items: center;
+    height: calc(58px + env(safe-area-inset-bottom));
+    padding-bottom: env(safe-area-inset-bottom);
+    background: var(--card);
+    box-shadow: 0 -1px 0 var(--line);
+  }
+  .waiting nav i {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+  }
+  /* The list has its title bar instead of the photo, and taller tiles. */
+  [data-wait="rentals"] .waiting {
+    padding-top: 6px;
+  }
+  [data-wait="rentals"] .waitPhoto {
+    height: 44px;
+    margin: 0;
+    border-radius: 22px;
+  }
+  [data-wait="rentals"] .waitButton {
+    width: 70%;
+    height: 40px;
+    margin-top: -4px;
+    border-radius: 22px;
+  }
+  [data-wait="rentals"] .waiting > div i {
+    aspect-ratio: 0.53;
+  }
+  [data-wait="menu"] .waiting > :is(.waitPhoto, .waitButton) {
+    display: none;
+  }
+  [data-wait="menu"] .waiting > div {
+    grid-template-columns: 1fr;
+  }
+  [data-wait="menu"] .waiting > div i {
+    height: 54px;
+    aspect-ratio: auto;
+  }
+}
+@keyframes breathe {
+  to {
+    opacity: 0.55;
+  }
+}
+
+/* ---- One screen turns into the next (glide in app/screens.js). The bar stays where it is. */
+::view-transition-group(*) {
+  animation-duration: 0.24s;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.22s;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+[data-way="in"]::view-transition-new(root) {
+  animation-name: comeIn;
+  animation-duration: 0.26s;
+}
+@keyframes comeIn {
+  from {
+    opacity: 0;
+    translate: 48px 0;
+  }
+}
+[data-way="down"]::view-transition-old(sheet) {
+  animation: goDown 0.24s ease-in both;
+}
+[data-way="down"]::view-transition-old(root) {
+  animation: none;
+}
+@keyframes goDown {
+  to {
+    translate: 0 100%;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
     animation: none !important;
+  }
+  .category:hover img,
+  .app :is(button, a, .menuItem):active:nth-child(n) {
+    scale: none;
   }
 }
 

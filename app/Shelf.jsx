@@ -9,13 +9,17 @@ import {
 } from "react";
 import * as I from "lucide-react";
 import { has } from "./find";
+import { calm } from "./here";
 import { useWords } from "./useWords";
 
 // A handful is seen at a glance. Headings and a search would only stand before it.
-const FEW = 8,
-  MANY = 20;
+const FEW = 8;
+export const MANY = 20;
+// Whether these are enough for headings, or on a phone for a screen of their own.
+export const headed = (sections) =>
+  sections.length > 1 && sections.reduce((n, s) => n + s.list.length, 0) >= FEW;
 // How many of a heading show at first, and how many of a list without headings.
-const FIRST = 12,
+export const FIRST = 12,
   ALONE = 30;
 // "tents" finds a tent, and "bounce-house" a bounce house.
 const found = (q, words) =>
@@ -26,10 +30,14 @@ const found = (q, words) =>
     .every(
       (w) => has(w, words) || (/...s$/i.test(w) && has(w.slice(0, -1), words)),
     );
-const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+// What of a list was looked for. What is called that comes before what only mentions it.
+export const hitsOf = (list, q) =>
+  list
+    .filter((v) => found(q, v.words))
+    .sort((a, b) => found(q, b.name) - found(q, a.name));
 
 // The entries of one heading, the first of them at once and the others when asked for.
-function Row({ name, list, first }) {
+export function Row({ name, list, first }) {
   const [open, show] = useState(false),
     box = useRef(),
     shown = open ? list : list.slice(0, first);
@@ -58,16 +66,65 @@ function Row({ name, list, first }) {
   );
 }
 
+// The field to look for something, `find` hears what is typed in it.
+export function Find({ q, find }) {
+  const our = useWords(),
+    field = useRef();
+  return (
+    <div className="find">
+      <I.Search aria-hidden="true" />
+      <input
+        ref={field}
+        type="search"
+        aria-label="Search"
+        placeholder={`Search ${our.things}`}
+        enterKeyHint="search"
+        value={q}
+        onChange={(e) => find(e.target.value)}
+        onKeyDown={(e) => {
+          // The list is there already. Enter puts the phone's keyboard away.
+          if (e.key === "Enter") e.currentTarget.blur();
+          if (e.key === "Escape") find("");
+        }}
+      />
+      {q && (
+        <button
+          type="button"
+          aria-label="Clear search"
+          onClick={() => {
+            find("");
+            field.current.focus();
+          }}
+        >
+          <I.X />
+        </button>
+      )}
+    </div>
+  );
+}
+// What a search came to, in words.
+export const Said = ({ asked, hits }) => {
+  const our = useWords();
+  return (
+    <p role="status" className={asked ? "" : "offscreen"}>
+      {!asked
+        ? ""
+        : hits.length
+          ? `${our.count(hits.length, "thing")} for “${asked}”`
+          : `Nothing for “${asked}”. Try another word.`}
+    </p>
+  );
+};
+
 // `sections` are [{name, list}], and `list` holds {name, words, el}: what an entry is found by
 // and the entry itself. The search is kept here, so that a letter does not work out the price
-// and the stock of every item again.
-export default function Shelf({ sections }) {
-  const our = useWords(),
-    [q, type] = useState(""),
+// and the stock of every item again. `before` stands above the strip and may lead to a heading:
+// `before(go)`, with go(i).
+export default function Shelf({ sections, before }) {
+  const [q, type] = useState(""),
     asked = useDeferredValue(q).trim(),
     box = useRef(),
     strip = useRef(),
-    field = useRef(),
     heads = useRef([]),
     // The heading that was pressed, until the page has come to rest at it, and one that waits
     // for the search to be over.
@@ -75,15 +132,9 @@ export default function Shelf({ sections }) {
     next = useRef(null),
     [now, at] = useState(0),
     all = sections.flatMap((s) => s.list),
-    headed = sections.length > 1 && all.length >= FEW,
+    grouped = headed(sections),
     findable = all.length >= MANY,
-    // What is called that comes before what only mentions it.
-    named = (v) => found(asked, v.name),
-    hits =
-      asked &&
-      all
-        .filter((v) => found(asked, v.words))
-        .sort((a, b) => named(b) - named(a)),
+    hits = asked && hitsOf(all, asked),
     to = (el, behavior) =>
       el.scrollIntoView({
         block: "start",
@@ -109,7 +160,7 @@ export default function Shelf({ sections }) {
   }, [asked]);
   // Which heading the visitor is under.
   useEffect(() => {
-    if (!headed) return;
+    if (!grouped) return;
     let frame;
     const look = () => {
         frame = 0;
@@ -139,7 +190,7 @@ export default function Shelf({ sections }) {
       window.removeEventListener("wheel", rested);
       window.removeEventListener("touchmove", rested);
     };
-  }, [headed, sections.length, !!asked]);
+  }, [grouped, sections.length, !!asked]);
   // Its button stays in view, also when the strip comes back after a search, unless the
   // keyboard is on another one.
   const reveal = useRef();
@@ -183,46 +234,20 @@ export default function Shelf({ sections }) {
     seen.observe(row);
     document.fonts?.ready.then(fit);
     return () => seen.disconnect();
-  }, [headed, sections.map((s) => s.name).join("\n")]);
+  }, [grouped, sections.map((s) => s.name).join("\n")]);
   const find = (v) => {
-      // The list gets shorter while they type. It starts below the strip, not above it.
-      if (v && !q && box.current.getBoundingClientRect().top < 0)
-        to(box.current, "instant");
-      type(v);
-    },
-    clear = () => {
-      find("");
-      field.current?.focus();
-    };
+    // The list gets shorter while they type. It starts below the strip, not above it.
+    if (v && !q && box.current.getBoundingClientRect().top < 0)
+      to(box.current, "instant");
+    type(v);
+  };
   return (
     <div className={"catalog" + (asked ? " searching" : "")} ref={box}>
-      {(headed || findable) && (
+      {grouped && before?.(go)}
+      {(grouped || findable) && (
         <div className={"groups" + (q ? " typed" : "")} ref={strip}>
-          {findable && (
-            <div className="find">
-              <I.Search aria-hidden="true" />
-              <input
-                ref={field}
-                type="search"
-                aria-label="Search"
-                placeholder={`Search ${our.things}`}
-                enterKeyHint="search"
-                value={q}
-                onChange={(e) => find(e.target.value)}
-                onKeyDown={(e) => {
-                  // The list is there already. Enter puts the phone's keyboard away.
-                  if (e.key === "Enter") e.currentTarget.blur();
-                  if (e.key === "Escape") find("");
-                }}
-              />
-              {q && (
-                <button type="button" aria-label="Clear search" onClick={clear}>
-                  <I.X />
-                </button>
-              )}
-            </div>
-          )}
-          {headed && (
+          {findable && <Find q={q} find={find} />}
+          {grouped && (
             <nav className="groupRow" aria-label="Categories">
               {sections.map((s, i) => (
                 <button
@@ -238,18 +263,10 @@ export default function Shelf({ sections }) {
           )}
         </div>
       )}
-      {findable && (
-        <p role="status" className={asked ? "" : "offscreen"}>
-          {!asked
-            ? ""
-            : hits.length
-              ? `${our.count(hits.length, "thing")} for “${asked}”`
-              : `Nothing for “${asked}”. Try another word.`}
-        </p>
-      )}
+      {findable && <Said {...{ asked, hits }} />}
       {asked ? (
         <Row key="found" list={hits} first={ALONE} />
-      ) : headed ? (
+      ) : grouped ? (
         sections.map((s, i) => (
           <section key={s.name}>
             <h2 tabIndex={-1} ref={(el) => void (heads.current[i] = el)}>

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import * as I from "lucide-react";
-import { pushStep } from "./here";
+import { pushStep, rest } from "./here";
 // The dialogs that are open, the last one on top. Each has its own step in the browser's
 // history, marked "", so Back closes the dialog and never the page below it.
 const open = [];
@@ -15,7 +15,7 @@ function settle() {
     if (history.state !== "") steps = 0;
     // Going back a step must not scroll the page to where it was when the dialog opened: a
     // booking made in one shows its confirmation at the top.
-    history.scrollRestoration = open.length ? "manual" : "auto";
+    history.scrollRestoration = open.length ? "manual" : rest.scroll;
     for (; steps < open.length; steps++) pushStep("");
     // Steps of closed dialogs, also one that was left behind when the page went on to
     // another from inside a dialog.

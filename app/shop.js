@@ -24,9 +24,16 @@ export function daysText({ start, end }) {
         (start.slice(0, 7) === end.slice(0, 7) ? to.replace(/^\D+/, "") : to);
 }
 
+// The dates on a button, where the days count most: "Sat, Jan 2 · 10 AM to 4 PM", and for
+// several days "Sat, Jan 2 to Sun, Jan 3".
+export const shortDates = (r) =>
+  r.start === r.end
+    ? datesText(r).replace(/, (?=[^,]*$)/, " · ")
+    : datesText({ start: r.start, end: r.end });
+
 // What bringing it costs, before anybody typed where to: "Delivery $45 to $85, farther by the
-// mile", or "" for a store that does not deliver.
-export function deliveryText(s, money) {
+// mile", or "" for a store that does not deliver. In `short` it is "Delivery from $45".
+export function deliveryText(s, money, short) {
   if (!s.delivery) return "";
   const { miles } = s,
     areas = s.areas || [],
@@ -39,7 +46,9 @@ export function deliveryText(s, money) {
     unit = miles?.unit === "km" ? "kilometer" : "mile";
   if (!fees.length)
     return miles.base
-      ? `Delivery from ${money(miles.base)}, priced by the ${unit}`
+      ? "Delivery from " +
+          money(miles.base) +
+          (short ? "" : `, priced by the ${unit}`)
       : `Delivery priced by the ${unit}`;
   const low = Math.min(...fees),
     high = Math.max(...fees);
@@ -49,9 +58,11 @@ export function deliveryText(s, money) {
       : low === high
         ? "Delivery " + money(high)
         : low
-          ? `Delivery ${money(low)} to ${money(high)}`
+          ? short
+            ? "Delivery from " + money(low)
+            : `Delivery ${money(low)} to ${money(high)}`
           : "Delivery up to " + money(high)) +
-    (far ? `, farther by the ${unit}` : "")
+    (far && !short ? `, farther by the ${unit}` : "")
   );
 }
 // "Delivery to Decatur $60, to Marietta $85", for a store with a few areas.
@@ -114,3 +125,84 @@ export const phoneIn = (text) => {
     );
   return all[0];
 };
+
+// ---- The screens of the store on a phone (screens.js)
+const VIEWS = ["rentals", "menu"];
+// Which one an address shows. What nobody knows is the home screen.
+export function screenIn(search) {
+  const q = new URLSearchParams(search),
+    view = VIEWS.includes(q.get("view")) ? q.get("view") : "home";
+  return { view, category: (view === "rentals" && q.get("category")) || "" };
+}
+// The address of one, with all else it says: which store this is, or that it is a preview.
+export function screenUrl(href, { view, category }) {
+  const url = new URL(href);
+  for (const k of ["view", "category", "item"]) url.searchParams.delete(k);
+  if (view !== "home") url.searchParams.set("view", view);
+  if (category) url.searchParams.set("category", category);
+  return url.pathname + url.search;
+}
+// The lowest price among these items that somebody can book, or 0. The price of a foot of
+// garland is no price of a garland: it only counts where nothing has a price of its own.
+export function lowest(items) {
+  const known = items.filter((p) => p.rate > 0 && (p.stock > 0 || p.service)),
+    whole = known.filter((p) => !p.unit),
+    all = whole.length ? whole : known;
+  return all.length ? Math.min(...all.map((p) => p.rate)) : 0;
+}
+// How large a headline is set beside the photo of the home screen, in hundredths of the
+// screen's width: as large as three lines of it, and its longest word, have room for. A letter
+// of a bold headline is a little over half as wide as the type is high.
+export function headlineSize(text) {
+  const all = String(text).trim().split(/\s+/);
+  for (const size of [11, 10, 9, 8, 7.2]) {
+    const room = Math.floor(60 / (size * 0.58));
+    let lines = 1,
+      used = 0;
+    for (const { length } of all) {
+      if (used && used + 1 + length > room) {
+        lines++;
+        used = 0;
+      }
+      used += (used ? 1 : 0) + length;
+    }
+    if (lines <= (size > 8 ? 3 : 4) && all.every((v) => v.length <= room))
+      return size;
+  }
+  return 6.4;
+}
+// Every place the store delivers to and what that costs, for a list to look yours up in:
+// [{place, price, note}]. `note` is the smallest order, or how it is worked out.
+export function placesOf(s, money) {
+  if (!s.delivery) return [];
+  const { miles, areas = [] } = s,
+    price = (fee) => (fee ? money(fee) : "Free"),
+    from = (least) => (least ? "for orders from " + money(least) : ""),
+    unit = miles?.unit === "km" ? "km" : "mile",
+    many = (n) => n + " " + (unit === "km" || n === 1 ? unit : unit + "s"),
+    rest = !miles
+      ? { price: price(s.deliveryFee) }
+      : {
+          price: (miles.each ? "from " : "") + price(miles.base),
+          note: [
+            miles.each > 0 &&
+              (miles.free
+                ? `${money(miles.each)} for each ${unit} after the first ${miles.free}`
+                : `plus ${money(miles.each)} for each ${unit}`),
+            miles.most && "up to " + many(miles.most) + " away",
+            from(miles.minimum),
+          ]
+            .filter(Boolean)
+            .join(", "),
+        };
+  return [
+    ...areas.map((a) => ({
+      place: a.name,
+      price: price(a.fee),
+      note: from(a.minimum),
+    })),
+    ...(areas.length && s.areasOnly
+      ? []
+      : [{ place: areas.length ? "Everywhere else" : "Delivery", ...rest }]),
+  ];
+}

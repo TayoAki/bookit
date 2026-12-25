@@ -136,6 +136,11 @@ function build(own) {
   const all = { ...standard, ...own };
   // More than one of the things, as in "6 items". Unlike `things` it is always a plural.
   all.items = plural(all.thing);
+  // What there is to look through, as the name of a screen: "Explore rentals".
+  all.goods =
+    all.things === standard.things && all.booking === standard.booking
+      ? "rentals"
+      : all.things;
   const many = { booking: "bookings", person: "people", thing: "items" };
   for (const k of Object.keys(all))
     all[k[0].toUpperCase() + k.slice(1)] = capital(all[k]);

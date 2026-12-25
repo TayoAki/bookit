@@ -200,6 +200,27 @@ export function LimitSettings({ s, asks }) {
 // keep off the days it is closed.
 export const cartFull = (d, cart, asking) =>
   limitProblem(asking ? onlyClosed(d.limit) : d.limit, cart, byId(d.products));
+// The way on from dates the store does not take: the next ones it does, for as long as these.
+// Without any, `children`: then it is not about the days, but about their times.
+export function NextOpen({ d, cart, set, asking, now, children }) {
+  const next =
+    cart.start &&
+    cart.end &&
+    nextOpen(
+      d.settings,
+      asking ? onlyClosed(d.limit) : d.limit,
+      cart,
+      byId(d.products),
+      now,
+    );
+  return next ? (
+    <button type="button" onClick={() => set({ ...cart, ...next })}>
+      Next open day: {dayText(next.start)}
+    </button>
+  ) : (
+    children
+  );
+}
 // Next to the date fields of the store: which days are full, and what is still free. `set`
 // moves the cart to other dates or times. `now` is the store's date and time.
 export function LimitNote({ d, cart, set, asking, now }) {
@@ -236,9 +257,8 @@ export function LimitNote({ d, cart, set, asking, now }) {
     );
   }
   const times = problem.endsWith(" is taken.")
-      ? nearTimes(s, view, cart, items, now)
-      : [],
-    next = !times.length && nextOpen(s, view, cart, items, now);
+    ? nearTimes(s, view, cart, items, now)
+    : [];
   return (
     <div className="fullDays">
       <p role="alert">{problem}</p>
@@ -255,20 +275,18 @@ export function LimitNote({ d, cart, set, asking, now }) {
             </button>
           ))}
         </div>
-      ) : next ? (
-        <button type="button" onClick={() => set({ ...cart, ...next })}>
-          Next open day: {dayText(next.start)}
-        </button>
       ) : (
-        <p>
-          No open day in the next 90 days.
-          {s.email && (
-            <>
-              {" "}
-              Email <a href={"mailto:" + s.email}>{s.email}</a>.
-            </>
-          )}
-        </p>
+        <NextOpen {...{ d, cart, set, asking, now }}>
+          <p>
+            No open day in the next 90 days.
+            {s.email && (
+              <>
+                {" "}
+                Email <a href={"mailto:" + s.email}>{s.email}</a>.
+              </>
+            )}
+          </p>
+        </NextOpen>
       )}
     </div>
   );

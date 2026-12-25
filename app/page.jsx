@@ -74,6 +74,7 @@ import {
 import { quoteText, waiting } from "./quotes";
 import { land, QuotePanel, QuoteReceipt } from "./Quotes.jsx";
 import { cartFull, DayLoad, JobsNote, LimitNote } from "./Limit.jsx";
+import { NextOpen } from "./Limit.jsx";
 import { countsBy, dayText } from "./limit";
 import { asDelivered, cartFrom, cartHint, firstDates } from "./cart";
 import { ownDelivery, workday } from "./cart";
@@ -83,11 +84,18 @@ import KeepCart, { useKeptCart } from "./KeepCart";
 import { SignupForm, SignupPopup } from "./Signup";
 import { offersText } from "./emails";
 import { heading, ownHeading, words, worded } from "./words";
-import Shelf from "./Shelf";
+import Shelf, { headed } from "./Shelf";
+import Rentals, { DatesPill } from "./Rentals";
+import { Cover, DatesButton, Explore, Facts as Short } from "./Home";
+import { Tiles, Waiting } from "./Home";
+import Menu from "./Menu";
+import Dates from "./Dates";
+import Tabs from "./Tabs";
+import { usePhone, useScreens, glide } from "./screens";
 import { Entry, ItemPage, Lazy } from "./Item.jsx";
 import { Cut, DateFields, Facts } from "./Short";
 import { areasText, contacts, datesText, daysText } from "./shop";
-import { deliveryText, phoneIn } from "./shop";
+import { deliveryText, lowest, phoneIn, screenUrl, shortDates } from "./shop";
 import { Currency, Words, useSign } from "./useWords";
 import Standing, { Closed } from "./Standing";
 import { stillDue } from "./papers";
@@ -330,8 +338,16 @@ export default function App({ shop: own }) {
     [mails, told] = state(false), // whether an email comes about what they just paid
     // The variation that is chosen in each entry of the store that has some.
     [picks, pick] = state({}),
+    // The calendar of a phone, open over the "page" or over the "cart".
+    [asks, askDates] = state(""),
     // The other fields of the checkout, for the next time it opens (tab.js).
-    typed = useRef({});
+    typed = useRef({}),
+    toList = useRef(), // the list of a store that has it on Home
+    sought = useRef(""), // what somebody looked for in the list on a phone
+    // On a phone a store is an app with a few screens (screens.js).
+    narrow = usePhone(),
+    app = shop && narrow,
+    screens = useScreens(app, !!d, shop ? storeSlug() : "");
   const edits = useRef(null);
   const money = (v) => currencyAmount(v, d?.settings?.currency || "USD"),
     sign = currencySign(d?.settings?.currency || "USD");
@@ -669,8 +685,9 @@ export default function App({ shop: own }) {
             delivery: cart.delivery,
           });
           typed.current = {};
-          // The shorter page would open below its heading.
+          // The shorter page would open below its heading. On a phone it is on Home.
           window.scrollTo(0, 0);
+          if (app) screens.go({ view: "home" }, { way: "" });
           basket({
             start: cart.start,
             end: cart.end,
@@ -1161,6 +1178,7 @@ export default function App({ shop: own }) {
                       dangerouslySetInnerHTML={{ __html: askEarly(own) }}
                     />
                     <p role="status">Loading…</p>
+                    <Waiting />
                   </>
                 )
               )}
@@ -1330,12 +1348,14 @@ export default function App({ shop: own }) {
       { qty, max, free } = at,
       [amount, per] = priced(r, p),
       sum = duration(r) > 0 ? lineTotal({ ...p, qty: 1 }, r) : p.rate,
-      // A day with no deliveries left has no room for what is only delivered.
-      shut = p.deliveryOnly ? cartFull(d, more, asking) : full,
+      // Nothing is there on days the store does not take, and a day with no deliveries left
+      // has no room for what is only delivered.
+      shut = unfit || (p.deliveryOnly ? cartFull(d, more, asking) : full),
       // What cannot be booked can still be asked for, but not on a day the store is closed.
       ask =
         s.quotes === "Beside" &&
         !asking &&
+        !unfit &&
         (!max || !!shut) &&
         !cartFull(d, p.deliveryOnly ? more : r, true);
     return {
@@ -1358,7 +1378,7 @@ export default function App({ shop: own }) {
                 gone: true,
                 text:
                   // The rest of the store is there that day, to be picked up.
-                  max && !full
+                  max && !full && !unfit
                     ? "No delivery then"
                     : "Not available then" +
                       (free ? " · free from " + clockText(free) : ""),
@@ -1714,7 +1734,8 @@ export default function App({ shop: own }) {
   const asking =
       shop &&
       (s.quotes === "Instead" || (s.quotes === "Beside" && !!cart.quote)),
-    // Why the store takes no more jobs for this cart, or "".
+    // Why the store does not take these dates, and why it takes no more jobs for this cart.
+    unfit = shop && restriction(s, cart.start, cart.end, cart, storeNow),
     full = shop && cartFull(d, cart, asking),
     // The questions this cart has to answer, and what the answers add to the price.
     asked = shop ? questionsOf(s).filter((q) => applies(q, cart)) : [],
@@ -1760,10 +1781,13 @@ export default function App({ shop: own }) {
     const { r, now, all, open } = bill(),
       // A quote can be for a place the store has no delivery price for.
       unpriced = asking && !!trip?.ask,
-      wrong = restriction(s, cart.start, cart.end, cart, storeNow),
+      wrong = unfit,
       // What is wrong with the dates, next to both pairs of date fields.
       shut = wrong ? (
-        <p role="alert">{wrong}</p>
+        <div className="fullDays">
+          <p role="alert">{wrong}</p>
+          <NextOpen {...{ d, cart, asking }} now={storeNow} set={basket} />
+        </div>
       ) : (
         <LimitNote {...{ d, cart, asking }} now={storeNow} set={basket} />
       ),
@@ -1775,12 +1799,19 @@ export default function App({ shop: own }) {
       ]
         .filter(Boolean)
         .join(", "),
+      // The same on a phone, "8 AM to 8 PM".
+      short = hours.replaceAll(":00", ""),
       brings = deliveryText(s, money),
       call = phoneIn(s.siteDesign?.contact),
-      // Relay filled in the first dates the store takes, and nobody changed them yet.
+      // Relay filled in the first dates the store takes, and nobody chose any yet.
       first = firstDates(s, storeNow, asksTimes(d)),
       guessed =
-        !wrong && !full && first.start === cart.start && first.end === cart.end,
+        !wrong &&
+        !full &&
+        first.start === cart.start &&
+        first.end === cart.end &&
+        cart.sure !== cart.start,
+      dated = !guessed && duration(cart) > 0 && shortDates(cart),
       // Fields for the times that are out of sight on a phone come up when it is about them.
       ofTimes =
         !!cart.timed &&
@@ -1792,6 +1823,43 @@ export default function App({ shop: own }) {
           a price to accept.
         </p>
       );
+    // Whether there is a store to look through: not before a sign-in it asks for, and not
+    // while it is paused. A phone shows it beside the request that was just sent.
+    const barred = s.accounts === "Browse" && !d.profile,
+      live = !barred && !!s.open && (!receipt || app),
+      // What the cart comes to so far, and what that leaves out.
+      sum = money(
+        subtotal({ ...cart, extras: answerLines(answers, cart.lines) }),
+      ),
+      before =
+        cart.delivery || s.tax > 0
+          ? "before " +
+            [cart.delivery && "delivery", s.tax > 0 && "tax"]
+              .filter(Boolean)
+              .join(" and ")
+          : "",
+      // What holds the date, in a few words, or "" where all of it is due at once.
+      holds =
+        s.quotes === "Instead"
+          ? "Ask for a quote: we send you a price to accept"
+          : s.upfront === "Nothing"
+            ? "Nothing to pay when you book"
+            : ["Percentage", "Fixed amount"].includes(s.upfront)
+              ? (s.upfront === "Percentage"
+                  ? s.upfrontAmount / 100 + "%"
+                  : money(s.upfrontAmount)) + " deposit holds your date"
+              : "",
+      rules = [
+        s.minimum > 1 && "Minimum " + s.minimum + " days",
+        s.lead > 0 &&
+          "Book at least " +
+            s.lead +
+            (s.lead === 1 ? " day" : " days") +
+            " ahead",
+        products.some(
+          (p) => !p.plan && !p.service && !["Fixed", "Free"].includes(p.basis),
+        ) && "Part of a day, week or hour counts as a whole one",
+      ].filter(Boolean);
     // The list, with its headings. The first photos are on the first screen.
     let soon = 4;
     const entries = (items) => [
@@ -1802,10 +1870,24 @@ export default function App({ shop: own }) {
           }, new Map())
           .values(),
       ],
+      // On a phone what is not there for these dates comes last under its heading, and says
+      // why. On a computer it keeps its place: more of the list is in view.
+      sorted = (all) => {
+        const gone = new Set(
+          app &&
+            all.filter((items) =>
+              items.every((p) =>
+                offered(cart, p, basket).notes.some((v) => v.gone),
+              ),
+            ),
+        );
+        return [...all].sort((a, b) => gone.has(a) - gone.has(b));
+      },
       shelves = () =>
         sectionsOf(products, s).map(({ name, items }) => ({
           name,
-          list: entries(items).map((items) => {
+          items,
+          list: sorted(entries(items)).map((items) => {
             const eager = soon-- > 0;
             return {
               name: items.map((p) => p.name).join(" "),
@@ -1832,6 +1914,14 @@ export default function App({ shop: own }) {
             };
           }),
         })),
+      photosOf = ({ items }) =>
+        items.map((p) => pictures(p)[0]).filter(Boolean),
+      // From the request that was sent on to the list.
+      browse = () => {
+        confirm(null);
+        if (app && headed(shelves()))
+          screens.go({ view: "rentals" }, { way: "in" });
+      },
       itemPage = (linked) => {
         const items = variations(linked),
           p = chosenOf(items),
@@ -1865,13 +1955,78 @@ export default function App({ shop: own }) {
           />
         );
       };
+    const sections = live ? shelves() : [],
+      grouped = headed(sections),
+      // A short list needs no screen of its own: it is on Home.
+      tabs = [
+        "home",
+        live && grouped && "rentals",
+        live && "cart",
+        "menu",
+      ].filter(Boolean),
+      view = tabs.includes(screens.view) ? screens.view : "home",
+      onHome = app && view === "home",
+      // The photo with the headline, and one on the tile of each heading. Where the first
+      // heading has another one, its tile does not repeat the one above it.
+      { cover } = s.siteDesign || {},
+      front = !cover && sections.map(photosOf).find((v) => v.length)?.[0],
+      kinds = sections.map((v) => {
+        const all = photosOf(v),
+          from = lowest(v.items);
+        return {
+          name: v.name,
+          photo: all[0] && all[0].src === front?.src ? all[1] || front : all[0],
+          from: from && money(from),
+        };
+      }),
+      screen = (view, category) => screenUrl(location.href, { view, category }),
+      title = s.siteDesign?.heading || ownHeading(s) || heading(our),
+      intro = s.siteDesign?.hero || s.message,
+      message =
+        s.siteDesign?.hero && s.message !== s.siteDesign.hero && s.message,
+      askNow = () => askDates("page"),
+      news = (
+        <>
+          {(moved || returned) && (
+            <p role="status" className="payNote">
+              {moved
+                ? `Request #${moved} has changed since. Our emails to you say how it stands.`
+                : returned === "received"
+                  ? "Thank you. Your payment is in" +
+                    (mails ? ", and our email about it is on its way." : ".")
+                  : returned === "held"
+                    ? "Thank you. Your security deposit is held on your card. You were not charged."
+                    : "Your payment was not finished. We are still holding your request for now. You can pay with the link in our email, which can take half an hour to arrive."}
+            </p>
+          )}
+          {toSign && (
+            <div className="payNote row between actions">
+              <p>One thing is left: your {our.booking} agreement.</p>
+              <SignAgreement sign={toSign} />
+            </div>
+          )}
+        </>
+      ),
+      says = !wrong && duration(cart) > 0 && (
+        <>
+          {!guessed
+            ? "Prices and availability are for "
+            : cart.start === cart.end
+              ? "Prices are for our next open day, "
+              : "Prices are for our next open dates, "}
+          <b>{datesText(cart)}</b>.
+        </>
+      ),
+      // A store with nothing in it yet.
+      none = !products.length && <Empty>No {our.things} listed yet.</Empty>;
     return inWords(
       <main
         className={
           "shop tenant " +
           (s.siteDesign?.theme || "") +
           " " +
-          (s.siteDesign?.layout || "")
+          (s.siteDesign?.layout || "") +
+          (app ? " app" : "")
         }
         style={{
           "--blue": accent,
@@ -1889,52 +2044,72 @@ export default function App({ shop: own }) {
             track(d.visits, "checkout_started");
         }}
       >
-        <header>
-          {s.siteDesign?.logo && (
-            <img alt="" src={"/files?id=" + s.siteDesign.logo} />
-          )}
-          <b className="grow storeName">{s.name}</b>
-          {/* On a phone these are icons, and the words are there for a screen reader. */}
-          {call && (
-            <a className="button call" href={call.href}>
-              <I.Phone />
-              <span className="offscreen">Call {s.name} </span>
-              <span className="number">{call.text}</span>
-            </a>
-          )}
-          {s.accounts && s.accounts !== "Off" && (
-            <button onClick={() => show("Store account")}>
-              <I.CircleUserRound className="phoneOnly" />
-              <span className="word">
-                {d.profile ? "My account" : "Sign in"}
-              </span>
-            </button>
-          )}
-          {!receipt && !(s.accounts === "Browse" && !d.profile) && (
-            <button
-              disabled={!s.open}
-              className={"cart" + (picked ? " primary" : "")}
-              onClick={() => show("Your rental")}
-            >
-              <I.ShoppingBag />
-              <span className="word">Cart ({picked})</span>
-              {picked > 0 && (
-                <em className="phoneOnly" aria-hidden="true">
-                  {picked}
-                </em>
-              )}
-            </button>
-          )}
-        </header>
-        {!receipt && (
-          <section className="siteHero">
+        {(!app || onHome) && (
+          <header>
+            {s.siteDesign?.logo && (
+              <img alt="" src={"/files?id=" + s.siteDesign.logo} />
+            )}
+            <b className="grow storeName">{s.name}</b>
+            {/* On a phone these are icons, and the words are there for a screen reader. As an
+                app it has the others in its bar, and room for the word "Call". */}
+            {call && app && (
+              <a
+                className="call"
+                href={call.href}
+                aria-label={`Call ${s.name} ${call.text}`}
+              >
+                <I.Phone /> Call
+              </a>
+            )}
+            {call && !app && (
+              <a className="button call" href={call.href}>
+                <I.Phone />
+                <span className="offscreen">Call {s.name} </span>
+                <span className="number">{call.text}</span>
+              </a>
+            )}
+            {!app && s.accounts && s.accounts !== "Off" && (
+              <button onClick={() => show("Store account")}>
+                <I.CircleUserRound className="phoneOnly" />
+                <span className="word">
+                  {d.profile ? "My account" : "Sign in"}
+                </span>
+              </button>
+            )}
+            {!app && !receipt && !barred && (
+              <button
+                disabled={!s.open}
+                className={"cart" + (picked ? " primary" : "")}
+                onClick={() => show("Your rental")}
+              >
+                <I.ShoppingBag />
+                <span className="word">Cart ({picked})</span>
+                {picked > 0 && (
+                  <em className="phoneOnly" aria-hidden="true">
+                    {picked}
+                  </em>
+                )}
+              </button>
+            )}
+          </header>
+        )}
+        {onHome && news}
+        {onHome && !receipt && <Cover {...{ title, cover }} photo={front} />}
+        {!app && !receipt && (
+          <section className={"siteHero" + (cover ? " photo" : "")}>
+            {cover && (
+              <img
+                className="heroCover"
+                alt=""
+                src={"/files?id=" + cover}
+                loading="lazy"
+              />
+            )}
             <div>
-              <h1>{s.siteDesign?.heading || ownHeading(s) || heading(our)}</h1>
-              {(s.siteDesign?.hero || s.message) && (
-                <Cut>{s.siteDesign?.hero || s.message}</Cut>
-              )}
+              <h1>{title}</h1>
+              {intro && <Cut>{intro}</Cut>}
             </div>
-            {pictured.length > 2 && (
+            {!cover && pictured.length > 2 && (
               <div className="heroItems" aria-hidden="true">
                 {pictured.slice(0, 3).map((p) => (
                   <Art key={p.id} p={p} />
@@ -1982,7 +2157,19 @@ export default function App({ shop: own }) {
             />
           </Modal>
         )}
-        {s.accounts === "Browse" && !d.profile ? (
+        {app && view === "menu" ? (
+          <Menu
+            {...{ s, d, money, slug, call }}
+            hours={short}
+            closed={closure(s, today)}
+            rules={[holds, ...rules].filter(Boolean)}
+            account={
+              s.accounts &&
+              s.accounts !== "Off" &&
+              (() => show("Store account"))
+            }
+          />
+        ) : barred ? (
           <article className="when">
             <h2>Sign in to browse</h2>
             <p>This store is for account holders.</p>
@@ -1997,12 +2184,24 @@ export default function App({ shop: own }) {
                 <h2>Bookings are paused</h2>
                 <p>Contact {s.email}.</p>
               </article>
-            ) : receipt?.asked ? (
-              <QuoteReceipt
-                name={s.name}
-                receipt={receipt}
-                done={() => confirm(null)}
+            ) : app && view === "rentals" ? (
+              <Rentals
+                {...{ sections }}
+                category={screens.category}
+                choose={(category) =>
+                  screens.go({ view, category }, { instead: true })
+                }
+                dates={<DatesPill dates={dated} ask={askNow} />}
+                note={
+                  <>
+                    {guessed && says && <p className="says">{says}</p>}
+                    {shut}
+                  </>
+                }
+                memo={sought}
               />
+            ) : receipt?.asked ? (
+              <QuoteReceipt name={s.name} receipt={receipt} done={browse} />
             ) : receipt ? (
               <article className="receipt">
                 <I.CircleCheck />
@@ -2064,33 +2263,69 @@ export default function App({ shop: own }) {
                   </p>
                 )}
                 {receipt.card && <Secure store={s.name} />}
-                <button onClick={() => confirm(null)}>
-                  Browse {our.things}
-                </button>
+                <button onClick={browse}>Browse {our.things}</button>
               </article>
+            ) : app ? (
+              <>
+                <DatesButton dates={dated} ask={askNow} />
+                {shut}
+                {grouped ? (
+                  <Explore
+                    all={
+                      <a
+                        href={screen("rentals")}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          screens.go({ view: "rentals" }, { way: "in" });
+                        }}
+                      >
+                        View all <I.ArrowUpRight aria-hidden="true" />
+                      </a>
+                    }
+                  >
+                    <Tiles
+                      list={kinds}
+                      href={(name) => screen("rentals", name)}
+                      open={(i) =>
+                        screens.go(
+                          { view: "rentals", category: kinds[i].name },
+                          { way: "in" },
+                        )
+                      }
+                    />
+                  </Explore>
+                ) : (
+                  <div ref={toList}>
+                    {none || (
+                      <Explore>
+                        <Shelf sections={sections} />
+                      </Explore>
+                    )}
+                  </div>
+                )}
+                <Short
+                  facts={[
+                    closure(s, today) && {
+                      icon: I.CalendarOff,
+                      text: closure(s, today),
+                    },
+                    s.delivery
+                      ? { icon: I.Truck, text: deliveryText(s, money, true) }
+                      : s.pickup && {
+                          icon: I.MapPin,
+                          text: "Pickup at " + s.pickup,
+                        },
+                    holds && { icon: I.Wallet, text: holds },
+                    short && { icon: I.Clock, text: "Open " + short },
+                  ].filter(Boolean)}
+                  {...{ message }}
+                  more={() => screens.go({ view: "menu" })}
+                />
+              </>
             ) : (
               <>
                 <section className="when">
-                  {(moved || returned) && (
-                    <p role="status" className="payNote">
-                      {moved
-                        ? `Request #${moved} has changed since. Our emails to you say how it stands.`
-                        : returned === "received"
-                          ? "Thank you. Your payment is in" +
-                            (mails
-                              ? ", and our email about it is on its way."
-                              : ".")
-                          : returned === "held"
-                            ? "Thank you. Your security deposit is held on your card. You were not charged."
-                            : "Your payment was not finished. We are still holding your request for now. You can pay with the link in our email, which can take half an hour to arrive."}
-                    </p>
-                  )}
-                  {toSign && (
-                    <div className="payNote row between actions">
-                      <p>One thing is left: your {our.booking} agreement.</p>
-                      <SignAgreement sign={toSign} />
-                    </div>
-                  )}
+                  {news}
                   <h2>Choose your date</h2>
                   <DateFields
                     fields={dates(cart, basket)}
@@ -2104,19 +2339,7 @@ export default function App({ shop: own }) {
                         toTime: cart.toTime || "17:00",
                       })
                     }
-                    text={
-                      !wrong &&
-                      duration(cart) > 0 && (
-                        <>
-                          {!guessed
-                            ? "Prices and availability are for "
-                            : cart.start === cart.end
-                              ? "Prices are for our next open day, "
-                              : "Prices are for our next open dates, "}
-                          <b>{datesText(cart)}</b>.
-                        </>
-                      )
-                    }
+                    text={says}
                   />
                   {shut}
                   <Facts
@@ -2126,508 +2349,473 @@ export default function App({ shop: own }) {
                       s.deliveryOnly
                         ? "We deliver, set up and collect"
                         : s.pickup && ["Pickup at " + s.pickup, !brings],
-                      s.quotes === "Instead"
-                        ? [
-                            "Ask for a quote: we send you a price to accept",
-                            true,
-                          ]
-                        : s.upfront === "Nothing"
-                          ? ["Nothing to pay when you book", true]
-                          : ["Percentage", "Fixed amount"].includes(
-                              s.upfront,
-                            ) && [
-                              (s.upfront === "Percentage"
-                                ? s.upfrontAmount / 100 + "%"
-                                : money(s.upfrontAmount)) +
-                                " deposit holds your date",
-                              true,
-                            ],
-                      s.minimum > 1 && "Minimum " + s.minimum + " days",
+                      holds && [holds, true],
                       hours && "Open " + hours,
                       closure(s, today) && [closure(s, today), true],
-                      s.lead > 0 &&
-                        "Book at least " +
-                          s.lead +
-                          (s.lead === 1 ? " day" : " days") +
-                          " ahead",
-                      products.some(
-                        (p) =>
-                          !p.plan &&
-                          !p.service &&
-                          !["Fixed", "Free"].includes(p.basis),
-                      ) && "Part of a day, week or hour counts as a whole one",
+                      ...rules,
                     ]
                       .filter(Boolean)
                       .map((v) => [v].flat())
                       .map(([text, first, sum]) => ({ text, first, sum }))}
                   />
                 </section>
-                {s.message &&
-                  s.siteDesign?.hero &&
-                  s.message !== s.siteDesign.hero && (
-                    <Cut className="shopPart">{s.message}</Cut>
-                  )}
-                {products.length > 0 && <Shelf sections={shelves()} />}
-                {!products.length && <Empty>No {our.things} listed yet.</Empty>}
-                {m === "Item" && prod(x.id) && itemPage(prod(x.id))}
-                {m === "Your rental" && (
-                  <Modal
-                    title={asking ? "Ask for a quote" : titled(m)}
-                    close={close}
-                  >
-                    {s.accounts === "Checkout" && !d.profile ? (
-                      <>
-                        <p>
-                          {asking
-                            ? "Sign in to ask for a quote."
-                            : "Sign in to complete your booking."}
-                        </p>
-                        <button
-                          onClick={() => show("Store account", { back: true })}
-                        >
-                          Open account
-                        </button>
-                      </>
-                    ) : (
-                      form(
-                        (f) =>
-                          send({
-                            ...f,
-                            ...cart,
-                            email: f.email,
-                            op: "request",
-                            quote: asking,
-                            answers: answerRows(cart.answers),
-                            // What the answers cost when the customer saw them.
-                            charges: answerCharge(answers, cart.lines),
-                            // What the customer saw, or null when we could not say.
-                            feeSeen: !trip
-                              ? undefined
-                              : trip.waiting
-                                ? null
-                                : trip.fee,
-                            seen: open
-                              ? undefined
-                              : { total: all, now, deposit: r.deposit },
-                          }),
-                        <>
-                          {x.hint && <p role="status">{x.hint}</p>}
-                          {cart.lines.length > 0 && (
-                            <>
-                              {s.quotes === "Instead" && quoteNote}
-                              {dates(cart, basket)}
-                              {shut}
-                            </>
-                          )}
-                          <div>
-                            {cart.lines.map((l) =>
-                              line(cart, prod(l.id), basket),
-                            )}
-                          </div>
-                          {s.crossSell &&
-                            cart.lines.length > 0 &&
-                            (() => {
-                              const items = cart.lines
-                                  .map((l) => prod(l.id))
-                                  .filter(Boolean),
-                                selected = (id) =>
-                                  items.some((p) => p.id === id);
-                              const rec = products.filter(
-                                (p) =>
-                                  !selected(p.id) &&
-                                  items.some((v) => v.related?.includes(p.id)),
-                              );
-                              const kits = (d.kits || []).filter(
-                                (k) =>
-                                  items.some((p) =>
-                                    p.relatedKits?.includes(k.id),
-                                  ) &&
-                                  k.ids.every(
-                                    (id) => !selected(id) && prod(id),
-                                  ),
-                              );
-                              if (!rec.length && !kits.length) return null;
-                              // Whether the store has not got them, or no delivery left for them.
-                              const none = (ids, counts) => {
-                                const more = withMore(cart, ids);
-                                return (
-                                  !asking &&
-                                  (ids.some(
-                                    (id) =>
-                                      left(
-                                        d,
-                                        prod(id),
-                                        cart.start,
-                                        cart.end,
-                                        null,
-                                        more,
-                                        storeNow,
-                                      ) < (counts?.[id] || 1),
-                                  ) ||
-                                    (more.delivery !== cart.delivery &&
-                                      !!cartFull(d, more, asking)))
-                                );
-                              };
-                              return (
-                                <article>
-                                  <b>Recommended for your {our.booking}</b>
-                                  {rec.map((p) => (
-                                    <button
-                                      type="button"
-                                      key={p.id}
-                                      className="result"
-                                      disabled={none([p.id])}
-                                      onClick={() => basket(add(cart, p, 1))}
-                                    >
-                                      Include {p.name} · {money(p.rate)}
-                                      {period(p)}
-                                      {alwaysBrought(p) && " · delivery only"}
-                                    </button>
-                                  ))}
-                                  {kits.map((k) => (
-                                    <button
-                                      className="result"
-                                      key={k.id}
-                                      type="button"
-                                      disabled={none(k.ids, k.counts)}
-                                      onClick={() => basket(addKit(cart, k))}
-                                    >
-                                      Include bundle · {k.name}
-                                      {k.ids.some((id) =>
-                                        alwaysBrought(prod(id)),
-                                      ) && " · delivery only"}
-                                      <small>{kitText(k)}</small>
-                                    </button>
-                                  ))}
-                                </article>
-                              );
-                            })()}
-                          {cart.lines.length ? (
-                            <>
-                              {s.accounts === "Optional" && !d.profile && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    show("Store account", { back: true })
-                                  }
-                                >
-                                  Sign in or create account
-                                </button>
-                              )}
-                              {customerFields}
-                              {(s.delivery || brought.length > 0) && (
-                                <>
-                                  {s.delivery && !s.deliveryOnly && (
-                                    <label className="check">
-                                      <input
-                                        type="checkbox"
-                                        checked={!!cart.delivery}
-                                        disabled={brought.length > 0}
-                                        aria-describedby={
-                                          brought.length
-                                            ? "onlyDelivered"
-                                            : undefined
-                                        }
-                                        onChange={(e) =>
-                                          basket({
-                                            ...cart,
-                                            delivery: e.target.checked,
-                                          })
-                                        }
-                                      />
-                                      Delivery
-                                      {!byPlace(s)
-                                        ? " · " + money(s.deliveryFee || 0)
-                                        : !s.areas?.length &&
-                                          " · priced by distance"}
-                                    </label>
-                                  )}
-                                  {!s.deliveryOnly && brought.length > 0 && (
-                                    <p id="onlyDelivered" role="status">
-                                      {deliveryOnlyText(brought) +
-                                        (s.delivery
-                                          ? `, so we deliver this ${our.booking}.`
-                                          : ", and this store does not deliver now.")}
-                                    </p>
-                                  )}
-                                  {/* Only the delivery is full, so it is said where it is chosen too. */}
-                                  {cart.delivery &&
-                                    full &&
-                                    d.limit.counts === "Deliveries" && (
-                                      <p className="fullDays">{full}</p>
-                                    )}
-                                  {cart.delivery && s.delivery && (
-                                    <Destination
-                                      profile={d.profile}
-                                      typed={typed.current.address}
-                                      keep={(address) => remember({ address })}
-                                      zip={cart.zip}
-                                      setZip={
-                                        byPlace(s)
-                                          ? (zip) => inCart({ zip })
-                                          : null
-                                      }
-                                    />
-                                  )}
-                                  {trip?.waiting && away.failed ? (
-                                    <div role="alert">
-                                      We could not check the delivery price.
-                                      Check your connection.{" "}
-                                      <button
-                                        type="button"
-                                        onClick={away.retry}
-                                      >
-                                        Try again
-                                      </button>
-                                    </div>
-                                  ) : (
-                                    trip &&
-                                    !trip.missing && (
-                                      <div>
-                                        <p
-                                          role={
-                                            trip.problem && !unpriced
-                                              ? "alert"
-                                              : "status"
-                                          }
-                                        >
-                                          {trip.waiting
-                                            ? "Checking the delivery price…"
-                                            : unpriced
-                                              ? "The store will price the delivery."
-                                              : (trip.problem &&
-                                                  noTrip(trip, brought)) ||
-                                                "Delivery" +
-                                                  (trip.area
-                                                    ? " to " + trip.area
-                                                    : "") +
-                                                  (trip.far === undefined
-                                                    ? ""
-                                                    : " · about " +
-                                                      farText(
-                                                        trip.far,
-                                                        s.miles.unit,
-                                                      )) +
-                                                  " · " +
-                                                  (trip.fee
-                                                    ? money(trip.fee)
-                                                    : "Free")}
-                                        </p>
-                                        {trip.far !== undefined && (
-                                          <small>
-                                            Distance estimated from postal
-                                            codes.
-                                          </small>
-                                        )}
-                                      </div>
-                                    )
-                                  )}
-                                </>
-                              )}
-                              <AnswerFields
-                                list={asked}
-                                value={cart.answers}
-                                {...{ money, products }}
-                                store={storeSlug()}
-                                onChange={(q, value) =>
-                                  basket((v) => ({
-                                    ...v,
-                                    answers: { ...v.answers, [q.id]: value },
-                                  }))
-                                }
-                              />
-                              <label>
-                                {our.Booking} notes
-                                <textarea
-                                  name="note"
-                                  maxLength={1500}
-                                  defaultValue={typed.current.note}
-                                />
-                              </label>
-                              {/* Nobody sees it. A robot that fills in every field
-                                  gives itself away. */}
-                              <input
-                                name="website"
-                                className="offscreen"
-                                tabIndex={-1}
-                                autoComplete="off"
-                                aria-hidden="true"
-                              />
-                              {!s.noCodes && (
-                                <Coupon
-                                  cart={cart}
-                                  change={inCart}
-                                  busy={checking}
-                                />
-                              )}
-                              {price(
-                                r,
-                                open && (
-                                  <small>
-                                    The delivery charge is not in this total
-                                    yet.
-                                  </small>
-                                ),
-                              )}
-                              {!asking && duration(r) > 0 && now < all && (
-                                <p className="dueNow">
-                                  {now > 0 ? (
-                                    <>
-                                      <b>Booking deposit {money(now)}</b> holds
-                                      your date. The other {money(all - now)} is
-                                      due before your {our.booking}.
-                                    </>
-                                  ) : (
-                                    `Nothing to pay now. The total is due before your ${our.booking}.`
-                                  )}
-                                </p>
-                              )}
-                              {d.profile && !asking && (
-                                <>
-                                  <button
-                                    type="button"
-                                    disabled={busy || (!d.hold && !!full)}
-                                    onClick={async () => {
-                                      wait(true);
-                                      try {
-                                        const r = await fetch(endpoint(true), {
-                                          method: "POST",
-                                          headers: {
-                                            "Content-Type": "application/json",
-                                          },
-                                          body: JSON.stringify({
-                                            ...cart,
-                                            op: d.hold
-                                              ? "dropHold"
-                                              : "cartHold",
-                                          }),
-                                        });
-                                        if (!r.ok) {
-                                          const v = await r.json();
-                                          if (v.deliver) await load(true);
-                                          return error(v.error);
-                                        }
-                                        await load(true);
-                                      } catch {
-                                        error("Could not update hold.");
-                                      } finally {
-                                        wait(false);
-                                      }
-                                    }}
-                                  >
-                                    {d.hold
-                                      ? "Release hold"
-                                      : `Hold ${our.items} for 10 minutes`}
-                                  </button>
-                                  {d.hold && (
-                                    <small>
-                                      Original selection held until{" "}
-                                      {new Date(
-                                        d.hold.until,
-                                      ).toLocaleTimeString()}
-                                      . Changes are checked at booking.
-                                    </small>
-                                  )}
-                                </>
-                              )}
-                              {d.signup && !d.profile?.marketing && (
-                                <label className="check">
-                                  <input type="checkbox" name="offers" />
-                                  {offersText(s.name)}
-                                </label>
-                              )}
-                              {s.terms && !asking && (
-                                <>
-                                  <p className="asTyped">{s.terms}</p>
-                                  <label className="check">
-                                    <input
-                                      type="checkbox"
-                                      required
-                                      name="accepted"
-                                    />
-                                    I accept the {our.booking} terms
-                                  </label>
-                                </>
-                              )}
-                              {s.quotes === "Beside" && asking && quoteNote}
-                              {full && <p role="alert">{full}</p>}
-                              <div className="row between payBar">
-                                <span>
-                                  <b>{duration(r) > 0 ? money(all) : "—"}</b>
-                                  <small>
-                                    {open
-                                      ? "Before delivery"
-                                      : asking
-                                        ? "Estimated total"
-                                        : duration(r) > 0 && now < all
-                                          ? money(now) + " to pay first"
-                                          : "Total"}
-                                  </small>
-                                </span>
-                                {submit(
-                                  asking
-                                    ? "Send quote request"
-                                    : "Request booking",
-                                  !!full ||
-                                    checking ||
-                                    (!!trip &&
-                                      (trip.waiting
-                                        ? !away.failed
-                                        : !!trip.problem &&
-                                          !trip.missing &&
-                                          !unpriced)),
-                                )}
-                              </div>
-                              {s.quotes === "Beside" && (
-                                <button
-                                  type="button"
-                                  className="other"
-                                  disabled={
-                                    !asking && !!cartFull(d, cart, true)
-                                  }
-                                  onClick={() =>
-                                    basket((v) => ({ ...v, quote: !asking }))
-                                  }
-                                >
-                                  {asking
-                                    ? "Book instead"
-                                    : "Ask for a quote instead"}
-                                </button>
-                              )}
-                            </>
-                          ) : (
-                            <Empty action={close} text={`Browse ${our.things}`}>
-                              Your cart is empty.
-                            </Empty>
-                          )}
-                        </>,
-                      )
+                {message && <Cut className="shopPart">{message}</Cut>}
+                {none || (
+                  <Shelf
+                    sections={sections}
+                    before={(go) => (
+                      <Tiles
+                        list={kinds}
+                        href={(name) => screen("rentals", name)}
+                        open={go}
+                      />
                     )}
-                  </Modal>
+                  />
                 )}
               </>
             )}
           </>
         )}
-        {picked > 0 && !receipt && s.open && (
+        {live && m === "Item" && prod(x.id) && itemPage(prod(x.id))}
+        {live && m === "Your rental" && (
+          <Modal title={asking ? "Ask for a quote" : titled(m)} close={close}>
+            {s.accounts === "Checkout" && !d.profile ? (
+              <>
+                <p>
+                  {asking
+                    ? "Sign in to ask for a quote."
+                    : "Sign in to complete your booking."}
+                </p>
+                <button onClick={() => show("Store account", { back: true })}>
+                  Open account
+                </button>
+              </>
+            ) : (
+              form(
+                (f) =>
+                  send({
+                    ...f,
+                    ...cart,
+                    email: f.email,
+                    op: "request",
+                    quote: asking,
+                    answers: answerRows(cart.answers),
+                    // What the answers cost when the customer saw them.
+                    charges: answerCharge(answers, cart.lines),
+                    // What the customer saw, or null when we could not say.
+                    feeSeen: !trip ? undefined : trip.waiting ? null : trip.fee,
+                    seen: open
+                      ? undefined
+                      : { total: all, now, deposit: r.deposit },
+                  }),
+                <>
+                  {x.hint && <p role="status">{x.hint}</p>}
+                  {cart.lines.length > 0 && (
+                    <>
+                      {s.quotes === "Instead" && quoteNote}
+                      {app ? (
+                        <div className="cartDates">
+                          <I.CalendarDays aria-hidden="true" />
+                          <b>
+                            {duration(cart) > 0
+                              ? datesText(cart)
+                              : "No dates yet"}
+                          </b>
+                          <button
+                            type="button"
+                            onClick={() => askDates("cart")}
+                          >
+                            Change
+                            <span className="offscreen"> dates</span>
+                          </button>
+                        </div>
+                      ) : (
+                        dates(cart, basket)
+                      )}
+                      {shut}
+                    </>
+                  )}
+                  <div>
+                    {cart.lines.map((l) => line(cart, prod(l.id), basket))}
+                  </div>
+                  {s.crossSell &&
+                    cart.lines.length > 0 &&
+                    (() => {
+                      const items = cart.lines
+                          .map((l) => prod(l.id))
+                          .filter(Boolean),
+                        selected = (id) => items.some((p) => p.id === id);
+                      const rec = products.filter(
+                        (p) =>
+                          !selected(p.id) &&
+                          items.some((v) => v.related?.includes(p.id)),
+                      );
+                      const kits = (d.kits || []).filter(
+                        (k) =>
+                          items.some((p) => p.relatedKits?.includes(k.id)) &&
+                          k.ids.every((id) => !selected(id) && prod(id)),
+                      );
+                      if (!rec.length && !kits.length) return null;
+                      // Whether the store has not got them, or no delivery left for them.
+                      const none = (ids, counts) => {
+                        const more = withMore(cart, ids);
+                        return (
+                          !asking &&
+                          (ids.some(
+                            (id) =>
+                              left(
+                                d,
+                                prod(id),
+                                cart.start,
+                                cart.end,
+                                null,
+                                more,
+                                storeNow,
+                              ) < (counts?.[id] || 1),
+                          ) ||
+                            (more.delivery !== cart.delivery &&
+                              !!cartFull(d, more, asking)))
+                        );
+                      };
+                      return (
+                        <article>
+                          <b>Recommended for your {our.booking}</b>
+                          {rec.map((p) => (
+                            <button
+                              type="button"
+                              key={p.id}
+                              className="result"
+                              disabled={none([p.id])}
+                              onClick={() => basket(add(cart, p, 1))}
+                            >
+                              Include {p.name} · {money(p.rate)}
+                              {period(p)}
+                              {alwaysBrought(p) && " · delivery only"}
+                            </button>
+                          ))}
+                          {kits.map((k) => (
+                            <button
+                              className="result"
+                              key={k.id}
+                              type="button"
+                              disabled={none(k.ids, k.counts)}
+                              onClick={() => basket(addKit(cart, k))}
+                            >
+                              Include bundle · {k.name}
+                              {k.ids.some((id) => alwaysBrought(prod(id))) &&
+                                " · delivery only"}
+                              <small>{kitText(k)}</small>
+                            </button>
+                          ))}
+                        </article>
+                      );
+                    })()}
+                  {cart.lines.length ? (
+                    <>
+                      {s.accounts === "Optional" && !d.profile && (
+                        <button
+                          type="button"
+                          onClick={() => show("Store account", { back: true })}
+                        >
+                          Sign in or create account
+                        </button>
+                      )}
+                      {customerFields}
+                      {(s.delivery || brought.length > 0) && (
+                        <>
+                          {s.delivery && !s.deliveryOnly && (
+                            <label className="check">
+                              <input
+                                type="checkbox"
+                                checked={!!cart.delivery}
+                                disabled={brought.length > 0}
+                                aria-describedby={
+                                  brought.length ? "onlyDelivered" : undefined
+                                }
+                                onChange={(e) =>
+                                  basket({
+                                    ...cart,
+                                    delivery: e.target.checked,
+                                  })
+                                }
+                              />
+                              Delivery
+                              {!byPlace(s)
+                                ? " · " + money(s.deliveryFee || 0)
+                                : !s.areas?.length && " · priced by distance"}
+                            </label>
+                          )}
+                          {!s.deliveryOnly && brought.length > 0 && (
+                            <p id="onlyDelivered" role="status">
+                              {deliveryOnlyText(brought) +
+                                (s.delivery
+                                  ? `, so we deliver this ${our.booking}.`
+                                  : ", and this store does not deliver now.")}
+                            </p>
+                          )}
+                          {/* Only the delivery is full, so it is said where it is chosen too. */}
+                          {cart.delivery &&
+                            full &&
+                            d.limit.counts === "Deliveries" && (
+                              <p className="fullDays">{full}</p>
+                            )}
+                          {cart.delivery && s.delivery && (
+                            <Destination
+                              profile={d.profile}
+                              typed={typed.current.address}
+                              keep={(address) => remember({ address })}
+                              zip={cart.zip}
+                              setZip={
+                                byPlace(s) ? (zip) => inCart({ zip }) : null
+                              }
+                            />
+                          )}
+                          {trip?.waiting && away.failed ? (
+                            <div role="alert">
+                              We could not check the delivery price. Check your
+                              connection.{" "}
+                              <button type="button" onClick={away.retry}>
+                                Try again
+                              </button>
+                            </div>
+                          ) : (
+                            trip &&
+                            !trip.missing && (
+                              <div>
+                                <p
+                                  role={
+                                    trip.problem && !unpriced
+                                      ? "alert"
+                                      : "status"
+                                  }
+                                >
+                                  {trip.waiting
+                                    ? "Checking the delivery price…"
+                                    : unpriced
+                                      ? "The store will price the delivery."
+                                      : (trip.problem &&
+                                          noTrip(trip, brought)) ||
+                                        "Delivery" +
+                                          (trip.area
+                                            ? " to " + trip.area
+                                            : "") +
+                                          (trip.far === undefined
+                                            ? ""
+                                            : " · about " +
+                                              farText(trip.far, s.miles.unit)) +
+                                          " · " +
+                                          (trip.fee ? money(trip.fee) : "Free")}
+                                </p>
+                                {trip.far !== undefined && (
+                                  <small>
+                                    Distance estimated from postal codes.
+                                  </small>
+                                )}
+                              </div>
+                            )
+                          )}
+                        </>
+                      )}
+                      <AnswerFields
+                        list={asked}
+                        value={cart.answers}
+                        {...{ money, products }}
+                        store={storeSlug()}
+                        onChange={(q, value) =>
+                          basket((v) => ({
+                            ...v,
+                            answers: { ...v.answers, [q.id]: value },
+                          }))
+                        }
+                      />
+                      <label>
+                        {our.Booking} notes
+                        <textarea
+                          name="note"
+                          maxLength={1500}
+                          defaultValue={typed.current.note}
+                        />
+                      </label>
+                      {/* Nobody sees it. A robot that fills in every field
+                                  gives itself away. */}
+                      <input
+                        name="website"
+                        className="offscreen"
+                        tabIndex={-1}
+                        autoComplete="off"
+                        aria-hidden="true"
+                      />
+                      {!s.noCodes && (
+                        <Coupon cart={cart} change={inCart} busy={checking} />
+                      )}
+                      {price(
+                        r,
+                        open && (
+                          <small>
+                            The delivery charge is not in this total yet.
+                          </small>
+                        ),
+                      )}
+                      {!asking && duration(r) > 0 && now < all && (
+                        <p className="dueNow">
+                          {now > 0 ? (
+                            <>
+                              <b>Booking deposit {money(now)}</b> holds your
+                              date. The other {money(all - now)} is due before
+                              your {our.booking}.
+                            </>
+                          ) : (
+                            `Nothing to pay now. The total is due before your ${our.booking}.`
+                          )}
+                        </p>
+                      )}
+                      {d.profile && !asking && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={busy || (!d.hold && !!full)}
+                            onClick={async () => {
+                              wait(true);
+                              try {
+                                const r = await fetch(endpoint(true), {
+                                  method: "POST",
+                                  headers: {
+                                    "Content-Type": "application/json",
+                                  },
+                                  body: JSON.stringify({
+                                    ...cart,
+                                    op: d.hold ? "dropHold" : "cartHold",
+                                  }),
+                                });
+                                if (!r.ok) {
+                                  const v = await r.json();
+                                  if (v.deliver) await load(true);
+                                  return error(v.error);
+                                }
+                                await load(true);
+                              } catch {
+                                error("Could not update hold.");
+                              } finally {
+                                wait(false);
+                              }
+                            }}
+                          >
+                            {d.hold
+                              ? "Release hold"
+                              : `Hold ${our.items} for 10 minutes`}
+                          </button>
+                          {d.hold && (
+                            <small>
+                              Original selection held until{" "}
+                              {new Date(d.hold.until).toLocaleTimeString()}.
+                              Changes are checked at booking.
+                            </small>
+                          )}
+                        </>
+                      )}
+                      {d.signup && !d.profile?.marketing && (
+                        <label className="check">
+                          <input type="checkbox" name="offers" />
+                          {offersText(s.name)}
+                        </label>
+                      )}
+                      {s.terms && !asking && (
+                        <>
+                          <p className="asTyped">{s.terms}</p>
+                          <label className="check">
+                            <input type="checkbox" required name="accepted" />I
+                            accept the {our.booking} terms
+                          </label>
+                        </>
+                      )}
+                      {s.quotes === "Beside" && asking && quoteNote}
+                      {(wrong || full) && <p role="alert">{wrong || full}</p>}
+                      <div className="row between payBar">
+                        <span>
+                          <b>{duration(r) > 0 ? money(all) : "—"}</b>
+                          <small>
+                            {open
+                              ? "Before delivery"
+                              : asking
+                                ? "Estimated total"
+                                : duration(r) > 0 && now < all
+                                  ? money(now) + " to pay first"
+                                  : "Total"}
+                          </small>
+                        </span>
+                        {submit(
+                          asking ? "Send quote request" : "Request booking",
+                          !!wrong ||
+                            !!full ||
+                            checking ||
+                            (!!trip &&
+                              (trip.waiting
+                                ? !away.failed
+                                : !!trip.problem &&
+                                  !trip.missing &&
+                                  !unpriced)),
+                        )}
+                      </div>
+                      {s.quotes === "Beside" && (
+                        <button
+                          type="button"
+                          className="other"
+                          disabled={!asking && !!cartFull(d, cart, true)}
+                          onClick={() =>
+                            basket((v) => ({ ...v, quote: !asking }))
+                          }
+                        >
+                          {asking ? "Book instead" : "Ask for a quote instead"}
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    <Empty action={close} text={`Browse ${our.things}`}>
+                      Your cart is empty.
+                    </Empty>
+                  )}
+                </>,
+              )
+            )}
+          </Modal>
+        )}
+        {live && asks && (
+          <Dates
+            {...{ cart }}
+            times={asksTimes(d)}
+            rules={{
+              s,
+              now: storeNow,
+              problem: (r) =>
+                restriction(s, r.start, r.end, r, storeNow) ||
+                cartFull(d, { ...cart, ...r }, asking),
+            }}
+            label={asks === "cart" ? "Use these dates" : "Show what is free"}
+            close={() => glide("down", () => askDates(""))}
+            done={(dates) => {
+              const choose = () => {
+                basket({ ...cart, ...dates, sure: dates.start });
+                askDates("");
+              };
+              if (asks === "cart") return glide("down", choose);
+              if (view === "home" && grouped)
+                return screens.go(
+                  { view: "rentals" },
+                  { way: "in", with: choose },
+                );
+              glide("down", choose, () => toList.current?.scrollIntoView());
+            }}
+          />
+        )}
+        {picked > 0 && !app && !receipt && s.open && (
           <div className="cartBar">
             <span>
               <b>
-                {money(
-                  subtotal({
-                    ...cart,
-                    extras: answerLines(answers, cart.lines),
-                  }),
-                )}
+                {sum}
                 {duration(cart) > 0 && <span> · {daysText(cart)}</span>}
               </b>
               <small>
-                {our.count(picked, "thing")}
-                {(cart.delivery || s.tax > 0) &&
-                  ", before " +
-                    [cart.delivery && "delivery", s.tax > 0 && "tax"]
-                      .filter(Boolean)
-                      .join(" and ")}
+                {our.count(picked, "thing") + (before && ", " + before)}
               </small>
             </span>
             <button className="primary" onClick={() => show("Your rental")}>
@@ -2635,7 +2823,7 @@ export default function App({ shop: own }) {
             </button>
           </div>
         )}
-        {d.signup?.footer && !receipt && (
+        {d.signup?.footer && !receipt && (!app || onHome) && (
           <section className="signupFoot">
             <SignupForm v={d.signup} slug={slug} source="Sign-up form" />
           </section>
@@ -2644,51 +2832,77 @@ export default function App({ shop: own }) {
           <SignupPopup
             v={d.signup}
             slug={slug}
-            busy={!!m || !!receipt || !!d.profile?.marketing}
+            busy={!!m || !!asks || !!receipt || !!d.profile?.marketing}
           />
         )}
-        <section className="storeInfo">
-          {s.siteDesign?.about && (
-            <div>
-              <h2>About</h2>
-              <p>{s.siteDesign.about}</p>
-            </div>
-          )}
-          <div>
-            <h2>Contact</h2>
-            {s.siteDesign?.contact && (
-              <p>
-                {contacts(s.siteDesign.contact).map(({ text, href }, i) =>
-                  href ? (
-                    <a key={i} href={href}>
-                      {text}
-                    </a>
-                  ) : (
-                    text
-                  ),
+        {!app && (
+          <>
+            <section className="storeInfo">
+              {s.siteDesign?.about && (
+                <div>
+                  <h2>About</h2>
+                  <p>{s.siteDesign.about}</p>
+                </div>
+              )}
+              <div>
+                <h2>Contact</h2>
+                {s.siteDesign?.contact && (
+                  <p>
+                    {contacts(s.siteDesign.contact).map(({ text, href }, i) =>
+                      href ? (
+                        <a key={i} href={href}>
+                          {text}
+                        </a>
+                      ) : (
+                        text
+                      ),
+                    )}
+                  </p>
                 )}
-              </p>
-            )}
-            {hours && <p>Open {hours}</p>}
-            {s.email && <a href={"mailto:" + s.email}>{s.email}</a>}
-          </div>
-          <div>
-            <h2>Good to know</h2>
-            <a href={"/policies?store=" + slug}>Store policies</a>
-            {s.siteDesign?.links
-              ?.split("\n")
-              .filter((v) => /^https:\/\//.test(v))
-              .map((url, i) => (
-                <a key={i} href={url} rel="noreferrer" target="_blank">
-                  {url.split("/")[2]}
-                </a>
-              ))}
-          </div>
-        </section>
-        <footer>
-          {s.siteDesign?.footer && <p>{s.siteDesign.footer}</p>}
-          <small>Bookings by Relay</small>
-        </footer>
+                {hours && <p>Open {hours}</p>}
+                {s.email && <a href={"mailto:" + s.email}>{s.email}</a>}
+              </div>
+              <div>
+                <h2>Good to know</h2>
+                <a href={"/policies?store=" + slug}>Store policies</a>
+                {s.siteDesign?.links
+                  ?.split("\n")
+                  .filter((v) => /^https:\/\//.test(v))
+                  .map((url, i) => (
+                    <a key={i} href={url} rel="noreferrer" target="_blank">
+                      {url.split("/")[2]}
+                    </a>
+                  ))}
+              </div>
+            </section>
+            <footer>
+              {s.siteDesign?.footer && <p>{s.siteDesign.footer}</p>}
+              <small>Bookings by Relay</small>
+            </footer>
+          </>
+        )}
+        {app && (
+          <Tabs
+            at={view}
+            tabs={tabs}
+            href={(view) => screen(view)}
+            go={(to) =>
+              screens.go(
+                {
+                  view: to,
+                  category: to === "rentals" ? screens.last : "",
+                },
+                { keep: true },
+              )
+            }
+            cart={{
+              n: picked,
+              sum,
+              note: before,
+              open: () => show("Your rental"),
+            }}
+          />
+        )}
       </main>,
     );
   }
