@@ -286,6 +286,17 @@ sql(f"update carts set changed=now()-interval '4 hours' where space='{space}'")
 subprocess.run(["node", "server/worker.mjs", "--once"], capture_output=True, timeout=300, env={**os.environ, "RELAY_RUNTIME": "1"})
 body = sql(f"select body from jobs where space='{space}' and kind='cart' and recipient='left@again.example'")
 check("the box at checkout works there, and the link in the email leads back there", r.status_code == 200 and f"https://{own}/#cart={item('Castle')['id']}x1&start={day(90)}" in body and os.environ.get("RELAY_ORIGIN", url) + "/unsubscribe" in body, (r.text, body))
+# A cart from before its item was delivery only: the email goes out, and nobody books a pickup there.
+owner("product", **{**item("Castle"), "deliveryOnly": True})
+sql(f"delete from jobs where space='{space}' and kind='cart'")
+r = keep("https://" + own)
+sql(f"update carts set changed=now()-interval '4 hours' where space='{space}'")
+subprocess.run(["node", "server/worker.mjs", "--once"], capture_output=True, timeout=300, env={**os.environ, "RELAY_RUNTIME": "1"})
+body = sql(f"select body from jobs where space='{space}' and kind='cart' and recipient='left@again.example'")
+check("a cart with something that is only delivered is written about, and its link says nothing the customer did not choose", r.status_code == 200 and f"/#cart={item('Castle')['id']}x1&start={day(90)}" in body and "delivery=" not in body, (r.text, body))
+r = requests.post(url + "/api?shop&store=" + slug, json=dict(op="request", lines=[dict(item("Castle"), qty=1)], start=day(90), end=day(91), name="Left", email="left@again.example"), headers={"Host": own, "Origin": "https://" + own})
+check("at the store's own address it cannot be picked up either", r.status_code == 400 and "Castle is delivery only. Choose delivery and enter an address." in r.text, r.text[:300])
+owner("product", **{**item("Castle"), "deliveryOnly": False})
 sql(f"update spaces set domain=null where id='{space}'; delete from store_domains where space='{space}'")
 
 # ------------------------------------------------------------------ One way of writing it on every screen

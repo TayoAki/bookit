@@ -652,6 +652,21 @@ write(a, "order", id=o["id"], c=o["c"], lines=[{"id": tent["id"], "qty": 5}], st
 check("and for all of it where the store takes the full amount", public("balance", **where)[1]["options"] == [50000], public("balance", **where)[1])
 configure(upfront="Percentage", upfrontAmount=2500, upfrontMinimum=5000, autoReserve=True, balanceDays=60)
 
+# ------------------------------------------------------------------ An item that is only delivered, and somebody who fetches it
+configure(upfront="Percentage", upfrontAmount=2500, upfrontMinimum=5000, autoReserve=True, balanceDays=60, delivery=True)
+write(a, "product", **{**tent, "deliveryOnly": True})
+write(a, "order", c=o["c"], draft=True, delivery=False, lines=[{"id": tent["id"], "qty": 1}], start=str(start + datetime.timedelta(days=58)), end=str(start + datetime.timedelta(days=59)))
+fetched = get(a, "/api")["orders"][0]["id"]
+where = dict(zip(("id", "key"), write(a, "sendQuote", id=fetched)["quoteLink"].split("#")[1].split(".")))
+where["id"] = int(where["id"])
+sent = public("balance", **where)[1]["quote"]
+code, body = public("accept", **where, name="Dana Doe", accepted=True, round=sent["round"], total=sent["total"])
+check("the customer accepts what staff priced as a pickup", code == 200 and order(fetched)["status"] == "Reserved", (code, body))
+code, body = pays(where, 5000, "pi_fetched_1", link=True)
+check("and pays it as one", code == 200 and (order(fetched)["paid"], order(fetched)["delivery"], order(fetched)["fee"]) == (5000, False, 0), (code, body, order(fetched)))
+write(a, "product", **{**tent, "deliveryOnly": False})
+configure(upfront="Percentage", upfrontAmount=2500, upfrontMinimum=5000, autoReserve=True, balanceDays=60)
+
 # ------------------------------------------------------------------ Money given back is not asked for again
 c = book(40, "gift@example.com")
 pays(c, 10000, "pi_gift_1")
