@@ -47,12 +47,13 @@ const useToday = (d) => useState(() => nowIn(d.workspace.zone).slice(0, 10))[0],
 // Left alone, no day is sent: then it is the store's today when it arrives.
 const chosen = (today, [on]) => (on === today ? {} : { date: on });
 // The day money changed hands, from [the day, how to set it].
-const PaidOn = ({ today, on: [on, choose] }) => (
+const PaidOn = ({ today, on: [on, choose], first }) => (
   <label>
     Date
     <input
       type="date"
       name="date"
+      data-focus={first}
       required
       min={firstMoneyDay(today)}
       max={today}
@@ -500,7 +501,7 @@ export function ChangeDate({ d, o, person, form, submit, money, send }) {
         {p.amount < 0 ? "Refund" : "Payment"} of {money(Math.abs(p.amount))} ·{" "}
         {p.method} · {fullDay(p.date)}
       </p>
-      <PaidOn {...{ today, on }} />
+      <PaidOn {...{ today, on }} first />
       <MonthNote
         today={today}
         // Within one month its figures stay.

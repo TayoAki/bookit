@@ -37,11 +37,11 @@ const load = async () => (await context.request.get(url + "/api")).json(),
   dialog = page.locator("dialog[open]").last(),
   // A dialog that closed takes its step back in the history a moment later, and that would
   // cancel going anywhere else.
-  blank = async () => {
-    await page.waitForFunction(
+  blank = async (p = page) => {
+    await p.waitForFunction(
       () => document.querySelector("dialog[open]") || history.state !== "",
     );
-    await page.goto("about:blank");
+    await p.goto("about:blank");
   },
   open = async (tab) => {
     await blank();
@@ -268,7 +268,7 @@ await step("paymentDayChosen", async () => {
       sent.push([b.op, b.date ?? null]);
   });
   const show = async () => {
-      await desk.goto("about:blank");
+      await blank(desk);
       await desk.goto(url + "/#Orders");
       await desk.getByRole("button", { name: "#" + id, exact: true }).click();
       await box.getByText("Order #" + id).waitFor();
@@ -324,8 +324,12 @@ await step("paymentDayChosen", async () => {
   await show();
   const before = await listed();
   // The payment of today was of the month before that one, too.
-  await box.getByRole("button", { name: "Change date of $5," }).click();
-  const asks = await box.innerText(),
+  // With the keyboard, which is then at the date.
+  await box.getByRole("button", { name: "Change date of $5," }).focus();
+  await desk.keyboard.press("Enter");
+  await date.waitFor();
+  const place = await desk.evaluate(() => document.activeElement.name),
+    asks = await box.innerText(),
     save = box.getByRole("button", { name: "Change the date" }),
     off = await save.isDisabled();
   await date.fill(older);
@@ -357,6 +361,7 @@ await step("paymentDayChosen", async () => {
     typed,
     before,
     asks,
+    place,
     off,
     both,
     after,
