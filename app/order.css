@@ -164,6 +164,8 @@
 .orderCard .cardHead > :first-child {
   flex: 1 1 0;
   min-width: min-content;
+}
+.orderCard .cardHead h2 {
   overflow-wrap: break-word;
 }
 .happened li > .grow {
