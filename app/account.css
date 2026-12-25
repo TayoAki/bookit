@@ -22,6 +22,11 @@
   display: block;
   margin-top: 4px;
 }
+.account .chips {
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+}
 .account .chip {
   min-height: 44px;
 }
@@ -96,6 +101,10 @@
 .beside {
   min-height: 100dvh;
 }
+.beside .screenHead > a {
+  display: grid;
+  place-items: center;
+}
 .besideBody {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -163,6 +172,161 @@
   gap: 14px;
 }
 
+/* ---- Signing up for a store's emails (Signup.jsx) */
+.signup {
+  gap: 12px;
+}
+.signup h2 {
+  font-size: 21px;
+  line-height: 1.2;
+}
+.signup > div p {
+  margin-top: 6px;
+}
+.signupDone {
+  display: flex;
+  gap: 10px;
+  color: var(--ink);
+}
+.signupDone svg {
+  flex: none;
+  color: var(--good);
+}
+/* The form at the foot of the page: a card, on a computer with its field and button in one
+   line. */
+.signupFoot {
+  margin-block: 32px;
+  padding: 28px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--card-r);
+}
+.signupFoot .signup {
+  grid-template-columns: minmax(0, 1fr) minmax(200px, 300px) auto;
+  align-items: end;
+  gap: 12px 20px;
+}
+.signupFoot .signup > .primary {
+  min-height: 58px;
+}
+.signupFoot .signup > :is(small, [role="alert"]) {
+  grid-column: 1/-1;
+}
+/* The card that comes up in a corner of a computer. */
+.signupCard {
+  position: fixed;
+  right: calc(24px + env(safe-area-inset-right));
+  bottom: 24px;
+  z-index: 7;
+  width: min(380px, calc(100vw - 24px));
+  max-height: calc(100dvh - 48px);
+  margin: 0 !important;
+  padding: 24px;
+  overflow: auto;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--photo-r);
+  box-shadow: var(--lift);
+  animation: signupIn 0.25s ease-out;
+}
+/* The same card in the office, where the owner writes it. */
+.signupCard.still {
+  position: static;
+  z-index: auto;
+  max-height: none;
+  width: 100%;
+  animation: none;
+}
+.signupCard h2,
+.signupCard .signupDone {
+  padding-right: 40px;
+}
+.signupClose {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  justify-content: center;
+  background: none;
+  border-color: transparent;
+}
+/* On a phone a slim bar above the pages. One fixed bar at the bottom is enough, and none where
+   the keyboard or a dialog takes the screen. */
+.signupBar {
+  position: fixed;
+  inset: auto 10px calc(var(--bar) + 8px + env(safe-area-inset-bottom));
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 6px 4px 6px 16px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--card-r);
+  box-shadow: var(--above);
+  animation: signupIn 0.25s ease-out;
+}
+.signupBar > b,
+.signupBar > .primary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Where both do not fit, the button is cut off before the offer. */
+.signupBar > b {
+  flex: 1 0 auto;
+  max-width: 50%;
+}
+.signupBar > button {
+  flex: none;
+  min-width: 48px;
+  min-height: 44px;
+}
+.signupBar > .primary {
+  display: block;
+  flex: 0 1 auto;
+  margin-left: auto;
+  padding-inline: 14px;
+}
+.signupBar > .primary + button {
+  justify-content: center;
+  padding: 0;
+  background: none;
+  border-color: transparent;
+}
+.app.app:has(.signupBar) {
+  padding-bottom: calc(var(--bar) + 84px + env(safe-area-inset-bottom));
+}
+.shop:has(.cartBar, .cartTab, :is(input, select, textarea):focus) .signupBar,
+body:has(dialog[open]) .signupBar {
+  display: none;
+}
+@keyframes signupIn {
+  from {
+    opacity: 0;
+    translate: 0 16px;
+  }
+}
+@media (max-width: 960px) {
+  .signupFoot {
+    padding: 22px 20px;
+  }
+  .signupFoot .signup {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* Above the bar with the cart. */
+  .shop:has(.cartBar) .signupCard {
+    bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+}
+.app > .signupFoot {
+  margin-block: 20px 0;
+  padding: 18px 16px;
+}
+
 /* ---- On a phone the account is a screen, and its button stands at the bottom */
 .app > .accountPage > div {
   grid-template-rows: auto 1fr;
@@ -172,8 +336,18 @@
 .app .account {
   padding: 18px 18px 28px;
 }
+/* The button is at the bottom also where the form is short. */
 .app .account:has(> form) {
+  display: flex;
+  flex-direction: column;
   padding-bottom: 0;
+}
+.app .account > form {
+  flex: 1;
+  grid-auto-rows: max-content;
+}
+.app .account > form > .bottomBar {
+  align-self: end;
 }
 .account > form > .bottomBar {
   margin: 8px -24px -24px;

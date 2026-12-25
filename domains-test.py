@@ -255,7 +255,7 @@ def local_part():
           and all(v["src"].startswith("/store/icon?size=") and at(v["src"]).headers["Content-Type"] == "image/png" for v in kept["icons"]), (r.status_code, r.text[:500]))
     check("whatever other store the address names", at("/store/manifest?shop=somebody-else").json() == kept)
     r = at("/policies")
-    check("the policies page leads back to it", r.ok and re.search(r'<a href="/">', r.text), r.text[:300])
+    check("the policies page leads back to it", r.ok and re.search(r'<a [^>]*href="/"', r.text), r.text[:300])
     for p in ("/console", "/console?x=1", "/recover", "/business", "/connections", "/quickbooks", "/quickbooks/return?code=x&state=y", "/emails", "/contract", "/recovery", "//evil.example/x"):
         r = at(p)
         check(f"{p} is Relay's business", r.status_code == 307 and r.headers["Location"] == url + p or r.status_code == 308 and r.headers["Location"].startswith("/evil"), (r.status_code, dict(r.headers)))
