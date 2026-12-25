@@ -42,13 +42,14 @@ export default function Table({
     <Empty action={clear}>{none}</Empty>
   );
 }
-// The field above a list that finds something in it. `what` stands in it while it is empty.
-export const Lookup = ({ what, q, search }) => (
+// The field above a list that finds something in it. `what` stands in it while it is empty,
+// and `name` is what a screen reader calls it.
+export const Lookup = ({ what, name = "Filter", q, search }) => (
   <label className="lookup">
     <I.Search />
     <input
       type="search"
-      aria-label="Filter"
+      aria-label={name}
       placeholder={what}
       value={q}
       onChange={(e) => search(e.target.value)}
