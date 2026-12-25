@@ -8,6 +8,7 @@ import {
   comesBack,
   date,
   dayText,
+  onlyDelivered,
   restriction,
   shiftStamp,
 } from "./lib.js";
@@ -179,9 +180,10 @@ export function limitProblem(view, r, items, had = []) {
     if (held(had, { day, time })) continue;
     const closed = isClosed(view, day),
       on = dayText(day),
-      other = view.pickup
-        ? " Choose another day, or pick up your order."
-        : " Choose another day.";
+      other =
+        view.pickup && !onlyDelivered(r.lines, items?.values() || []).length
+          ? " Choose another day, or pick up your order."
+          : " Choose another day.";
     if (closed || view.full.includes(day)) {
       if (back)
         return (

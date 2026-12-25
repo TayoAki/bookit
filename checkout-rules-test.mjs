@@ -1052,6 +1052,19 @@ const see = (d, more) => limitView(d, { today, ...more });
     "No deliveries left on Sat, Jun 6. Choose another day.",
   );
   assert.equal(limitProblem(view(), job({ delivery: false })), "");
+  // Picking it up is no way out for something that is only delivered.
+  assert.equal(
+    limitProblem(view(), job(), new Map([[1, { id: 1, deliveryOnly: true }]])),
+    "No deliveries left on Sat, Jun 6. Choose another day.",
+  );
+  assert.equal(
+    limitProblem(
+      view({ full: [], closed: [{ from: sat, to: sat }] }),
+      job(),
+      new Map([[1, { id: 1, deliveryOnly: true }]]),
+    ),
+    "No deliveries on Sat, Jun 6. Choose another day.",
+  );
   assert.equal(
     limitProblem(view({ full: [sun] }), job({ end: sun })),
     "No collections left on Sun, Jun 7. Choose another return day.",

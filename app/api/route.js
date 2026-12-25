@@ -100,7 +100,7 @@ import { isLate, lateFree, mayDo, restriction, stillOut } from "../lib";
 import { asks, fullDay, markedLate, paidFor, settleBack } from "../lib";
 import { stillQty, waive } from "../lib";
 import { clockText, duration, billDays } from "../lib";
-import { terms } from "../lib";
+import { deliveryOnlyText, onlyDelivered, terms } from "../lib";
 import {
   init,
   operate,
@@ -148,6 +148,7 @@ import {
   cleanAreas,
   cleanMiles,
   deliveryQuote,
+  noTrip,
   placeNote,
   postalIn,
   twoCodes,
@@ -257,6 +258,27 @@ const trip = (d, zip, r) =>
     r,
     d.settings.miles ? d.geo.far(zip) : undefined,
   );
+// What a visitor sends of an item that is only delivered has to be a delivery. Their page may
+// be older than that: `deliver` has it load the store again, with the cart as it is.
+const mustDeliver = (d, b) => {
+  const names = onlyDelivered(
+      b.lines,
+      d.products.filter((p) => p.visible),
+    ),
+    why = deliveryOnlyText(names);
+  need(
+    !names.length || d.settings.delivery,
+    why + ", and this store does not deliver now.",
+    400,
+    { deliver: true },
+  );
+  need(
+    !names.length || b.delivery,
+    why + ". Choose delivery and enter an address.",
+    400,
+    { deliver: true },
+  );
+};
 // Where the crews start and when. A field that was not sent keeps its value, for a page
 // that was opened before Relay had it.
 function startOf(b, old) {
@@ -311,7 +333,8 @@ function mutate(
     for (const [index, row] of b.rows.entries()) {
       try {
         const { name, category, stock, rate, barcode, email, phone, tags } =
-          row;
+            row,
+          { deliveryOnly } = row;
         mutate(
           d,
           {
@@ -321,6 +344,7 @@ function mutate(
             stock,
             rate,
             barcode,
+            deliveryOnly,
             email,
             phone,
             tags,
@@ -390,6 +414,16 @@ function mutate(
         (b.closed < b.reopen &&
           [b.closed, b.reopen].every((v) => v && date(0, v) === v)),
       "Fill in both dates of the closure, the day you reopen after the first one, or leave both empty.",
+    );
+    // Nobody could book them any more, or customers would be told to fetch a tent.
+    const stuck =
+      d.settings.delivery && !b.delivery && !b.deliveryOnly
+        ? onlyDelivered(products, products)
+        : [];
+    check(
+      !stuck.length,
+      deliveryOnlyText(stuck) +
+        `. Turn that off for ${stuck.length > 1 ? "them" : "it"} first, or keep offering delivery.`,
     );
     if (b.templates) {
       d.templates = library(JSON.parse(b.templates));
@@ -550,6 +584,10 @@ function mutate(
           service: !!b.service,
           // The customer keeps it (balloons, favors): never collected or returned.
           keep: !!b.keep,
+          // Customers cannot pick it up themselves. Who does not send this knows nothing of
+          // it, and changes nothing.
+          deliveryOnly:
+            b.deliveryOnly === undefined ? !!r?.deliveryOnly : !!b.deliveryOnly,
           // What the price and the amount are counted in, such as "foot".
           unit: str(b.unit, 20),
           // What one missing or broken piece costs the customer.
@@ -643,6 +681,10 @@ function mutate(
       check(
         !r || !!r.service === item.service,
         "Tracking cannot change after creation.",
+      );
+      check(
+        !item.deliveryOnly || r?.deliveryOnly || d.settings.delivery,
+        `Your store does not deliver. Offer delivery in Settings first, then make this ${our.thing} delivery only.`,
       );
       check(
         !item.sku || !products.some((p) => p !== r && p.sku === item.sku),
@@ -752,9 +794,11 @@ function mutate(
         !asksTimes(d) || b.timed,
         `Choose the start and end times of your ${our.booking}.`,
       );
-      check(
+      need(
         !d.settings.deliveryOnly || b.delivery,
         "Every booking here is delivered. Enter a delivery address.",
+        400,
+        { deliver: true },
       );
       o = null;
     } else
@@ -793,6 +837,7 @@ function mutate(
     const problem = restriction(d.settings, start, end, b, now);
     check(!(publicOrder || d.settings.manual) || !problem, problem);
     if (publicOrder) {
+      mustDeliver(d, b);
       const full = crowded(d, b);
       check(!full, full);
       check(
@@ -908,7 +953,10 @@ function mutate(
     }
     // Where the store has no price for a delivery, it can still make a quote for one.
     const unpriced = asking && !!quote?.ask;
-    check(!quote?.problem || unpriced, quote?.problem);
+    check(
+      !quote?.problem || unpriced,
+      quote && noTrip(quote, onlyDelivered(lines, products)),
+    );
     // The customer agreed to the price they saw. `feeSeen` is null when the page could not
     // work it out; pages from before the price by distance do not send it.
     if (
@@ -2233,6 +2281,7 @@ async function handle(req) {
             `Select ${our.things}.`,
             400,
           );
+          mustDeliver(d, b);
           const full = crowded(d, { ...b, quote: false });
           need(!full, full, 400);
           const lines = b.lines.map((l) => {
@@ -2260,6 +2309,8 @@ async function handle(req) {
             fromTime: timed ? fromTime : "",
             toTime: timed ? toTime : "",
             delivery: !!b.delivery,
+            // What they chose before an item made it a delivery (app/cart.js).
+            ...(b.delivery && b.chose === false && { chose: false }),
             lines,
             until: Date.now() + 600000,
           });
@@ -2287,6 +2338,7 @@ async function handle(req) {
             return { id: p.id, ...terms(p), qty: number(l.qty, 1, 9999) };
           }),
         };
+        mustDeliver(d, b);
         check(duration(r) > 0, "Choose valid dates.");
         r.extras = answerLines(
           readAnswers(d.settings, r, b.answers, {}),
@@ -2338,12 +2390,10 @@ async function handle(req) {
           d.settings.questions = questionsOf(d.settings).filter(
             (q) => q.kind !== "Photo",
           );
-          const { deliveryOnly, opens, closes } = d.settings,
+          const { opens, closes } = d.settings,
+            delivery = d.settings.deliveryOnly || p.deliveryOnly,
             lines = [{ ...p, qty: 1 }],
-            answers = sampleAnswers(d.settings, {
-              lines,
-              delivery: deliveryOnly,
-            });
+            answers = sampleAnswers(d.settings, { lines, delivery });
           const testId = mutate(
             d,
             {
@@ -2360,18 +2410,12 @@ async function handle(req) {
                     toTime: closes || "16:00",
                   }
                 : {}),
-              ...(deliveryOnly
-                ? { delivery: true, address: "Test address" }
-                : {}),
+              ...(delivery ? { delivery: true, address: "Test address" } : {}),
               lines,
               accepted: true,
               answers,
               charges: answerCharge(
-                readAnswers(
-                  d.settings,
-                  { lines, delivery: deliveryOnly },
-                  answers,
-                ),
+                readAnswers(d.settings, { lines, delivery }, answers),
                 lines,
               ),
             },

@@ -390,6 +390,127 @@ refused("a page that cannot know the new price is not told to press again", "The
 check("nor is it told a distance", "distance" not in body, body)
 setup(areas="[]", miles=miles(), **START)
 
+# ------------------------------------------------------------------ Items that are only delivered
+FLAT = dict(areas="[]", miles="null", deliveryFee=1500)
+TENT = dict(visible=True, name="Wedding tent", rate=90000, basis="Fixed", stock=4)
+AGAIN = "Wedding tent is delivery only. Choose delivery and enter an address."
+known = lambda name: next(p for p in shop()["products"] if p["name"] == name)
+count = lambda: len(staff()["orders"])
+
+
+def want(*names, s=guest, op="request", first=100, pages=None, **kw):
+    """What the store page sends for these items, picked up unless `kw` says otherwise."""
+    return call(s, op, path, **{**dict(lines=[dict((pages or {}).get(n) or known(n), qty=1) for n in names], start=day(first), end=day(first + 1),
+                                       name="Guest", email="guest@example.com", delivery=False, address="", zip=""), **kw})
+
+
+def put(name, **kw):
+    """The whole form of an item, as its page sends it."""
+    return owner("product", **{**item(name), **kw})
+
+
+brings = dict(delivery=True, address="7 Elm St", zip="33702")
+setup(**FLAT, delivery=False)
+refused("a store that does not deliver cannot have an item that is delivery only", "Your store does not deliver. Offer delivery in Settings first, then make this item delivery only.",
+        call(a, "product", **TENT, deliveryOnly=True))
+owner("product", **TENT)
+setup(**FLAT)
+check("an item can be picked up until the owner says otherwise", item("Wedding tent")["deliveryOnly"] is False and want("Wedding tent")[0] == 200)
+early = max(o["id"] for o in staff()["orders"])
+opened = {"Wedding tent": known("Wedding tent")}
+put("Wedding tent", deliveryOnly=True)
+before = {k: v for k, v in item("Wedding tent").items() if k != "deliveryOnly"}
+owner("product", **{**before, "description": "White, with lights"})
+check("the form of a page from before leaves it as it is", item("Wedding tent")["deliveryOnly"] is True and item("Wedding tent")["description"] == "White, with lights", item("Wedding tent"))
+check("the store page is told", known("Wedding tent")["deliveryOnly"] is True and not known("Arch")["deliveryOnly"])
+n = count()
+code, body = want("Wedding tent")
+refused("nobody books it to pick it up", AGAIN, (code, body))
+check("and the page is asked to load the store again", body.get("deliver") is True, body)
+refused("nor with other items", AGAIN, want("Arch", "Wedding tent"))
+refused("nor from a page that was open before the rule", AGAIN, want("Wedding tent", pages=opened))
+code, body = want("Wedding tent", "Arch", pages=opened, feeSeen=1500, **brings)
+o = order(body.get("receipt"))
+check("which goes on as a delivery, at the price of one", code == 200 and o["delivery"] is True and o["fee"] == 1500 and count() == n + 1, (code, body.get("error")))
+refused("nor without an address", "Enter a delivery address.", want("Wedding tent", delivery=True))
+check("the rest of the store can still be picked up", want("Arch")[0] == 200)
+setup(**FLAT, quotes="Beside")
+refused("a request for a quote has to be for a delivery too", AGAIN, want("Wedding tent", quote=True))
+check("and is taken as one", want("Wedding tent", quote=True, first=102, **brings)[0] == 200)
+refused("nor can it be held without", AGAIN, want("Wedding tent", s=visitor, op="cartHold", first=104))
+code, _ = want("Wedding tent", s=visitor, op="cartHold", first=104, chose=False, **brings)
+held = get(visitor, path)["hold"]
+check("a hold is a delivery, and keeps that the customer had not chosen it", code == 200 and held["delivery"] is True and held["chose"] is False, held)
+want("Wedding tent", s=visitor, op="dropHold")
+refused("nor can a coupon be tried", AGAIN, want("Wedding tent", op="estimate", code="TENOFF"))
+put("Wedding tent", visible=False)
+refused("an item that is not in the store is not named", "Item unavailable.", want("Arch", lines=[{"id": item("Wedding tent")["id"], "qty": 1}]))
+put("Wedding tent", visible=True)
+
+setup(areas=json.dumps([{"name": "Tampa", "codes": "336", "fee": 9900, "minimum": 0}]), areasOnly="on", miles="null", quotes="Beside")
+far_off = dict(brings, zip="90210")
+refused("outside the areas it cannot be had at all", "Sorry, we do not deliver to 90210. Wedding tent is delivery only, so you cannot book it there.", want("Wedding tent", "Arch", **far_off))
+code, body = want("Arch", **far_off)
+check("which is not said of the other items", body.get("error") == "Sorry, we do not deliver to 90210.", body.get("error"))
+code, body = want("Wedding tent", quote=True, first=106, **far_off)
+check("a quote for there can be asked for", code == 200 and order(body["receipt"])["askDelivery"] == "Sorry, we do not deliver to 90210.", (code, body.get("error")))
+setup(areas="[]", miles=miles(), **START)
+refused("too far away is the same", "Wedding tent is delivery only, so you cannot book it there.", want("Wedding tent", **dict(brings, zip="32801")))
+refused("a postal code nobody knows is not", "Check it, or contact us for a delivery price.", want("Wedding tent", **dict(brings, zip="33999")))
+
+setup(**FLAT)
+for name in ("Stage", "Dance floor", "Generator", "Bar"):
+    owner("product", **{**TENT, "name": name, "visible": name != "Bar", "deliveryOnly": True})
+refused("delivery cannot be switched off under them", "Wedding tent, Stage, Dance floor and 2 more are delivery only. Turn that off for them first, or keep offering delivery.", settings(**FLAT, delivery=False))
+check("and is still on", saved()["delivery"] is True)
+for name in ("Stage", "Dance floor", "Generator", "Bar"):
+    put(name, deliveryOnly=False)
+refused("nor under one", "Wedding tent is delivery only. Turn that off for it first,", settings(**FLAT, delivery=False))
+check("a store that delivers everything keeps them", setup(**FLAT, delivery=False, deliveryOnly="on")["delivery"] is True and item("Wedding tent")["deliveryOnly"] is True)
+code, body = want("Arch")
+check("and tells a page from before to look again too", body.get("deliver") is True and "Every booking here is delivered." in body["error"], body)
+setup(**FLAT)
+sql(f"update spaces set data=jsonb_set(core_load(id,data),'{{settings,delivery}}','false') where id='{space}'")
+for how in ({}, brings):
+    refused("whatever the settings say, it is not booked where nothing is delivered", "Wedding tent is delivery only, and this store does not deliver now.", want("Wedding tent", **how))
+put("Wedding tent", note="saved again")
+check("where its page can still be saved", item("Wedding tent")["deliveryOnly"] is True)
+setup(**FLAT)
+
+# Staff decide for themselves, and what was booked before goes on.
+check("a pickup that was booked before the rule is accepted", call(a, "status", id=early, status="Reserved")[0] == 200)
+o = order(early)
+code, body = call(a, "order", **{**o, "note": "Gate code 4"})
+check("changed", code == 200 and order(early)["note"] == "Gate code 4" and order(early)["delivery"] is False, body.get("error"))
+body = owner("order", c=person, start=day(0), end=day(1), delivery=False, lines=[{"id": item("Wedding tent")["id"], "qty": 1}])
+oid = max(o["id"] for o in body["orders"])
+check("staff can save a pickup, for a contractor who fetches the tent", order(oid)["delivery"] is False and order(oid)["lines"][0]["name"] == "Wedding tent", order(oid))
+codes = [call(a, *v)[0] if isinstance(v, tuple) else call(a, **v)[0] for v in (dict(op="status", id=oid, status="Out"), dict(op="extend", id=oid, end=day(3), toTime=""), dict(op="status", id=oid, status="Returned"))]
+check("hand it over, extend it and take it back", codes == [200] * 3 and order(oid)["end"] == day(3) and order(oid)["status"] == "Returned", (codes, order(oid)["status"], order(oid)["end"]))
+
+# Files of items, variations and the rehearsal.
+row = lambda **kw: {**dict(name="Truss", category="Tents", stock=2, rate=5000, barcode=""), **kw}
+owner("import", kind="product", rows=[row(), row(name="Marquee", deliveryOnly=True), row(name="Bench", deliveryOnly=False)])
+check("a file can say which items are delivery only, and one from before need not", [item(n)["deliveryOnly"] for n in ("Truss", "Marquee", "Bench")] == [False, True, False])
+put("Marquee", deliveryOnly=False)
+put("Wedding tent", deliveryOnly=False)
+setup(**FLAT, delivery=False)
+refused("a store that does not deliver is told which row says so", "Row 3 · Your store does not deliver.", call(a, "import", kind="product", rows=[row(name="One"), row(name="Two", deliveryOnly=True)]))
+check("and gets none of the file", not any(p["name"] == "One" for p in staff()["products"]))
+setup(**FLAT)
+put("Wedding tent", deliveryOnly=True)
+code, body = call(a, "product", **{**TENT, "name": "Sail"}, deliveryOnly=True, variants=[{"label": "Small", "price": "", "stock": 1}, {"label": "Large", "price": "", "stock": 1}])
+sails = [p for p in staff()["products"] if p["name"].startswith("Sail")]
+check("the variations of an item are delivered like it", code == 200 and len(sails) > 1 and all(p["deliveryOnly"] for p in sails), (code, body.get("error"), sails))
+shown = [p["name"] for p in staff()["products"] if p["visible"] and p["name"] != "Wedding tent"]
+for name in shown:
+    put(name, visible=False)
+code, body = call(a, "trialOrder", start=day(3), end=day(4))
+check("the rehearsal of a store with only such items is a delivery", code == 200 and body["test"]["item"] == "Wedding tent" and ["Delivery", 1500] in body["test"]["parts"], (code, body.get("error"), body.get("test")))
+for name in shown:
+    put(name, visible=True)
+setup(areas="[]", miles=miles(), **START)
+
 # ------------------------------------------------------------------ Another store, and a store that is closed
 rival, mine = new(), space
 post(rival, "signup", email="rival" + email, name="Rival", slug="rival" + prefix)

@@ -7,6 +7,7 @@ import {
   date,
   duration,
   left,
+  onlyDelivered,
   restriction,
   shiftStamp,
   terms,
@@ -45,6 +46,14 @@ export function firstDates(s, now = date(), timed = !!s.clock) {
   for (let n = s.lead || 0; n < 400; n++) if (fits(on(n))) return on(n);
   return on(s.lead || 0);
 }
+// A cart as the store takes it: `must` is whether something in it, or everything in the store,
+// is only delivered. What the customer had chosen themselves stays in `chose`, and counts
+// again once that item is out of the cart.
+export const ownDelivery = (cart) => cart.chose ?? !!cart.delivery;
+export const asDelivered = (cart, must) =>
+  must
+    ? { ...cart, delivery: true, chose: ownDelivery(cart) }
+    : { ...cart, delivery: ownDelivery(cart), chose: undefined };
 // A cart as people send it, down to what Relay keeps of one, or null when it holds nothing
 // that `products` still offers. `gone` counts the items it does not.
 export function cleanCart(raw, products) {
@@ -68,7 +77,7 @@ export function cleanCart(raw, products) {
     timed,
     fromTime: timed ? raw.fromTime : "",
     toTime: timed ? raw.toTime : "",
-    delivery: !!raw.delivery,
+    delivery: !!ownDelivery(raw),
     gone,
   };
 }
@@ -156,17 +165,21 @@ export function cartHint(link, our = words()) {
 export function bookable(d, cart, view, now = date()) {
   const s = d.settings,
     quotes = s.quotes === "Instead",
+    delivery = (lines) =>
+      !!s.deliveryOnly ||
+      (!!s.delivery &&
+        (!!cart.delivery || onlyDelivered(lines, d.products).length > 0)),
     r = {
       ...cart,
       ...(asksTimes(d) ? { timed: true, ...workday(s, cart) } : {}),
-      delivery: !!s.deliveryOnly || (!!cart.delivery && !!s.delivery),
+      delivery: delivery(cart.lines),
       rush: false,
     },
     items = new Map(d.products.map((p) => [p.id, p])),
     spoken = {}; // an order can have an item on two lines
   const lines = r.lines.flatMap((l) => {
     const p = items.get(l.id);
-    if (!p?.visible) return [];
+    if (!p?.visible || (p.deliveryOnly && !s.delivery)) return [];
     const qty = quotes
       ? l.qty
       : Math.min(
@@ -183,7 +196,8 @@ export function bookable(d, cart, view, now = date()) {
       : restriction(s, r.start, r.end, r, now) ||
         limitProblem(
           quotes && view ? { ...view, full: [], busy: {} } : view,
-          { ...r, lines },
+          // Without the one item that had to be delivered, they can pick the rest up.
+          { ...r, lines, delivery: delivery(lines) },
           items,
         ),
   };

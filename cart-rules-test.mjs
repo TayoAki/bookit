@@ -3,6 +3,7 @@
 // items the store would take.
 import assert from "node:assert/strict";
 import {
+  asDelivered,
   bookable,
   cartFrom,
   cartHash,
@@ -244,6 +245,103 @@ assert.notEqual(ask(store(jobs(shut))).problem, "");
 r = ask(store({ ...jobs(), quotes: "Instead" }, { orders: [taken] }));
 assert.deepEqual([r.lines.map((l) => l.qty), r.problem], [[2, 40], ""]);
 assert.notEqual(ask(store({ ...jobs(shut), quotes: "Instead" })).problem, "");
+// ---------------------------------------------------------------- Items that are only delivered
+{
+  const tent = item(4, { name: "Tent", deliveryOnly: true }),
+    with4 = (settings, more) =>
+      store(settings, { products: [item(1), item(2), tent], ...more }),
+    lines = [
+      { id: 1, qty: 2 },
+      { id: 4, qty: 1 },
+    ],
+    both = cart({ lines, delivery: false });
+  // The cart is a delivery while the tent is in it, however often it is written back, and
+  // what they had chosen counts again after that.
+  for (const mine of [false, true, undefined]) {
+    let now = asDelivered({ ...both, delivery: mine }, true);
+    assert.equal(now.delivery, true);
+    now = asDelivered({ ...now, start: day(31) }, true);
+    assert.equal(now.delivery, true);
+    now = asDelivered({ ...now, lines: lines.slice(0, 1) }, false);
+    assert.equal(now.delivery, !!mine);
+    // Free again: the next choice is one of their own.
+    assert.equal(
+      asDelivered({ ...now, delivery: !mine }, false).delivery,
+      !mine,
+    );
+  }
+  // Saved, or on its way through an email, it keeps their choice too: the item decides
+  // when the link is opened.
+  for (const mine of [false, true]) {
+    const kept = cleanCart(asDelivered({ ...both, delivery: mine }, true), [
+      item(1),
+      tent,
+    ]);
+    assert.equal(kept.delivery, mine);
+    assert.equal(cartFrom(cartHash(kept), with4()).cart.delivery, mine);
+  }
+  // A day that is full for deliveries is full for the tent, and not for chairs alone.
+  const vans = {
+      limit: {
+        counts: "Deliveries",
+        back: false,
+        day: 1,
+        slot: null,
+        minutes: 60,
+        dates: [],
+      },
+    },
+    out = {
+      id: 9,
+      c: 1,
+      status: "Reserved",
+      start: day(30),
+      end: day(31),
+      delivery: true,
+      lines: [{ id: 2, qty: 1, rate: 1000, basis: "Fixed" }],
+    },
+    busy = with4(vans, { orders: [out] });
+  assert.equal(ask(with4(), both).problem, "");
+  assert.equal(
+    ask(busy, both).problem,
+    `No deliveries left on ${dayText(day(30))}. Choose another day.`,
+  );
+  assert.equal(ask(busy, { ...both, lines: lines.slice(0, 1) }).problem, "");
+  // Travel counts for it: the store's vans need an hour before and after a delivery.
+  const near = with4(
+    { times: { setup: 0, travel: 60, clean: 0 } },
+    {
+      products: [item(1), { ...tent, stock: 1 }],
+      orders: [
+        {
+          ...out,
+          start: day(30),
+          end: day(30),
+          timed: true,
+          fromTime: "08:00",
+          toTime: "10:00",
+          lines: [{ id: 4, qty: 1, rate: 1000, basis: "Fixed" }],
+        },
+      ],
+    },
+  );
+  assert.deepEqual(
+    ask(near, {
+      ...both,
+      start: day(30),
+      end: day(30),
+      timed: true,
+      fromTime: "10:30",
+      toTime: "12:00",
+    }).lines.map((l) => l.id),
+    [1],
+  );
+  // A store that does not deliver has no way to rent it out.
+  assert.deepEqual(
+    ask(with4({ delivery: false }), both).lines.map((l) => l.id),
+    [1],
+  );
+}
 // Stores by the clock give a cart without times theirs.
 assert.deepEqual(workday({ opens: "11:00", closes: "15:00" }), {
   fromTime: "11:00",

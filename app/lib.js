@@ -128,6 +128,22 @@ export function handedOver(o) {
 // Services never come back, and neither does what the customer keeps, such as balloons.
 export const comesBack = (l) => !l.service && !l.keep;
 export const returnable = (o) => o.lines.some(comesBack);
+// What of a cart or an order customers cannot pick up themselves, by name. The item says so
+// (deliveryOnly), as it is today, and never the line: an order that staff saved as a pickup
+// stays one.
+export const onlyDelivered = (lines, products) =>
+  [...products]
+    .filter((p) => p.deliveryOnly && lines.some((l) => l.id === p.id))
+    .map((p) => p.name);
+// "Wedding tent is delivery only", with the first three names of many.
+export const deliveryOnlyText = (names) =>
+  joined(
+    names.length > 3
+      ? [...names.slice(0, 3), names.length - 3 + " more"]
+      : names,
+  ) +
+  (names.length > 1 ? " are" : " is") +
+  " delivery only";
 // How many pieces of a line are with the customer. An order that came back in part stays out
 // with what is still missing (l.still).
 export const stillQty = (l) => l.still ?? l.qty;

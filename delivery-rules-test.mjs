@@ -7,6 +7,7 @@ import {
   placeNote,
   postalIn,
   movedTo,
+  noTrip,
   zipOf,
   twoCodes,
   typedCode,
@@ -25,7 +26,7 @@ import {
   splitDay,
   waitsFor,
 } from "./app/stops.js";
-import { date } from "./app/lib.js";
+import { date, deliveryOnlyText, onlyDelivered } from "./app/lib.js";
 import {
   distance,
   landOf,
@@ -373,6 +374,57 @@ assert.equal(
   "the longest code wins",
 );
 assert.equal(fee(20, { areas }, "34201").fee, 4500);
+
+// Items that are only delivered: named by the products as they are now, in the store's order.
+{
+  const items = ["Tent", "Stage", "Floor", "Bar", "Truss"].map((name, i) => ({
+      id: i + 1,
+      name,
+      deliveryOnly: true,
+    })),
+    chair = { id: 9, name: "Chair" },
+    all = [...items, chair],
+    inside = (...ids) =>
+      onlyDelivered(
+        ids.map((id) => ({ id, qty: 1 })),
+        all,
+      );
+  assert.deepEqual(inside(9, 2, 1), ["Tent", "Stage"]);
+  assert.deepEqual(inside(9), []);
+  assert.deepEqual(
+    onlyDelivered([{ id: 1 }], new Map([[1, items[0]]]).values()),
+    ["Tent"],
+  );
+  assert.deepEqual(
+    [inside(1), inside(1, 2), inside(1, 2, 3), inside(1, 2, 3, 4, 5)].map(
+      deliveryOnlyText,
+    ),
+    [
+      "Tent is delivery only",
+      "Tent and Stage are delivery only",
+      "Tent, Stage and Floor are delivery only",
+      "Tent, Stage, Floor and 2 more are delivery only",
+    ],
+  );
+  // Outside the areas or too far away it cannot be booked at all. A code nobody knows and a
+  // small order have a way out, and so has a cart without such an item.
+  const outside = fee(20, { areas, areasOnly: true }, "34201");
+  assert.equal(
+    noTrip(outside, ["Tent"]),
+    "Sorry, we do not deliver to 34201. Tent is delivery only, so you cannot book it there.",
+  );
+  assert.equal(noTrip(outside, []), "Sorry, we do not deliver to 34201.");
+  assert.match(
+    noTrip(fee(41), ["Tent", "Stage"]),
+    /41 miles away\. Tent and Stage are delivery only, so you cannot book them there\.$/,
+  );
+  for (const v of [
+    fee(null),
+    fee(false),
+    fee(5, {}, "33602", [{ ...cart.lines[0], rate: 100 }]),
+  ])
+    assert.equal(noTrip(v, ["Tent"]), v.problem);
+}
 assert.match(
   fee(20, { areas, areasOnly: true }, "34201").problem,
   /do not deliver/,
