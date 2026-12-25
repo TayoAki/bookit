@@ -145,7 +145,7 @@ export function Modules(props) {
                 <small>{v.name}</small>
               </div>
             </td>
-            <td>{fullDay(v.created)}</td>
+            <td className="said">{fullDay(v.created)}</td>
             <td>
               <button
                 className="link"

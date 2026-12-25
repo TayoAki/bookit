@@ -122,7 +122,7 @@ export default function Inventory(props) {
                   {money(p.rate)}
                   {period(p)}
                 </td>
-                <td>
+                <td className={p.service ? "" : "said"}>
                   {p.service
                     ? p.keep
                       ? "Made to order"

@@ -183,14 +183,14 @@ export function CustomerList(props) {
               </div>
             </td>
             <td>{p.phone || <span className="none">No phone</span>}</td>
-            <td>{v.bookings}</td>
-            <td>
+            <td className="said">{v.bookings}</td>
+            <td className="said">
               <span className="pills">
                 {money(v.spent)}
                 {v.due > 0 && <Pill kind="warn">{money(v.due)} due</Pill>}
               </span>
             </td>
-            <td>
+            <td className="said">
               {v.last ? (
                 day(v.last)
               ) : v.next ? (

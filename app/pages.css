@@ -38,6 +38,9 @@
   + :is(.scroll, .empty) {
   margin-top: 16px;
 }
+.listing > .reportFields + .scroll {
+  margin-top: 0;
+}
 .listing > .empty {
   border-top: 1px solid var(--line);
   border-radius: 0;
@@ -99,11 +102,13 @@ select.chip {
 .listing table td {
   padding-block: 9px;
 }
-.listing :is(th, td):first-child {
-  padding-left: 16px;
-}
-.listing :is(th, td):last-child {
-  padding-right: 16px;
+@media (min-width: 721px) {
+  .listing :is(th, td):first-child {
+    padding-left: 16px;
+  }
+  .listing :is(th, td):last-child {
+    padding-right: 16px;
+  }
 }
 .listing tbody tr:last-child td {
   border-bottom: 0;
@@ -177,6 +182,20 @@ select.chip {
   background: var(--sunken);
 }
 
+/* The file to import: the browser's own button in the shape of ours. */
+input[type="file"]::file-selector-button {
+  min-height: 30px;
+  margin-right: 12px;
+  padding: 0 12px;
+  font: inherit;
+  font-weight: 700;
+  color: var(--accent);
+  background: var(--tint-button);
+  border: 0;
+  border-radius: var(--day-r);
+  cursor: pointer;
+}
+
 /* ---------------------------------------------------------------- Automations */
 .templateRow {
   display: grid;
@@ -240,8 +259,10 @@ select.chip {
 
 /* ---------------------------------------------------------------- The forms of an item, a
    customer and a paper: cards in two columns, with the button that saves always in view */
-dialog:has(> div .parts) {
-  width: min(94vw, 1080px);
+@media (min-width: 721px) {
+  dialog:has(> div .parts) {
+    width: min(94vw, 1080px);
+  }
 }
 .parts {
   display: grid;
@@ -294,8 +315,19 @@ dialog:has(> div .parts) {
   border-top: 1px solid var(--line);
 }
 /* A heading further down in a card, with a little more room above it. */
-.part :is(.itemPhotos, .plan > b, .part b:has(+ .week)) {
+.part .itemPhotos {
   margin-top: 6px;
+}
+.part b:has(+ .week) {
+  display: block;
+  margin-top: 14px;
+}
+/* Two fields beside each other are equally high, also when the name of one takes two lines. */
+.part .two:not(:has(.check)) {
+  align-items: stretch;
+}
+.part select {
+  text-overflow: ellipsis;
 }
 .partHead {
   display: flex;
@@ -463,6 +495,26 @@ dialog:has(> div .parts) {
   .listing table:is(.goods, .people, .papers, .modules) td::before {
     display: none;
   }
+  /* A bare number or date says what it is. */
+  .listing table:is(.goods, .people, .papers) td.said::before {
+    display: inline;
+    margin-right: 5px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .listing table .said > .pills {
+    display: inline-flex;
+  }
+  /* A report has a line for each row, and its figures side by side below. */
+  .listing table.report tr {
+    grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+    gap: 6px 12px;
+    padding: 13px 14px;
+  }
+  .listing table.report td {
+    padding: 0;
+    text-align: left;
+  }
   /* The whole card opens what it is about. */
   .listing table:is(.goods, .people, .papers, .modules) td:last-child {
     display: none;
@@ -480,8 +532,8 @@ dialog:has(> div .parts) {
     grid-column: 2 / 4;
   }
   .formFoot {
-    margin: 0 -18px -18px;
-    padding: 12px 18px calc(12px + env(safe-area-inset-bottom));
+    margin: 0 -16px -24px;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
   }
   .formFoot > .primary {
     flex: 1 1 auto;

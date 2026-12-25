@@ -73,7 +73,7 @@ export default function ItemForm(props) {
           </section>
           <section className="part">
             <h3>Price</h3>
-            <div className="two">
+            <div className="two wide">
               <ItemType {...{ x, patch }} />
               <label>
                 Pricing method
@@ -107,7 +107,7 @@ export default function ItemForm(props) {
               </small>
             )}
             {x.keep && <KeptStock {...{ x, patch }} />}
-            <div className="two">
+            <div className="two wide">
               <label>
                 {`${x.template ? "Base" : x.basis || "Daily"} rate (${sign})`}
                 <input
