@@ -132,6 +132,9 @@ html {
   --small-r: 9px;
   --day-r: 8px;
   --round: 999px;
+  /* How high the bar with the pages is at the bottom of a phone (without the edge a phone keeps
+     free). What stands on it, such as the bar of the cart, counts with it. */
+  --bar: 60px;
   --text: "Inter", "Inter stand-in", system-ui, sans-serif;
   /* The arrow of a list to choose from. */
   --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b6678' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
@@ -269,6 +272,7 @@ td.num,
 /* ---------------------------------------------------------------- Rows and boxes */
 .row,
 header,
+.actions,
 .logo,
 .avatar,
 .toast,
@@ -1319,10 +1323,13 @@ dialog article > .result {
   gap: 8px;
 }
 .chip {
+  flex: none;
   gap: 6px;
+  max-width: 100%;
   min-height: 36px;
   padding: 6px 14px;
   font-size: 13px;
+  white-space: normal;
   color: var(--ink);
   border-color: var(--field);
   border-radius: var(--round);
@@ -1479,12 +1486,13 @@ label.box.wrong,
 .stepBar [aria-current] {
   color: var(--accent);
 }
+/* As high as a finger needs, and its words where those of the other steps stand. */
 .stepBar button {
   justify-content: start;
   width: 100%;
   min-height: 44px;
-  margin: -9px 0 -13px;
-  padding: 0;
+  margin: -12px 0 -13px;
+  padding: 12px 0 13px;
   font-size: inherit;
   color: inherit;
   text-align: left;
@@ -1522,12 +1530,17 @@ label.box.wrong,
 }
 .note {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   padding: 12px 14px;
   background: var(--tint);
   border: 1px solid var(--tint);
   border-radius: var(--card-r);
+}
+/* Where the words had less room than this, the button goes below them. */
+.note > .grow {
+  flex: 1 1 min(130px, 100% - 32px);
 }
 .note > svg {
   flex: none;
@@ -1633,12 +1646,16 @@ label.box.wrong,
   border: 1px solid var(--line);
   border-radius: var(--card-r);
 }
+/* A large amount gets smaller on a narrow card, and does not break. */
+.figures > .figure {
+  container-type: inline-size;
+}
 .figure span {
   font-size: 13px;
   color: var(--muted);
 }
 .figure strong {
-  font-size: 30px;
+  font-size: min(30px, 18cqi);
   font-weight: 800;
   line-height: 1.1;
   letter-spacing: -0.045em;
@@ -1651,7 +1668,7 @@ label.box.wrong,
 /* Besides .primary, the main one, and the plain one: tinted, small in a line of a list, and
    as wide as its place. .link is only words. */
 .tinted {
-  color: var(--accent);
+  color: var(--violet);
   background: var(--tint-button);
   border-color: var(--tint-button);
 }
@@ -1697,7 +1714,7 @@ a.onward {
     gap: 10px;
   }
   .figure strong {
-    font-size: 26px;
+    font-size: min(26px, 18cqi);
   }
 }
 /* A row of a list with a pill and a button has no room for its words on a narrow phone, nor
@@ -1707,11 +1724,12 @@ a.onward {
     flex-wrap: wrap;
   }
   .listRow > .grow {
-    flex: 1 1 calc(100% - 70px);
+    flex: 1 1 min(140px, 100% - 70px);
   }
 }
 @media (max-width: 260px) {
-  .figures {
+  .figures,
+  .stepBar {
     grid-template-columns: minmax(0, 1fr);
   }
   .bottomBar {
