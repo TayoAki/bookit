@@ -531,8 +531,6 @@
 .app {
   --bar: 66px;
   --side: 20px;
-  /* The bar stands clear of the edge, also where the phone keeps nothing free for itself. */
-  --foot: max(11px, env(safe-area-inset-bottom));
   padding-bottom: calc(var(--bar) + var(--foot) + 24px);
 }
 /* Holding a finger on one of these marks no words and shows no preview of a page. */

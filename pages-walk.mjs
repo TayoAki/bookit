@@ -1525,9 +1525,7 @@ const visit = async (
       .click();
     const box = shop.getByRole("dialog");
     await box.locator("[data-day]:not([aria-disabled=true])").first().click();
-    await box
-      .getByRole("button", { name: /^(See available|Show what is free)/ })
-      .click();
+    await box.getByRole("button", { name: /^See available/ }).click();
     await box.waitFor({ state: "detached" });
     await rested(shop);
   },
@@ -2115,7 +2113,11 @@ await step("home", async () => {
           upfrontAmount: 2500,
           message: "Thank you for looking. ".repeat(20),
         },
-        siteDesign: { contact: "Call (404) 555-0142.", heading: "Party time" },
+        ...{ pickup: "2 Dock Road, Atlanta, GA 30318. Ring twice." },
+        siteDesign: {
+          ...{ contact: "Call (404) 555-0142.", heading: "Party time" },
+          ...{ eyebrow: "Atlanta party rentals", hero: "Ready when you are." },
+        },
       },
       null,
       stocked,
@@ -2131,9 +2133,10 @@ await step("home", async () => {
         all.map((e) => new URL(e.href).searchParams.get("category")),
       ),
       title: await shop.getByRole("heading", { level: 1 }).innerText(),
-      call: await shop
-        .getByRole("link", { name: /^Call/ })
-        .getAttribute("href"),
+      // The owner's words stand on the photo, in this order, above the way to the dates.
+      front: (await shop.locator(".front").innerText())
+        .split(/\s*\n\s*/)
+        .filter(Boolean),
       // The first two are whole above the bar, and the last of three goes across.
       seen: await tiles.evaluateAll((all) => {
         const end = document.querySelector(".storeTabs").offsetTop,
@@ -2146,7 +2149,7 @@ await step("home", async () => {
       screens: await shop.evaluate(
         () => document.documentElement.scrollHeight / innerHeight,
       ),
-      facts: await shop.locator(".calm li").allInnerTexts(),
+      ways: await shop.locator(".ways > *").allInnerTexts(),
     },
     tabs = await bar.locator("a, button").evaluateAll((all) =>
       all.map((e) => [
@@ -2157,7 +2160,7 @@ await step("home", async () => {
       ]),
     );
   // What is long waits behind a button.
-  const said = shop.locator(".calm .cut p"),
+  const said = shop.locator(".homeSays p"),
     short = await said.evaluate((e) => e.clientHeight);
   await shop.getByRole("button", { name: "More", exact: true }).click();
   const whole = await said.evaluate((e) => e.clientHeight);
@@ -2167,7 +2170,43 @@ await step("home", async () => {
     await shop.waitForTimeout(100);
     wide[width] = [await sideways(shop), await bar.count()];
   }
-  return { ...first, tabs, grown: whole > 2 * short, wide };
+  // A store with many categories shows its first four, and all of them are one press away.
+  const { shop: many } = await visit(
+      { sort: "", sections: null },
+      null,
+      (d) => {
+        stocked(d);
+        d.products
+          .filter((p) => p.category === "Games")
+          .forEach((p, i) => i < 4 && (p.category = "Kind " + i));
+      },
+    ),
+    four = await many.locator(".categories b").allInnerTexts();
+  await many.getByRole("link", { name: "View all" }).click();
+  await rested(many);
+  const every = await many
+    .getByRole("navigation", { name: "Categories" })
+    .getByRole("button")
+    .count();
+  await many.goBack();
+  await rested(many);
+  // A computer has room for a tile of each, and for the dates in the photo.
+  await many.setViewportSize({ width: 1360, height: 900 });
+  await many.locator(".front .when").waitFor();
+  const desk = [
+    await many.locator(".categories a").count(),
+    await many.locator(".front").getByLabel("Pickup", { exact: true }).count(),
+  ];
+  await many.locator(".categories a", { hasText: "Tents" }).click();
+  await rested(many);
+  desk.push(
+    new URL(many.url()).searchParams.get("category"),
+    await many.locator(".offer").count(),
+  );
+  return {
+    ...{ ...first, tabs, grown: whole > 2 * short, wide },
+    ...{ four, every, desk },
+  };
 });
 await step("rentals", async () => {
   const { shop } = await visit({ sort: "", sections: null }, null, (d) => {
@@ -2446,7 +2485,7 @@ await step("dated", async () => {
     when = shop.locator(".when"),
     time = when.getByLabel("Pickup time"),
     line = () => when.locator(".whenSays p").innerText(),
-    seen = () => when.locator(".facts li:visible").allInnerTexts(),
+    seen = () => shop.locator(".facts li:visible").allInnerTexts(),
     bar = shop.locator(".cartBar");
   const first = [await time.isVisible(), await line()],
     facts = [await seen()];
@@ -2459,9 +2498,9 @@ await step("dated", async () => {
     await time.isVisible(),
     await time.evaluate((e) => e === document.activeElement),
   ];
-  await when.getByRole("button", { name: /^More about/ }).click();
+  await shop.getByRole("button", { name: /^More about/ }).click();
   facts.push(await seen());
-  const intro = shop.locator(".siteHero p"),
+  const intro = shop.locator(".front .cut p"),
     tall = () => intro.evaluate((e) => e.clientHeight),
     short = await tall();
   await shop.getByRole("button", { name: "More", exact: true }).click();
@@ -2498,20 +2537,28 @@ await step("dated", async () => {
     ],
   };
 });
-// "When is your event?" on a phone: Wednesday noon at a store that is closed on Mondays,
-// needs two days and works by times.
+// The calendar of a phone: Wednesday noon at a store that is closed on Mondays, needs two days
+// ahead, works by times, and has every job of one Thursday.
 await step("calendar", async () => {
   const fixed = new Date(Date.UTC(2027, 4, 5, 16)),
     { shop, cart } = await visit(
       {
         ...{ clock: true, opens: "09:00", closes: "17:00", lead: 2 },
         ...{ week: [0, 2, 3, 4, 5, 6], closed: "", reopen: "", minimum: 1 },
-        ...{ sort: "", sections: null },
+        ...{ sort: "", sections: null, delivery: true, deliveryFee: 4500 },
+        ...{ miles: null, areas: [] },
       },
       fixed,
-      stocked,
+      (d) => {
+        stocked(d);
+        d.limit = {
+          ...{ counts: "Bookings", back: false, pickup: true },
+          ...{ closed: [], full: ["2027-05-20"], busy: {} },
+        };
+      },
     ),
-    say = () => cart.locator(".datesEnd [role=status]").innerText(),
+    say = async () =>
+      (await cart.locator(".works [role=status]").innerText()).split("\n"),
     day = (date) => cart.locator(`[data-day="2027-${date}"]`),
     state = async (date) => [
       await day(date).getAttribute("aria-label"),
@@ -2521,15 +2568,28 @@ await step("calendar", async () => {
     open = () => shop.getByRole("button", { name: /^Check avail/ }).click();
   await open();
   const box = await cart.boundingBox(),
-    quick = await cart
-      .getByRole("group", { name: "Soon" })
-      .getByRole("button")
-      .allInnerTexts(),
-    first = [await say(), await on()],
-    days = [await state("05-06"), await state("05-07"), await state("05-10")];
-  // What cannot be had says why, and changes nothing.
+    soonest = () =>
+      cart
+        .getByRole("group", { name: "Soon" })
+        .getByRole("button")
+        .allInnerTexts(),
+    first = [await say(), await on(), await soonest()],
+    head = [
+      await cart.locator("thead th").first().getAttribute("abbr"),
+      await cart.locator(".legend").innerText(),
+    ],
+    days = [
+      await state("05-06"),
+      await state("05-07"),
+      await state("05-10"),
+      await state("05-20"),
+    ];
+  // What cannot be had says why, and changes nothing. Then it offers what can be had.
   await day("05-10").click({ force: true });
-  const closed = [await say(), await on()];
+  const closed = [await say(), await on()],
+    quick = await soonest();
+  await day("05-20").click({ force: true });
+  const taken = [await say(), await on()];
   await day("05-06").click({ force: true });
   const soon = [await say(), await on()];
   await day("05-15").click();
@@ -2552,7 +2612,9 @@ await step("calendar", async () => {
   await cart.getByLabel("Return time").fill("18:30");
   const late = [
     await say(),
-    await cart.getByRole("button", { name: "Show what is free" }).isDisabled(),
+    await cart
+      .getByRole("button", { name: "See available rentals" })
+      .isDisabled(),
   ];
   await cart.getByLabel("Return time").fill("15:00");
   const wide = {};
@@ -2562,7 +2624,13 @@ await step("calendar", async () => {
     wide[width] = await cart.evaluate((e) => e.scrollWidth - e.clientWidth);
   }
   await shop.setViewportSize({ width: 390, height: 844 });
-  await cart.getByRole("button", { name: "Show what is free" }).click();
+  // How they get it is chosen here too, and the two days are named after it.
+  const names = () => cart.locator(".dayBox span").allInnerTexts(),
+    bring = cart.getByRole("button", { name: "Delivery", exact: true }),
+    way = [await names(), await bring.getAttribute("aria-pressed")];
+  await bring.click();
+  way.push(await names(), await bring.getAttribute("aria-pressed"));
+  await cart.getByRole("button", { name: "See available rentals" }).click();
   await cart.waitFor({ state: "detached" });
   await rested(shop);
   const list = [
@@ -2580,6 +2648,11 @@ await step("calendar", async () => {
     await shop.locator(".askDates").innerText(),
     await shop.locator("dialog[open]").count(),
   ];
+  // It is still the delivery they chose.
+  await shop.locator(".askDates").click();
+  way.push(await bring.getAttribute("aria-pressed"));
+  await shop.keyboard.press("Escape");
+  await rested(shop);
   // From the cart it leads back to the cart, and closing it changes nothing.
   await turn(shop, "Rentals");
   await shop.getByRole("button", { name: "Add Chair", exact: true }).click();
@@ -2591,8 +2664,7 @@ await step("calendar", async () => {
   await cart.getByRole("button", { name: "Change" }).click();
   await cart
     .last()
-    .getByRole("button", { name: /^Saturday/ })
-    .first()
+    .getByRole("button", { name: /^Saturday, May 22/ })
     .click();
   await cart.last().getByRole("button", { name: "Use these dates" }).click();
   await rested(shop);
@@ -2601,8 +2673,8 @@ await step("calendar", async () => {
     await cart.count(),
   ];
   return {
-    ...{ box, quick, first, days, closed, soon, one, over, two, moved, keys },
-    ...{ late, wide, list, home, kept, changed },
+    ...{ box, head, quick, first, days, closed, taken, soon, one, over, two },
+    ...{ moved, keys, late, wide, way, list, home, kept, changed },
   };
 });
 // The bar at the bottom of a phone, and what is behind its last button.
