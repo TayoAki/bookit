@@ -317,6 +317,7 @@ await step("bookingRequests", async () => {
     .getByRole("button", { name: /^(Check out|Mark delivered)$/ })
     .first()
     .waitFor();
+  await open("Overview");
   const reserved = [await rows(), (await the(near)).status, await counted()];
   await save({ op: "status", id: far, status: "Canceled", keep: "Keep" });
   await look();
@@ -561,7 +562,7 @@ await step("paymentDayChosen", async () => {
       await desk.goto(url + "/#Orders/" + id);
       await behind.getByRole("heading", { name: `#${id}` }).waitFor();
     },
-    start = (name) => behind.getByRole("button", { name }).first().click(),
+    begin = (name) => behind.getByRole("button", { name }).first().click(),
     tap = (name) => box.getByRole("button", { name }).click(),
     shut = () => box.waitFor({ state: "detached" }),
     date = box.getByLabel("Date", { exact: true }),
@@ -569,7 +570,7 @@ await step("paymentDayChosen", async () => {
     listed = async () => behind.locator(".paidRow").allInnerTexts(),
     pay = async (button, amount, day, save) => {
       await show();
-      await start(button);
+      await begin(button);
       await box.getByLabel("Amount ($)").fill(amount);
       if (day) await date.fill(day);
       const said = await note.allInnerTexts();
@@ -577,7 +578,7 @@ await step("paymentDayChosen", async () => {
       return said;
     };
   await show();
-  await start("Add payment");
+  await begin("Add payment");
   const field = [
       await date.inputValue(),
       await date.getAttribute("max"),
@@ -624,7 +625,7 @@ await step("paymentDayChosen", async () => {
   await shut();
   await show();
   const after = await listed();
-  await start("Record deposit");
+  await begin("Record deposit");
   await date.fill(early);
   const held = await note.count();
   await tap("Record deposit");
@@ -1908,7 +1909,12 @@ await step("iphone", async () => {
     tab = async (name) => {
       await blank(p);
       await p.goto(url + "/#" + name);
-      await p.getByRole("heading", { name, level: 1 }).waitFor();
+      await p
+        .getByRole("heading", {
+          name: name === "Overview" ? /^Good / : name,
+          level: 1,
+        })
+        .waitFor();
     },
     wrong = [],
     // Lists, days and times that still have the iPhone's own look, or are too low for a finger.
@@ -2027,7 +2033,9 @@ await step("iphone", async () => {
   await p.goto(store, { waitUntil: "networkidle" });
   await look("store");
   await p.getByRole("button", { name: "Chair", exact: true }).click();
-  await box.waitFor();
+  // The page of the item, over the whole width of the phone.
+  await p.getByRole("heading", { name: "Chair", level: 1 }).waitFor();
+  await p.waitForTimeout(300);
   await look("item");
   // Numbers in the text of a page that still changes are not made into links.
   const numbers = await p.evaluate(
@@ -3110,6 +3118,7 @@ await step("loaded", async () => {
 // further than the first screen, and makes room for whatever else needs the bottom.
 await step("signup", async () => {
   const { shop, add } = await visit({}, undefined, (d) => {
+      stocked(d);
       d.signup = {
         ...{ popup: true, footer: false, delay: 3, offer: "10% off" },
         ...{ title: "Join us", text: "Deals now and then." },
@@ -3128,12 +3137,22 @@ await step("signup", async () => {
   await bar.waitFor();
   seen.bar = (await bar.innerText()).split(/\s*\n\s*/).filter(Boolean);
   seen.size = await bar.evaluate((e) => [e.offsetWidth, e.offsetHeight]);
-  // It stands on the bar with the screens, not over it.
+  // Once it is there, it stands on the bar with the screens, not over it.
+  await bar.evaluate((e) =>
+    Promise.all(e.getAnimations().map((a) => a.finished)),
+  );
   seen.over = await bar.evaluate(
     (e) =>
       e.getBoundingClientRect().bottom <=
       document.querySelector(".storeTabs").getBoundingClientRect().top,
   );
+  // Not while somebody types.
+  await turn(shop, "Rentals");
+  const search = shop.getByRole("searchbox");
+  await search.focus();
+  seen.typing = await bar.isVisible();
+  await search.blur();
+  seen.typed = await bar.isVisible();
   await add();
   seen.cart = [await bar.isVisible(), await inCart(shop)];
   await shop.getByRole("button", { name: "Remove Chair" }).click();

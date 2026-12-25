@@ -3,6 +3,7 @@
 // it (OrderLife.jsx, Returns.jsx, OrderForm.jsx). It only offers what the server takes now.
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as I from "lucide-react";
+import { icons } from "./icons";
 import {
   active,
   afterCancel,
@@ -597,7 +598,7 @@ function Deposit(props) {
 
 // ---- What comes next
 function Main({ next, press, busy }) {
-  const Icon = I[next.icon] || I.ArrowRight;
+  const Icon = icons[next.icon] || I.ArrowRight;
   return (
     <button
       type="button"
@@ -801,7 +802,7 @@ function Sheet(props) {
       {note && (
         <Note
           kind={note.kind}
-          icon={I[note.icon]}
+          icon={icons[note.icon]}
           title={note.title}
           action={note.pill && <Pill kind={note.kind}>{note.pill}</Pill>}
         >

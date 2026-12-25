@@ -464,7 +464,7 @@ check("it asks before its script is there", v.get("early") == [ask], why("loaded
 check("the script of the store page stays small", 300000 < v.get("script", 0) < 850000, why("loaded"))
 v = see("signup")
 check("on a phone the sign-up card is a slim bar, and waits until somebody scrolled past the first screen", v.get("first") == 0 and v["bar"] == ["Get 10% off", "Send me the code"] and v["size"][0] == 370 and v["size"][1] < 64 and v["over"] is True, why("signup"))
-check("it makes room for the cart and its own form", v.get("after") is True and v["cart"] == [False, "Cart (1), $5"] and v["form"][1] == 0 and "Deals now and then." in v["form"][0], why("signup"))
+check("it makes room for a field, the cart and its own form", [v.get("typing"), v.get("typed")] == [False, True] and v["after"] is True and v["cart"] == [False, "Cart (1), $5"] and v["form"][1] == 0 and "Deals now and then." in v["form"][0], why("signup"))
 check("closed it stays away, and a computer has the card", v.get("closed") == [0, 0] and v["computer"] == [0, 1], why("signup"))
 v = see("updated")
 check("a page that was open during an update says that it has to load again, and keeps what was typed", "Load the page again" in v.get("told", "") and v["typed"] == "1 Half Typed St", why("updated"))
