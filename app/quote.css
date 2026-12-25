@@ -1,0 +1,347 @@
+/* What a store answers: "Request received" (Received.jsx), and the page of a payment link with a
+   quote to accept or a booking to pay (app/balance). The values and the shared parts (.card,
+   .pill, .note, .moneyRows, .bottomBar) are in style.css. */
+
+/* One column on a phone, with the buttons in a bar at the bottom of the screen. */
+.answer {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 13px;
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 22px 18px 0;
+}
+.answerCards,
+.answerMain,
+.answerSide {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 13px;
+  align-content: start;
+}
+.headline {
+  display: grid;
+  gap: 5px;
+}
+.headline h1 {
+  font-family: var(--head);
+  font-size: 27px;
+  line-height: 1.15;
+}
+.headline h1:focus {
+  outline: none;
+}
+.headline .eyebrow {
+  display: block;
+  margin-bottom: 4px;
+  font-family: var(--text);
+}
+.headline.good {
+  justify-items: center;
+  padding-top: 5px;
+  text-align: center;
+}
+.headline.good h1 {
+  font-size: 29px;
+}
+.wentWell {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  margin-bottom: 6px;
+  color: var(--good);
+  background: var(--good-tint);
+  border-radius: 50%;
+}
+.wentWell svg {
+  width: 27px;
+  height: 27px;
+  stroke-width: 3.2;
+}
+.answer .card {
+  padding: 14px;
+}
+.answer .card h2 {
+  font-size: 16px;
+}
+.answer :is(.headline > p, .card p, .ask) {
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.answer .cardHead {
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.answer .cardHead > .grow {
+  flex: 1 1 160px;
+}
+/* Three steps, with a round number or a check mark before each. */
+.stands {
+  display: grid;
+  gap: 11px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.stands li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 11px;
+}
+.stands li > i {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+  color: var(--second);
+  background: var(--tint-deep);
+  border-radius: 50%;
+}
+.stands .done > i {
+  color: var(--good);
+  background: var(--good-tint);
+}
+.stands .now > i {
+  color: var(--on-accent);
+  background: var(--accent);
+}
+.stands li svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 3.4;
+}
+.stands b {
+  display: block;
+  font-size: 14.5px;
+  line-height: 1.35;
+}
+.stands li p {
+  margin-top: 1px;
+}
+.answer .under {
+  padding-top: 13px;
+  border-top: 1px solid var(--line);
+}
+.answer .totals + .under {
+  padding-top: 0;
+  border: 0;
+}
+/* The items of a quote or a booking, each with its photo. */
+.bookedItems {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bookedItems li {
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 13px 0;
+  border-top: 1px solid var(--line);
+}
+.bookedItems .gear {
+  width: 54px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: var(--small-r);
+}
+.bookedItems small {
+  font-size: 13px;
+}
+.bookedItems .num {
+  text-align: right;
+}
+.booked > :is(.others, .totals) {
+  padding-top: 13px;
+  border-top: 1px solid var(--line);
+}
+.booked > .bookedItems + * {
+  margin-top: -14px;
+}
+.others dt {
+  color: var(--muted);
+}
+.others dd {
+  font-weight: 600;
+}
+.answer .note div {
+  overflow-wrap: anywhere;
+}
+.answer .ask {
+  text-align: center;
+}
+.answer .ask a {
+  display: inline-block;
+  padding: 11px 0;
+}
+.acceptCard form {
+  display: grid;
+  gap: 4px;
+}
+/* The words "rental terms" open them, and the rest of the sentence ticks the box. */
+.acceptCard .accepting {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 9px;
+}
+.accepting input {
+  margin-top: 11px;
+}
+.accepting span > * {
+  display: inline;
+  min-height: 0;
+  padding: 11px 0;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 22px;
+  text-align: left;
+  white-space: normal;
+}
+.accepting .link {
+  font-weight: 700;
+}
+/* The bar covers what stands behind it. */
+.acceptCard input {
+  scroll-margin-block: 120px 240px;
+}
+.answer > .bottomBar {
+  gap: 4px;
+  margin: auto -18px 0;
+  text-align: center;
+}
+.answer > .bottomBar > .primary {
+  justify-content: center;
+  white-space: normal;
+}
+.answer > .bottomBar > small {
+  padding: 8px 0 2px;
+}
+.answer > .bottomBar > .reachBy {
+  display: none;
+}
+.answerMore {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 24px;
+}
+.answerMore .link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.answer .onWide {
+  display: none;
+}
+/* Little of the page is left beside a bar that stays: large letters, or a phone on its side. */
+@media (max-height: 520px) {
+  .answer > .bottomBar {
+    position: static;
+  }
+}
+
+/* ---------------------------------------------------------------- The page of a link */
+.linkPage {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  color: var(--ink);
+  background: var(--page);
+}
+.linkHead {
+  display: contents;
+}
+.linkHead .screenHead > a {
+  display: grid;
+  place-items: center;
+}
+.linkTop {
+  display: none;
+}
+.linkPage .quoteTerms {
+  color: var(--ink);
+}
+
+/* ---------------------------------------------------------------- Larger screens */
+@media (min-width: 721px) {
+  .answer {
+    gap: 24px;
+    padding: 40px 28px 64px;
+  }
+  .headline :is(h1, .good h1),
+  .headline.good h1 {
+    font-size: 36px;
+  }
+  .answer :is(.headline > p, .card p, .ask) {
+    font-size: 14px;
+  }
+  .answer .headline > p {
+    font-size: 16px;
+  }
+  .answer .card {
+    padding: 20px;
+  }
+  .answer .card h2 {
+    font-size: 19px;
+  }
+  .answerCards {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    align-items: start;
+  }
+  .answerCards,
+  .answerMain,
+  .answerSide {
+    gap: 20px;
+  }
+  .answer .onWide {
+    display: inline;
+  }
+  .answer > .bottomBar {
+    position: static;
+    justify-items: center;
+    margin: 0;
+    padding: 0;
+    background: none;
+    border: 0;
+    box-shadow: none;
+  }
+  .answer > .bottomBar > .primary {
+    min-width: 300px;
+    padding-inline: 32px;
+  }
+  .answer > .bottomBar > .reachBy {
+    display: block;
+  }
+  .linkHead {
+    display: none;
+  }
+  .linkTop {
+    display: flex;
+    min-height: 68px;
+    padding: 0 28px;
+    border-bottom: 1px solid var(--line);
+  }
+  .linkTop b {
+    font-size: 20px;
+    letter-spacing: -0.03em;
+  }
+  .linkTop b a {
+    color: inherit;
+    text-decoration: none;
+  }
+  .linkTop > a {
+    display: grid;
+    place-items: center;
+  }
+}

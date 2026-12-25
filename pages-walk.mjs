@@ -1793,7 +1793,7 @@ await step("payLink", async () => {
       viewport: { width: 320, height: 640 },
     }),
     pay = p.getByRole("button", { name: "Pay $13,625.75 by card" }),
-    left = p.locator(".sumTotal h2");
+    left = p.locator(".totals .total dd");
   let asked = 0;
   await p.route(url + "/pay", (route) => {
     const { op } = route.request().postDataJSON();
@@ -1865,15 +1865,15 @@ await step("paying", async () => {
   const title = shop.getByRole("heading", { name: /received/ }),
     pay = shop.getByRole("button", { name: /^Pay .* by card$/ });
   await title.waitFor();
-  const request = await title.innerText();
+  const request = await title.textContent();
   await pay.click();
   await shop.getByRole("heading", { name: "Card page" }).waitFor();
   await shop.goBack({ waitUntil: "networkidle" });
-  const back = [await title.innerText(), await pay.isEnabled()];
+  const back = [await title.textContent(), await pay.isEnabled()];
   // Stripe's own way back.
   await shop.goto(store + "&card=canceled", { waitUntil: "networkidle" });
   const canceled = [
-      await title.innerText(),
+      await title.textContent(),
       await pay.isEnabled(),
       await shop.locator(".payNote").innerText(),
     ],
@@ -1889,7 +1889,19 @@ await step("paying", async () => {
   await title.waitFor({ state: "detached" });
   await shop.evaluate((v) => Object.assign(sessionStorage, v), tab);
   await shop.goto(store + "&card=received", { waitUntil: "networkidle" });
-  return { request, back, canceled, name, paid: await title.count() };
+  const paid = [
+    await title.textContent(),
+    await shop.getByText("Payment received", { exact: true }).count(),
+    await shop.getByRole("button", { name: /^Pay / }).count(),
+  ];
+  // Going on ends it, and the address says nothing of the payment any more.
+  await shop.getByRole("button", { name: "Continue browsing" }).click();
+  await title.waitFor({ state: "detached" });
+  const after = [
+    /card=/.test(shop.url()),
+    await shop.locator(".payNote").count(),
+  ];
+  return { request, back, canceled, name, paid, after };
 });
 await step("moved", async () => {
   // Paid at the counter, or from the email, while the tab stays open.
@@ -1902,16 +1914,19 @@ await step("moved", async () => {
   await field("Email").fill("moves-" + email);
   await v.cart.getByRole("button", { name: "Request booking" }).click();
   await title.waitFor();
-  const id = Number((await title.innerText()).match(/#(\d+)/)[1]);
+  const id = Number((await title.textContent()).match(/#(\d+)/)[1]),
+    pays = shop.getByRole("button", { name: /^Pay / }),
+    changed = shop.getByRole("heading", { name: `Booking #${id} confirmed` });
   await shop.reload({ waitUntil: "networkidle" });
-  const still = await title.count();
+  const still = [
+    await title.count(),
+    await pays.count(),
+    await changed.count(),
+  ];
   await save({ op: "status", id, status: "Reserved" });
   await shop.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await title.waitFor({ state: "detached" });
-  return {
-    still,
-    told: await shop.getByText(`Request #${id} has changed since.`).count(),
-  };
+  await changed.waitFor();
+  return { still, now: [await title.count(), await pays.count()] };
 });
 // What the store recommends with an item: a second item and a bundle, with room between them.
 await step("advised", async () => {
@@ -2808,7 +2823,7 @@ await step("marqueeBooked", async () => {
   await title.waitFor();
   const number = Number((await title.innerText()).match(/#(\d+)/)[1]),
     made = (await load()).orders.find((o) => o.id === number);
-  await shop.getByRole("button", { name: /^Browse/ }).click();
+  await shop.getByRole("button", { name: "Continue browsing" }).click();
   return {
     before,
     saved,

@@ -22,7 +22,7 @@ import Art from "./Art";
 import { pictures } from "./photos";
 import Modal from "./Modal";
 import SignAgreement, { unsigned } from "./Sign";
-import { storeSlug } from "./here";
+import { renameStep, storeSlug } from "./here";
 import { track } from "./track";
 import { answerLines } from "./questions";
 import { cartFull } from "./Limit.jsx";
@@ -324,6 +324,10 @@ export default function Storefront(props) {
     // From the request that was sent on to the list.
     browse = () => {
       confirm(null);
+      // What the card page said when it sent them back is read by now.
+      const url = new URL(location.href);
+      url.searchParams.delete("card");
+      renameStep(url);
       if (app && headed(shelves()))
         screens.go({ view: "rentals" }, { way: "in" });
     },
@@ -433,7 +437,8 @@ export default function Storefront(props) {
         (s.siteDesign?.font || "") +
         " " +
         (s.siteDesign?.layout || "") +
-        (app ? " app" : "")
+        (app ? " app" : "") +
+        (app && receipt && view === "home" ? " answered" : "")
       }
       style={{
         "--blue": accent,
@@ -451,7 +456,7 @@ export default function Storefront(props) {
           track(d.visits, "checkout_started");
       }}
     >
-      {(!app || onHome) && (
+      {(!app || (onHome && !receipt)) && (
         <header>
           {s.siteDesign?.logo && (
             <img alt="" src={"/files?id=" + s.siteDesign.logo} />
@@ -839,7 +844,8 @@ export default function Storefront(props) {
           </footer>
         </>
       )}
-      {app && (
+      {/* What was just sent has buttons of its own at the bottom. */}
+      {app && !(onHome && receipt) && (
         <Tabs
           at={view}
           tabs={tabs}

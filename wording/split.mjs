@@ -9,7 +9,7 @@ const parts = {
     app/Item.jsx app/Received.jsx app/Status.jsx app/Storefront.jsx app/Sum.jsx app/cartwork.jsx
     app/lines.jsx app/parts.jsx app/written.js
     app/Dates.jsx app/Home.jsx app/Menu.jsx app/Rentals.jsx app/Tabs.jsx app/days.js app/screens.js
-    app/KeepCart.jsx app/Modal.jsx app/Portal.jsx app/Questions.jsx app/Quotes.jsx app/Shelf.jsx
+    app/KeepCart.jsx app/Modal.jsx app/Portal.jsx app/Questions.jsx app/Answer.jsx app/due.js app/Shelf.jsx
     app/Short.jsx app/Sign.jsx app/Signup.jsx app/shop.js
     app/balance/page.jsx app/cart.js app/here.js app/layout.jsx app/lib.js app/limit.js app/look.js
     app/phone.js app/policies/Choice.jsx app/policies/page.jsx app/pricing.js
@@ -26,7 +26,7 @@ const parts = {
     app/DnsRecord.jsx app/EmailDomain.jsx app/EmailEditor.jsx app/Emails.jsx app/Fold.jsx app/Going.jsx
     app/ItemType.jsx app/Limit.jsx app/Modules.jsx app/OnWay.jsx app/Operations.jsx
     app/OrderLife.jsx app/Outdated.jsx
-    app/Photos.jsx app/photos.js app/Plans.jsx app/Returns.jsx app/Run.jsx app/save.js app/SalesTax.jsx app/Sections.jsx app/Split.jsx
+    app/Photos.jsx app/photos.js app/Plans.jsx app/Quotes.jsx app/Returns.jsx app/Run.jsx app/save.js app/SalesTax.jsx app/Sections.jsx app/Split.jsx
     app/Paper.jsx app/Standing.jsx app/Stock.jsx app/TextHistory.jsx app/Todo.jsx app/Unmoved.jsx app/Unsaved.jsx app/Visitors.jsx app/waits.js app/Words.jsx
     app/Workspace.jsx app/api/crew.js app/api/delivery.js app/areas.js app/business/route.js
     app/connections/domain.jsx app/connections/quickbooks.jsx app/connections/route.js

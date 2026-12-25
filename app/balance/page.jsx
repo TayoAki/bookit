@@ -2,13 +2,30 @@
 // Where the link of an email leads: a quote to accept, or a booking with what is due, a
 // button for each amount the customer can pay, and the rental agreement if it is not signed
 // yet. The key stays in the address after "#", which browsers do not send to servers or
-// other sites.
+// other sites. What it all says is worked out in due.js.
+import * as I from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { currencyAmount, spanText } from "../lib";
-import SignAgreement, { Secure } from "../Sign";
-import "../checkout.css";
+import Art from "../Art";
+import { Act, Agreement, Headline, rowsOf } from "../Answer";
+import { comesAndGoes, datesOf, linesOf, linkPage } from "../due";
+import { colorsOf } from "../look";
+import Modal from "../Modal";
+import {
+  BottomBar,
+  CardHead,
+  Field,
+  Mark,
+  MoneyRows,
+  Note,
+  Pill,
+  ScreenHead,
+} from "../parts";
+import { Secure } from "../Sign";
+import { listAmount } from "../sums";
 import { words } from "../words";
 import { Words, useWords } from "../useWords";
+import "../checkout.css";
+import "../quote.css";
 // Into view, wherever on a phone's screen the customer is.
 const reveal = (el) => el?.scrollIntoView({ block: "nearest" });
 const ask = async (b) => {
@@ -24,95 +41,114 @@ const ask = async (b) => {
   if (!r.ok) throw Error(v.error || "Could not reach the store. Try again.");
   return v;
 };
-const longDay = (v) =>
-  new Date(v + "T12:00:00").toLocaleDateString("en-US", {
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-  });
-const Rows = ({ list, money }) =>
-  list.map((l, i) => (
-    <div key={i}>
-      <dt>{l.text}</dt>
-      <dd>{money(l.amount)}</dd>
-    </div>
-  ));
-// A quote as the customer reads it, with its price, its terms and the form to accept it.
-function Quote({ d, money, busy, message, accept }) {
-  const { quote: q } = d,
-    our = useWords();
-  if (q.state !== "open")
-    return (
-      <p>
-        {q.state === "accepted"
-          ? "Thank you. We will contact you to confirm your booking."
-          : q.state === "ended"
-            ? "This quote ended on " +
-              longDay(q.until) +
-              ". Ask the store for a new one."
-            : q.state === "changed"
-              ? "The store changed this quote. They will send you the new one."
-              : "This quote is not open any more. Look for a newer one in your email, or ask the store."}
-      </p>
+// The top of the page, with the way back to the store. A store that takes no bookings now has no
+// page to go to. A computer has the store's name there, and what the page is below it.
+function Top({ d, title }) {
+  const { shop, look, store } = d,
+    logo = look?.logo ? "/files?id=" + look.logo : "",
+    cart = shop && (
+      <a
+        className="iconButton"
+        href={shop + (shop.includes("?") ? "&" : "?") + "view=cart"}
+        aria-label="Cart"
+      >
+        <I.ShoppingCart aria-hidden="true" />
+      </a>
     );
   return (
     <>
-      {q.message && <p className="quoteNote">{q.message}</p>}
-      <div className="sum">
-        {q.answers?.length > 0 && (
-          <dl className="answers">
-            {q.answers.map((a, i) => (
-              <div key={i}>
-                <dt>{a.text}</dt>
-                <dd>
-                  <b>{a.answer}</b>
-                </dd>
-              </div>
-            ))}
-          </dl>
-        )}
-        <dl>
-          <Rows list={d.rows} money={money} />
-        </dl>
-        <div className="sumTotal">
-          <b>Total</b>
-          <h2>{money(q.total)}</h2>
-        </div>
-        <dl>
-          {d.paid > 0 && (
-            <div>
-              <dt>Already paid</dt>
-              <dd>{money(d.paid)}</dd>
-            </div>
-          )}
-          <div>
-            <dt>To pay after you accept</dt>
-            <dd>{q.now > 0 ? money(q.now) : "Nothing yet"}</dd>
-          </div>
-          {q.deposit > 0 && (
-            <div>
-              <dt>Refundable security deposit</dt>
-              <dd>{money(q.deposit)}</dd>
-            </div>
-          )}
-        </dl>
+      <div className="linkHead">
+        <ScreenHead
+          back={shop && (() => location.assign(shop))}
+          mark={logo || undefined}
+          title={title}
+        >
+          {cart}
+        </ScreenHead>
       </div>
-      <p>Good until {longDay(q.until)}.</p>
+      <header className="linkTop">
+        {logo && <Mark src={logo} />}
+        <b className="grow">{shop ? <a href={shop}>{store}</a> : store}</b>
+        {cart}
+      </header>
+    </>
+  );
+}
+// The days, the items with their photos, and all else that is in the price.
+function Booked({ d, v, children }) {
+  const { items, rest } = linesOf(d);
+  return (
+    <section className="card booked">
+      <CardHead
+        title={datesOf(d) || "Price"}
+        note={comesAndGoes(d)}
+        action={<Pill kind={v.pill.tone}>{v.pill.text}</Pill>}
+      />
+      {items.length > 0 && (
+        <ul className="bookedItems">
+          {items.map((l, i) => (
+            <li key={i}>
+              <Art p={l} />
+              <div>
+                <b>{l.name}</b>
+                <small>{l.note}</small>
+              </div>
+              <b className="num">{listAmount(l.amount, d.currency)}</b>
+            </li>
+          ))}
+        </ul>
+      )}
+      {rest.length > 0 && (
+        <div className="others">
+          <MoneyRows rows={rowsOf(rest, d.currency)} />
+        </div>
+      )}
+      {children}
+    </section>
+  );
+}
+// The sums of the price, with the large one where it stands in the row.
+const Totals = ({ list }) => (
+  <dl className="moneyRows totals">
+    {list.map((v) => (
+      <div key={v.label} className={v.whole ? "total" : undefined}>
+        <dt>{v.label}</dt>
+        <dd>{v.text}</dd>
+      </div>
+    ))}
+  </dl>
+);
+// What they answered the store, which is part of what they accept.
+const Answers = ({ list }) => (
+  <section className="card">
+    <h2>Event details</h2>
+    <dl className="answers">
+      {list.map((a, i) => (
+        <div key={i}>
+          <dt>{a.text}</dt>
+          <dd>{a.answer}</dd>
+        </div>
+      ))}
+    </dl>
+  </section>
+);
+const ACCEPT = "accept-quote";
+// The form to accept a quote. Its button is in the bar at the bottom.
+function Accept({ q, accept }) {
+  const our = useWords(),
+    [terms, read] = useState(false);
+  return (
+    <section className="card acceptCard">
+      <h2>Accept your quote</h2>
       <form
+        id={ACCEPT}
         onSubmit={(e) => {
           e.preventDefault();
           const f = new FormData(e.currentTarget);
           accept({ name: f.get("name"), accepted: !!f.get("accepted") });
         }}
       >
-        {q.terms && (
-          <>
-            <h2>{our.Booking} terms</h2>
-            <p className="quoteTerms">{q.terms}</p>
-          </>
-        )}
-        <label>
-          Type your full name
+        <Field label="Full name">
           <input
             name="name"
             required
@@ -120,29 +156,41 @@ function Quote({ d, money, busy, message, accept }) {
             maxLength={100}
             autoComplete="name"
           />
-        </label>
-        <label className="check">
-          <input type="checkbox" name="accepted" required />
-          {q.terms
-            ? `I accept this quote and the ${our.booking} terms`
-            : "I accept this quote"}
-        </label>
-        {message}
-        <button className="primary" disabled={busy}>
-          {busy ? "Sending…" : "Accept quote"}
-        </button>
+        </Field>
+        <div className="accepting">
+          <input
+            type="checkbox"
+            name="accepted"
+            id="accepted"
+            required
+            aria-labelledby="accepting"
+          />
+          <span id="accepting">
+            <label htmlFor="accepted">
+              {q.terms
+                ? "I accept this quote and the "
+                : "I accept this quote."}
+            </label>
+            {q.terms && (
+              <button
+                type="button"
+                className="link"
+                aria-haspopup="dialog"
+                onClick={() => read(true)}
+              >
+                {our.booking} terms
+              </button>
+            )}
+            {q.terms && "."}
+          </span>
+        </div>
       </form>
-      <p>
-        Want a change?{" "}
-        {d.email ? (
-          <>
-            Email <a href={"mailto:" + d.email}>{d.email}</a>
-          </>
-        ) : (
-          "Contact " + d.store + "."
-        )}
-      </p>
-    </>
+      {terms && (
+        <Modal title={`${our.Booking} terms`} close={() => read(false)}>
+          <p className="quoteTerms">{q.terms}</p>
+        </Modal>
+      )}
+    </section>
   );
 }
 export default function Balance() {
@@ -182,9 +230,6 @@ export default function Balance() {
   useEffect(() => {
     if (d) document.title = d.store;
   }, [d]);
-  const money = (v) => currencyAmount(v, d?.currency || "USD");
-  const due = d ? d.total - d.paid : 0,
-    closed = d && ["Canceled", "Draft"].includes(d.status);
   async function pay(amount, hold) {
     wait(true);
     tell("");
@@ -222,142 +267,199 @@ export default function Balance() {
     wait(false);
   }
   const said = message && (
-    <p role="alert" ref={reveal}>
-      {message}{" "}
-      {d?.quote && (
-        <button type="button" onClick={() => location.reload()}>
-          Refresh
-        </button>
-      )}
-    </p>
-  );
-  const our = words(d),
-    inWords = (page) => <Words value={our}>{page}</Words>;
-  return inWords(
-    <main className="entry">
-      <article className="balance">
-        {back === "received" && (
-          <p role="status" className="payNote">
-            Thank you. Your payment went through
-            {d && !d.unmailed ? ", and our email about it is on its way." : "."}
-          </p>
+      <p role="alert" ref={reveal}>
+        {message}{" "}
+        {(d?.quote || (!d && link)) && (
+          <button type="button" onClick={() => location.reload()}>
+            Refresh
+          </button>
         )}
-        {/* The address stays the same after the store kept it or let it go. */}
-        {back === "held" && (d?.held || !link) && (
-          <p role="status" className="payNote">
-            Thank you. Your security deposit is held on your card. You were not
-            charged.
-          </p>
-        )}
-        {back === "held" && d?.hold > 0 && (
-          <p role="status" className="payNote">
-            Thank you. It can take a minute until your deposit shows here.
-          </p>
-        )}
-        {back === "canceled" && (
-          <p role="status">
-            {d?.hold
-              ? "You were not charged. You can try again."
-              : "Your payment was not finished. You can try again."}
-          </p>
-        )}
-        {d && (
-          <>
-            <small>{d.store}</small>
-            <h1 ref={top} tabIndex={-1}>
-              {d.quote ? "Quote" : "Booking"} #{d.id}
-            </h1>
-            {accepted && !d.quote && d.status !== "Canceled" && (
-              <p role="status" className="payNote">
-                Your booking is reserved.
-              </p>
-            )}
-            {d.start && <p>{spanText(d)}</p>}
-            {d.quote ? (
-              <Quote {...{ d, money, busy, accept }} message={said} />
-            ) : (
-              <div className="sum">
-                <dl>
-                  <Rows list={d.rows} money={money} />
-                  {d.rows.length > 0 && (
-                    <div>
-                      <dt>Total</dt>
-                      <dd>{money(d.total)}</dd>
-                    </div>
-                  )}
-                  {d.paid > 0 && (
-                    <div>
-                      <dt>Paid</dt>
-                      <dd>{money(d.paid)}</dd>
-                    </div>
-                  )}
-                </dl>
-                {closed ? (
-                  <p>This booking is not open for payment.</p>
-                ) : due <= 0 ? (
-                  <h2>Paid in full. Thank you.</h2>
-                ) : (
-                  <div className="sumTotal">
-                    <b>Left to pay</b>
-                    <h2>{money(due)}</h2>
-                  </div>
-                )}
+      </p>
+    ),
+    our = words(d),
+    look = d?.look || {};
+  return (
+    <Words value={our}>
+      <main
+        className={["linkPage tenant", look.theme, look.font]
+          .filter(Boolean)
+          .join(" ")}
+        style={d ? colorsOf(look.accent) : undefined}
+      >
+        {d ? (
+          <Page
+            {...{ d, link, busy, pay, accept, said, top }}
+            v={linkPage(d, { back, accepted })}
+          />
+        ) : (
+          <section className="answer">
+            {["received", "held"].includes(back) && !message ? (
+              <div className="headline good" role="status">
+                <span className="wentWell" aria-hidden="true">
+                  <I.Check />
+                </span>
+                <h1>Thank you</h1>
+                <p>
+                  {back === "received"
+                    ? "Your payment went through."
+                    : "Your security deposit is held on your card. You were not charged."}
+                </p>
               </div>
+            ) : back === "canceled" && !message ? (
+              <p role="status">
+                Your payment was not finished. You can try again.
+              </p>
+            ) : (
+              said || <p role="status">Loading…</p>
             )}
-            {d.sign && back === "received" && (
-              <p>One thing is left: your {our.booking} agreement.</p>
+          </section>
+        )}
+      </main>
+    </Words>
+  );
+}
+function Page({ d, v, link, busy, pay, accept, said, top }) {
+  const { quote: q } = d,
+    our = useWords(),
+    open = v.kind === "quote",
+    contact = d.reach && {
+      ...{ does: d.reach.does, href: d.reach.href, to: d.reach.to },
+      text: "Contact " + d.store,
+    },
+    browse = d.shop && {
+      ...{ does: "continue", href: d.shop },
+      text: "Continue browsing",
+    },
+    // What there is to press, the first as the main button.
+    acts = [
+      ...v.pays.map((p) => ({ does: "pay", ...p })),
+      v.guard &&
+        !v.pays.length && {
+          ...{ does: "pay", hold: true },
+          ...{ amount: v.guard.amount, text: v.guard.button },
+        },
+    ].filter(Boolean),
+    // Whoever has nothing to pay here reaches the store, or goes on looking.
+    others = acts.length
+      ? []
+      : (v.kind === "paid" || v.good
+          ? [browse, contact]
+          : [contact, browse]
+        ).filter(Boolean),
+    [main, ...more] = [...acts, ...others],
+    act = (b) => pay(b.amount, b.hold);
+  return (
+    <>
+      <Top d={d} title={v.head} />
+      <section className={"answer " + v.kind}>
+        <Headline v={v} good={v.good} focus={top} />
+        {v.notice && (
+          <p role="status" className="payNote">
+            {v.notice}
+          </p>
+        )}
+        {q?.message && (
+          <Note icon={I.MessageSquareText} title={`From ${d.store}`}>
+            <span className="asTyped">{q.message}</span>
+          </Note>
+        )}
+        <div className="answerCards">
+          <div className="answerMain">
+            {(d.rows.length > 0 || !q) && (
+              <Booked {...{ d, v }}>
+                {v.totals.length > 0 && <Totals list={v.totals} />}
+                {v.note && <p className="under">{v.note}</p>}
+              </Booked>
+            )}
+            {q?.answers?.length > 0 && <Answers list={q.answers} />}
+          </div>
+          <div className="answerSide">
+            {open && <Accept {...{ q, accept }} />}
+            {open && (
+              <Note icon={I.TriangleAlert}>
+                Availability is checked again when you accept. If an item is no
+                longer free, the store will contact you.
+              </Note>
+            )}
+            {v.hold && (
+              <Note kind="warn" icon={I.Clock} title={v.hold.title}>
+                {v.hold.text}
+              </Note>
+            )}
+            {v.owes && (
+              <Note icon={I.Info} title={`Contact ${d.store} to pay`}>
+                {v.owes}
+              </Note>
+            )}
+            {v.guard && (
+              <section className="card">
+                <h2>{v.guard.title}</h2>
+                <p>{v.guard.text}</p>
+                {v.pays.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => pay(v.guard.amount, true)}
+                  >
+                    {v.guard.button}
+                  </button>
+                )}
+              </section>
             )}
             {d.sign && (
-              <SignAgreement
+              <Agreement
+                v={{
+                  title: `${our.Booking} agreement`,
+                  text:
+                    acts.length > 0
+                      ? `Read and sign the ${our.booking} agreement here.`
+                      : `One thing is left: your ${our.booking} agreement.`,
+                }}
                 sign={{ slug: link.slug, id: link.id, key: link.key }}
+                primary={!acts.length}
               />
             )}
-            {d.options.map((amount, i) => (
-              <button
-                key={amount}
-                className={i ? "" : "primary"}
-                disabled={busy}
-                onClick={() => pay(amount)}
-              >
-                {amount < due
-                  ? "Pay the " + money(amount) + " booking deposit"
-                  : "Pay " + money(amount) + " by card"}
-              </button>
-            ))}
-            {d.hold > 0 && (
-              <>
-                <p>
-                  {d.store} asks for a refundable security deposit of{" "}
-                  {money(d.hold)}. It is held on your card, not charged.
-                </p>
-                <button
-                  className={d.options.length ? "" : "primary"}
-                  disabled={busy}
-                  onClick={() => pay(d.hold, true)}
-                >
-                  Hold {money(d.hold)} on my card
-                </button>
-              </>
-            )}
-            {(d.options.length > 0 || d.hold > 0) && <Secure store={d.store} />}
-            {!closed && due > 0 && !d.options.length && (
-              <p>
-                Contact {d.email || d.store} to pay.{" "}
-                {due < 50
-                  ? "An amount this small cannot be paid by card."
-                  : "This store is not taking card payments online right now."}
+            {acts.length > 0 && <Secure store={d.store} />}
+            {(open || acts.length > 0) && (
+              <p className="ask">
+                {open ? "Want a change?" : "Questions?"}{" "}
+                {contact ? (
+                  <a href={contact.href}>
+                    {contact.text} <span className="onWide">{contact.to}</span>
+                  </a>
+                ) : (
+                  `Contact ${d.store}.`
+                )}
               </p>
             )}
-            {d.quote?.state !== "open" && d.email && (
-              <small>
-                Questions? <a href={"mailto:" + d.email}>{d.email}</a>
-              </small>
+          </div>
+        </div>
+        {(open || main) && (
+          <BottomBar>
+            {said}
+            {open ? (
+              <>
+                <button className="primary" form={ACCEPT} disabled={busy}>
+                  {busy ? "Sending…" : "Accept quote"}
+                </button>
+                <small>No charge is made here.</small>
+              </>
+            ) : (
+              <>
+                <Act main v={main} {...{ busy, act }} />
+                {more.length > 0 && (
+                  <div className="answerMore">
+                    {more.map((b) => (
+                      <Act key={b.text} v={b} {...{ busy, act }} />
+                    ))}
+                  </div>
+                )}
+              </>
             )}
-          </>
+          </BottomBar>
         )}
-        {!d && !message && !back && <p role="status">Loading…</p>}
-        {d?.quote?.state !== "open" && said}
-      </article>
-    </main>,
+        {!open && !main && said}
+      </section>
+    </>
   );
 }

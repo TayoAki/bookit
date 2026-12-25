@@ -1,11 +1,12 @@
-// Quotes: what a customer reads after asking for one, and the part of a draft's page where
-// staff answer it. The rules are in quotes.js; the customer accepts on app/balance.
+// Quotes: the part of a draft's page where staff answer a request for one, or send one. The
+// rules are in quotes.js. A customer reads what became of a request on Received.jsx, and accepts
+// a quote on app/balance.
 import { useRef, useState } from "react";
 import * as I from "lucide-react";
 import Modal from "./Modal";
 import { date, left, total } from "./lib";
 import { limitFull } from "./limit";
-import { COPIES, firstPayment, quoteState, quoteUntil } from "./quotes";
+import { firstPayment, quoteState, quoteUntil } from "./quotes";
 import { useWords } from "./useWords";
 
 const day = (v) =>
@@ -21,26 +22,6 @@ const dayOf = (at) =>
     day: "numeric",
     year: "numeric",
   });
-
-// The form that was sent is gone: a screen reader reads what became of it.
-export const land = (el) => el?.focus({ preventScroll: true });
-export function QuoteReceipt({ name, receipt, done }) {
-  const our = useWords();
-  return (
-    <article className="receipt">
-      <I.CircleCheck />
-      <h1 ref={land} tabIndex={-1}>
-        Quote request #{receipt.id} sent.
-      </h1>
-      <p>
-        {receipt.mailed &&
-          `We email a copy to ${receipt.mailed}, at most ${COPIES} a day. `}
-        {name} will write back with a price. Nothing is booked yet.
-      </p>
-      <button onClick={done}>Browse {our.things}</button>
-    </article>
-  );
-}
 
 // The link to a quote, to send in a text or another app. Relay keeps no copy of it.
 function QuoteLink({ link }) {

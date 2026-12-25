@@ -1,71 +1,118 @@
-// What a store says once somebody sent it a booking or asked for a quote.
+// What stands there once somebody sent the store a booking or asked it for a quote: the steps
+// until the date is theirs, what it costs, how long it is held and the button for what comes
+// next. The words are worked out in sums.js from the order as the server has it now, so the
+// same screen says later that it is paid, reserved or over.
 import * as I from "lucide-react";
-import SignAgreement, { Secure } from "./Sign";
-import { land, QuoteReceipt } from "./Quotes.jsx";
+import { useEffect, useState } from "react";
+import { Act, Agreement, Headline, land, Steps } from "./Answer";
+import {
+  BottomBar,
+  CardHead,
+  MoneyRows,
+  Note,
+  Pill,
+  ScreenHead,
+} from "./parts";
+import { Secure } from "./Sign";
+import { received } from "./sums";
+import "./quote.css";
 
+// Draws the page again when the time runs out until which it is held.
+function useEnd(until) {
+  const [, again] = useState(0);
+  useEffect(() => {
+    const left = until - Date.now();
+    // A timer takes no more than 24 days, and nobody has the page open for so long.
+    if (!(left > 0 && left < 2 ** 31)) return;
+    const timer = setTimeout(() => again((n) => n + 1), left + 500);
+    return () => clearTimeout(timer);
+  }, [until]);
+}
 export default function Received(props) {
-  const { s, our, money, busy, receipt, payCard, returned, browse } = props;
-  if (receipt.asked)
-    return <QuoteReceipt name={s.name} receipt={receipt} done={browse} />;
+  const { d, s, busy, receipt, payCard, returned, browse, app, show } = props,
+    v = received(d, receipt, Date.now(), {
+      returned,
+      waiting: receipt.waiting,
+    }),
+    act = (b) => (b.does === "pay" ? payCard(b.amount) : browse()),
+    pays = v.main.does === "pay",
+    asked = v.kind === "quote",
+    late = ["over", "changed"].includes(v.kind);
+  useEnd(receipt.sent?.until);
   return (
-    <article className="receipt">
-      <I.CircleCheck />
-      <h1 ref={land} tabIndex={-1}>
-        Request #{receipt.id} received.
-      </h1>
-      {returned === "canceled" && receipt.card && (
-        <p role="status" className="payNote">
-          Your payment was not finished. We are still holding your request for
-          now.
-        </p>
+    <>
+      {app && (
+        <ScreenHead
+          mark={s.siteDesign?.logo ? "/files?id=" + s.siteDesign.logo : ""}
+          title={v.head}
+        >
+          <button
+            className="iconButton"
+            aria-label="Cart"
+            onClick={() => show("Your rental")}
+          >
+            <I.ShoppingCart aria-hidden="true" />
+          </button>
+        </ScreenHead>
       )}
-      <p>
-        {receipt.card
-          ? receipt.card.full
-            ? "Pay the booking deposit of " +
-              money(receipt.card.amount) +
-              " to hold your date. The other " +
-              money(receipt.card.full - receipt.card.amount) +
-              ` is due before your ${our.booking}.`
-            : "Pay now to hold your date."
-          : "Contact " +
-            s.email +
-            (receipt.owes?.now && receipt.owes.now < receipt.owes.all
-              ? " to pay the booking deposit of " +
-                money(receipt.owes.now) +
-                " and confirm."
-              : " to confirm" +
-                (s.deliveryOnly || receipt.delivery ? "." : " pickup."))}
-      </p>
-      {receipt.sign && <SignAgreement sign={receipt.sign} />}
-      {receipt.card && (
-        <div className="row payRow">
-          {[receipt.card.amount, receipt.card.full]
-            .filter(Boolean)
-            .map((amount, i) => (
-              <button
-                key={amount}
-                className={i ? "" : "primary"}
-                disabled={busy}
-                onClick={() => payCard(amount)}
+      <section className={"answer received " + v.kind}>
+        <Headline v={v} good={!late} focus={land} />
+        {v.notice && (
+          <p role="status" className="payNote">
+            {v.notice}
+          </p>
+        )}
+        <div className="answerCards">
+          {v.steps.length > 0 && (
+            <section className="card">
+              <CardHead
+                title={asked ? "Quote status" : "Booking status"}
+                action={<Pill kind={v.pill.tone}>{v.pill.text}</Pill>}
+              />
+              <Steps list={v.steps} />
+            </section>
+          )}
+          <div className="answerSide">
+            {v.sums && (
+              <section className="card">
+                <h2>Payment summary</h2>
+                <MoneyRows rows={v.sums.rows.map((r) => [r.label, r.text])} />
+                {v.sums.note && <p className="under">{v.sums.note}</p>}
+              </section>
+            )}
+            {v.sign && (
+              <Agreement v={v.sign} sign={receipt.sign} primary={!pays} />
+            )}
+            {v.hold && (
+              <Note
+                kind={asked ? "tint" : "warn"}
+                icon={asked ? I.Info : I.Clock}
+                title={v.hold.title}
               >
-                {i
-                  ? "Pay all " + money(amount) + " now"
-                  : "Pay " +
-                    money(amount) +
-                    (receipt.card.full ? " deposit" : "") +
-                    " by card"}
-              </button>
-            ))}
+                {v.hold.text}
+              </Note>
+            )}
+            {pays && <Secure store={s.name} />}
+            {v.contact && (
+              <p className="ask">
+                Questions?{" "}
+                <a href={v.contact.href}>
+                  {v.contact.text}{" "}
+                  <span className="onWide">{v.contact.to}</span>
+                </a>
+              </p>
+            )}
+          </div>
         </div>
-      )}
-      {receipt.card && receipt.mailed && (
-        <p>
-          Not paying now? A link to pay also goes to {receipt.mailed} by email.
-        </p>
-      )}
-      {receipt.card && <Secure store={s.name} />}
-      <button onClick={browse}>Browse {our.things}</button>
-    </article>
+        <BottomBar>
+          <Act main v={v.main} {...{ busy, act }} />
+          <div className="answerMore">
+            {v.more.map((b) => (
+              <Act key={b.text} v={b} {...{ busy, act }} />
+            ))}
+          </div>
+        </BottomBar>
+      </section>
+    </>
   );
 }

@@ -1,0 +1,90 @@
+// What a store answers somebody who sent it something: the parts that "Request received"
+// (Received.jsx) and the page of a payment link (app/balance) have in common. The words come
+// from sums.js and due.js.
+import * as I from "lucide-react";
+import SignAgreement from "./Sign";
+import { listAmount } from "./sums";
+
+// The form that was sent is gone: a screen reader reads what became of it.
+export const land = (el) => el?.focus({ preventScroll: true });
+
+// The number, what it is and one sentence. With `good` a check mark stands above them.
+export function Headline({ v, good, focus }) {
+  return (
+    <div className={"headline" + (good ? " good" : "")}>
+      {good && (
+        <span className="wentWell" aria-hidden="true">
+          <I.Check />
+        </span>
+      )}
+      <h1 ref={focus} tabIndex={-1}>
+        <span className="eyebrow">{v.eyebrow}</span> {v.title}
+      </h1>
+      <p>{v.text}</p>
+    </div>
+  );
+}
+// Where it stands: what is done, what comes now and what comes then.
+export const Steps = ({ list }) => (
+  <ol className="stands">
+    {list.map((v, i) => (
+      <li
+        key={i}
+        className={v.state}
+        aria-current={v.state === "now" ? "step" : undefined}
+      >
+        <i aria-hidden="true">{v.state === "done" ? <I.Check /> : i + 1}</i>
+        <div>
+          <b>
+            {v.state === "done" && <span className="offscreen">Done: </span>}
+            {v.title}
+          </b>
+          {v.text && <p>{v.text}</p>}
+        </div>
+      </li>
+    ))}
+  </ol>
+);
+// Lines of an order as a list of money has them. What comes off has a real minus.
+export const rowsOf = (list, currency) =>
+  list.map((v) => [
+    v.text,
+    (v.amount < 0 ? "\u2212" : "") + listAmount(Math.abs(v.amount), currency),
+  ]);
+// The agreement that is still to be signed, on its own card.
+export const Agreement = ({ v, sign, primary }) => (
+  <section className="card">
+    <h2>{v.title}</h2>
+    <p>{v.text}</p>
+    <SignAgreement {...{ sign, primary }} />
+  </section>
+);
+const icons = { call: I.Phone, email: I.Mail, pay: I.CreditCard };
+// A button of the bar, or a link that calls or writes to the store. The first one is the large
+// one. A computer cannot call, so the number stands there for it.
+export function Act({ v, main, busy, act }) {
+  const Icon = main && icons[v.does],
+    inside = (
+      <>
+        {Icon && <Icon aria-hidden="true" />}
+        <span>{v.text}</span>
+      </>
+    );
+  return v.href ? (
+    <>
+      <a className={main ? "button primary" : "link"} href={v.href}>
+        {inside}
+      </a>
+      {main && v.to && <small className="reachBy">{v.to}</small>}
+    </>
+  ) : (
+    <button
+      type="button"
+      className={main ? "primary" : "link"}
+      disabled={busy}
+      onClick={() => act(v)}
+    >
+      {inside}
+    </button>
+  );
+}
