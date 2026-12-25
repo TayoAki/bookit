@@ -790,6 +790,15 @@ A sentence that names a rental, equipment, renting or a customer has to work wit
 
 The test compares with a saved copy, `wording/copy.json`. Make it again after merging other work that brought or changed sentences, never to make the test pass. Commit that work, run `bash wording/copy.sh`, take the entries that are now in the copy off the `changed` lists, and read `git diff wording/` before you commit it.
 
+### The store page on a slow phone
+
+The store and the staff pages are one page, `app/page.jsx`, and a visitor waits for its script before anything can be seen. So keep out of it what only staff need:
+
+- A screen only staff see goes into `app/staff.js` and is used as `staff.Name`. The staff pages load that file when they open. `node names-test.mjs` fails when the part for visitors uses it.
+- What is only needed after a press, like the text editor, is loaded then, with `dynamic(() => import("./X").catch(outdated), { ssr: false })`. `outdated` (`app/Outdated.jsx`) is for a page that was open while Relay was updated: the file is gone from the server then, and the page says that it has to be loaded again.
+- A few lines in the page itself ask for the store's data before the script is there (`askEarly` in `app/here.js`). `load()` takes that answer the first time and asks itself after that.
+- pages-test.py fails when the script of a store page has more than 850 KB, about 270 KB as it is sent.
+
 ## Styling and fonts
 
 `app/style.css` holds the whole look: colours, spacing, controls, the workspace frame, dialogs, the public store and paper. `app/contracts.css` adds the contract editor and `app/console/console.css` the Business page. Change a colour in the list at the top of style.css and it changes everywhere; the public store replaces the blue with the store's own accent, darkened when needed until white text on it is readable (`readable` in app/lib.js).
