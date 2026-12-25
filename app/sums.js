@@ -191,13 +191,10 @@ export const percentOf = (s, all, now) =>
     : "";
 // "1 × Bounce house, 10 × White chair", with the first three of many. A unit that the name of
 // the item has too is not said twice, as in "10 chairs × White chair".
-const shortLine = (l) =>
-  lineText(
-    l.unit &&
-      String(l.name).toLowerCase().split(/\W+/).includes(l.unit.toLowerCase())
-      ? { ...l, unit: "" }
-      : l,
-  );
+export const unitSaid = (l) =>
+  !!l.unit &&
+  String(l.name).toLowerCase().split(/\W+/).includes(l.unit.toLowerCase());
+const shortLine = (l) => lineText(unitSaid(l) ? { ...l, unit: "" } : l);
 export const itemsText = (lines) =>
   [
     ...lines.slice(0, 3).map(shortLine),
