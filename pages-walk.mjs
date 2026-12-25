@@ -1056,7 +1056,7 @@ await step("halted", async () => {
 });
 // The store on a phone. Every step has a tab of its own, some of a store with other
 // `settings`, or at another moment, `now`.
-const visit = async (settings, now) => {
+const visit = async (settings, now, change = () => {}) => {
     const { page: shop, context } = await start({
       viewport: { width: 390, height: 844 },
     });
@@ -1067,6 +1067,7 @@ const visit = async (settings, now) => {
         const response = await route.fetch(),
           d = await response.json();
         Object.assign(d.settings, settings);
+        change(d);
         await route.fulfill({ response, json: d });
       });
     await shop.goto(store, { waitUntil: "networkidle" });
@@ -1299,6 +1300,25 @@ await step("moved", async () => {
     still,
     told: await shop.getByText(`Request #${id} has changed since.`).count(),
   };
+});
+// What the store recommends with an item: a second item and a bundle, with room between them.
+await step("advised", async () => {
+  const v = await visit({ crossSell: true }, undefined, (d) => {
+    const { id } = d.products.find((p) => p.name === "Ladder");
+    d.kits = [{ id: "seats", name: "Seats", ids: [id] }];
+    Object.assign(
+      d.products.find((p) => p.name === "Chair"),
+      { related: [id], relatedKits: ["seats"] },
+    );
+  });
+  await v.add();
+  await v.review();
+  const [first, second] = await Promise.all(
+    ["Include Ladder", "Include bundle"].map((name) =>
+      v.cart.getByRole("button", { name }).boundingBox(),
+    ),
+  );
+  return second.y - first.y - first.height;
 });
 await step("account", async () => {
   const v = await visit({ terms: "1. Keep it clean.\n2. Bring it back." }),

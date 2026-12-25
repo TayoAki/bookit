@@ -1767,6 +1767,10 @@ dialog article {
   padding: 16px;
   box-shadow: none;
 }
+/* What goes with the rental: one button under the other, not edge to edge. */
+dialog article > .result {
+  margin-top: 8px;
+}
 .line {
   padding: 12px 0;
   border-bottom: 1px solid var(--line);

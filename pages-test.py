@@ -259,6 +259,7 @@ check("so does leaving that page the way Stripe offers, with what happened", v.g
 check("once booked, the name is forgotten, and once paid the request is", v.get("name") is False and v["paid"] == 0, why("paying"))
 v = see("moved")
 check("a request that was confirmed from somewhere else leaves the tab it was sent from", v == {"still": 1, "told": 1}, why("moved"))
+check("what the cart recommends has room between its buttons", see("advised") == 8, why("advised"))
 v = see("account")
 check("a new account starts with the name and email from the cart", v.get("known") == ["Gwen Hale", "new-kay-" + prefix + "@example.com"], why("account"))
 check("the rental terms keep their lines in the cart and beside a new account", v.get("rules") == ["1. Keep it clean.\n2. Bring it back."] * 2, why("account"))
