@@ -235,6 +235,9 @@ export default function Storefront(props) {
           ? screens.view
           : "home"),
     onHome = app && view === "home",
+    // A screen of a phone that the bar at the bottom leads to. An item, the steps of a booking
+    // and the answer to it have a head of their own with a way back.
+    tabbed = !step && view !== "item" && !(onHome && receipt),
     // From the cart back to what there is to add.
     offers = { view: grouped ? "rentals" : "home" },
     leave = () => screens.go(offers, { way: "" }),
@@ -413,7 +416,7 @@ export default function Storefront(props) {
           {toCart(() => show("Your rental"))}
         </ScreenHead>
       )}
-      {!(app && (view === "item" || (onHome && receipt))) && (
+      {(!app || tabbed) && (
         <header>
           {s.siteDesign?.logo ? (
             <img alt="" src={"/files?id=" + s.siteDesign.logo} />
@@ -781,7 +784,7 @@ export default function Storefront(props) {
         </>
       )}
       {/* An item, and what was just sent, have buttons of their own at the bottom. */}
-      {app && !step && view !== "item" && !(onHome && receipt) && (
+      {app && tabbed && (
         <Tabs
           at={view}
           tabs={tabs}
