@@ -48,7 +48,7 @@ import { usePhone, useScreens } from "./screens";
 import { Currency, Words } from "./useWords";
 import Standing, { Closed } from "./Standing";
 import { mayLeave } from "./Unsaved";
-import { names } from "./pages";
+import { pageIn } from "./pages";
 import { statusText, tooLate } from "./Status";
 import { Logo } from "./parts";
 import Storefront from "./Storefront";
@@ -94,7 +94,6 @@ export default function App({ shop: own }) {
     [handoff, switchHandoff] = state("Today"),
     // Without dates until the store says which are the first it takes.
     [chosen, basket] = state({ lines: [], start: "", end: "" }),
-    [view, look] = state("Equipment"),
     [receipt, confirm] = state(null),
     [moved, gone] = state(0), // the request that this tab showed until something became of it
     [mails, told] = state(false), // whether an email comes about what they just paid
@@ -558,9 +557,7 @@ export default function App({ shop: own }) {
         if (e) load(true);
         return;
       }
-      // A browser writes the space of "Delivery run" as %20.
-      const at = location.hash.slice(1),
-        s = names.find((n) => [n, encodeURI(n)].includes(at)) || "Overview";
+      const s = pageIn(location.hash);
       // Back in the browser, with something typed in the settings.
       if (e && s !== "Settings" && !mayLeave(edits.current)) {
         location.hash = "Settings";
@@ -1085,8 +1082,6 @@ export default function App({ shop: own }) {
     inv,
     handoff,
     switchHandoff,
-    view,
-    look,
     notice,
     drawer,
     toggle,

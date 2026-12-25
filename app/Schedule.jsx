@@ -1,4 +1,5 @@
-// The week: which item is with whom on which day, and the way to the delivery run.
+// The week: which item is with whom on which day. The delivery run is a page of its own in the
+// menu, and stands here because both are about a day's work.
 import * as I from "lucide-react";
 import Art from "./Art";
 import {
