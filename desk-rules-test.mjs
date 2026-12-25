@@ -483,6 +483,16 @@ for (const [name, change, b, id] of [
     }).news,
     /meanwhile: the dates and times, the price and the payments\./,
   );
+  // Somebody said that nothing of a refund that failed is to be given back.
+  assert.match(
+    meanwhile(our, {
+      was,
+      now: { ...was, undone: [{ at: 0, op: "settled" }] },
+      mine: was,
+      typed: [],
+    }).news,
+    /meanwhile: the payments\./,
+  );
   // A setting of an item, such as that it is only delivered.
   assert.match(
     meanwhile(our, {
@@ -894,6 +904,11 @@ for (const [row, says] of [
       "",
     ],
     [
+      "a part of it is on its way: the rest is left",
+      [...once, went(2000, wait())],
+      whole("$30"),
+    ],
+    [
       "that one failed too: the same amount again, and not twice",
       [...once, lost(5000), failed(5000, { date: "2027-04-09" })],
       whole("$50", "Apr 9"),
@@ -983,6 +998,30 @@ for (const [row, says] of [
       once,
       whole("$50"),
       { status: "Canceled", canceledOn: "2027-04-04" },
+    ],
+    // Which came first that day is not known.
+    [
+      "canceled on that day",
+      once,
+      whole("$50"),
+      { status: "Canceled", canceledOn: "2027-04-05" },
+    ],
+    ["less than that is on the order", once, part("$30"), { paid: 3000 }],
+    [
+      "cash is for a deposit only once nothing else is open",
+      [
+        came(5000, "pi_1", { deposit: true }),
+        came(8000, "pi_2"),
+        { date: "2027-03-01", method: "Cash", amount: 9000 },
+        lost(5000),
+        lost(8000, { pi: "pi_2" }),
+        failed(5000),
+        failed(8000, { pi: "pi_2" }),
+        byHand(8000),
+        went(5000),
+      ],
+      "",
+      { kept: 5000 },
     ],
     // It says which year when it was another one.
     [
@@ -1149,6 +1188,18 @@ for (const [row, says] of [
     ],
     [
       hold("capture"),
+      "Deposit of $50 was not kept on Apr 4 · José Muñoz · order #12",
+    ],
+    // The last thing they tried.
+    [
+      hold("release", {
+        undone: ["release", "capture"].map((op) => ({
+          at: 0,
+          date: "2027-04-04",
+          op,
+          pi: "pi_h",
+        })),
+      }),
       "Deposit of $50 was not kept on Apr 4 · José Muñoz · order #12",
     ],
     [hold("release", { awaiting: { op: "release", pi: "pi_h" } }), ""],

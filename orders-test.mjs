@@ -1009,7 +1009,7 @@ clock.add(5);
 await back(22000);
 clock.add(6);
 await fails();
-const cashOn = (n) =>
+const cashOn = (n, more) =>
   staff({
     op: "payment",
     id: 1,
@@ -1017,6 +1017,7 @@ const cashOn = (n) =>
     method: "Cash",
     refund: true,
     date: day(n),
+    ...more,
   });
 assert.equal(
   (await cashOn(9)).error,
@@ -1026,8 +1027,37 @@ assert.equal(
   (await cashOn(-1)).error,
   "Nothing was paid on this order by Feb 28, 2027, so $220 cannot have gone back then.",
 );
+// What is for something else can only be what did not come by card.
+assert.equal((await cashOn(11, { apart: true })).status, 409);
 worked(await cashOn(11));
 assert.deepEqual([order().paid, stillOwed(order())], [0, 0]);
+// What is for something else leaves the card, and who waits for it, as they are.
+shop();
+await book();
+await card(17000);
+await pay(5000);
+await back(17000);
+await fails();
+await does({
+  op: "payment",
+  amount: 5000,
+  method: "Cash",
+  refund: true,
+  apart: true,
+});
+assert.deepEqual([order().cardPaid, stillOwed(order())], [17000, 17000]);
+// What was kept of a deposit can only go back to the card.
+secured(10000);
+await out();
+await keeps(10000, 10000);
+await pay(22000);
+await back(10000);
+await fails();
+assert.deepEqual([order().cardPaid, stillOwed(order())], [10000, 10000]);
+const all = { op: "payment", id: 1, amount: 32000, method: "Cash" };
+assert.equal((await staff({ ...all, refund: true })).status, 409);
+await repay(4000);
+assert.equal(order().cardPaid, 10000);
 
 // ---- At random
 const from = performance.now();
