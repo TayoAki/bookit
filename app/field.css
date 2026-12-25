@@ -39,13 +39,13 @@ fieldset.sheet {
   padding: 3px 10px;
   font-size: 14px;
   font-weight: 600;
-  color: #1b44ad;
-  background: #e4ecfe;
   border-radius: 7px;
+  color: var(--violet);
+  background: var(--violet-tint);
 }
 .kind.Collect {
-  color: #7d430a;
-  background: #fdecd2;
+  color: var(--warn);
+  background: var(--warn-tint);
 }
 
 /* The Visitors page */
@@ -58,6 +58,12 @@ fieldset.sheet {
   align-content: start;
   gap: 14px;
   padding: 20px;
+}
+.stats.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.stats .few {
+  font-size: 22px;
 }
 @media (min-width: 800px) {
   .visitors .cbcharts {
@@ -107,8 +113,8 @@ fieldset.sheet {
   position: absolute;
   inset: 0 auto 0 0;
   height: auto;
-  background: #d6e2fc;
   border-radius: 8px;
+  background: var(--tint-deep);
 }
 .shares :is(span, b) {
   position: relative;
@@ -139,10 +145,10 @@ fieldset.sheet {
   max-height: 300px;
   overflow: auto;
   padding: 6px;
-  background: #fff;
   border: 1px solid var(--line);
   border-radius: var(--r);
   box-shadow: var(--lift);
+  background: var(--card);
 }
 .chooser [role="option"] {
   padding: 9px 12px;
@@ -184,17 +190,6 @@ fieldset.sheet {
 }
 .presets {
   margin-top: 14px;
-}
-
-.sortBy {
-  min-height: 0;
-  padding-top: 0;
-}
-.sortBy label {
-  display: flex;
-  white-space: nowrap;
-  align-items: center;
-  gap: 10px;
 }
 .tableNote {
   display: block;
@@ -289,14 +284,14 @@ fieldset.sheet {
 }
 .days .today {
   font-weight: 600;
-  color: var(--blue);
+  color: var(--link);
   background: var(--tint);
 }
 .days .today b {
   padding: 1px 8px;
-  color: #fff;
-  background: var(--blue);
+  background: var(--accent);
   border-radius: 99px;
+  color: var(--on-accent);
 }
 .time {
   position: relative;
@@ -312,7 +307,7 @@ fieldset.sheet {
   border-radius: 0;
 }
 .time > button:not(.event).today {
-  background: #f3f7ff;
+  background: var(--tint);
 }
 .time > button:not(.event):hover {
   background: var(--tint);
@@ -350,12 +345,12 @@ fieldset.sheet {
 .prep {
   position: absolute;
   height: 34px;
+  border-radius: 7px;
   background: repeating-linear-gradient(
     135deg,
-    #cfd7e4 0 5px,
-    #eef1f6 5px 11px
+    var(--field) 0 5px,
+    var(--quiet-tint) 5px 11px
   );
-  border-radius: 7px;
 }
 .legend {
   flex-wrap: wrap;
@@ -377,7 +372,11 @@ fieldset.sheet {
   border-radius: 4px;
 }
 .legend .prepKey i {
-  background: repeating-linear-gradient(135deg, #aebace 0 2px, #eef1f6 2px 4px);
+  background: repeating-linear-gradient(
+    135deg,
+    var(--edge) 0 2px,
+    var(--quiet-tint) 2px 4px
+  );
 }
 
 /* ---------------------------------------------------------------- Delivery run */
@@ -414,15 +413,15 @@ fieldset.sheet {
   padding: 18px;
   overflow-wrap: anywhere;
   border: 1px solid var(--line);
-  border-left: 4px solid #2f63e6;
   border-radius: 12px;
+  border-left: 4px solid var(--second);
 }
 .stops li:has(.Collect) {
-  border-left-color: #d97a0d;
+  border-left-color: var(--note-line);
 }
 .stops li.done {
   background: var(--sunken);
-  border-left-color: #9aa6b9;
+  border-left-color: var(--field);
 }
 .stops li.done .kind {
   color: var(--good);
@@ -1080,6 +1079,12 @@ fieldset:is(.newsWhen, .newsPick, .choice) {
   }
   .visits .bars > div small {
     display: inline;
+  }
+  .stats.three {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .stats.three > :last-child {
+    grid-column: 1/-1;
   }
   /* A tap anywhere on the card opens it. */
   table.cards td:first-child > :is(.link, .asset)::after {

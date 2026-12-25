@@ -80,7 +80,7 @@ const Headline = ({ children }) => {
 };
 // The photo and the headline. A `cover` was chosen for this and fills the width. The photo of
 // an item has the item in its middle, so it stands to the right, where the headline is not.
-export function Cover({ title, photo, cover, children }) {
+export function Cover({ eyebrow, title, photo, cover, children }) {
   const { size, wide } = headlineSize(title),
     box = useRef(),
     words = useRef();
@@ -117,6 +117,7 @@ export function Cover({ title, photo, cover, children }) {
         fetchPriority="high"
         draggable={false}
       />
+      {eyebrow && <p className="eyebrow">{eyebrow}</p>}
       <h1 ref={words} style={{ "--size": size + "vw" }}>
         <Headline>{title}</Headline>
       </h1>
@@ -125,7 +126,7 @@ export function Cover({ title, photo, cover, children }) {
   );
 }
 // What a phone shows until the store is there: the shapes of its screen, without a word. A
-// computer, and a store inside another website, say that it loads (style.css).
+// computer, and a store inside another website, say that it loads (shop.css).
 export const Waiting = () => (
   <div className="waiting" aria-hidden="true">
     <i className="waitPhoto" />

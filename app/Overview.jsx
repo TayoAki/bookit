@@ -3,7 +3,6 @@
 import { counted, moneyByDay } from "./figures";
 import * as I from "lucide-react";
 import { date, spanEnd } from "./lib";
-import { todo } from "./waits";
 import { fmt } from "./written";
 import Todo from "./Todo";
 import { OrderTable } from "./Orders";
@@ -107,7 +106,7 @@ export function Stats(props) {
           <strong>{v}</strong>
           <small>{desc}</small>
           <Spark
-            color="#1d4fd7"
+            color="var(--second)"
             values={Array.from({ length: 14 }, (_, j) => {
               let a = date(j - 13);
               if (!i) return Math.max(0, cameIn(a, 1));
@@ -134,9 +133,8 @@ export default function Overview(props) {
       money,
       handoff,
       switchHandoff,
-      trouble,
       go,
-      short,
+      attention,
       activeOrders,
       detail,
     } = props,
@@ -145,7 +143,7 @@ export default function Overview(props) {
     <>
       <Stats {...props} />
       <Todo
-        rows={todo(d, { short, trouble }).map(({ text, tab, o }) => ({
+        rows={attention.map(({ text, tab, o }) => ({
           text,
           open: () => (tab ? go(tab) : detail(o)),
         }))}

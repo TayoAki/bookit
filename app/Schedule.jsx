@@ -1,4 +1,5 @@
-// The week: which item is with whom on which day, and the way to the delivery run.
+// The week: which item is with whom on which day. The delivery run is a page of its own in the
+// menu, and stands here because both are about a day's work.
 import * as I from "lucide-react";
 import Art from "./Art";
 import {
@@ -255,37 +256,16 @@ export function SchedulePage(props) {
     send,
     q,
     search,
-    view,
-    look,
+    tab,
     who,
     detail,
   } = props;
+  if (tab === "Delivery run")
+    return <Run {...{ d, money, send, busy, show, detail, who, warning }} />;
   return (
     <>
-      <div className="row between viewBar">
-        <div className="segments">
-          {Object.entries({
-            Equipment: our.Things,
-            "Delivery run": "Delivery run",
-          }).map(([v, label]) => (
-            <button
-              key={v}
-              className={v === view ? "on" : ""}
-              onClick={() => look(v)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        {view === "Equipment" && (
-          <Lookup what={`Find ${our.things}…`} {...{ q, search }} />
-        )}
-      </div>
-      {view === "Equipment" ? (
-        <Schedule {...props} full />
-      ) : (
-        <Run {...{ d, money, send, busy, show, detail, who, warning }} />
-      )}
+      <Lookup what={`Find ${our.things}…`} {...{ q, search }} />
+      <Schedule {...props} full />
     </>
   );
 }
