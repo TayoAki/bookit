@@ -392,7 +392,9 @@ const goesOut = (o, today) =>
     o.start === today && ["Reserved", "Out", "Returned"].includes(o.status),
   comesIn = (o, { now, today }) =>
     returnable(o) &&
-    ((o.end === today && ["Out", "Returned"].includes(o.status)) ||
+    // Also what goes out and comes back on one day, before it is out.
+    ((o.end === today &&
+      (goesOut(o, today) || ["Out", "Returned"].includes(o.status))) ||
       isLate(o, now));
 // What is owed on firm bookings: {cents, orders}. What went back and nobody asks for again is
 // not owed.
@@ -591,8 +593,8 @@ const longDay = new Intl.DateTimeFormat("en-US", {
 
 // ---- Today
 // The card "Today's stops": {line, rows}, what is late first, then by the hour. A row is
-//   {key, id, o, leg, time, title, line, pill, done, words, open}
-// with `time` as "09:00", or "" without one. The first one that a crew can do is "Next".
+//   {key, id, o, leg, time, clock, title, line, pill, done, words, open}
+// with `time` as "09:00" and `clock` as "9:00 AM", or "" without one. The first one that a crew can do is "Next".
 export function todaysStops(d, at = Date.now(), rights = rightsOf(d)) {
   const { now, today } = clockOf(d, at),
     stops = dayStops({ ...d, today, now }, today),
@@ -635,6 +637,7 @@ export function todaysStops(d, at = Date.now(), rights = rightsOf(d)) {
       o,
       leg,
       time: v.time,
+      clock: clockText(v.time),
       title: line(
         v.overdue && !done ? "Late" : v.time || "Any time",
         crewName(d, o, leg) ||

@@ -2,6 +2,7 @@
 // attention", the figures, today's stops and the search in the head (app/states.js,
 // app/attention.js and app/seek.js). No server or database.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import * as icons from "lucide-react";
 import {
   attention,
@@ -784,7 +785,14 @@ for (const [o, text] of [
   );
   assert.equal(urgent(rows), 8);
   assert.equal(new Set(rows.map((r) => r.key)).size, rows.length);
-  for (const r of rows) assert.ok(icons[r.icon], r.icon);
+  // Every icon is one that there is, also those of the page of an order.
+  const code = readFileSync(new URL("app/states.js", import.meta.url), "utf8"),
+    named = [
+      ...code.matchAll(/icon: (?:o\.\w+ \? "(\w+)" : )?"(\w+)"/g),
+    ].flatMap((m) => m.slice(1).filter(Boolean));
+  assert.ok(named.length > 9);
+  for (const name of [...named, ...rows.map((r) => r.icon)])
+    assert.ok(icons[name], name);
   // All that the rows before this knew is here, for the same orders and as urgent. Those go by
   // the clock of the computer, so for them this one is in New York.
   const zone = process.env.TZ;
@@ -878,10 +886,13 @@ for (const [o, text] of [
       order(3, { ...today }),
       order(4, { ...ends, status: "Out" }),
       order(5, { ...ends, status: "Returned" }),
+      // Out and back on one day.
+      order(6, { ...today, end: today.start, status: "Reserved" }),
+      order(7, { ...today, lines: [line(balloons, 1)], end: today.start }),
     ];
   assert.deepEqual(said(list).slice(1, 3), [
-    "Deliveries today: 2, 1 of 2 completed · 1 pickup",
-    "Returns today: 2, 1 of 2 completed",
+    "Deliveries today: 2, 1 of 2 completed · 3 pickups",
+    "Returns today: 3, 1 of 3 completed",
   ]);
   assert.match(said([], { deliveryOnly: true })[2], /^Collections today/);
   assert.deepEqual(
@@ -889,7 +900,7 @@ for (const [o, text] of [
       delivery: false,
       words: { person: "guest", people: "guests" },
     })[1],
-    "Pickups today: 1, 0 of 1 completed",
+    "Pickups today: 3, 0 of 3 completed",
   );
 }
 
@@ -936,6 +947,7 @@ assert.equal(greeting(shop([]), at).title, "Good morning.");
     ]),
     { line: head, rows } = todaysStops(d, at);
   assert.equal(head, "Friday · Local store time · 2 crews");
+  assert.deepEqual([rows[3].time, rows[3].clock], ["13:00", "1:00 PM"]);
   assert.deepEqual(
     rows.map((r) => [r.title, r.line, r.pill.text, r.pill.kind].join(" | ")),
     [
