@@ -1957,7 +1957,7 @@ await step("iphone", async () => {
   await p.goto(store, { waitUntil: "networkidle" });
   await look("store");
   await p.getByRole("button", { name: "Chair", exact: true }).click();
-  await box.waitFor();
+  await p.locator(".itemPage").waitFor();
   await look("item");
   // Numbers in the text of a page that still changes are not made into links.
   const numbers = await p.evaluate(
