@@ -56,6 +56,7 @@ Rules that run without a server:
 - domains-rules-test.mjs: which names are accepted, the domain a name belongs to, every state a domain can be in and the words for it, when to look again, that three bad looks in a row are needed before a working address counts as broken, and that Relay never opens an address inside its own network because a stranger's DNS record says so.
 - checkout-rules-test.mjs: rules for checkout questions, quote requests and jobs a day. Every refusal and its words, prices that a visitor cannot set, charges that never double, every reason why a coupon does not hold, the store's clock in another time zone, the edges of "too close together", and 20,000 orders in under 200 ms.
 - cart-rules-test.mjs: links to a cart that are old, cut off or made up, and whether a store would still take a cart, with the day's limit and in a store that prices each rental first. Nothing is offered for a day that is closed or full.
+- store-rules-test.mjs: see [The list in the store](#the-list-in-the-store).
 - text-rules-test.mjs: phone numbers of several countries and which of them Relay texts, how many texts some words take, the fields, what counts as STOP, START and HELP in a reply, when a text may go in the store's time zone, that no reminder asks for money the store gave back, and what the crew's button may do.
 - visitors-rules-test.mjs, against a stand-in for Umami: when a day begins in several zones and on the nights the clocks change, which countries ask first, everything a visit sends, who is never counted, one website for a store whatever fails and none for a deleted store, and the numbers of the page.
 - books-test.mjs: 8,000 random bookings, priced, changed, extended, charged for later, lowered, paid in parts, refunded, canceled, moved as rain checks, with refunds that fail later. After each event what QuickBooks should hold is compared with Relay's figures to the cent: money in and out, balance, tax and taxed sales. Also run once with 20,000.
@@ -273,6 +274,19 @@ The checks are in the suites of the parts they belong to. Those of the rules and
 - demo-test.py: in the test business the tents, the big inflatables and the balloon garland are delivery only and no booking picks one up. A visitor who wants to pick up the wedding tent is refused.
 
 At 390 and 1360 pixels the store, the cart, the list of items, the form of an item, the import and the order form were looked at.
+
+## The list in the store
+
+The short facts of an item, the headings items stand under and their order. The checks are in the suites of the parts they belong to.
+
+- store-rules-test.mjs: which items stand under which heading and in what order, with an order of the owner, a part of one, names that are gone, none and headings switched off; each way to sort, inside the headings; variations that stay together; items without a category last, also in the store's own words; and spellings that differ in capitals and spaces, for a new item, one that moves and one that is saved as it was.
+- items-test.py: the short facts as a visitor gets them, 80 characters and 81, left out by a page from before, emptied, in variations and in an import, with the row of a line that is too long. A heading written another way on one item changes on the others, and an item that is only saved again changes none. The order in Settings keeps headings that exist, each once, and another setting leaves it alone. A visitor gets no heading of hidden items, and none at all where they have to sign in first. Managers and clerks are refused the order, and clerks the short facts too. Items and stores from before have neither and work.
+- news-test.py: an announcement to a category finds the same people after the category was written another way, and does not get those of another spelling that became the same heading.
+- desk-rules-test.mjs and figures-test.mjs: the column "Short facts" of a list, with and without it, too long, and in a file that Relay wrote and reads again; and that a page which does not know the order of the headings does not reset it.
+- pages-test.py, in Chromium: the two fields in the form of an item with the headings to choose from, the sentence for somebody who types the word that counts as no category, and the order in Settings, changed with the keyboard, saved and loaded again.
+- demo-test.py: every item of the test business has short facts that its description does not repeat, and stands under one of at most seven headings, whose order is set.
+
+At 390 and 1300 pixels the form of an item, the order in Settings and the import were looked at.
 
 ## Customer value and sales tax
 
