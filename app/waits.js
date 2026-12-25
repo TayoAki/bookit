@@ -55,13 +55,12 @@ export function requests(d, now = Date.now()) {
 }
 // These do not break in two at the end of a line.
 const whole = (v) => v.replace(/ /g, "\u00a0"),
-  day = (v) =>
-    whole(
-      new Date(v + "T12:00:00").toLocaleDateString("en-US", {
-        month: "short",
-        day: "numeric",
-      }),
-    ),
+  // One for all rows: to make it takes longer than all the rest of a row.
+  monthDay = new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+  }),
+  day = (v) => whole(monthDay.format(new Date(v + "T12:00:00"))),
   named = (d, o) => d.people.find((p) => p.id === o.c).name,
   about = (d, o) => `${named(d, o)} · ${day(o.start)}`;
 // Whose request it is, for which day, and what about it does not wait: the money that is
