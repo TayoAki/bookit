@@ -1329,14 +1329,17 @@ export default function App({ shop: own }) {
           {p.description && <p>{p.description}</p>}
           {p.keep && <span className="stock">Yours to keep</span>}
           {alwaysBrought(p) && <span className="stock">Delivery only</span>}
-          {!p.service && (
+          {(!p.service || (shut && !full)) && (
             <span className={"stock" + (max && !shut ? "" : " gone")}>
               {max && !shut
                 ? s.hideQty
                   ? "Available"
                   : max + " available"
-                : "Not available then" +
-                  (free ? " · free from " + clockText(free) : "")}
+                : // The rest of the store is there that day, to be picked up.
+                  max && !full
+                  ? "No delivery then"
+                  : "Not available then" +
+                    (free ? " · free from " + clockText(free) : "")}
             </span>
           )}
           <div className="row between offerEnd" onClick={stay}>
@@ -3427,9 +3430,7 @@ export default function App({ shop: own }) {
                 </td>
                 <td>
                   {p.visible ? "Listed" : "Hidden"}
-                  {p.deliveryOnly && !s.deliveryOnly && (
-                    <small>Delivery only</small>
-                  )}
+                  {p.deliveryOnly && <small>Delivery only</small>}
                 </td>
               </tr>
             )),
@@ -3993,7 +3994,11 @@ export default function App({ shop: own }) {
             />
             Show in storefront
           </label>
-          {!s.deliveryOnly && (s.delivery || x.deliveryOnly) && (
+          {/* A store that delivers everything or nothing has no use for it, but whoever wants to
+              switch delivery off has to take it off first. */}
+          {((s.delivery && !s.deliveryOnly) ||
+            x.deliveryOnly ||
+            prod(x.id)?.deliveryOnly) && (
             <label className="check">
               <input
                 type="checkbox"

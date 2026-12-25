@@ -547,11 +547,11 @@ export function OrderDelivery({ x, edit, d, person }) {
     chosen.current = person;
     if (to) apply(to);
   }, [person?.id]);
-  // An item that is only delivered makes the order a delivery when it is added, and no more
-  // once it is taken off again. Whoever then chooses pickup means it (`brought` is false), and
-  // an order that was saved with such an item stays as it was saved.
+  // The first item that is only delivered makes the order a delivery when it is added, and no
+  // more once it is taken off again. Whoever then chooses pickup means it (`brought` is
+  // false), and an order that was saved with such an item stays as it was saved.
   const only = onlyDelivered(x.lines, d.products),
-    names = useRef(x.id || x.brought !== undefined ? only : []),
+    had = useRef(x.id || x.brought !== undefined ? x.lines : []),
     // Whoever types where it goes means a delivery, whatever becomes of that item.
     meant = x.brought ? { brought: false } : {};
   function deliver(on, more) {
@@ -570,14 +570,14 @@ export function OrderDelivery({ x, edit, d, person }) {
     });
   }
   useEffect(() => {
-    const added = only.some((name) => !names.current.includes(name));
-    names.current = only;
-    if (added && !x.delivery && x.brought === undefined)
+    const first = !onlyDelivered(had.current, d.products).length;
+    had.current = x.lines;
+    if (only.length && first && !x.delivery && x.brought === undefined)
       deliver(true, { brought: true });
     else if (!only.length && x.brought !== undefined)
       if (x.brought && x.delivery) deliver(false, { brought: undefined });
       else edit({ ...x, brought: undefined });
-  }, [only.join("\n")]);
+  }, [x.lines.map((l) => l.id).join(), only.length]);
   const unknown = asks && (failed || far === null || far === false);
   return (
     <>

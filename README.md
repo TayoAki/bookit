@@ -420,13 +420,13 @@ Sources: US Census Bureau, 2026 ZIP Code Tabulation Area gazetteer (public domai
 
 ### Items that are only delivered
 
-Tick "Delivery only" in the form of an item, such as a wedding tent. The tick is there when the store offers delivery. A store that delivers every order does not need it.
+Tick "Delivery only" in the form of an item, such as a wedding tent. The tick is there when customers can choose between pickup and delivery. A store that delivers every order does not need it, and one that does not deliver cannot use it.
 
 - **In the store** the item says "Delivery only". As soon as it is in the cart, the booking is a delivery: the choice is ticked and locked, a sentence names the item, and the address and the price of the delivery are asked for and shown. When the item leaves the cart, the customer's own choice counts again. Relay also refuses a booking, a quote request or a held cart that asks to pick it up. A cart that was open before you ticked it keeps everything in it.
-- **Where and when.** Nobody outside your delivery areas can book it, and the store says so. A day that is full for deliveries is full for this item, while the rest can still be picked up.
-- **Staff.** An order becomes a delivery when you add such an item. You can still save it as a pickup, for example when a contractor fetches the tent. The form says what you are about to save. The customer can accept and pay such a quote as it is.
+- **Where and when.** Nobody outside your delivery areas can book it, and the store says so. A day that is full for deliveries, or takes none, is full for this item: its card says "No delivery then". The rest can still be picked up.
+- **Staff.** A pickup becomes a delivery when you add the first item like this. You can still save it as a pickup, for example when a contractor fetches the tent, and then it stays one. The form says what you are about to save. The customer can accept and pay such a quote as it is.
 - **What is booked stays.** Orders from before that somebody picks up can be changed, handed over and extended as always.
-- **Switching delivery off** for the whole store is refused while an item is delivery only, and Relay names those items. Turn the tick off for them first.
+- **Switching delivery off** for the whole store is refused while an item is delivery only, and Relay names those items. Turn the tick off for them first. It is in their form also when you deliver every order, and Inventory shows which items have it.
 - **Variations** take the setting of their item when you add them. After that each has its own.
 
 ### From hand-over to return

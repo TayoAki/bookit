@@ -1494,24 +1494,40 @@ await step("marqueeAway", async () => {
       .getByRole("button", { name: "Request booking" })
       .isDisabled();
   // Every day of the coming month has its deliveries.
-  const full = await visit({}, undefined, (d) => {
-      const day = (n) =>
-        new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
-      d.limit = {
-        ...{ counts: "Deliveries", back: false, pickup: true },
-        full: Array.from({ length: 30 }, (_, n) => day(n - 2)),
-        ...{ closed: [], busy: {} },
-      };
-    }),
+  const limit = {
+      ...{ counts: "Deliveries", back: false, pickup: true },
+      full: Array.from({ length: 30 }, (_, n) =>
+        new Date(Date.now() + (n - 2) * 86400000).toISOString().slice(0, 10),
+      ),
+      ...{ closed: [], busy: {} },
+    },
+    full = await visit({}, undefined, (d) => Object.assign(d, { limit })),
     add = (name) =>
       full.shop
         .getByRole("button", { name: "Add " + name, exact: true })
-        .isDisabled();
+        .isDisabled(),
+    card = (v) =>
+      v.shop
+        .locator(".offer", { hasText: "Marquee" })
+        .locator(".stock")
+        .allInnerTexts();
+  // A month without any deliveries, which no sentence by the dates says.
+  const never = [{ from: "2020-01-01", to: "2099-12-31" }],
+    none = await visit({}, undefined, (d) => {
+      d.limit = { ...limit, full: [], closed: never };
+    }),
+    // A store that has nothing somebody could pick up on a full day.
+    tents = await visit({}, undefined, (d) => {
+      d.limit = limit;
+      d.products = d.products.filter((p) => p.deliveryOnly);
+    });
   return {
     said,
     send,
     full: [await add("Marquee"), await add("Chair")],
     note: await full.shop.locator(".when .fullDays").innerText(),
+    card: await card(none),
+    tents: await tents.shop.locator(".when .fullDays").innerText(),
   };
 });
 // Staff: such an order starts as a delivery, and is only a pickup when they say so.
@@ -1539,16 +1555,60 @@ await step("marqueeStaff", async () => {
   await press("Reserve order");
   await dialog.waitFor({ state: "detached" });
   const made = (await load()).orders.toSorted((a, b) => b.id - a.id)[0];
+  await save({
+    op: "product",
+    ...{ name: "Awning", rate: 20000, basis: "Fixed", stock: 4 },
+    ...{ visible: false, deliveryOnly: true },
+  });
   await order(made.id);
   await press("Edit order");
   await note.waitFor();
   await page.waitForTimeout(300);
+  const opened = await deliver.isChecked();
+  // Somebody fetches the one, so the other goes with it.
+  await plus("Add Awning");
+  await dialog.getByText("Marquee and Awning are delivery only").waitFor();
+  await page.waitForTimeout(300);
+  const second = await deliver.isChecked();
+  page.once("dialog", (d) => d.accept());
+  await press("Close");
+  await dialog.waitFor({ state: "detached" });
   return {
     steps,
     warned,
     made: [made.delivery, made.fee, made.lines.length],
-    opened: await deliver.isChecked(),
+    opened,
+    second,
   };
+});
+// A store that delivers everything and wants to stop: Relay asks for the tick to be taken off
+// first, so the form has to have it.
+await step("marqueeAlways", async () => {
+  const whole = (deliveryOnly, delivery = true) =>
+    save({ op: "settings", only: true, delivery, deliveryOnly });
+  await whole(true);
+  // An order there is a delivery with its price from the start.
+  await open("Orders");
+  await page.getByRole("button", { name: "New order" }).first().click();
+  const fee = await dialog.getByLabel("Delivery fee ($)").inputValue();
+  await press("Close");
+  await dialog.waitFor({ state: "detached" });
+  const stops = await whole(false, false),
+    tick = dialog.getByLabel(/^Delivery only/),
+    forms = {};
+  for (const name of ["Chair", "Marquee", "Awning"]) {
+    await open("Inventory");
+    await page.getByRole("button", { name, exact: true }).click();
+    await dialog.getByRole("button", { name: "Save item" }).waitFor();
+    forms[name] = await tick.count();
+    if (!forms[name]) continue;
+    await tick.uncheck();
+    // Pressed by mistake, it is still there to be ticked again.
+    forms[name] = [await tick.count(), await tick.isChecked()];
+    await press("Save item");
+    await dialog.waitFor({ state: "detached" });
+  }
+  return { fee, stops, forms, then: await whole(false, false) };
 });
 await browser.close();
 console.log(JSON.stringify(out));

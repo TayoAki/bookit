@@ -225,9 +225,11 @@ export function LimitNote({ d, cart, set, asking, now }) {
             joined(list.map(dayText)) +
             "." +
             (delivers && view.pickup && !cart.delivery
-              ? d.products.some((p) => p.deliveryOnly)
-                ? " You can still pick up what is not delivery only."
-                : " You can still pick up."
+              ? !d.products.some((p) => p.deliveryOnly)
+                ? " You can still pick up."
+                : d.products.some((p) => !p.deliveryOnly)
+                  ? " You can still pick up what is not delivery only."
+                  : ""
               : "")}
         </p>
       )
