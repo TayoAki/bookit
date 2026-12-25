@@ -112,8 +112,9 @@ function spread(marks, start, need, box) {
       taken = !!start && spot === keyOf(start.home);
     if (n > 1 || taken)
       all.forEach((m, i) => {
+        // The first on top; two stand side by side.
         const turn = ring(n)
-            ? (i / n) * 2 * Math.PI - Math.PI / 2
+            ? (i / n) * 2 * Math.PI - (n === 2 ? Math.PI : Math.PI / 2)
             : i * 2.399963,
           out = outTo(n, i, taken, need);
         m.x += Math.cos(turn) * out;

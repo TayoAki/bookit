@@ -193,13 +193,13 @@ export default function RouteMap({ d, day, runs: given }) {
         <div className="offscreen">
           {runs.map((v) => {
             const stops = v.run.stops.map(
-              (s, i) => (look(v.id) ? i + 1 + ", " : "") + orderIn(s),
+              (s, i) => (look(v.id) ? `stop ${i + 1}, ` : "") + orderIn(s),
             );
             return (
               <p key={v.id || "none"}>
                 {v.name && v.name + ": "}
                 {look(v.id) && start
-                  ? `from the start to ${stops.join("; ")}; then back to the start.`
+                  ? `from the start to ${stops.join("; ")}; and back to the start.`
                   : stops.join("; ") + "."}
               </p>
             );
