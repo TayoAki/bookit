@@ -22,6 +22,7 @@ import {
   typed,
 } from "../app/lib.js";
 import { withEnd, withoutCharge } from "../app/ops.js";
+import { failedRefunds, mostByHand, stillOwed } from "../app/refunds.js";
 import {
   clock,
   data,
@@ -417,7 +418,7 @@ export const steps = {
     },
   ],
   uncharge: [
-    3,
+    6,
     (o) =>
       gone(o) &&
       o.extras.some((l, i) => l.after && paidFor(o, withoutCharge(o, i))),
@@ -505,13 +506,16 @@ export const steps = {
   ],
   refund: [
     3,
-    (o) => free(o) && o.paid > (o.cardPaid || 0) && o.status !== "Canceled",
+    (o) => free(o) && mostByHand(o) > 0 && o.status !== "Canceled",
     (d, o) => {
-      const amount = part(d, o.paid - (o.cardPaid || 0)),
+      // What came by card can only go back by hand for a card refund that failed.
+      const apart =
+          stillOwed(o) > 0 && mostByHand(o, true) > 0 && d.chance() < 0.3,
+        amount = part(d, mostByHand(o, apart)),
         owed = said(d),
         day = dayOf(d);
       return {
-        say: `Refund ${cash(amount)} cash${on(day)}, ${says(owed)}`,
+        say: `Refund ${cash(amount)} cash${on(day)}, ${says(owed)}${apart ? ", for something else" : ""}`,
         refund: amount,
         owed,
         may: tooEarly,
@@ -523,6 +527,7 @@ export const steps = {
             method: "Cash",
             refund: true,
             owed,
+            ...(apart && { apart }),
             ...(day && { date: day }),
           }),
       };
@@ -607,6 +612,34 @@ export const steps = {
       return {
         say: `Stripe could not refund ${cash(-p.amount)} after all`,
         send: () => tells(stripe.failRefund(p.refund)),
+      };
+    },
+  ],
+  declined: [
+    2,
+    (o) => live(o) && o.payments.some((p) => p.remaining > 0),
+    (d, o) => {
+      const p = d.pick(o.payments.filter((p) => p.remaining > 0)),
+        amount = part(d, p.remaining);
+      return {
+        say: `Stripe declines a refund of ${cash(amount)}`,
+        may: /^Refund declined/,
+        send: () => {
+          stripe.S.next = "failed";
+          return money({ op: "refund", id: o.id, amount, pi: p.pi });
+        },
+      };
+    },
+  ],
+  forget: [
+    2,
+    (o) => stillOwed(o) > 0,
+    (d, o) => {
+      const { pi, left } = d.pick(failedRefunds(o).filter((v) => v.left));
+      return {
+        say: `Nothing to give back any more of ${cash(left)}`,
+        same: true,
+        send: () => staff({ op: "noRefund", id: o.id, pi }),
       };
     },
   ],

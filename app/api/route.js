@@ -99,6 +99,7 @@ import { accounts, actions, isTheirs, ownRecords } from "./accounts";
 import { isLate, lateFree, mayDo, restriction, stillOut } from "../lib";
 import { asks, fullDay, markedLate, paidFor, settleBack } from "../lib";
 import { stillQty, waive } from "../lib";
+import { mostByHand, stillOwed, takeFromCard } from "../refunds";
 import { clockText, duration, billDays } from "../lib";
 import { deliveryOnlyText, onlyDelivered, terms } from "../lib";
 import {
@@ -213,12 +214,15 @@ const number = (v, min = 0, max = 10000000) => {
 };
 const next = (a) => Math.max(0, ...a.map((x) => x.id)) + 1;
 // What the activity log says of a day that staff chose for money, as it can change the figures
-// of a month that is over. `was` is the store before the change and `d` after it.
+// of a month that is over, and how much is not given back any more. `was` is the store before
+// the change and `d` after it.
 const dated = (was, d, b) => {
-  if (!["payment", "deposit", "paidOn"].includes(b.op)) return "";
+  if (!["payment", "deposit", "paidOn", "noRefund"].includes(b.op)) return "";
   const of = (v) => v.orders.find((o) => o.id === b.id),
     { payments, holding } = of(d),
     say = (cents) => cash(d.settings, cents);
+  if (b.op === "noRefund")
+    return `: ${say(stillOwed(of(was)) - stillOwed(of(d)))} is not given back any more`;
   if (b.op === "deposit")
     return holding && holding.date !== d.today
       ? `: ${say(holding.amount)} dated ${fullDay(holding.date)}`
@@ -1230,11 +1234,15 @@ function mutate(
           : "Nothing is left to pay on this order.",
       );
     }
+    // Unless staff say that it is `apart` from a refund to the card that failed, it is for that.
+    const card = b.refund && !b.apart ? takeFromCard(o, -amount) : 0;
     o.paid += amount;
     (o.payments ??= []).push({
       amount,
       date: d.today || date(),
       method: str(b.method),
+      ...(card ? { card } : {}),
+      ...(b.refund && b.apart ? { apart: true } : {}),
     });
     if (b.date) putOn(d, o, o.payments.at(-1), on);
     // Whether they have to pay again what they got back. Without an answer nobody knows.
@@ -2198,7 +2206,7 @@ async function handle(req) {
         );
         if (b.refund)
           need(
-            !o?.cardPaid || b.amount <= o.paid - o.cardPaid,
+            !o?.cardPaid || b.amount <= mostByHand(o, b.apart),
             "Card payments are refunded under Stripe payments on the order.",
             409,
           );
@@ -2499,6 +2507,12 @@ async function handle(req) {
               ),
               phones: values(theirs.map((v) => v.phone)),
             };
+          const waits = gone.orders.find(stillOwed);
+          need(
+            !waits,
+            `A card refund on order #${waits?.id} failed, and they still wait for the money. Settle that on the order first.`,
+            409,
+          );
           need(
             p &&
               !d.holds?.some((h) => gone.ids.includes(h.c)) &&

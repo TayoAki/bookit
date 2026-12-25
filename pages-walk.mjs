@@ -74,6 +74,8 @@ const load = async () => (await context.request.get(url + "/api")).json(),
         await page.screenshot({
           path: `${process.env.PAGES_SHOTS}/pages-${name}.png`,
         });
+      // One that stopped at the size of a phone does not take the next ones with it.
+      await page.setViewportSize({ width: 1360, height: 900 });
     }
   };
 
@@ -273,6 +275,119 @@ await step("bookingRequests", async () => {
     paid,
     reserved,
     waits,
+  };
+});
+await step("refundFailed", async () => {
+  // A refund to the card failed long before anybody looks: from Overview to the order, a part
+  // given back in cash, and then the store says that it is settled.
+  const id = orders.failed,
+    row = page.locator(".todo button", { hasText: `order #${id}` }),
+    plain = (v) => v.replaceAll("\u00a0", " "),
+    rows = async () => (await row.allInnerTexts()).map(plain),
+    first = async () =>
+      plain(await page.locator(".todo button").first().innerText()),
+    note = dialog.locator(".warnNote", { hasText: "still waits for" }),
+    shot = async (name) =>
+      process.env.PAGES_SHOTS &&
+      page.screenshot({
+        path: `${process.env.PAGES_SHOTS}/pages-refund-${name}.png`,
+      }),
+    wide = () =>
+      page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+    small = { width: 390, height: 844 },
+    // Whoever only looks at the store.
+    viewer = async (route) => {
+      const response = await route.fetch(),
+        d = await response.json();
+      d.workspace.kind = "Viewer";
+      await route.fulfill({ response, json: d });
+    };
+  await page.setViewportSize(small);
+  await open("Overview");
+  await row.waitFor();
+  const listed = [await first(), await rows()],
+    narrow = [await wide()];
+  await shot("overview");
+  await row.click();
+  await note.waitFor();
+  const told = plain(await note.innerText()),
+    // Without scrolling, also on a phone.
+    seen = await note.evaluate(
+      (el) => el.getBoundingClientRect().bottom <= innerHeight,
+    ),
+    money = async () => {
+      const { undone, ...o } = await the(id);
+      return JSON.stringify(o);
+    },
+    had = await money();
+  narrow.push(await wide());
+  await shot("order");
+  await note.getByRole("button", { name: "Refund it again" }).click();
+  const at = await page.evaluate(() => [
+    document.activeElement.innerText,
+    document.activeElement.parentElement.open,
+  ]);
+  await press(/^Refund up to/);
+  const again = await dialog.getByLabel("Amount in USD").inputValue();
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  // In cash, a part of it.
+  await dialog.getByRole("button", { name: "Refund", exact: true }).click();
+  const amount = dialog.getByLabel("Amount ($)"),
+    asks = [
+      await dialog.getByText("still waits for").innerText(),
+      await amount.inputValue(),
+      await dialog.getByLabel("This is for that refund").count(),
+    ];
+  await amount.fill("50.01");
+  const most = await amount.evaluate((el) => el.validity.rangeOverflow);
+  await amount.fill("20");
+  await dialog.getByLabel("No. The price").check();
+  await shot("cash");
+  await press("Record refund");
+  await closed();
+  await open("Overview");
+  await row.waitFor();
+  const part = await rows();
+  await page.route(url + "/api", viewer);
+  await open("Overview");
+  await row.click();
+  const looks = [
+    plain(await note.innerText()),
+    await note.getByRole("button").count(),
+  ];
+  await page.unroute(url + "/api");
+  await page.setViewportSize({ width: 1360, height: 900 });
+  await order(id);
+  const since = plain(await note.innerText()),
+    said = [],
+    nothing = note.getByRole("button", { name: "Nothing to give back" });
+  await shot("wide");
+  page.once("dialog", (v) => (said.push(v.message()), v.dismiss()));
+  await nothing.click();
+  const kept = await note.count(),
+    before = await money();
+  page.once("dialog", (v) => (said.push(v.message()), v.accept()));
+  await nothing.click();
+  await note.waitFor({ state: "detached" });
+  const same = before === (await money());
+  await open("Overview");
+  return {
+    listed,
+    narrow,
+    told,
+    seen,
+    at,
+    again,
+    asks,
+    most,
+    part,
+    looks,
+    since,
+    said: said.length === 2 && said[0] === said[1] && said[0],
+    kept,
+    same,
+    had: had !== before,
+    gone: await rows(),
   };
 });
 await step("later", async () => {

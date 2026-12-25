@@ -1,4 +1,4 @@
-import os,requests,subprocess,uuid,datetime,concurrent.futures
+import json,os,requests,subprocess,uuid,datetime,concurrent.futures
 url=os.environ.get('TEST_ORIGIN','http://127.0.0.1:3181')
 assert url in ('http://127.0.0.1:3181','http://127.0.0.1:3188')
 prefix='beta'+uuid.uuid4().hex[:7]
@@ -12,5 +12,10 @@ def post(s,op,path='/team',status=200,**kw):
  r=s.post(url+path,json=dict(op=op,**kw));assert r.status_code==status,(op,r.status_code,r.text[:140]);return r.json()
 def get(s,p='/team'):
  r=s.get(url+p);assert r.ok,r.text[:100];return r.json()
+def attention(s):
+ """The rows of "Needs attention" about refunds that failed and deposits that are stuck, as Overview makes them for this login: [order, text]."""
+ js="import {todo} from './app/waits.js';const d=JSON.parse(await new Response(process.stdin).text());console.log(JSON.stringify(todo(d,{short:[],trouble:[]}).filter((r)=>/refund|give back|^Deposit/i.test(r.text)).map((r)=>[r.o.id,r.text])))"
+ r=subprocess.run(['node','--input-type=module','-e',js],input=json.dumps(get(s,'/api')),capture_output=True,text=True);assert r.returncode==0,r.stderr[-300:]
+ return [(i,t.replace('\u00a0',' ')) for i,t in json.loads(r.stdout)]
 def write(s,op,**kw):
  d=get(s,'/api');return post(s,op,'/api',workspace=d['workspace']['space'],rev=d['rev'],**kw)

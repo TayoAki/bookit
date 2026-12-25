@@ -462,6 +462,18 @@ In pages-test.py, in Chromium: two requests from the store come up on Overview w
 
 Looked at with 1, 6 and 60 requests and long names, at 1360 and 390 pixels, as Owner, Manager, Clerk and Viewer. A crew has a page of its own and gets none of this.
 
+## Card refunds that failed
+
+A refund to a card that fails is listed under Needs attention until it is settled. That is worked out from the payments of the order, in app/refunds.js. The checks are in the files that had the subject:
+
+- desk-rules-test.mjs: what the row says after each way to fail and each way to settle it, in one or several steps. A new refund that is on its way, goes through or fails again. Two failed refunds of one card payment and of two, a kept deposit, a canceled order that failed before or after its cancellation, a refund that nobody can know about, orders from before this. Where the row stands among the others, and that 5,000 orders with failed refunds take no noticeable time.
+- orders-test.mjs: its random steps let Stripe decline a refund and staff say that nothing is to be given back. After each step it holds that no more can go back by hand than is on the order, and that no more can go back to a card than Stripe has of it. The difference is exactly what was given back by hand. For every refund that somebody waits for then, all of this is tried: declined again, refunded, failed again, given back in cash, and the button.
+- payments-test.py, with the real server and worker: a refund that fails later, one that had gone through and fails, one that Stripe declines at once. Cash for an order that was only paid by card, up to the amount and not a cent more, and that Stripe is then not asked for the same money. Who may press the button and what the activity log says. What a Viewer and a crew are sent, a canceled order, a deposit that was not released, and that a customer who still waits is not anonymized.
+- outage-test.py: a refund that never reached Stripe, and one that nobody can look up any more. While Relay is still asking, nothing is listed.
+- pages-test.py, in Chromium at 390 and 1360 pixels: from the row to the order, "Refund it again", a part in cash, the row with the rest, what a Viewer reads, and the button with its question.
+
+What the reports, the tax and QuickBooks make of a refund that fails is checked by the suites that were there before.
+
 ## The store's own words
 
 In the repository:
@@ -569,7 +581,7 @@ One more review looked only at the amounts on an order, whatever is done to it a
 orders-test.mjs, in verify.sh, calls the app's own request handlers, with its arithmetic and its emails. Only the database, Stripe and the clock are replaced.
 
 - First come the reports, step by step, with exact amounts. For each of the 21 that are about amounts or emails at least one check fails on the code from before. The 22nd was the crash of "+ Charge", which names-test.mjs and a page check cover.
-- Then 40 random stores go through 648 steps, the same ones each time, in seven seconds. Staff and visitors book. Orders are changed, handed over, made longer or shorter, counted in parts, charged for later and lowered in price. They are paid and refunded in cash and by card, with refunds that wait or fail and deposits that are kept and given back. In between the store changes its prices, tax, deposit rule, coupons, collections and questions.
+- Then 40 random stores go through about 650 steps, the same ones each time, in ten seconds. Staff and visitors book. Orders are changed, handed over, made longer or shorter, counted in parts, charged for later and lowered in price. They are paid and refunded in cash and by card, with refunds that wait or fail and deposits that are kept and given back. In between the store changes its prices, tax, deposit rule, coupons, collections and questions.
 - After every step: what is left to pay follows from what was done, and Relay asks for it. The emails have the right amounts, and the sales tax report adds up to the orders. A change that is taken back leaves what was there, and saving an order as it is changes nothing. At the end QuickBooks holds as open what Relay says is left.
 - It also ran with other stores: 8,800 of them, about 140,000 steps, and 4,400 more, about 69,000 steps, on the code of that time. Nothing was found then.
 - Other runs since then found three rare faults, which commit 9641727 has too. The first: an item can make an order cheaper, because it has no tax or because a customer's discount and a coupon take off more than it costs. When such an item was added after a refund and taken off again, the customer was asked for a part of that refund. The second: a piece was counted as missing and then as found while the customer was to get money back, and they were charged for a part of it. The third: after a refund that was partly for a missing piece and partly for money paid too much, QuickBooks got 46 cents less tax than Relay had collected. All three were fixed, with checks in orders-test.mjs.

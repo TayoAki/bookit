@@ -20,6 +20,7 @@ import {
 } from "./app/lib.js";
 import { compare, deliver, dice } from "./books-life.mjs";
 import { priceOrder } from "./app/ops.js";
+import { stillOwed } from "./app/refunds.js";
 import { after, moment, tries } from "./orders/rules.mjs";
 import { begin, form, offered, steps } from "./orders/steps.mjs";
 import {
@@ -945,6 +946,46 @@ assert.deepEqual(sums(), [28000, 16000, 12000]);
   compare(order(), books, () => "QuickBooks");
   assert.equal(books.invoice.tax - books.refunds[5].tax, 1455);
 }
+// Whoever waits for a refund that failed goes on waiting, whatever else happens to the order. What
+// they get in cash then cannot go back to the card as well.
+shop();
+await book();
+await card(22000);
+stripe.S.next = "failed";
+assert.match(
+  (
+    await money({
+      op: "refund",
+      id: 1,
+      amount: 5000,
+      pi: order().payments[0].pi,
+    })
+  ).error,
+  /^Refund declined/,
+);
+stripe.S.next = "";
+for (const step of [
+  () => save(),
+  () => to("Out"),
+  () => extend(3),
+  () => charge(5000),
+  () => pay(16000),
+  () => to("Returned", { missing: missing(1) }),
+  () => count(2),
+]) {
+  assert.equal(stillOwed(order()), 5000);
+  await step();
+}
+await repay(3000, false);
+assert.equal(stillOwed(order()), 2000);
+await back(2000, false);
+assert.equal(stillOwed(order()), 0);
+assert.deepEqual(
+  [order().payments[0].remaining, order().cardPaid],
+  [17000, 17000],
+);
+await to("Archived");
+assert.equal(stillOwed(order()), 0);
 
 // ---- At random
 const from = performance.now();
