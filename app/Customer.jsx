@@ -16,11 +16,15 @@ function Country({ home, ...props }) {
     </label>
   );
 }
-export function AddressBook({ person, home = "" }) {
+export function AddressBook({
+  person,
+  home = "",
+  title = <b>Main address</b>,
+}) {
   const [list, update] = useState(person.addresses || []);
   return (
     <>
-      <b>Main address</b>
+      {title}
       <Country
         name="country"
         home={home}
@@ -107,83 +111,83 @@ export function AddressBook({ person, home = "" }) {
     </>
   );
 }
-export function CustomerTerms({ person, home }) {
+export function CustomerType({ person }) {
+  const our = useWords();
+  return (
+    <label>
+      {our.Person} type
+      <select
+        name="customerType"
+        defaultValue={person.customerType || "Individual"}
+      >
+        <option>Individual</option>
+        <option>Company</option>
+      </select>
+    </label>
+  );
+}
+export function CustomerTerms({ person }) {
   const our = useWords(),
     sign = useSign(),
     [policy, set] = useState(person.depositPolicy || "Default");
   return (
-    <>
+    <details>
+      <summary>{our.Person} tax and security deposit</summary>
       <label>
-        {our.Person} type
+        Tax rate override (%)
+        <input
+          name="customerTax"
+          placeholder="Use store rate"
+          type="number"
+          inputMode="decimal"
+          step=".001"
+          min={0}
+          max={100}
+          defaultValue={person.customerTax ?? ""}
+        />
+      </label>
+      <label>
+        {our.Person} deposit
         <select
-          name="customerType"
-          defaultValue={person.customerType || "Individual"}
+          name="depositPolicy"
+          value={policy}
+          onChange={(e) => set(e.target.value)}
         >
-          <option>Individual</option>
-          <option>Company</option>
+          {[
+            "Default",
+            "No deposit",
+            "Product deposits",
+            "Percentage",
+            "Fixed amount",
+          ].map((v) => (
+            <option key={v}>{v}</option>
+          ))}
         </select>
       </label>
-      <AddressBook {...{ person, home }} />
-      <details>
-        <summary>{our.Person} tax and security deposit</summary>
+      {["Percentage", "Fixed amount", "Product deposits"].includes(policy) && (
         <label>
-          Tax rate override (%)
+          {policy === "Fixed amount"
+            ? `${our.Person} deposit (${sign})`
+            : `${our.Person} deposit (%)`}
           <input
-            name="customerTax"
-            placeholder="Use store rate"
+            key={policy}
+            name="customerAmount"
+            required
             type="number"
             inputMode="decimal"
-            step=".001"
-            min={0}
-            max={100}
-            defaultValue={person.customerTax ?? ""}
+            min="0"
+            max={policy === "Fixed amount" ? 100000 : 100}
+            step=".01"
+            defaultValue={
+              policy === person.depositPolicy
+                ? person.customerAmount / 100
+                : policy === "Product deposits"
+                  ? 100
+                  : 0
+            }
           />
         </label>
-        <label>
-          {our.Person} deposit
-          <select
-            name="depositPolicy"
-            value={policy}
-            onChange={(e) => set(e.target.value)}
-          >
-            {[
-              "Default",
-              "No deposit",
-              "Product deposits",
-              "Percentage",
-              "Fixed amount",
-            ].map((v) => (
-              <option key={v}>{v}</option>
-            ))}
-          </select>
-        </label>
-        {["Percentage", "Fixed amount", "Product deposits"].includes(
-          policy,
-        ) && (
-          <label>
-            {policy === "Fixed amount"
-              ? `${our.Person} deposit (${sign})`
-              : `${our.Person} deposit (%)`}
-            <input
-              key={policy}
-              name="customerAmount"
-              required
-              type="number"
-              inputMode="decimal"
-              min="0"
-              max={policy === "Fixed amount" ? 100000 : 100}
-              step=".01"
-              defaultValue={
-                policy === person.depositPolicy
-                  ? person.customerAmount / 100
-                  : policy === "Product deposits"
-                    ? 100
-                    : 0
-              }
-            />
-          </label>
-        )}
-      </details>
-    </>
+      )}
+    </details>
   );
 }

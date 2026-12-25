@@ -132,6 +132,7 @@ def walk(**kw):
     p = subprocess.run(["node", "pages-walk.mjs", json.dumps({
         "url": url, "store": url + "/?store=" + prefix, "orders": orders, "people": {"ann": ann, "dev": dev}, "email": "kay-" + prefix + "@example.com",
         "me": email, "password": pw, "staff": clerk,
+        "crew": [{"name": c.name, "value": c.value, "url": url} for c in crew.cookies],
         "cookies": [{"name": c.name, "value": c.value, "url": url} for c in a.cookies], **kw})], capture_output=True, text=True, timeout=500)
     return p, json.loads((p.stdout.strip().splitlines() or ["{}"])[-1])
 
@@ -150,6 +151,7 @@ v = see("cancel")
 check("Cancel order asks first, says who is told, and cancels on the second press",
       v.get("asked") == "Reserved" and "Ann gets an email" in (v.get("told") or "") and v["then"] == "Canceled", why("cancel"))
 v = see("count")
+check("the office's count is no wider than a phone", v.pop("over", None) == 0, why("count"))
 check("a count stays when somebody else saves meanwhile, and can be saved then", v == {"saved": 200, "kept": "3", "gone": 1}, why("count"))
 v = see("missed")
 check("an order nobody marked is on Overview and among the late ones; handing it over then says that it is over and that nobody is emailed",
@@ -218,6 +220,15 @@ check("a longer return says that the new price counts what is back already too, 
 v = see("charge")
 check("what a crew found broken can be charged while the rest is still out, from the numbers it counted",
       v == {"early": 1, "starts": ["1", "2"], "status": "Out", "still": 2, "amount": 1200, "then": 0}, why("charge"))
+v = see("crewDay")
+check("a crew's screen says how much of the day is done, and its calendar has the other days",
+      "1 of 1 stop complete" in v.get("today", "") and "Dev · #%d" % orders["crewed"] in v["today"], why("crewDay"))
+check("the next stop there: who, where, what is still to fetch, what is owed, and one button", all(s in v.get("tomorrow", "") for s in
+      ("Dev", f"Order #{orders['crewed']}", "4 Elm St, Clearwater", "Open in Maps", "2 Stool", "due", "Call", "Photos", "Count and collect")), why("crewDay"))
+check("its own screen opens from the name, and the phone's way back leads to the list", "What to collect" in v.get("stop", "") and "2 Stool" in v["stop"], why("crewDay"))
+check("the crew counts the rest back in, and reads the sum and that the office decides", [s.split("\n") for s in v.get("sums", [])] == [["1 of 4 returned", "1 missing · 2 still out · Needs office review"],
+      ["3 of 4 returned", "1 missing · Needs office review"]] and "Office decides any charge" in v["count"] and (v["status"], v["gone"]) == ("Returned", [1]) and "1 of 1 stop complete" in v["after"], why("crewDay"))
+check("the only amount on its screens is what is left to pay at the door, and nothing is wider than the phone", len(v.get("amounts", [1, 2])) == 1 and "email" not in v["stop"].lower() and "@" not in v["stop"] + v["tomorrow"] + v["count"] and max(v["over"]) <= 0, why("crewDay"))
 v = see("passed")
 check("an order that a colleague handed over meanwhile is no longer edited: it opens as it is now, and says that nothing was saved",
       "What you were changing was not saved" in v.get("news", "") and v["now"][1:] == [2, 0] and v["now"][0] and not v["note"], why("passed"))
@@ -286,6 +297,10 @@ for name, sheet in (v.get("sheets") or {"none": ""}).items():
     if "slip" not in name:
         check(f"and each item once, with what was paid and what is left: {name}", text.count("Piece 07") == 1 and "Cash" in text and "Left to pay" in text and "$35" in text, text[-400:])
 check("an invoice says that it is emailed before it is, and what is left after", "bo-" + prefix in v.get("says", "") and "Finalized" in v["status"] and "$35 left to pay" in v["status"], (v.get("says"), v.get("status"), why("paper")[:300] if isinstance(why("paper"), str) else ""))
+figures = [re.sub(r"\s+", " ", t) for t in v.get("figures", [])]
+bill = lambda i: cents(re.search(r"\$[\d,.]+", figures[i]).group())
+check("Documents add up what the invoices come to, what is paid and what is left", len(figures) == 4 and bill(3) == 3500 and bill(1) == bill(2) + bill(3) > 3500, figures)
+check("on a phone the lists of the staff are cards, and no page is wider than the phone", v.get("wide") == {n: [0, True, True] for n in ("Documents", "Inventory", "Customers", "Reports")}, v.get("wide"))
 v = see("twoRecords")
 check("the form of a customer says which of their records has the account, and opens it", v == {"note": "Their account is on another record, “Moe First”. In your store the discount, tax rate and deposit of that record count, not the ones here.",
                                                                                                "name": "Moe First", "discount": "10", "after": 0}, why("twoRecords"))
@@ -411,10 +426,10 @@ check("the calendar moves sideways on no phone", v.get("wide") == {"195": 0, "32
 check("delivery chosen there names the days after it, and stays chosen", v.get("way") == [["PICKUP", "RETURN"], "false", ["START", "END"], "true", "true"], why("calendar"))
 check("it leads to the list for these dates, and Back from there to the first screen, which has them", v.get("list", [""])[0] == "rentals" and " ".join(v["list"][1].split()) == "Sun May 23 10 AM – 3 PM · Delivery Edit" and v["list"][2] == "$1,250 / day"
       and " ".join(v["home"][0].split()) == "Sun, May 23 · 10 AM to 3 PM Edit" and v["home"][1] == 0, why("calendar"))
-check("from the cart it leads back to the cart, and closing it changes nothing", " ".join(v.get("kept", "").split()) == "Sun, May 23, 10 AM to 3 PM" and " ".join(v["changed"][0].split()) == "Sat, May 22, 10 AM to 3 PM" and v["changed"][1:] == [0, 1], why("calendar"))
+check("from the cart it leads back to the cart, and closing it changes nothing", " ".join(v.get("kept", "").split()) == "Sun May 23 10 AM – 3 PM · Delivery Edit" and " ".join(v["changed"][0].split()) == "Sat May 22 10 AM – 3 PM · Delivery Edit" and v["changed"][1:] == [0, 1], why("calendar"))
 v = see("tabs")
 check("the bar says what is in the cart and what it comes to, and leaves while somebody types", v.get("empty") == ["Home", "Cart (0)", "Menu"] and v["full"] == ["Home", "Cart (1), $5 before tax", "Menu"] and v["typing"] is False and v["after"] is True, why("tabs"))
-check("an empty cart says so and leads to the items", "Your cart is empty. Browse equipment" in " ".join(v.get("none", [""])[0].split()), why("tabs"))
+check("an empty cart says so and leads to the items", "Your cart is empty What you add is kept here until you book it. Browse equipment" in " ".join(v.get("none", [""])[0].split()), why("tabs"))
 menu = " ".join(v.get("menu", "").split())
 check("the menu has what somebody asks before they book: hours, areas with their fees, pickup, the deposit and the rules",
       all(t in menu for t in ("Open Mon to Fri, 9 AM to 5 PM", "Lakes for orders from $100 $45", "Hills Free", "Pickup 2 Dock Road", "25% deposit holds your date", "counts as a whole one", "Since 2019.", "Tents of Tampa")), why("tabs"))
@@ -454,7 +469,7 @@ check("it asks before its script is there", v.get("early") == [ask], why("loaded
 check("the script of the store page stays small", 300000 < v.get("script", 0) < 850000, why("loaded"))
 v = see("signup")
 check("on a phone the sign-up card is a slim bar, and waits until somebody scrolled past the first screen", v.get("first") == 0 and v["bar"] == ["Get 10% off", "Send me the code"] and v["size"][0] == 370 and v["size"][1] < 64 and v["over"] is True, why("signup"))
-check("it makes room for the cart and its own form", v.get("after") is True and v["cart"] == [False, "Cart (1), $5"] and v["form"][1] == 0 and "Deals now and then." in v["form"][0], why("signup"))
+check("it makes room for a field, the cart and its own form", [v.get("typing"), v.get("typed")] == [False, True] and v["after"] is True and v["cart"] == [False, "Cart (1), $5"] and v["form"][1] == 0 and "Deals now and then." in v["form"][0], why("signup"))
 check("closed it stays away, and a computer has the card", v.get("closed") == [0, 0] and v["computer"] == [0, 1], why("signup"))
 v = see("updated")
 check("a page that was open during an update says that it has to load again, and keeps what was typed", "Load the page again" in v.get("told", "") and v["typed"] == "1 Half Typed St", why("updated"))

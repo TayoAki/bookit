@@ -24,14 +24,14 @@ const parts = {
     app/AccountSettings.jsx app/Coupons.jsx app/Part.jsx app/SettingsRules.jsx
     app/Between.jsx app/Pick.jsx app/ask.js app/staff.js app/draft.js app/find.js app/same.js
     app/Advanced.jsx app/Announcements.jsx app/Connections.jsx app/ContractEditor.jsx
-    app/Count.jsx app/Crew.jsx app/Crews.jsx app/Customer.jsx app/Customers.jsx
+    app/Count.jsx app/Crew.jsx app/CrewJobs.jsx app/CrewStop.jsx app/jobs.js app/Crews.jsx app/Customer.jsx app/Customers.jsx
     app/DnsRecord.jsx app/EmailDomain.jsx app/EmailEditor.jsx app/Emails.jsx app/Fold.jsx app/Going.jsx
     app/ItemType.jsx app/Limit.jsx app/Modules.jsx app/OnWay.jsx app/Operations.jsx
     app/OrderLife.jsx app/OrderPapers.jsx app/OrderStripe.jsx app/Outdated.jsx app/CopyLink.jsx
     app/happened.js
-    app/Photos.jsx app/photos.js app/Plans.jsx app/Quotes.jsx app/Returns.jsx app/Run.jsx app/save.js app/SalesTax.jsx app/Sections.jsx app/Split.jsx
+    app/Photos.jsx app/photos.js app/Plans.jsx app/Quotes.jsx app/Reports.jsx app/Returns.jsx app/Run.jsx app/save.js app/SalesTax.jsx app/Sections.jsx app/Split.jsx
     app/Paper.jsx app/Portal.jsx app/Standing.jsx app/Stock.jsx app/TextHistory.jsx app/Unmoved.jsx app/Unsaved.jsx app/Visitors.jsx app/waits.js app/Words.jsx
-    app/attention.js app/seek.js app/states.js app/FirstSteps.jsx app/Live.jsx app/Stats.jsx
+    app/attention.js app/icons.js app/seek.js app/states.js app/FirstSteps.jsx app/Live.jsx app/Stats.jsx
     app/Workspace.jsx app/api/crew.js app/api/delivery.js app/areas.js app/business/route.js
     app/connections/domain.jsx app/connections/quickbooks.jsx app/connections/route.js
     app/connections/texts.jsx app/connections/visitors.jsx app/console/page.jsx app/csv.js
