@@ -2008,7 +2008,18 @@ export default function App({ shop: own }) {
                     </div>
                   )}
                   <h2>Choose your date</h2>
-                  <div className="whenFields">{dates(cart, basket)}</div>
+                  <div className="whenFields">
+                    {dates(cart, (v) => {
+                      // Whoever sets the times keeps the fields for it.
+                      if (
+                        (v.timed && !cart.timed) ||
+                        v.fromTime !== cart.fromTime ||
+                        v.toTime !== cart.toTime
+                      )
+                        see((old) => ({ ...old, times: true }));
+                      basket(v);
+                    })}
+                  </div>
                   {/* A phone shows the days. The times and what else to know are a tap away. */}
                   {cart.timed && !wrong && (
                     <button

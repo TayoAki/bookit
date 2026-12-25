@@ -1457,11 +1457,13 @@ await step("days", async () => {
     await from.isVisible(),
     await when.locator(".facts").isVisible(),
   ];
-  await when.getByRole("button", { name: "Change times" }).click();
   await when.getByRole("button", { name: "How booking works" }).click();
+  await when.getByRole("button", { name: "Change times" }).click();
   await from.fill("10:00");
   const early = await alert.innerText();
+  // A later hour is fine, and the fields stay for the minutes.
   await from.fill("16:00");
+  folded.push(await from.isVisible());
   const day = tomorrow.toISOString().slice(0, 10);
   await when.getByLabel("Pickup", { exact: true }).fill(day);
   return {

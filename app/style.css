@@ -1756,6 +1756,7 @@ dialog > div > .row.between:first-child h2 {
   font-size: 20px;
 }
 dialog button[aria-label="Close"] {
+  flex: none;
   width: 44px;
   min-height: 44px;
   padding: 0;
@@ -2227,6 +2228,12 @@ form > .gear {
 .onPhone,
 .about {
   display: none;
+}
+/* Also on a tablet, where every other link is a flex box. */
+@media (min-width: 720.02px) {
+  .link:is(.onPhone, .about) {
+    display: none;
+  }
 }
 .paper,
 .printOnly,
@@ -3935,8 +3942,11 @@ article > .files {
   .catalog article > label {
     position: relative;
     z-index: 1;
-    padding: 10px 10px 0;
+    padding: 10px 10px 8px;
     font-size: 14px;
+  }
+  .catalog article > label select {
+    padding-inline: 4px 0;
   }
   .catalog article > .gallery .strip {
     overflow: hidden;
@@ -4028,10 +4038,21 @@ article > .files {
   .aboutEnd {
     position: sticky;
     bottom: 0;
+    flex-wrap: wrap;
     margin: 4px -16px -24px;
     padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
     background: var(--card);
     border-top: 1px solid var(--line);
+  }
+  .aboutEnd > .price b {
+    white-space: nowrap;
+  }
+  .aboutEnd > .step {
+    margin-left: auto;
+  }
+  /* Keeps the round corners at the top while it scrolls. */
+  dialog:has(.aboutItem) {
+    will-change: transform;
   }
   /* The list of the other layout keeps its photo beside the words. */
   .tenant.List .catalog article {
@@ -4082,9 +4103,11 @@ article > .files {
   }
   .when > .onPhone {
     gap: 6px;
+    flex-wrap: wrap;
+    row-gap: 0;
     font-size: 14px;
     letter-spacing: -0.01em;
-    white-space: nowrap;
+    white-space: normal;
   }
   .when > .onPhone > svg:first-child {
     width: 16px;
@@ -4105,6 +4128,16 @@ article > .files {
   /* A time needs more than half of the smallest phones. */
   .two:has(input[type="time"]) {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 350px) {
+  /* The amount has a line of its own, so that three digits fit. */
+  .offerEnd > .step > input {
+    flex-basis: 100%;
+    order: -1;
+  }
+  .offerEnd > .step > button {
+    flex: 1;
   }
 }
 /* The narrowest phones: page titles stay on one line, and so do the names in the bottom bar. */

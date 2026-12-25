@@ -292,7 +292,7 @@ check("a coupon stays with the cart and is worked out again", [t[0] for t in (v.
 check("until it no longer holds: the reason, no discount, and the code is still there", v.get("less", [""])[0] == needs(6) and "Discount" not in v["less"][1] and v["less"][2] == "spring15", why("coupon"))
 check("booked with it all the same, the page says so beside the code", v.get("sent") == [needs(6), "INPUT ", "spring15"] and v["refresh"] == 0, why("coupon"))
 v = see("days")
-check("in the afternoon the form starts at the next time that can be booked", v.get("first") == ["15:45", 0] and v["folded"] == [False, False] and v["early"] == "It is already 3:30 PM at the store. Choose a later time.", why("days"))
+check("in the afternoon the form starts at the next time that can be booked", v.get("first") == ["15:45", 0] and v["folded"] == [False, False, True] and v["early"] == "It is already 3:30 PM at the store. Choose a later time.", why("days"))
 check("the days and hours the store is open stand there before a closed day is chosen, and why after", any(t.startswith("Open ") and t.endswith(", 8:00 AM to 6:00 PM") and v["tomorrow"] not in t for t in v.get("facts", [])) and v["closed"].startswith("Closed on " + v["tomorrow"]) and "Open " in v["closed"], why("days"))
 v = see("about")
 check("a phone shows the words of an item with a tap, and adding it there goes back to the list", v.get("listed") is False and "Seats 300 lb. Of Chair" in v["shown"] and "available" in v["shown"] and v["many"] == "1" and v["wide"] == 0, why("about"))
