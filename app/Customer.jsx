@@ -133,6 +133,7 @@ export function CustomerTerms({ person, home }) {
             name="customerTax"
             placeholder="Use store rate"
             type="number"
+            inputMode="decimal"
             step=".001"
             min={0}
             max={100}
@@ -169,6 +170,7 @@ export function CustomerTerms({ person, home }) {
               name="customerAmount"
               required
               type="number"
+              inputMode="decimal"
               min="0"
               max={policy === "Fixed amount" ? 100000 : 100}
               step=".01"

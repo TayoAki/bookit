@@ -431,7 +431,12 @@ export function Portal({ link, d, start, cart, reload, money, close, again }) {
         {mode === "redeem" && !title && (
           <label>
             One-time code
-            <input required name="code" defaultValue={link?.code} />
+            <input
+              required
+              name="code"
+              autoCapitalize="none"
+              defaultValue={link?.code}
+            />
           </label>
         )}
         {mode === "changeEmail" && (

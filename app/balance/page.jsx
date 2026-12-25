@@ -171,6 +171,13 @@ export default function Balance() {
     keep(b);
     ask({ op: "balance", ...b }).then(set, (e) => tell(e.message));
   }, []);
+  // Back from Stripe with the phone's own Back: Safari shows this page as it was left, with
+  // its buttons off and what was still to pay then.
+  useEffect(() => {
+    const again = (e) => e.persisted && location.reload();
+    addEventListener("pageshow", again);
+    return () => removeEventListener("pageshow", again);
+  }, []);
   useEffect(() => {
     if (d) document.title = d.store;
   }, [d]);

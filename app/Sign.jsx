@@ -76,6 +76,9 @@ export default function SignAgreement({ sign }) {
           zIndex: 1000,
           display: "flex",
           flexDirection: "column",
+          // Close is not under the clock or the camera of a phone, nor the page under its edges.
+          padding:
+            "env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)",
           background: "#fff",
         }}
       >

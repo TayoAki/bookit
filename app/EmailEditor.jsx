@@ -274,6 +274,7 @@ export default function EmailEditor({
                   <label key={k}>
                     <input
                       type="number"
+                      inputMode="numeric"
                       aria-label={v.unit + " " + v.text}
                       min={v.min}
                       max={v.max}

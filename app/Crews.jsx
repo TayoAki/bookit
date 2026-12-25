@@ -112,6 +112,7 @@ export function MilesPrice({ d, start, setStart, value, set, used }) {
         {label}
         <input
           type="number"
+          inputMode="numeric"
           min="0"
           value={value[key]}
           onChange={(e) => set({ ...value, [key]: e.target.value })}
@@ -375,6 +376,7 @@ export function CrewSettings({ d, start, setStart, hidden, unfolded, unfold }) {
           Shortest time at a stop (minutes)
           <input
             type="number"
+            inputMode="numeric"
             name="stopTime"
             min="0"
             max="240"

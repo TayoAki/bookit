@@ -3369,6 +3369,7 @@ export default function App({ shop: own }) {
         <input
           required
           type="number"
+          inputMode="decimal"
           name="tax"
           min="0"
           max="100"
@@ -3402,6 +3403,7 @@ export default function App({ shop: own }) {
           Minimum days
           <input
             type="number"
+            inputMode="numeric"
             min="1"
             max="365"
             name="minimum"
@@ -3412,6 +3414,7 @@ export default function App({ shop: own }) {
           Advance notice (days)
           <input
             type="number"
+            inputMode="numeric"
             min="0"
             max="365"
             name="lead"
@@ -3962,6 +3965,7 @@ export default function App({ shop: own }) {
             <input
               name="discount"
               type="number"
+              inputMode="decimal"
               min="0"
               max="100"
               step=".01"
@@ -3992,30 +3996,21 @@ export default function App({ shop: own }) {
                       } catch (e) {
                         return error(e.message);
                       }
-                      const a = document.createElement("a");
-                      a.download = our.person + "-" + x.id + ".json";
-                      a.href = URL.createObjectURL(
-                        new Blob([
-                          JSON.stringify(
-                            {
-                              customer: d.people.find((v) => v.id === x.id),
-                              // Other records with the same email.
-                              records: d.people.filter(
-                                (v) => v.id !== x.id && ids.includes(v.id),
-                              ),
-                              orders: d.orders.filter((o) => ids.includes(o.c)),
-                              accounts: d.clients.filter((v) =>
-                                ids.includes(v.cid),
-                              ),
-                              files,
-                            },
-                            null,
-                            2,
-                          ),
-                        ]),
+                      const all = {
+                        customer: d.people.find((v) => v.id === x.id),
+                        // Other records with the same email.
+                        records: d.people.filter(
+                          (v) => v.id !== x.id && ids.includes(v.id),
+                        ),
+                        orders: d.orders.filter((o) => ids.includes(o.c)),
+                        accounts: d.clients.filter((v) => ids.includes(v.cid)),
+                        files,
+                      };
+                      staff.saveFile(
+                        our.person + "-" + x.id + ".json",
+                        JSON.stringify(all, null, 2),
+                        "application/json",
                       );
-                      a.click();
-                      setTimeout(() => URL.revokeObjectURL(a.href), 3000);
                     }}
                   >
                     Export {our.person} data
@@ -4142,6 +4137,7 @@ export default function App({ shop: own }) {
               {`${x.template ? "Base" : x.basis || "Daily"} rate (${sign})`}
               <input
                 type="number"
+                inputMode="decimal"
                 min="0"
                 step=".01"
                 name="rate"
@@ -4191,6 +4187,7 @@ export default function App({ shop: own }) {
                   : "Stock"}
                 <input
                   type="number"
+                  inputMode="numeric"
                   min="0"
                   required
                   name="stock"
@@ -4264,6 +4261,7 @@ export default function App({ shop: own }) {
                 Weight (kg)
                 <input
                   type="number"
+                  inputMode="decimal"
                   name="weight"
                   min="0"
                   step=".001"
@@ -4334,6 +4332,7 @@ export default function App({ shop: own }) {
               Deposit per unit ({sign})
               <input
                 type="number"
+                inputMode="decimal"
                 name="deposit"
                 min="0"
                 step=".01"
@@ -4346,6 +4345,7 @@ export default function App({ shop: own }) {
               Charge if one is lost or broken ({sign})
               <input
                 type="number"
+                inputMode="decimal"
                 name="replace"
                 min="0"
                 step=".01"
@@ -4616,6 +4616,7 @@ export default function App({ shop: own }) {
             <div className="bundleRow" data-find>
               <input
                 type="number"
+                inputMode="numeric"
                 aria-label="How many bundles"
                 min="1"
                 max="999"
@@ -4703,6 +4704,7 @@ export default function App({ shop: own }) {
               <input
                 key={String(x.fixedMode)}
                 type="number"
+                inputMode="decimal"
                 min="0"
                 max={x.fixedMode ? 100000 : 100}
                 step=".01"
@@ -4749,6 +4751,7 @@ export default function App({ shop: own }) {
                 Amount ({sign})
                 <input
                   type="number"
+                  inputMode="decimal"
                   min="0"
                   step=".01"
                   defaultValue={(x.fee || 0) / 100}
@@ -5715,6 +5718,7 @@ function ExtraLines({ rows, update }) {
                   Charge quantity
                   <input
                     type="number"
+                    inputMode="numeric"
                     required
                     min="1"
                     max="9999"
@@ -5727,6 +5731,7 @@ function ExtraLines({ rows, update }) {
                   <input
                     key={i + "-" + rows.length + "-" + (r.key || "")}
                     type="number"
+                    inputMode="decimal"
                     required
                     min="0"
                     step=".01"

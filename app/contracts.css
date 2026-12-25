@@ -12,6 +12,7 @@
   max-width: none;
   height: 100dvh;
   max-height: none;
+  padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
   border-radius: 0;
   background: var(--page);
 }

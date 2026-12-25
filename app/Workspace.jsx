@@ -15,6 +15,7 @@ import { isOver, StillOwed } from "./OrderLife";
 import { cash } from "./areas";
 import { failedRefunds } from "./refunds";
 import { post } from "./same";
+import { saveFile } from "./save";
 import { endpoint } from "./here";
 import { useWords } from "./useWords";
 import { worded } from "./words";
@@ -62,6 +63,7 @@ const business = (
       Store address
       <input
         name="slug"
+        autoCapitalize="none"
         required
         pattern="[a-z0-9][a-z0-9\-]{2,39}"
         placeholder="northlight-rentals"
@@ -227,15 +229,8 @@ export function Workspace({ d, go }) {
         op ? { ...f, op, space: f.space || w?.space } : null,
       );
       if (op === "export") {
-        const a = document.createElement("a");
-        a.download = data.business + ".json";
-        a.href = URL.createObjectURL(
-          new Blob([JSON.stringify(data, null, 2)], {
-            type: "application/json",
-          }),
-        );
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+        const text = JSON.stringify(data, null, 2);
+        saveFile(data.business + ".json", text, "application/json");
         return;
       }
       if (["switch", "create", "logout"].includes(op)) {
@@ -349,6 +344,7 @@ export function Workspace({ d, go }) {
                   Unpaid request hold (hours)
                   <input
                     type="number"
+                    inputMode="numeric"
                     name="hours"
                     defaultValue={w.prefs.hours || 24}
                     min="1"
@@ -728,6 +724,7 @@ function MoveMoney({ d, o, v, busy, ask, close }) {
         Amount in {d.settings.currency || "USD"}
         <input
           type="number"
+          inputMode="decimal"
           autoFocus
           required
           min=".01"

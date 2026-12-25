@@ -325,6 +325,16 @@ v = see("days")
 check("in the afternoon the form starts at the next time that can be booked", v.get("first") == ["15:45", 0] and v["early"] == "It is already 3:30 PM at the store. Choose a later time.", why("days"))
 check("the days and hours the store is open stand there before a closed day is chosen, and why after", any(t.startswith("Open ") and t.endswith(", 8:00 AM to 6:00 PM") and v["tomorrow"] not in t for t in v.get("facts", [])) and v["closed"].startswith("Closed on " + v["tomorrow"]) and "Open " in v["closed"], why("days"))
 check("on an iPhone the boxes for days and times are as wide as their place", v.get("looks") == ["none"] * 4, why("days"))
+v = see("iphone")
+check("on an iPhone every list, day and time is high enough for a finger", v.get("wrong") == [], why("iphone"))
+check("a form that somebody may only read can be read there", v.get("faded") == ["1", "1"], why("iphone"))
+check("a finger moves the open dialog, not the page behind it", v.get("behind") == 0, why("iphone"))
+check("a file that was made in the page waits until Safari has it", v.get("stays", 0) >= 40000, why("iphone"))
+check("a phone on its side has nothing under its camera", len(v.get("covered", {})) == 5 and not any(v["covered"].values()), why("iphone"))
+check("an iPhone makes no link of a number that only looks like a phone number", v.get("numbers") == "telephone=no", why("iphone"))
+v = see("payLink")
+check("the amount to pay stays on one line on the narrowest phone", 0 < v.get("lines", 0) < 1.5, why("payLink"))
+check("back from the card page the buttons to pay work, with what is owed then", v.get("gone") is True and v["back"] == [True, 2], why("payLink"))
 v = see("capped")
 check("an amount that was lowered says so until it is changed", v.get("after") == 0 and v["left"][1] == f"Only {v['left'][0]} available" and 0 < int(v["left"][0]) <= 20, why("capped"))
 v = see("paying")
@@ -453,6 +463,13 @@ v = see("marqueeAlways")
 check("an order in a store that delivers everything starts with the delivery price", v.get("fee") == "25", why("marqueeAlways"))
 check("such a store has to take the tick off its items before it stops delivering, and finds it in their form", v.get("stops") == 400 and v["forms"] == {"Chair": 0, "Marquee": [1, False], "Awning": [1, False]} and v["then"] == 200, why("marqueeAlways"))
 check("nothing failed and no page had an error", not failed and went.get("problems") == [], (failed, went.get("problems"), p.stderr[-300:]))
+
+# The store in Safari's engine, where that is installed. It says so itself where it is not.
+safari = subprocess.run(["node", "ios-walk.mjs", url + "/?store=" + prefix], capture_output=True, text=True, timeout=240)
+if safari.stdout.startswith("Skipped"):
+    print(safari.stdout.strip())
+else:
+    check("on an iPhone nothing in the store covers anything else or stands outside of its place", safari.returncode == 0, safari.stdout + safari.stderr)
 
 
 # The trial of the store ends while one announcement goes out and another is planned.

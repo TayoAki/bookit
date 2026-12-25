@@ -1,0 +1,257 @@
+// Test helper: a store on an iPhone, as far as this can be seen without one.
+//   node ios-walk.mjs <address of a store page>
+// Chromium lays out a page like Safari, except for what an iPhone does in its own way. So this
+// walks through the store in Safari's engine, WebKit, at the width of a small and of a common
+// iPhone, and gives the fields the size that an iPhone gives them. It fails when two things to
+// press cover each other or stand outside of their place, when a field is too low for a finger,
+// and when a page can be moved sideways.
+//
+// Needs WebKitWebDriver (Debian and Ubuntu: webkit2gtk-driver, with xvfb where there is no
+// screen). Without it nothing is checked, and it says so. Not seen here either: the keyboard,
+// the bars of Safari and the edges of the screen.
+import { spawn, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+
+const [address] = process.argv.slice(2),
+  here = (name) => spawnSync("which", [name]).status === 0,
+  bare = !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY;
+if (!here("WebKitWebDriver") || (bare && !here("xvfb-run"))) {
+  console.log(
+    "Skipped: Safari's engine is not installed (packages webkit2gtk-driver and xvfb).",
+  );
+  process.exit();
+}
+// The buttons of WebKit's own window need more room than a phone has.
+const config = mkdtempSync(tmpdir() + "/ios-walk-");
+mkdirSync(config + "/gtk-3.0");
+writeFileSync(
+  config + "/gtk-3.0/gtk.css",
+  "* { min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; font-size: 1px }",
+);
+const port = await new Promise((done) => {
+    const s = createServer().listen(0, "127.0.0.1", () => {
+      const { port } = s.address();
+      s.close(() => done(port));
+    });
+  }),
+  run = ["WebKitWebDriver", "--port=" + port],
+  [command, ...rest] = bare
+    ? ["xvfb-run", "-a", "-s", "-screen 0 1000x1200x24", ...run]
+    : run,
+  driver = spawn(command, rest, {
+    stdio: "ignore",
+    detached: true,
+    // It opens nothing but the store under test, and its own sandbox does not start in a
+    // container.
+    env: {
+      ...process.env,
+      XDG_CONFIG_HOME: config,
+      WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: "1",
+    },
+  }),
+  wait = (ms) => new Promise((done) => setTimeout(done, ms)),
+  call = async (method, path, body) => {
+    const r = await fetch(`http://127.0.0.1:${port}/session${path}`, {
+        method,
+        body: body && JSON.stringify(body),
+      }),
+      { value } = await r.json();
+    if (value?.error) throw Error(value.error + ": " + value.message);
+    return value;
+  },
+  until = async (what, name, ms = 15000) => {
+    for (const end = Date.now() + ms; ; await wait(150)) {
+      let error = "";
+      const v = await what().catch((e) => ((error = e.message), null));
+      if (v) return v;
+      if (Date.now() > end) throw Error(`Not there: ${name} ${error}`);
+    }
+  };
+
+// ---- These run in the page.
+// What an iPhone does to a field that keeps its own look, whatever the page asks for:
+// `RenderThemeIOS.mm` and `RenderThemeCocoa.mm` in WebKit.
+function asIPhone() {
+  for (const e of document.querySelectorAll("select, input")) {
+    const list = e.matches("select:not([multiple], [size])");
+    if (!list && !/^(date|time|datetime-local|month|week)$/.test(e.type))
+      continue;
+    e.removeAttribute("style");
+    const look = getComputedStyle(e),
+      font = parseFloat(look.fontSize);
+    if (look.appearance === "none") continue;
+    const force = (k, v) => e.style.setProperty(k, v, "important");
+    force("padding", `0 ${Math.trunc(font / 2)}px`);
+    if (list) force("min-height", Math.trunc((20 / 11) * font) + "px");
+    else {
+      force("box-sizing", "content-box");
+      force("min-width", font * (e.type === "time" ? 4.4 : 6.6) + "px");
+    }
+  }
+}
+function faults() {
+  const wide = document.documentElement.clientWidth,
+    top =
+      [...document.querySelectorAll("dialog[open]")].at(-1) || document.body,
+    found = [],
+    size = (e) => e.getBoundingClientRect(),
+    style = (e) => getComputedStyle(e),
+    name = (e) =>
+      `"${(e.getAttribute("aria-label") || e.innerText || e.name || e.type || "").trim().slice(0, 40)}"`,
+    up = (e, is) => {
+      for (let p = e; p && p !== document.body; p = p.parentElement)
+        if (is(style(p))) return p;
+    },
+    // What moves by itself, and what stands above the rest of the page.
+    moves = (e) => up(e.parentElement, (s) => s.overflow !== "visible"),
+    layer = (e) => up(e, (s) => /fixed|sticky|absolute/.test(s.position)),
+    things = [
+      ...top.querySelectorAll("button, a, input, select, textarea, summary"),
+    ].filter((e) => {
+      const { width, height } = size(e);
+      return (
+        width > 1 &&
+        height > 1 &&
+        !e.closest(".offscreen") &&
+        e.checkVisibility({ visibilityProperty: true, opacityProperty: true })
+      );
+    }),
+    fields = things.filter(
+      (e) =>
+        e.matches("input, select, textarea") &&
+        !/^(checkbox|radio|file)$/.test(e.type),
+    );
+  if (document.documentElement.scrollWidth > wide)
+    found.push("the page moves sideways");
+  for (const e of things)
+    if (!moves(e) && (size(e).left < -1 || size(e).right > wide + 1))
+      found.push(name(e) + " is outside of the page");
+  for (const e of fields) {
+    if (size(e).height < 43.5) found.push(name(e) + " is too low for a finger");
+    if (
+      style(e).position !== "absolute" &&
+      size(e).right > size(e.parentElement).right + 1.5
+    )
+      found.push(name(e) + " is wider than its place");
+  }
+  things.forEach((a, i) => {
+    for (const b of things.slice(i + 1)) {
+      if (a.contains(b) || b.contains(a) || layer(a) !== layer(b)) continue;
+      const [x, y] = [size(a), size(b)];
+      if (
+        moves(a) === moves(b) &&
+        Math.min(x.right, y.right) - Math.max(x.left, y.left) > 2 &&
+        Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top) > 2
+      )
+        found.push(name(a) + " and " + name(b) + " cover each other");
+    }
+  });
+  return found;
+}
+// Presses the first of these that shows: a selector, or words of a button.
+function press(...any) {
+  const top = [...document.querySelectorAll("dialog[open]")].at(-1) || document;
+  for (const v of any) {
+    const e = [
+      ...top.querySelectorAll(/^[.#[]/.test(v) ? v : "button, a, summary"),
+    ].find(
+      (e) =>
+        e.checkVisibility({ visibilityProperty: true }) &&
+        !e.disabled &&
+        (/^[.#[]/.test(v) ||
+          (e.getAttribute("aria-label") || e.innerText).trim().startsWith(v)),
+    );
+    if (e) return (e.scrollIntoView({ block: "center" }), e.click(), true);
+  }
+  return false;
+}
+
+const wrong = [],
+  seen = [];
+let session;
+try {
+  await until(
+    () => fetch(`http://127.0.0.1:${port}/status`),
+    "WebKitWebDriver",
+  );
+  const { sessionId } = await call("POST", "", {
+    capabilities: { alwaysMatch: {} },
+  });
+  session = "/" + sessionId;
+  const page = (f, ...args) =>
+      call("POST", session + "/execute/sync", {
+        script: `return (${f}).apply(null, arguments)`,
+        args,
+      }),
+    dialog = (open) =>
+      until(
+        () => page((v) => !!document.querySelector("dialog[open]") === v, open),
+        open ? "a dialog" : "the page",
+      ),
+    click = (...any) => until(() => page(press, ...any), any.join(" or "));
+  for (const width of [320, 393]) {
+    await call("POST", session + "/window/rect", { width, height: 760 });
+    const look = async (name) => {
+      await wait(400);
+      await page(asIPhone);
+      seen.push(name);
+      for (const v of await page(faults)) wrong.push(`${width} ${name}: ${v}`);
+    };
+    // The list of the store, where its phone screens have one of their own.
+    await call("POST", session + "/url", { url: address + "&view=rentals" });
+    await until(
+      () => page(() => !!document.querySelector(".shelf article")),
+      "the items",
+    );
+    const is = await page(() => innerWidth);
+    if (is !== width) throw Error(`The window is ${is} wide and not ${width}.`);
+    await look("list");
+    await click("Change times", ".when button");
+    await look("days and times");
+    await click(".shelf article .itemName", ".shelf article button");
+    await dialog(true);
+    await look("item");
+    await click("Close");
+    await dialog(false);
+    await click(".step [aria-label^='Add ']", ".step [aria-label^='Ask ']");
+    await click("Cart");
+    await until(
+      () => page(() => !!document.querySelector("[name=note]")),
+      "cart",
+    );
+    await look("cart");
+    // As full as it gets: brought, with everything unfolded.
+    await page(() => {
+      for (const e of document.querySelectorAll("dialog summary, summary"))
+        if (!e.parentElement.open) e.click();
+      const e = [...document.querySelectorAll("label")].find((v) =>
+        /^Deliver/.test(v.innerText.trim()),
+      );
+      if (e?.control && !e.control.checked) e.click();
+    });
+    await look("cart with delivery");
+    // The next width begins with an empty cart.
+    await page(() => sessionStorage.clear());
+    await call("POST", session + "/url", { url: "about:blank" });
+  }
+} catch (e) {
+  wrong.push(
+    "It stopped after " + (seen.at(-1) || "nothing") + ": " + e.message,
+  );
+} finally {
+  if (session) await call("DELETE", session).catch(() => {});
+  try {
+    process.kill(-driver.pid);
+  } catch {
+    // It ended by itself.
+  }
+  rmSync(config, { recursive: true, force: true });
+}
+console.log(
+  wrong.length
+    ? wrong.join("\n")
+    : `In Safari's engine nothing covers anything else: ${seen.length} screens.`,
+);
+process.exitCode = wrong.length ? 1 : 0;

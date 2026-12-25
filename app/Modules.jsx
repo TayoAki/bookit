@@ -560,6 +560,7 @@ export function ModuleForm({
               : `Fixed value (${sign})`}
             <input
               type="number"
+              inputMode="decimal"
               step=".01"
               min=".01"
               name="value"
@@ -573,6 +574,7 @@ export function ModuleForm({
               Minimum spend ({sign})
               <input
                 type="number"
+                inputMode="decimal"
                 name="minimum"
                 step=".01"
                 min="0"
@@ -583,6 +585,7 @@ export function ModuleForm({
               Total uses (0 unlimited)
               <input
                 type="number"
+                inputMode="numeric"
                 name="limit"
                 min="0"
                 defaultValue={x.limit || 0}
@@ -662,6 +665,7 @@ export function ModuleForm({
               {k === "kits" && x.ids.includes(p.id) && (
                 <input
                   type="number"
+                  inputMode="numeric"
                   className="kitCount"
                   aria-label={"How many " + p.name + " in the bundle"}
                   required
@@ -696,6 +700,7 @@ export function ModuleForm({
             <input
               name="qty"
               type="number"
+              inputMode="numeric"
               min="1"
               required
               defaultValue={x.qty}
