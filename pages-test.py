@@ -151,6 +151,7 @@ v = see("cancel")
 check("Cancel order asks first, says who is told, and cancels on the second press",
       v.get("asked") == "Reserved" and "Ann gets an email" in (v.get("told") or "") and v["then"] == "Canceled", why("cancel"))
 v = see("count")
+check("the office's count is no wider than a phone", v.pop("over", None) == 0, why("count"))
 check("a count stays when somebody else saves meanwhile, and can be saved then", v == {"saved": 200, "kept": "3", "gone": 1}, why("count"))
 v = see("missed")
 check("an order nobody marked is on Overview and among the late ones; handing it over then says that it is over and that nobody is emailed",
@@ -296,6 +297,10 @@ for name, sheet in (v.get("sheets") or {"none": ""}).items():
     if "slip" not in name:
         check(f"and each item once, with what was paid and what is left: {name}", text.count("Piece 07") == 1 and "Cash" in text and "Left to pay" in text and "$35" in text, text[-400:])
 check("an invoice says that it is emailed before it is, and what is left after", "bo-" + prefix in v.get("says", "") and "Finalized" in v["status"] and "$35 left to pay" in v["status"], (v.get("says"), v.get("status"), why("paper")[:300] if isinstance(why("paper"), str) else ""))
+figures = [re.sub(r"\s+", " ", t) for t in v.get("figures", [])]
+bill = lambda i: cents(re.search(r"\$[\d,.]+", figures[i]).group())
+check("Documents add up what the invoices come to, what is paid and what is left", len(figures) == 4 and bill(3) == 3500 and bill(1) == bill(2) + bill(3) > 3500, figures)
+check("on a phone the lists of the staff are cards, and no page is wider than the phone", v.get("wide") == {n: [0, True, True] for n in ("Documents", "Inventory", "Customers", "Reports")}, v.get("wide"))
 v = see("twoRecords")
 check("the form of a customer says which of their records has the account, and opens it", v == {"note": "Their account is on another record, “Moe First”. In your store the discount, tax rate and deposit of that record count, not the ones here.",
                                                                                                "name": "Moe First", "discount": "10", "after": 0}, why("twoRecords"))

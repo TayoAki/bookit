@@ -225,8 +225,9 @@ export function NextOpen({ d, cart, set, asking, now, children }) {
   );
 }
 // Next to the date fields of the store: which days are full, and what is still free. `set`
-// moves the cart to other dates or times. `now` is the store's date and time.
-export function LimitNote({ d, cart, set, asking, now }) {
+// moves the cart to other dates or times. `now` is the store's date and time, and `guessed`
+// says that nobody chose dates yet.
+export function LimitNote({ d, cart, set, asking, now, guessed }) {
   if (!d.limit || !cart.start || !cart.end) return null;
   const s = d.settings,
     view = asking ? onlyClosed(d.limit) : d.limit,
@@ -234,9 +235,11 @@ export function LimitNote({ d, cart, set, asking, now }) {
     problem = limitProblem(view, cart, items),
     delivers = view.counts === "Deliveries";
   if (!problem) {
-    const near = view.full.filter(
-        (day) => date(-14, cart.start) <= day && day <= date(14, cart.start),
-      ),
+    // Around the dates they have. Once they chose some, the others stand in the calendar.
+    const [from, to] = guessed
+        ? [date(-14, cart.start), date(14, cart.start)]
+        : [cart.start, cart.end],
+      near = view.full.filter((day) => from <= day && day <= to),
       // The day they chose first, then the others.
       list = [...near].sort((a) => (a === cart.start ? -1 : 0)).slice(0, 5);
     return (

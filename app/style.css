@@ -1028,11 +1028,6 @@ td .link {
 td .link > span:last-child {
   min-width: 130px;
 }
-.invTabs {
-  justify-self: start;
-  max-width: 100%;
-  overflow: auto;
-}
 
 .sortBy {
   min-height: 0;
@@ -2336,6 +2331,10 @@ article > .files {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
   }
+  /* "$12,345.67" stays on one line on the narrowest phone too. */
+  .stats strong {
+    font-size: min(25px, 6.2vw);
+  }
   .stats > div {
     padding: 14px 16px;
   }
@@ -2453,8 +2452,7 @@ article > .files {
   .entry article {
     padding: 24px 20px;
   }
-  .head > button,
-  .reportHead > .row > button {
+  .head > button {
     flex: 1 1 auto;
   }
 }

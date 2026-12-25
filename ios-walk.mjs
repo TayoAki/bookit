@@ -208,15 +208,24 @@ try {
     const is = await page(() => innerWidth);
     if (is !== width) throw Error(`The window is ${is} wide and not ${width}.`);
     await look("list");
-    await click("Change times", ".when button");
-    await look("days and times");
-    await click(".shelf article .itemName", ".shelf article button");
+    // The calendar, and the list for the first day in it that can be had.
+    await click(".dateLine button", ".askDates");
     await dialog(true);
-    await look("item");
-    await click("Close");
+    await click("[data-day]:not([aria-disabled=true])");
+    await look("days and times");
+    await click(".datesPage .primary");
     await dialog(false);
-    await click(".step [aria-label^='Add ']", ".step [aria-label^='Ask ']");
-    await click("Cart");
+    await look("list for these dates");
+    // An item is a screen of its own, and its button adds it.
+    await click(".shelf article .itemName");
+    await until(
+      () => page(() => !!document.querySelector(".itemPage h1")),
+      "the item",
+    );
+    await look("item");
+    await click(".itemBar .primary");
+    await look("item in the cart");
+    await click(".itemBar .primary");
     const step = (name) =>
       until(
         () => page((v) => !!document.querySelector(".checkout." + v), name),

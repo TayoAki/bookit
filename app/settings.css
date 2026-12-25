@@ -267,10 +267,13 @@ details.setPart[open] > .setBody {
   border: 0;
   border-radius: 4px;
 }
+/* The unit takes the height of a finger from the edges of the box. */
 .boxes .length > select {
   flex: none;
-  padding-right: 26px;
-  background: var(--arrow) no-repeat right center / 18px;
+  min-height: 44px;
+  margin: -9px -13px -7px 0;
+  padding: 9px 39px 7px 10px;
+  background: var(--arrow) no-repeat right 13px top 14px / 18px;
 }
 .boxes label > [type="color"] {
   height: 28px;
