@@ -34,9 +34,7 @@ function waysOf(o) {
       "Delivery" +
       (o.timed
         ? " · " +
-          (o.start === o.end
-            ? hour(o.fromTime)
-            : at(o.start, o.fromTime)) +
+          (o.start === o.end ? hour(o.fromTime) : at(o.start, o.fromTime)) +
           " to " +
           (o.start === o.end ? hour(o.toTime) : at(o.end, o.toTime))
         : "")

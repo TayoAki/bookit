@@ -643,15 +643,6 @@
 .cartBar {
   display: none;
 }
-.shop:has(.signupBar) {
-  padding-bottom: 72px;
-}
-.signupFoot {
-  margin-block: 32px;
-  padding: 28px;
-  background: var(--tint);
-  border-radius: 18px;
-}
 .tenant.List .shot > .gallery {
   height: 100%;
 }
@@ -679,14 +670,6 @@
   }
   .heroItems {
     display: none;
-  }
-}
-@media (max-width: 960px) {
-  .signupFoot {
-    padding: 22px 20px;
-  }
-  .shop:has(.cartBar) .signupCard {
-    bottom: calc(76px + env(safe-area-inset-bottom));
   }
 }
 @media (max-width: 720px) {
@@ -1089,9 +1072,6 @@
   }
   .shelf + .allOf {
     justify-self: stretch;
-  }
-  .shop > .signupFoot {
-    margin-block: 20px;
   }
   .storeInfo {
     gap: 18px;
@@ -1553,11 +1533,6 @@
   border: 0;
   border-top: 1px solid var(--line);
   border-radius: 0;
-}
-.app > .signupFoot {
-  margin-block: 20px 0;
-  padding: 20px 16px;
-  border-radius: var(--card-r);
 }
 
 /* ---- The list */
