@@ -71,6 +71,14 @@ subprocess.run(["psql", "-XAtqc", "update orders set f_paid=5000,record=(record-
                 f"\"payments\":[{{\"pi\":\"pi_failed\",\"date\":\"{long_ago}\",\"amount\":5000,\"method\":\"Stripe\",\"remaining\":5000}},"
                 f"{{\"pi\":\"pi_failed\",\"date\":\"{long_ago}\",\"amount\":-5000,\"method\":\"Stripe\",\"remaining\":0,\"refund\":\"re_failed\",\"reversed\":true}},"
                 f"{{\"pi\":\"pi_failed\",\"date\":\"{long_ago}\",\"amount\":5000,\"method\":\"Stripe\",\"remaining\":0,\"note\":\"Refund failed\"}}]}}' where space='{space}' and id={orders['failed']}"], check=True)
+# A draft again while all of it was on its way back, and then a refund failed. By then something else had gone back, in cash and to another card.
+orders["draft"] = booked(ann, 61, qty=1)
+day_before = str(long_ago - datetime.timedelta(days=1))
+of_card = lambda pi, amount, **kw: dict(dict(pi=pi, date=day_before, amount=amount, method="Stripe", remaining=0), **kw)
+went_back = [of_card("pi_one", 6000, remaining=4000), of_card("pi_two", 4000, remaining=3000), dict(date=day_before, amount=1000, method="Cash"),
+             of_card("pi_one", -2000, refund="re_one", reversed=True), of_card("pi_one", 2000, note="Refund failed"), dict(date=day_before, amount=-3000, method="Cash", card=2000),
+             of_card("pi_one", -4000, refund="re_two", reversed=True), of_card("pi_one", 4000, note="Refund failed"), of_card("pi_two", -1000, refund="re_three")]
+subprocess.run(["psql", "-XAtqc", f"update orders set f_status='Draft',f_paid=7000,record=(record-'__payments')||'{json.dumps(dict(cardPaid=7000, payments=went_back))}' where space='{space}' and id={orders['draft']}"], check=True)
 # One order with more on it than a page holds, for the printer.
 pieces = [write(a, "product", name=f"Piece {n:02}", rate=100, stock=1, visible=False)["products"][-1]["id"] for n in range(1, 46)]
 bo = write(a, "customer", name="Bo", email="bo-" + prefix + "@example.com", phone="555 0177", address="9 Pine St, Tampa")["people"][-1]["id"]
@@ -170,6 +178,10 @@ check("given back in cash, the form starts with that amount and takes no more", 
 check("what is left of it is on Overview and on the order", v.get("part") == [f"$30 left to give back to Ann, a refund failed on {day_} · order #{orders['failed']}"] and "Ann still waits for $30." in v["since"] and "$20 of it went back since." in v["since"], why("refundFailed"))
 check("whoever only looks reads it and has no button", "Ann still waits for $30." in (v.get("looks") or [""])[0] and "The owner can refund it to the card again." in v["looks"][0] and "record that" not in v["looks"][0] and v["looks"][1] == 0, v.get("looks"))
 check("that nothing is to be given back any more asks first, and then the row is gone and no payment changed", "No money moves, and nobody gets an email." in (v.get("said") or "") and (v["kept"], v["same"], v["gone"]) == (1, True, []), why("refundFailed"))
+v = see("refundOfDraft")
+check("on a draft the button leads to where it goes back to the card, and nothing new can be charged there", v.get("at") == ["Stripe payments", True] and v["offers"] == ["Refund up to $40", "Refund up to $30"], why("refundOfDraft"))
+check("the note says what is left if the refund of another payment was for this one", "The refund of $40 to the card failed" in v.get("told", "") and "That money is still with you. Since then $10 of another card payment went back. If that was for this, only $30 is left to give back." in v["told"], why("refundOfDraft"))
+check("money given back by hand says how much of it was for a card refund that failed", any("$20 of it for a card refund that failed" in t for t in v.get("rows", [])), why("refundOfDraft"))
 v = see("later")
 check("a charge says what the total becomes, and can be taken back on the order", "The total goes from $20 to $35. $35 is then left" in v.get("sum", "") and v["line"] == 1, why("later"))
 check("another end offers the new price and the old one", v.get("end") and "$55 for the new time" in v["prices"][0] and "$35, as it is now" in v["prices"][1], why("later"))

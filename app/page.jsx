@@ -4953,7 +4953,9 @@ export default function App({ shop: own }) {
                 p.note,
                 p.deposit && p.amount > 0 && "Deposit kept",
                 p.reason,
-                p.card > 0 && "For a card refund that failed",
+                p.card > 0 &&
+                  (p.card < -p.amount ? money(p.card) + " of it for" : "For") +
+                    " a card refund that failed",
                 p.waived != null && "Not owed again",
                 p.pending && "Stripe has not finished it yet",
               ]
@@ -5046,9 +5048,10 @@ export default function App({ shop: own }) {
                 </div>
               ),
           )}
-        {(x.status === "Canceled"
-          ? x.payments?.some((p) => p.remaining > 0)
-          : x.status !== "Draft") && <staff.Cards d={d} o={x} total={total} />}
+        {(!["Canceled", "Draft"].includes(x.status) ||
+          x.payments?.some((p) => p.remaining > 0)) && (
+          <staff.Cards d={d} o={x} total={total} />
+        )}
         {stuck &&
           d.workspace.kind !== "Viewer" &&
           (x.checkout ||

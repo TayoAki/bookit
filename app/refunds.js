@@ -15,14 +15,15 @@ const sum = (list) => list.reduce((n, v) => n + v, 0);
 //   {pi, deposit, amount, left, way, date, unsure, other}
 // `amount` failed, the last of it on `date`. Of that, `left` is still to be given back and `way`
 // is on its way to the card again. `deposit` says that it is of a deposit the store had kept, and
-// `other` what went back to the card of another payment since: that may have been for this one,
-// and nobody but the store can know.
+// `other` what went back to the card of another payment since, beyond what that one had to give
+// back itself: that may have been for this one, and nobody but the store can know.
 export function failedRefunds(o) {
   const rows = o.payments || [];
   if (!o.undone && !rows.some((p) => p.note === "Refund failed")) return [];
   const open = new Map(),
-    // Takes `cents` off what is left, of one payment or else of the oldest first. What was typed
-    // in is never for a deposit while anything else is open (see byHand).
+    // Takes `cents` off what is left, of one payment or else of the oldest first, and returns what
+    // of them was for nothing here. What was typed in is never for a deposit while anything else
+    // is open (see byHand).
     less = (pi, cents, also) => {
       for (const v of [...open.values()].sort(
         (a, b) => a.deposit - b.deposit,
@@ -34,6 +35,7 @@ export function failedRefunds(o) {
         also?.(v, n);
         if (!v.left && !v.way) open.delete(v.pi);
       }
+      return cents;
     },
     // One that was tried again and failed again is the same money, not more.
     tried = (pi, cents) => less(pi, cents, (v, n) => (v.amount -= n)),
@@ -62,6 +64,7 @@ export function failedRefunds(o) {
       }
     };
   rows.forEach((p, i) => {
+    let over = 0;
     until(i);
     if (p.note === "Refund failed") {
       // Whoever cancels an order with money on it chooses to keep that or to give a rain check.
@@ -69,10 +72,10 @@ export function failedRefunds(o) {
       if (!(o.status === "Canceled" && p.date < o.canceledOn))
         failed(p.pi, p.amount, p.date);
     } else if (p.reversed) tried(p.pi, -p.amount);
-    else if (p.pending) sent(p.pi, -p.amount);
-    else if (p.amount < 0 && !p.apart) less(p.pi, -p.amount);
-    if (p.refund && !p.reversed)
-      for (const v of open.values()) if (v.pi !== p.pi) v.other -= p.amount;
+    else if (p.pending) over = sent(p.pi, -p.amount);
+    else if (p.amount < 0 && !p.apart) over = less(p.pi, -p.amount);
+    if (p.refund)
+      for (const v of open.values()) if (v.pi !== p.pi) v.other += over;
   });
   until(rows.length);
   if (o.awaiting?.op === "refund") sent(o.awaiting.pi, o.awaiting.amount);
