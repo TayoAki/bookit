@@ -323,7 +323,6 @@ await step("bookingRequests", async () => {
     .first()
     .waitFor();
   await open("Overview");
-  await open("Overview");
   const reserved = [await rows(), (await the(near)).status, await counted()];
   await save({ op: "status", id: far, status: "Canceled", keep: "Keep" });
   await look();
@@ -1917,7 +1916,7 @@ await step("days", async () => {
     looks: await when
       .locator("input:is([type=date], [type=time])")
       .evaluateAll((all) => all.map((e) => getComputedStyle(e).appearance)),
-    facts: (await when.locator(".facts li").allInnerTexts()).map((t) =>
+    facts: (await shop.locator(".facts li").allInnerTexts()).map((t) =>
       t.trim(),
     ),
     tomorrow: tomorrow.toUTCString().slice(0, 3),

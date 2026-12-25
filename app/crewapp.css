@@ -193,7 +193,7 @@
 }
 .crewDay a.button.tinted {
   min-height: 46px;
-  color: var(--accent);
+  color: var(--link);
   background: var(--tint-button);
   border-color: transparent;
 }

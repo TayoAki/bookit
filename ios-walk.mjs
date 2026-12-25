@@ -129,7 +129,10 @@ function faults() {
     if (!moves(e) && (size(e).left < -1 || size(e).right > wide + 1))
       found.push(name(e) + " is outside of the page");
   for (const e of fields) {
-    if (size(e).height < 43.5) found.push(name(e) + " is too low for a finger");
+    // With its label inside the box, all of the box leads into the field, and the one of an
+    // amount has the line around it and its two buttons.
+    if (size(e.closest("label.box, .boxes label, .step") || e).height < 43.5)
+      found.push(name(e) + " is too low for a finger");
     if (
       style(e).position !== "absolute" &&
       size(e).right > size(e.parentElement).right + 1.5
@@ -199,29 +202,32 @@ try {
       seen.push(name);
       for (const v of await page(faults)) wrong.push(`${width} ${name}: ${v}`);
     };
-    // The list of the store, where its phone screens have one of their own.
-    await call("POST", session + "/url", { url: address + "&view=rentals" });
-    await until(
-      () => page(() => !!document.querySelector(".shelf article")),
-      "the items",
-    );
+    const there = (what, name) =>
+      until(() => page((v) => !!document.querySelector(v), what), name);
+    await call("POST", session + "/url", { url: address });
+    await there(".askDates", "the first screen");
     const is = await page(() => innerWidth);
     if (is !== width) throw Error(`The window is ${is} wide and not ${width}.`);
-    await look("list");
+    await look("home");
     // The calendar, and the list for the first day in it that can be had.
-    await click(".dateLine button", ".askDates");
+    await click(".askDates");
     await dialog(true);
     await click("[data-day]:not([aria-disabled=true])");
     await look("days and times");
     await click(".datesPage .primary");
     await dialog(false);
+    await there(".shelf article", "the items");
     await look("list for these dates");
+    await call("POST", session + "/url", { url: address + "&view=menu" });
+    await there(".menu", "the menu");
+    await look("menu");
+    // The list of the store, where its phone screens have one of their own.
+    await call("POST", session + "/url", { url: address + "&view=rentals" });
+    await there(".shelf article", "the items");
+    await look("list");
     // An item is a screen of its own, and its button adds it.
     await click(".shelf article .itemName");
-    await until(
-      () => page(() => !!document.querySelector(".itemPage h1")),
-      "the item",
-    );
+    await there(".itemPage h1", "the item");
     await look("item");
     await click(".itemBar .primary");
     await look("item in the cart");

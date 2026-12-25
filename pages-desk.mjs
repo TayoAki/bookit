@@ -254,6 +254,8 @@ export default async function desk(tools) {
       ann = d.people.find((p) => p.id === people.ann);
     await save({ ...ann, op: "customer", phone: "(813) 555-0142" });
     await open("Orders");
+    // All that the search finds stands on one page.
+    await page.getByLabel("Rows on a page").selectOption("100");
     const rows = () =>
         page
           .locator("main tbody tr")
@@ -274,6 +276,7 @@ export default async function desk(tools) {
         nobody: await ask("9995550142"),
       };
     await ask("");
+    await page.getByLabel("Rows on a page").selectOption("8");
     await page.getByLabel("Status").selectOption("Upcoming");
     const days = await page
       .locator("main tbody tr td:nth-child(2)")
@@ -291,13 +294,16 @@ export default async function desk(tools) {
     await page.keyboard.type("#" + orders.open);
     await page.getByRole("option").first().waitFor();
     const quick = await page.getByRole("option").locator("b").allInnerTexts(),
-      groups = async (q) => {
+      // `kind` is a heading that only this search has.
+      groups = async (q, kind) => {
         await field.fill(q);
-        await page.getByRole("option").first().waitFor();
+        await page
+          .locator(".found h3", { hasText: kind })
+          .waitFor({ timeout: 5000 });
         return page.locator(".found h3").allInnerTexts();
       },
-      person = await groups(ann.name),
-      thing = await groups("Chair");
+      person = await groups(ann.name, "Customers"),
+      thing = await groups("Chair", "Inventory");
     await field.fill("#" + orders.open);
     await page.getByRole("option").first().waitFor();
     await page.keyboard.press("Enter");
