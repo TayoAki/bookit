@@ -141,7 +141,7 @@ function Details(props) {
     { today } = props,
     { out, back } = handedOver(o),
     before = ["Draft", "Requested", "Reserved"].includes(o.status),
-    late = back && !markedLate(o) && lateBy(o, stampAt(d, back)),
+    late = back && !markedLate(o) && lateBy(o, stampAt(d, Date.parse(back))),
     tied = active(o) && blocked(d, o),
     missing = short.filter((v) => v.o.id === o.id),
     counted = o.status === "Returned" && returnable(o),
@@ -241,10 +241,11 @@ function Details(props) {
       </table>
       {(out || tied || o.over) && (
         <p className="orderSmall">
-          {out && `Marked as handed over ${when(stampAt(d, out))}. `}
+          {out &&
+            `Marked as handed over ${when(stampAt(d, Date.parse(out)))}. `}
           {back &&
             returnable(o) &&
-            `Back ${when(stampAt(d, back))}${late ? ", " + late + " late" : ""}. `}
+            `Back ${when(stampAt(d, Date.parse(back)))}${late ? ", " + late + " late" : ""}. `}
           {tied &&
             `Tied up from ${when(tied.from)} to ${when(tied.until)}, with setup, travel and cleaning. `}
           {o.over && o.status !== "Canceled" && "Taken past your jobs limit."}

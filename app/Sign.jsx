@@ -12,7 +12,8 @@ import { useWords } from "./useWords";
 const kept = (slug) => "sign-" + slug;
 export const unsigned = (slug) =>
   JSON.parse(sessionStorage.getItem(kept(slug)) || "null");
-export default function SignAgreement({ sign }) {
+// `primary` is whether signing is the main thing to do on the page.
+export default function SignAgreement({ sign, primary = true }) {
   const our = useWords(),
     sentence = `Sign the ${our.booking} agreement`;
   const [url, show] = state("");
@@ -95,7 +96,8 @@ export default function SignAgreement({ sign }) {
     );
   return (
     <button
-      className="primary"
+      type="button"
+      className={primary ? "primary" : ""}
       onClick={async () => {
         try {
           const r = await post(framed ? "email" : "embed");
