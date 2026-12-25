@@ -3,7 +3,9 @@
 // usual: names-test.mjs finds what the store could reach.
 import "./office.css";
 import "./field.css";
+import "./dispatch.css";
 import "./pages.css";
+import "./settings.css";
 export { default as Office } from "./Office";
 export { default as Crew } from "./Crew";
 export { moduleForm } from "./Modules";

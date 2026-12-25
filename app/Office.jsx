@@ -13,7 +13,7 @@ import { requests, todo } from "./waits";
 import { workday } from "./cart";
 import Standing from "./Standing";
 import { fmt } from "./written";
-import { Empty, Logo, Pill } from "./parts";
+import { Empty, Logo, PageHead, Pill } from "./parts";
 import Sum from "./Sum";
 import {
   AddCharge,
@@ -41,11 +41,13 @@ import OrderForm from "./OrderForm";
 import Overview, { Stats } from "./Overview";
 import SearchAll, { Requests } from "./Search";
 import { SchedulePage } from "./Schedule";
+import Dispatch from "./Dispatch";
 import Inventory from "./Inventory";
 import ItemForm from "./ItemForm";
 import CustomersPage, { CustomerForm } from "./CustomerForm";
 import SettingsPage from "./SettingsForm";
-import { daily, setup } from "./pages";
+import Coupons from "./Coupons";
+import { daily, intro, setup } from "./pages";
 import { mayLeave } from "./Unsaved";
 
 const icons = {
@@ -65,8 +67,16 @@ const icons = {
   Visitors: I.Eye,
   Connections: I.Cable,
 };
-// The pages that write their own head.
-const heads = ["Inventory", "Customers", "Reports", "Documents", "Automations"];
+// The pages that have a head of their own, with their buttons.
+const heads = [
+  "Delivery run",
+  "Inventory",
+  "Customers",
+  "Reports",
+  "Documents",
+  "Automations",
+  "Coupons",
+];
 export default function Office(props) {
   const {
     d,
@@ -188,7 +198,7 @@ export default function Office(props) {
     price,
   };
   function content() {
-    if (["Coupons", "Documents", "Automations"].includes(tab))
+    if (["Documents", "Automations"].includes(tab))
       return (
         <Modules
           key={tab}
@@ -199,10 +209,11 @@ export default function Office(props) {
       Overview,
       Orders: OrdersPage,
       Schedule: SchedulePage,
-      "Delivery run": SchedulePage,
+      "Delivery run": Dispatch,
       Inventory,
       Customers: CustomersPage,
       Settings: SettingsPage,
+      Coupons,
     }[tab];
     if (Page) return <Page {...all} />;
     if (tab === "Emails")
@@ -305,6 +316,8 @@ export default function Office(props) {
     return <Order {...all} />;
   }
   const { workspace } = d,
+    // The head of a page that says in a sentence what it is for.
+    [eyebrow, about] = intro(our)[tab] || [],
     initials = workspace.email.slice(0, 2).toUpperCase(),
     // What a visitor of the store meets now.
     [state, how] = workspace.privateStore
@@ -444,7 +457,12 @@ export default function Office(props) {
           {(halted || standing?.over || tab === "Overview") && (
             <Standing d={halted ? { workspace: halted } : d} />
           )}
-          {!heads.includes(tab) && (
+          {about && (
+            <PageHead eyebrow={eyebrow} title={titled(tab)}>
+              {about}
+            </PageHead>
+          )}
+          {!about && !heads.includes(tab) && (
             <div className="row title between">
               <div>
                 <h1>{titled(tab)}</h1>
@@ -474,12 +492,10 @@ export default function Office(props) {
                 </button>
               )}
               {/* On a computer the button for an order stands in the head of every page. */}
-              {["Overview", "Orders", "Schedule", "Delivery run"].includes(
-                tab,
-              ) && newOrder}
+              {["Overview", "Orders", "Schedule"].includes(tab) && newOrder}
             </div>
           )}
-          {!m && tab !== "Settings" && warning}
+          {!m && !["Settings", "Delivery run"].includes(tab) && warning}
           {content()}
         </div>
       </main>

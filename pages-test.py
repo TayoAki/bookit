@@ -142,7 +142,7 @@ see = lambda name: went.get(name) or {}
 why = lambda name: failed.get(name) or went.get(name) or p.stderr[-400:]
 
 v = see("printed")
-check("the printed run has the phone numbers, the screen has its Call button instead", v == {"screen": False, "paper": True}, why("printed"))
+check("the printed run has the phone numbers and nothing to press, the screen has its Call button instead", v == {"screen": False, "paper": True, "rest": 0}, why("printed"))
 v = see("again")
 check("staff read on a guest's order where its email used the code before, and take it off there", v == {"note": f"SPRING15 was also used with this email on order #{orders['kept']}. It works once per customer.", "code": "", "off": [900, 0], "left": 0,
                                                                                                                     "next": "The code SPRING15 is taken off once you press Reserve order at the bottom. That confirms the order too."}, why("again"))
@@ -308,7 +308,7 @@ check("a viewer is not offered what the server would refuse",
       all(v.get("owner", {}).values()) and v and not any(v["viewer"].values()), why("viewer"))
 v = see("keyboard")
 check("after Add the keyboard goes on from the count", v.get("added", "") in ("BUTTON Add Tripod", "BUTTON Remove Tripod"), why("keyboard"))
-check("after booking it is on what became of the request", v.get("sent", "").startswith("H1 Request #"), why("keyboard"))
+check("after booking it is on what became of the request", v.get("sent", "").upper().startswith("H1 REQUEST #"), why("keyboard"))
 v = see("kept")
 form = ["12", "Gwen Hale", "gwen-kay-" + prefix + "@example.com", "+1 727 555 0140", "5 Bay St", "Ring twice"]
 check("the cart opens at its top", v.get("top") == [0, "BUTTON"], why("kept"))
@@ -340,9 +340,11 @@ check("an amount that was lowered says so until it is changed", v.get("after") =
 v = see("paying")
 check("Back from the card page shows the request and the button to pay it", v.get("request", "").startswith("Request #") and v["back"] == [v["request"], True], why("paying"))
 check("so does leaving that page the way Stripe offers, with what happened", v.get("canceled", [])[:2] == [v.get("request"), True] and "Your payment was not finished." in v["canceled"][2], why("paying"))
-check("once booked, the name is forgotten, and once paid the request is", v.get("name") is False and v["paid"] == 0, why("paying"))
+check("once booked, the name is forgotten", v.get("name") is False, why("paying"))
+check("back from paying, the request says that it is paid and asks for nothing more", v.get("paid") == [v.get("request"), 1, 0], why("paying"))
+check("going on ends it, also in the address", v.get("after") == [False, 0], why("paying"))
 v = see("moved")
-check("a request that was confirmed from somewhere else leaves the tab it was sent from", v == {"still": 1, "told": 1}, why("moved"))
+check("a request that was confirmed from somewhere else says so in the tab it was sent from, and has nothing to pay there", v == {"still": [1, 1, 0], "now": [0, 0]}, why("moved"))
 check("what the cart recommends has room between its buttons", see("advised") == 8, why("advised"))
 v = see("account")
 check("a new account starts with the name and email from the cart", v.get("known") == ["Gwen Hale", "new-kay-" + prefix + "@example.com"], why("account"))
@@ -350,33 +352,46 @@ check("the rental terms keep their lines in the cart and beside a new account", 
 check("confirming it is one password and one button that says so", v.get("fields") == 1 and v["buttons"] == ["Confirm my account"] and "Confirm your account at Pages Co" in v["text"] and "Keep it clean" not in v["text"] and "code" not in v["text"].lower(), why("account"))
 check("in the tab the email opened, the cart is there with their name, and the first tab still has it too", v.get("cart") == ["1", "Gwen Hale"] and "(1)" in v["here"], why("account"))
 v = see("shelf")
-check("the categories stand in one line, in the order they turn up, and over their items with how many there are",
-      v.get("names") == ["Seats", "Tents", "Games"] and v["heads"] == ["Seats 16", "Tents 2", "Games 7"], why("shelf"))
-check("on a phone two items stand side by side, with the first price on the first screen", v.get("first") and v["first"][0] and v["first"][1][1] == v["first"][2][1]
-      and v["first"][1][0] < v["first"][2][0] and v["first"][3][0] == v["first"][1][0] and v["first"][3][1] > v["first"][1][1], why("shelf"))
-check("a heading leads to its items and is marked while they are on the screen", v.get("start") == "Seats" and v["there"] == ["Games", "H2 Games 7", True] and v["back"] == "Seats", why("shelf"))
-check("a long heading shows its first 12 and all of them when asked, and the keyboard goes on with the next one", v.get("few") == 21 and v["all"] == [25, "BUTTON Bench 12"], why("shelf"))
-check("no width from 320 pixels on moves sideways or cuts what an item says", v.get("wide") == {str(w): [0, 0, [True, True]] for w in (320, 360, 390, 430, 768, 1360)}, why("shelf"))
+check("the categories are chips over the list, after one for all of it, and the list says how many it has",
+      v.get("names") == ["All rentals", "Seats", "Tents", "Games"] and v["start"] == ["", ["All rentals"], "37 rentals", 30], why("shelf"))
+check("a tile and a chip show one category on a screen of its own, which Back leaves in one step",
+      v.get("games") == ["&view=rentals&category=Games", ["Games"], "7 rentals", 7] and v["tents"] == ["&view=rentals&category=Tents", ["Tents"], "2 rentals", 2] and v["back"] == v["start"], why("shelf"))
+check("a long list shows its first 30 and all of them when asked, and the keyboard goes on with the next one", (v.get("all") or [0, ""])[0] == 37 and v["all"][1].startswith("BUTTON "), why("shelf"))
+check("a tablet has three in a row and a computer four, and nothing they say is cut", v.get("wide") == {str(w): [0, 0, [True, True], n] for w, n in ((768, 3), (1024, 3), (1360, 4))}, why("shelf"))
+v = see("rentals")
+check("on a phone two items stand side by side, with the first price on the first screen", v.get("price") is True and v["places"][0][1] == v["places"][1][1]
+      and v["places"][0][0] < v["places"][1][0] and v["places"][2][0] == v["places"][0][0] and v["places"][2][1] > v["places"][0][1], why("rentals"))
+check("before somebody chose dates the list says of nothing how many are there, and hides nothing",
+      v.get("tents") == ["&view=rentals&category=Tents", ["Tents"], "2 rentals", ["Tent, 10 x 10 ft", "Tent, 20 x 20 ft"], 0, 0, 0] and v["all"] == ["&view=rentals", ["All rentals"], "25 rentals"], why("rentals"))
+check("with dates it shows what is free on them and how many", v.get("free") == [["Tent, 20 x 20 ft"], "1 rental", 1], why("rentals"))
+check("and one press shows the rest, last and with why", v.get("taken") == [["Tent, 20 x 20 ft", "Tent, 10 x 10 ft"], "2 rentals", "Not available then"], why("rentals"))
+check("every screen keeps its place, by the bar and by Back, and the chips take no steps", v.get("menu") == 0 and v["kept"] == 900 and v["back"][1] == 900 and v["home"] == 3, why("rentals"))
+check("a category has an address of its own", v.get("link") == ["&view=rentals&category=Games", ["Games"], "7 rentals"], why("rentals"))
+check("no phone moves sideways or cuts what an item says", v.get("wide") == {str(w): [0, 0, [True]] for w in (195, 320, 360, 390, 430)}, why("rentals"))
 v = see("shelfOne")
-check("one category or a handful of items has no headings, and so has a store that switched them off", v == {"one": [0, 0, 1, 25], "few": [0, 0, 0, 7], "off": [0, 0, 1, 25]}, why("shelfOne"))
+check("one category or a handful of items has no chips, and so has a store that switched them off", [n[1:] for n in (v.get("one"), v.get("few"), v.get("off")) if n] == [[0, 1, 1, 25], [0, 0, 0, 7], [0, 1, 1, 25]], why("shelfOne"))
 check("a store that is paused or asks for a sign-in says so on top", went.get("shut") == [["Bookings are paused", True], ["Sign in to browse", True]], why("shut"))
 v = see("shelfFound")
-check("the search finds by name first, then by facts and description, and says how many", v.get("found") == [["Tent, 10 x 10 ft", "Tent, 20 x 20 ft", "Marble run"], "3 items for “tents”"] and v["facts"] == ["Chair"], why("shelfFound"))
-check("or that there is nothing, and it is easy to clear", v.get("none") == [[], "Nothing for “zebra”. Try another word."] and v["cleared"] == [21, "", "INPUT Search"] and v["left"] == 21, why("shelfFound"))
-check("the keyboard gets from the search to the categories", v.get("next") == ["BUTTON Seats", True], why("shelfFound"))
+check("the search finds by name first, then by facts and description, and says how many", v.get("found") == [["Tent, 10 x 10 ft", "Tent, 20 x 20 ft", "Marble run"], "3 rentals for “tents”"] and v["facts"] == ["Chair"], why("shelfFound"))
+check("or that there is nothing, and it is easy to clear", v.get("none") == [[], "Nothing for “zebra”. Try another word."] and v["cleared"] == [25, "", "INPUT Search"] and v["left"] == 25, why("shelfFound"))
+check("what was looked for is there again after another screen", v.get("again") == [["Darts"], "darts"], why("shelfFound"))
+check("the keyboard gets from the search to the categories", v.get("next") == ["BUTTON All rentals", True], why("shelfFound"))
 v = see("itemPage")
-check("an item has a page of its own, which fills a phone, with all of its description and the button to add it in reach",
-      v.get("box") == {"x": 0, "y": 0, "width": 390, "height": 664} and "$1,250 / day" in " ".join(v["text"].split()) and "needs flat ground" in v["text"] and v["text"].count("Four sides") == 9
-      and v["foot"]["y"] + v["foot"]["height"] <= 664 and v["many"] == ["1", "BUTTON Add Tent, 10 x 10 ft"] and v["desk"] == [True, True], why("itemPage"))
-check("Back closes it, on the same place of the list and with the keyboard on the item", v.get("back", [""])[0] == "BUTTON Tent, 10 x 10 ft" and abs(v["back"][1]) < 2 and "(1)" in v["back"][2], why("itemPage"))
+check("an item is a screen of its own with an address, all of its description and the button to add it in reach",
+      v.get("at") == ["7015", "Tent, 10 x 10 ft", "H1 Tent, 10 x 10 ft"] and "$1,250 / day" in " ".join(v["text"].split()) and "Needs flat ground" in v["text"] and v["text"].count("Four sides") == 9
+      and v["foot"]["y"] + v["foot"]["height"] <= 664, why("itemPage"))
+check("the button says what so many come to, and then leads on to the cart", v.get("asked") == ["Add to cart · $1,250", "Add to cart · $2,500"] and v["many"] == ["2", 1], why("itemPage"))
+check("Back leads to the same place of the list, with the keyboard on the item", v.get("back", [""])[0] == "BUTTON Tent, 10 x 10 ft" and abs(v["back"][1]) < 2 and "2 items" in v["back"][2] and "$2,500.00" in v["back"][2], why("itemPage"))
 check("it counts as looked at, once", v.get("looked") == [7015], why("itemPage"))
-check("an item can be sent as a link, also after a reload, and one that is gone opens the store", v.get("linked") == [1, "Tent, 20 x 20 ft", True] and v["again"] == "Tent, 20 x 20 ft" and v["gone"] == [0, 0, True], why("itemPage"))
+check("an item can be sent as a link, also after a reload, and one that is gone opens the store", v.get("linked") == [1, "Tent, 20 x 20 ft", "7016"] and v["again"] == "Tent, 20 x 20 ft" and v["gone"] == [0, None], why("itemPage"))
+check("who came by a link gets to the list from there", v.get("left") == "rentals" and v["desk"] == [0, 25], why("itemPage"))
+check("its page moves sideways at no width", v.get("wide") == {str(w): 0 for w in (195, 320, 390, 430, 768, 1360)}, why("itemPage"))
 v = see("dated")
 check("on a phone the dates the store chose are said, with the times when asked for", v.get("first") == [False, "Prices are for our next open day, Fri, May\u00a07, 10\u00a0AM to 4\u00a0PM."]
       and v["chosen"] == "Prices and availability are for Sat, May\u00a08, 10\u00a0AM to Sun, May\u00a09, 4\u00a0PM." and v["times"] == [True, True], why("dated"))
 check("what it costs beside the items is there first, and the rest when asked for", v.get("facts", [[]])[0][:1] == ["Delivery $45 to $85"] and "Delivery to Lakes $45, to Hills $85" in v["facts"][1] and any(t.startswith("Open ") for t in v["facts"][1]) and not any(t.startswith("Open ") for t in v["facts"][0]) and v["grown"], why("dated"))
 check("the price says what it is for, and what it comes to for these dates", " ".join(v.get("price", "").split()) == "$5 / day $10 for your dates", why("dated"))
-check("the bar at the bottom has the total and the dates, and leaves while somebody types", v.get("none") == 0 and v["text"].startswith("$10 · May 8 to 9") and "Review booking" in v["text"] and v["typing"] is False and v["after"], why("dated"))
+check("the bar at the bottom has the total and how much is in the cart, and leaves while somebody types", v.get("none") == 0 and " ".join(v["text"].split()).startswith("$10.00 1 item") and "Review booking" in v["text"] and v["typing"] is False and v["after"], why("dated"))
 check("the store can be called and written to with a tap", v.get("links") == [["tel:4045550142"] * 2, ["mailto:hi@example.com"]], why("dated"))
 check("a computer shows all of it at once", v.get("desk") == [True, 0], why("dated"))
 v = see("loaded")
@@ -449,11 +464,11 @@ check("an owner makes an item delivery only in its form", v.get("saved") is True
 check("a cart that was open before is refused with the reason, and is a delivery then, with all that was typed", v.get("told", "").startswith("Marquee is delivery only. Choose delivery and enter an address.") and v["after"] == {**HELD, "name": "Gwen Hale", "items": ["1", "1"]}, why("marqueeBooked"))
 check("without the item the customer's own choice counts again, also after a reload, and a recommendation brings the delivery back", v.get("reload") == HELD and v["without"] == FREE and v["again"] == HELD, why("marqueeBooked"))
 check("it is booked as a delivery with its price, and the next cart is a pickup again", v.get("made") == [True, True, "5 Bay St"] and v["next"] == 1, why("marqueeBooked"))
-check("the card of the item says so", (v.get("card") or [""])[0] == "Delivery only", why("marqueeBooked"))
+check("the card of the item says so", (v.get("card") or [""])[0].endswith("Delivery"), why("marqueeBooked"))
 v = see("marqueeAway")
 check("outside the areas the store says that the item cannot be had there", v.get("said") == "Sorry, we do not deliver to 90210. Marquee is delivery only, so you cannot book it there." and v["send"], why("marqueeAway"))
 check("a day without deliveries is full for it and not for the rest", v.get("full") == [True, False] and "You can still pick up what is not delivery only." in v["note"], why("marqueeAway"))
-check("a day that takes no deliveries says on its card why it cannot be had", v.get("card") == ["Delivery only", "No delivery then"], why("marqueeAway"))
+check("a day that takes no deliveries says on its card why it cannot be had", v.get("card") == ["No delivery then · Delivery"], why("marqueeAway"))
 check("where nothing can be picked up, nobody is told to do so", v.get("tents", "").startswith("Deliveries are fully booked on ") and "pick up" not in v["tents"], why("marqueeAway"))
 v = see("marqueeStaff")
 check("an order by staff becomes a delivery with the item, is none without it, and stays the pickup they chose", v.get("steps") == [False, True, False, False] and v["made"] == [False, 0, 2] and v["opened"] is False, why("marqueeStaff"))
@@ -462,6 +477,14 @@ check("a saved pickup stays one when another such item goes with it", v.get("sec
 v = see("marqueeAlways")
 check("an order in a store that delivers everything starts with the delivery price", v.get("fee") == "25", why("marqueeAlways"))
 check("such a store has to take the tick off its items before it stops delivering, and finds it in their form", v.get("stops") == 400 and v["forms"] == {"Chair": 0, "Marquee": [1, False], "Awning": [1, False]} and v["then"] == 200, why("marqueeAlways"))
+v = see("board")
+check("the dispatch board counts the stops of the day and says what each crew has",
+      v.get("line") == "3 assigned stops · 1 unassigned · 2 crews · Store-local times Change order Split the day" and v["pills"].split("\n") == ["4 deliveries", "1 unassigned"]
+      and v["seen"][0].startswith("G Green van 1 stop 13:00 · #3 Dev Deliver · 1 × Chair") and v["seen"][1] == "Unassigned · 1 stop 16:00 · #4 · Delivery not assigned Assign crew", why("board"))
+check("a stop opens in its place, with the call and the way there", v.get("opened", [])[:3] == [False, True, "tel:8135550123"] and v["opened"][3].startswith("https://www.google.com/maps/search/?api=1&query=4+Elm+St"), why("board"))
+check("a stop that nobody has goes to a crew with two presses", v.get("at") == "BUTTON Blue van" and v["given"] == [1, 2, 4], why("board"))
+check("the keyboard alone puts a run in another order, Cancel takes it back and Save keeps it", v.get("held") and v["turned"] and v["moved"] == [2, 4, 1] and v["back"] == [1, 2, 4] and v["kept"] == [2, 1, 4], why("board"))
+check("all of it fits a small phone, with nothing too small for a finger", v.get("small") == [0, []], why("board"))
 check("nothing failed and no page had an error", not failed and went.get("problems") == [], (failed, went.get("problems"), p.stderr[-300:]))
 
 # The store in Safari's engine, where that is installed. It says so itself where it is not.

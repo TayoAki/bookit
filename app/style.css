@@ -132,6 +132,10 @@ html {
   --small-r: 9px;
   --day-r: 8px;
   --round: 999px;
+  /* The drawing of a route: its ground, what lies on it, and the names. */
+  --map-ground: #e5eae0;
+  --map-green: #d5e5cc;
+  --map-text: #59645a;
   /* How high the bar with the pages is at the bottom of a phone (without the edge a phone keeps
      free). What stands on it, such as the bar of the cart, counts with it. */
   --bar: 60px;
@@ -180,6 +184,45 @@ html:has(.Meadow) {
 }
 .tenant.Playful {
   --head: "Titan One", "Titan One stand-in", system-ui, sans-serif;
+}
+/* One color for each crew. White numbers on it reach 4.5:1, it reaches 3:1 on the ground of the
+   drawing, and any two differ also for people who do not see red or green. Each comes with a
+   shape and a dash as well (crewLook in placing.js). */
+[data-crew] {
+  --crew: var(--muted);
+  --crew-tint: var(--quiet-tint);
+}
+[data-crew="0"] {
+  --crew: #604596;
+  --crew-tint: #eeebf6;
+}
+[data-crew="1"] {
+  --crew: #127a62;
+  --crew-tint: #e6f5ea;
+}
+[data-crew="2"] {
+  --crew: #bc3d17;
+  --crew-tint: #fcece6;
+}
+[data-crew="3"] {
+  --crew: #2f62dd;
+  --crew-tint: #e8effd;
+}
+[data-crew="4"] {
+  --crew: #4c1e01;
+  --crew-tint: #f3ebe5;
+}
+[data-crew="5"] {
+  --crew: #8e0049;
+  --crew-tint: #f9e8f0;
+}
+[data-crew="6"] {
+  --crew: #001a81;
+  --crew-tint: #e7eaf7;
+}
+[data-crew="7"] {
+  --crew: #4d0154;
+  --crew-tint: #f3e8f4;
 }
 /* ---- End of the values */
 html {
@@ -982,11 +1025,6 @@ td .link {
 td .link > span:last-child {
   min-width: 130px;
 }
-.invTabs {
-  justify-self: start;
-  max-width: 100%;
-  overflow: auto;
-}
 
 .sortBy {
   min-height: 0;
@@ -1709,6 +1747,14 @@ a.onward {
   stroke-width: 2.4;
 }
 @media (max-width: 720px) {
+  /* One row to swipe. The room around it is for the line around a chip in focus. */
+  .chips {
+    flex-wrap: nowrap;
+    margin: -5px;
+    padding: 5px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
   .figures {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
@@ -1840,44 +1886,6 @@ div.fullDays {
   border: 0;
   clip-path: inset(50%);
   white-space: nowrap;
-}
-.signupCard {
-  position: fixed;
-  right: calc(24px + env(safe-area-inset-right));
-  bottom: 24px;
-  z-index: 7;
-  width: min(380px, calc(100vw - 24px));
-  max-height: calc(100dvh - 48px);
-  margin: 0 !important;
-  padding: 24px;
-  overflow: auto;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  box-shadow: var(--lift);
-  animation: signupIn 0.25s ease-out;
-}
-.signupCard h2,
-.signupCard .signupDone {
-  padding-right: 40px;
-}
-.shop:has(.cartBar, .cartTab, :is(input, select, textarea):focus) .signupBar,
-body:has(dialog[open]) .signupBar {
-  display: none;
-}
-@keyframes signupIn {
-  from {
-    opacity: 0;
-    translate: 0 16px;
-  }
-}
-.signupFoot .signup {
-  grid-template-columns: minmax(0, 1fr) minmax(200px, 300px) auto;
-  align-items: end;
-  gap: 12px 20px;
-}
-.signupFoot .signup > :is(small, [role="alert"]) {
-  grid-column: 1/-1;
 }
 .signupSetup {
   display: grid;
@@ -2264,8 +2272,7 @@ article > .files {
   .cbcharts {
     grid-template-columns: minmax(0, 1fr);
   }
-  .signupSetup,
-  .signupFoot .signup {
+  .signupSetup {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -2505,8 +2512,7 @@ article > .files {
   .entry article {
     padding: 24px 20px;
   }
-  .head > button,
-  .reportHead > .row > button {
+  .head > button {
     flex: 1 1 auto;
   }
 }

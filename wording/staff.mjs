@@ -51,6 +51,12 @@ export const changed = [
     why: "The button in the head of the office has a drawn plus instead of a written one.",
   },
   {
+    file: "app/page.jsx",
+    was: "Export customers",
+    now: "Export",
+    why: "The button stands in the head of the list, and screen readers still hear the whole.",
+  },
+  {
     was: "Equipment performance",
     now: "Item performance",
     why: "“items performance” and “decor performance” do not read well, and the report has a line for each item.",

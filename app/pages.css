@@ -189,7 +189,7 @@ input[type="file"]::file-selector-button {
   padding: 0 12px;
   font: inherit;
   font-weight: 700;
-  color: var(--accent);
+  color: var(--ink);
   background: var(--tint-button);
   border: 0;
   border-radius: var(--day-r);
@@ -517,6 +517,12 @@ input[type="file"]::file-selector-button {
   }
   .listing table.report td:first-child {
     font-weight: 700;
+  }
+  .report .allRow td::before {
+    font-weight: 400;
+  }
+  .report .allRow td:empty {
+    display: none;
   }
   /* The whole card opens what it is about. */
   .listing table:is(.goods, .people, .papers, .modules) td:last-child {

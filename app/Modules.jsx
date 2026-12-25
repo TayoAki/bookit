@@ -20,7 +20,6 @@ import { Lookup } from "./Table";
 import { CardHead, Chip, Figure, PageHead, Pill } from "./parts";
 import { useSign, useWords } from "./useWords";
 const sections = {
-  Coupons: "coupons",
   Bundles: "kits",
   Collections: "groups",
   Downtime: "blocks",
@@ -63,7 +62,6 @@ export const moduleForm = (key, r) => ({
 const nothing = {
   documents: () =>
     "No documents yet. A new one is an invoice, a contract or a quote for an order.",
-  coupons: () => "No coupons yet.",
   kits: () => "No bundles yet.",
   groups: (our) =>
     `No collections yet. A coupon can be for the ${our.things} of one.`,
@@ -110,7 +108,7 @@ export function Modules(props) {
           Contract: "Contracts",
           Quote: "Quotes",
         }
-      : ["rules", "coupons"].includes(key) && {
+      : key === "rules" && {
           All: "All " + tab.toLowerCase(),
           Active: "Active",
           Inactive: "Inactive",
@@ -193,20 +191,16 @@ export function Modules(props) {
         (lastDay(r) > r.start
           ? spanText({ start: r.start, end: lastDay(r) })
           : fullDay(r.start))
-      : key === "coupons"
-        ? (r.kind === "Percentage" ? r.value / 100 + "%" : money(r.value)) +
-          " · " +
-          r.scope
-        : key === "rules"
-          ? r.event + " → " + (actionsFor(our)[r.action] || r.action)
-          : r.ids
-              .map((id) => {
-                const p = d.products.find((p) => p.id === id);
-                return key === "kits"
-                  ? lineText({ ...p, qty: r.counts?.[id] || 1 })
-                  : p?.name;
-              })
-              .join(", ");
+      : key === "rules"
+        ? r.event + " → " + (actionsFor(our)[r.action] || r.action)
+        : r.ids
+            .map((id) => {
+              const p = d.products.find((p) => p.id === id);
+              return key === "kits"
+                ? lineText({ ...p, qty: r.counts?.[id] || 1 })
+                : p?.name;
+            })
+            .join(", ");
   const fresh = may(doc ? "issue" : key) && (
       <button
         className="primary"
@@ -231,7 +225,6 @@ export function Modules(props) {
     // Downtime shows the item it is about, a bundle and a collection their first one.
     face = (v) =>
       d.products.find((p) => p.id === (v.lines ? v.lines[0].id : v.ids?.[0])),
-    Sign = key === "rules" ? I.Workflow : I.TicketPercent,
     tasks = key === "rules" ? d.tasks.filter((t) => !t.done).length : 0;
   return (
     <>
@@ -371,7 +364,7 @@ export function Modules(props) {
                         <Art p={face(v)} />
                       ) : (
                         <span className="iconBox">
-                          <Sign />
+                          <I.Workflow />
                         </span>
                       )}
                       <button className="link">{v.name}</button>
@@ -674,7 +667,7 @@ export function ModuleForm({
     </label>
   );
   const selection = x.scope === "Specific collections" ? d.groups : d.products;
-  return form(
+  const page = form(
     (f) =>
       send(
         {
@@ -880,5 +873,10 @@ export function ModuleForm({
         )}
       </div>
     </>,
+  );
+  return k === "coupons" ? (
+    <div className="boxes couponForm">{page}</div>
+  ) : (
+    page
   );
 }

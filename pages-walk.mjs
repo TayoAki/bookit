@@ -43,10 +43,10 @@ const load = async () => (await context.request.get(url + "/api")).json(),
     );
     await on.goto("about:blank");
   },
-  open = async (tab) => {
+  open = async (tab, title = tab) => {
     await blank();
     await page.goto(url + "/#" + tab);
-    await page.getByRole("heading", { name: tab, level: 1 }).waitFor();
+    await page.getByRole("heading", { name: title, level: 1 }).waitFor();
   },
   order = async (id) => {
     await open("Orders");
@@ -101,7 +101,8 @@ const load = async () => (await context.request.get(url + "/api")).json(),
 
 await step("printed", async () => {
   await open("Schedule");
-  await page.getByRole("button", { name: "Delivery run" }).click();
+  await page.locator(".dayBar").getByText("Delivery run").click();
+  await page.getByRole("heading", { name: "Dispatch board" }).waitFor();
   await page
     .getByLabel("Delivery day")
     .fill((await load()).orders.find((o) => o.id === orders.open).start);
@@ -109,9 +110,14 @@ await step("printed", async () => {
   await phone.waitFor({ state: "attached" });
   const screen = await phone.isVisible();
   await page.emulateMedia({ media: "print" });
-  const paper = await phone.isVisible();
+  const paper = await phone.isVisible(),
+    // Neither a button nor the drawing takes room on the paper.
+    rest = await page
+      .locator("main")
+      .locator("button:visible:not(.link), .routeMap:visible, header:visible")
+      .count();
   await page.emulateMedia({ media: null });
-  return { screen, paper };
+  return { screen, paper, rest };
 });
 await step("cancel", async () => {
   await order(orders.open);
@@ -1039,7 +1045,9 @@ await step("paper", async () => {
   await print("invoice");
   await press("Finalize and email");
   await page.getByText("Finalized and emailed to").first().waitFor();
-  return { says, sheets, status: await page.locator("td").last().innerText() };
+  // The last button of the row opens the paper, so all of it is read.
+  const row = page.locator("tbody tr", { hasText: "Finalized" }).first();
+  return { says, sheets, status: await row.innerText() };
 });
 // A table shows its last column without scrolling, also with a long name, two days with their
 // times and a long status in it, and on a phone the name stays beside the initials.
@@ -1050,7 +1058,7 @@ await step("fits", async () => {
     .evaluate((e) =>
       [...e.querySelectorAll("tr")]
         .slice(0, 2)
-        .map((row) => getComputedStyle(row.cells[4]).textAlign),
+        .map((row) => getComputedStyle(row.cells[3]).textAlign),
     );
   await open("Orders");
   const table = page.locator("table.orders").first();
@@ -1517,6 +1525,20 @@ const visit = async (
     await rested(shop);
   },
   rested = (shop) => shop.waitForTimeout(700),
+  // The first day somebody can have, chosen in the calendar.
+  days = async (shop) => {
+    await shop
+      .getByRole("button", { name: /^(Edit|Check avail)/ })
+      .first()
+      .click();
+    const box = shop.getByRole("dialog");
+    await box.locator("[data-day]:not([aria-disabled=true])").first().click();
+    await box
+      .getByRole("button", { name: /^(See available|Show what is free)/ })
+      .click();
+    await box.waitFor({ state: "detached" });
+    await rested(shop);
+  },
   mine = {
     name: "Gwen Hale",
     phone: "+1 727 555 0140",
@@ -1684,7 +1706,12 @@ await step("iphone", async () => {
               .filter(
                 (e) =>
                   getComputedStyle(e).appearance !== "none" ||
-                  e.getBoundingClientRect().height < 43.5,
+                  // A field in a box: the whole box takes the finger.
+                  Math.max(
+                    e.getBoundingClientRect().height,
+                    e.closest("label.box, .boxes label:not(.check)")
+                      ?.offsetHeight || 0,
+                  ) < 43.5,
               )
               .map(
                 (e) => where + " " + (e.name || e.getAttribute("aria-label")),
@@ -1793,7 +1820,7 @@ await step("payLink", async () => {
       viewport: { width: 320, height: 640 },
     }),
     pay = p.getByRole("button", { name: "Pay $13,625.75 by card" }),
-    left = p.locator(".sumTotal h2");
+    left = p.locator(".totals .total dd");
   let asked = 0;
   await p.route(url + "/pay", (route) => {
     const { op } = route.request().postDataJSON();
@@ -1865,17 +1892,17 @@ await step("paying", async () => {
   const title = shop.getByRole("heading", { name: /received/ }),
     pay = shop.getByRole("button", { name: /^Pay .* by card$/ });
   await title.waitFor();
-  const request = await title.innerText();
+  const request = await title.textContent();
   await pay.click();
   await shop.getByRole("heading", { name: "Card page" }).waitFor();
   await shop.goBack({ waitUntil: "networkidle" });
-  const back = [await title.innerText(), await pay.isEnabled()];
+  const back = [await title.textContent(), await pay.isEnabled()];
   // Stripe's own way back.
   await shop.goto(store + "&card=canceled", { waitUntil: "networkidle" });
   const canceled = [
-      await title.innerText(),
+      await title.textContent(),
       await pay.isEnabled(),
-      await shop.locator(".payNote").innerText(),
+      await shop.locator('.received [role="status"]').innerText(),
     ],
     name = await shop.evaluate(() =>
       JSON.stringify(sessionStorage).includes("Gwen"),
@@ -1889,7 +1916,19 @@ await step("paying", async () => {
   await title.waitFor({ state: "detached" });
   await shop.evaluate((v) => Object.assign(sessionStorage, v), tab);
   await shop.goto(store + "&card=received", { waitUntil: "networkidle" });
-  return { request, back, canceled, name, paid: await title.count() };
+  const paid = [
+    await title.textContent(),
+    await shop.getByText("Payment received", { exact: true }).count(),
+    await shop.getByRole("button", { name: /^Pay / }).count(),
+  ];
+  // Going on ends it, and the address says nothing of the payment any more.
+  await shop.getByRole("button", { name: "Continue browsing" }).click();
+  await title.waitFor({ state: "detached" });
+  const after = [
+    /card=/.test(shop.url()),
+    await shop.locator('[role="status"]', { hasText: "payment" }).count(),
+  ];
+  return { request, back, canceled, name, paid, after };
 });
 await step("moved", async () => {
   // Paid at the counter, or from the email, while the tab stays open.
@@ -1902,16 +1941,19 @@ await step("moved", async () => {
   await field("Email").fill("moves-" + email);
   await v.cart.getByRole("button", { name: "Request booking" }).click();
   await title.waitFor();
-  const id = Number((await title.innerText()).match(/#(\d+)/)[1]);
+  const id = Number((await title.textContent()).match(/#(\d+)/)[1]),
+    pays = shop.getByRole("button", { name: /^Pay / }),
+    changed = shop.getByRole("heading", { name: `Booking #${id} confirmed` });
   await shop.reload({ waitUntil: "networkidle" });
-  const still = await title.count();
+  const still = [
+    await title.count(),
+    await pays.count(),
+    await changed.count(),
+  ];
   await save({ op: "status", id, status: "Reserved" });
   await shop.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await title.waitFor({ state: "detached" });
-  return {
-    still,
-    told: await shop.getByText(`Request #${id} has changed since.`).count(),
-  };
+  await changed.waitFor();
+  return { still, now: [await title.count(), await pays.count()] };
 });
 // What the store recommends with an item: a second item and a bundle, with room between them.
 await step("advised", async () => {
@@ -2019,17 +2061,24 @@ const stocked = (d) => {
         document.documentElement.scrollWidth -
         document.documentElement.clientWidth,
     ),
-  // How far a page moves sideways, how much of what a tile says is cut off at its side, and
+  // How far a page moves sideways, how much of what a card says stands outside of it, and
   // whether the end of the short facts is there.
   uncut = async (shop, tiles) => [
     await sideways(shop),
-    await tiles.evaluateAll(
-      (all) =>
-        all
-          .flatMap((e) => [...e.querySelectorAll("*")])
-          .filter((e) => e.clientWidth && e.scrollWidth > e.clientWidth + 1)
-          .length,
-    ),
+    await tiles.evaluateAll((all) => {
+      const text = document.createRange();
+      return all.flatMap((tile) => {
+        const { left, right } = tile.getBoundingClientRect(),
+          words = document.createTreeWalker(tile, NodeFilter.SHOW_TEXT),
+          out = [];
+        while (words.nextNode()) {
+          text.selectNodeContents(words.currentNode);
+          for (const r of text.getClientRects())
+            if (r.width && (r.left < left || r.right > right)) out.push(r);
+        }
+        return out;
+      }).length;
+    }),
     await shop
       .getByText(/an outlet within 50 ft away$/)
       .evaluateAll((all) =>
@@ -2038,47 +2087,58 @@ const stocked = (d) => {
   ];
 // On a computer: the tiles and the strip lead to the headings of one long list.
 await step("shelf", async () => {
-  const { shop } = await visit({ sort: "", sections: null }, null, stocked, {
-      wide: 1360,
-    }),
-    [kinds, strip] = [".categories", ".groupRow"].map((v) => shop.locator(v)),
-    marked = () => strip.locator("[aria-current]").innerText(),
+  const { shop } = await visit(
+      { sort: "", sections: null },
+      null,
+      (d) => {
+        stocked(d);
+        // More than the list shows at first.
+        const bench = d.products.find((p) => p.name === "Bench 15");
+        for (let i = 16; i < 28; i++)
+          d.products.push({ ...bench, id: 7100 + i, name: "Bench " + i });
+      },
+      { wide: 1360 },
+    ),
+    kinds = shop.locator(".categories"),
+    chips = shop.getByRole("navigation", { name: "Categories" }),
     tiles = shop.locator(".offer"),
+    many = shop.locator(".listCount [role=status]"),
     wide = {},
-    names = await strip.getByRole("button").allInnerTexts(),
-    heads = await shop.locator("section > h2:has(.howMany)").allInnerTexts(),
-    start = await marked();
-  // To a heading, which stands under the strip then, with the keyboard on it.
-  const under = async (press) => {
-    await press.click();
-    await rested(shop);
-    return [
-      await marked(),
-      await focused(shop),
-      await shop.evaluate(() => {
-        const top = document.activeElement.getBoundingClientRect().top,
-          at = document.querySelector(".groups").getBoundingClientRect();
-        return (
-          at.top >= 0 && at.top < 12 && top >= at.bottom && top - at.bottom < 60
-        );
-      }),
-    ];
-  };
-  const there = [await under(kinds.getByRole("link", { name: /^Games/ }))];
-  await shop.evaluate(() => scrollTo(0, 0));
-  await rested(shop);
-  const back = await marked(),
-    few = await tiles.count();
-  there.push(await under(strip.getByRole("button", { name: "Games" })));
-  await shop.getByRole("button", { name: "Show all 16 in Seats" }).click();
+    names = await chips.getByRole("button").allInnerTexts(),
+    look = async () => {
+      await rested(shop);
+      return [
+        new URL(shop.url()).search.replace(/^\?store=[^&]+/, ""),
+        await chips.locator("[aria-current]").allInnerTexts(),
+        await many.innerText(),
+        await tiles.count(),
+      ];
+    },
+    start = await look();
+  // A tile and a chip lead to one category on a screen of its own.
+  await kinds.getByRole("link", { name: /^Games/ }).click();
+  const games = await look();
+  await chips.getByRole("button", { name: "Tents" }).click();
+  const tents = await look();
+  // Whoever looks from one to the other goes back in one step.
+  await shop.goBack();
+  const back = await look();
+  await shop.getByRole("button", { name: "Show all 37" }).click();
   await rested(shop);
   const all = [await tiles.count(), await focused(shop)];
   for (const width of [768, 1024, 1360]) {
     await shop.setViewportSize({ width, height: 664 });
     await shop.waitForTimeout(100);
-    wide[width] = await uncut(shop, tiles);
+    wide[width] = [
+      ...(await uncut(shop, tiles)),
+      // How many stand in a row.
+      await tiles.evaluateAll(
+        (all) =>
+          new Set(all.map((e) => Math.round(e.getBoundingClientRect().x))).size,
+      ),
+    ];
   }
-  return { names, heads, start, there, back, few, all, wide };
+  return { names, start, games, tents, back, all, wide };
 });
 // On a phone Home has the tiles, and the list is a screen of its own.
 await step("home", async () => {
@@ -2150,20 +2210,27 @@ await step("rentals", async () => {
       // The first tent is the one that is not there any more.
       d.products.find((p) => p.name.startsWith("Tent, 10")).stock = 0;
     }),
-    chips = shop.locator(".chips"),
+    chips = shop.getByRole("navigation", { name: "Categories" }),
     marked = () => chips.locator("[aria-current]").allInnerTexts(),
-    heads = () => shop.locator(".catalog h2").allInnerTexts(),
+    many = () => shop.locator(".listCount [role=status]").innerText(),
     names = () => shop.locator(".offer h3").allInnerTexts(),
     at = () => shop.evaluate(() => Math.round(scrollY)),
     look = async () => [
       new URL(shop.url()).search.replace(/^\?store=[^&]+/, ""),
       await marked(),
-      await heads(),
+      await many(),
     ];
   await shop.setViewportSize({ width: 390, height: 664 });
   await shop.locator(".categories a", { hasText: "Tents" }).click();
   await rested(shop);
-  const tents = [...(await look()), await names(), await at()];
+  // Nobody chose dates yet: no number says what is free, and nothing is out of the way.
+  const tents = [
+    ...(await look()),
+    await names(),
+    await at(),
+    await shop.locator(".stock").count(),
+    await shop.getByLabel("Which ones to show").count(),
+  ];
   await chips.getByRole("button", { name: "All" }).click();
   await rested(shop);
   const all = await look(),
@@ -2189,10 +2256,7 @@ await step("rentals", async () => {
   await turn(shop, "Menu");
   const menu = await at();
   await turn(shop, "Rentals");
-  const kept = await at(),
-    top = await shop
-      .locator(".rentalsTop")
-      .evaluate((e) => e.getBoundingClientRect().top);
+  const kept = await at();
   await shop.goBack();
   await rested(shop);
   const back = [
@@ -2203,6 +2267,20 @@ await step("rentals", async () => {
   await shop.goBack();
   await rested(shop);
   const home = await shop.locator(".categories a").count();
+  // With dates it counts what is free then, and one press shows the rest, which says why.
+  await shop.goto(store + "&view=rentals&category=Tents", {
+    waitUntil: "networkidle",
+  });
+  await days(shop);
+  const which = shop.getByLabel("Which ones to show"),
+    free = [await names(), await many(), await shop.locator(".stock").count()];
+  await which.selectOption("all");
+  await rested(shop);
+  const taken = [
+    await names(),
+    await many(),
+    await shop.locator(".offer .stock").last().innerText(),
+  ];
   await shop.goto(store + "&view=rentals&category=Games", {
     waitUntil: "networkidle",
   });
@@ -2210,7 +2288,6 @@ await step("rentals", async () => {
     tiles = shop.locator(".offer"),
     wide = {};
   await chips.getByRole("button", { name: "All" }).click();
-  await shop.getByRole("button", { name: "Show all 16 in Seats" }).click();
   await rested(shop);
   for (const width of [195, 320, 360, 390, 430]) {
     await shop.setViewportSize({ width, height: 664 });
@@ -2218,7 +2295,8 @@ await step("rentals", async () => {
     wide[width] = await uncut(shop, tiles);
   }
   return {
-    ...{ tents, all, price, places, menu, kept, top, back, home, link, wide },
+    ...{ tents, all, price, places, menu, kept, back, home, link, wide },
+    ...{ free, taken },
   };
 });
 await step("shelfOne", async () => {
@@ -2231,7 +2309,7 @@ await step("shelfOne", async () => {
         .getByRole("link")
         .allInnerTexts(),
       await shop.getByRole("navigation", { name: "Categories" }).count(),
-      await shop.locator(".howMany").count(),
+      await shop.locator(".listCount").count(),
       await shop.getByLabel("Search", { exact: true }).count(),
       await shop.locator(".offer").count(),
     ];
@@ -2304,11 +2382,14 @@ await step("shelfFound", async () => {
 });
 // An item on a page of its own: opened from its photo or name, and by its address.
 await step("itemPage", async () => {
-  const { shop, context, cart } = await visit({ sort: "" }, null, (d) => {
+  const { shop, context } = await visit({ sort: "" }, null, (d) => {
       stocked(d);
       d.visits = "count";
     }),
-    told = [];
+    told = [],
+    item = shop.locator(".itemPage"),
+    title = () => shop.getByRole("heading", { level: 1 }).innerText(),
+    where = () => new URL(shop.url()).searchParams.get("item");
   await context.route("**/visit", (route) => {
     const { name, item } = route.request().postDataJSON();
     if (name === "item_viewed") told.push(item);
@@ -2321,52 +2402,62 @@ await step("itemPage", async () => {
     .getByRole("button", { name: "Tents" })
     .click();
   await rested(shop);
+  await shop.evaluate(() => scrollTo(0, 90));
   const y = await shop.evaluate(() => scrollY),
     name = shop.getByRole("button", { name: "Tent, 10 x 10 ft", exact: true });
   await name.click();
-  await shop.waitForFunction(() => history.state === "");
-  const box = await cart.boundingBox(),
-    text = await cart.innerText(),
-    add = cart.getByRole("button", { name: "Add Tent, 10 x 10 ft" }),
-    foot = await add.boundingBox();
+  await rested(shop);
+  const at = [await where(), await title(), await focused(shop)],
+    text = await item.innerText(),
+    add = item.getByRole("button", { name: /^Add to cart/ }),
+    foot = await add.boundingBox(),
+    asked = [await add.innerText()];
+  // Two of them, and the button says what that comes to.
+  await item.getByRole("button", { name: "One more" }).click();
+  asked.push(await add.innerText());
   await add.click();
   const many = [
-    await cart.getByLabel("How many Tent, 10 x 10 ft").inputValue(),
-    await focused(shop),
+    await item.getByLabel("How many Tent, 10 x 10 ft").inputValue(),
+    await item.getByRole("button", { name: "Review booking" }).count(),
   ];
-  await shop.goBack();
-  await cart.waitFor({ state: "detached" });
+  // The arrow at the top is a step back.
+  await shop.getByRole("button", { name: "Back", exact: true }).click();
+  await item.waitFor({ state: "detached" });
   const looked = [...told];
   await rested(shop);
   const back = [
     await focused(shop),
     (await shop.evaluate(() => scrollY)) - y,
-    await inCart(shop),
+    await shop.locator(".cartBar").innerText(),
   ];
-  // What somebody was sent. The address is the store's again, and a reload keeps the item.
+  // What somebody was sent. The address stays, so that a reload shows it again.
   const to = async (id) => {
     await shop.goto(store + "&item=" + id, { waitUntil: "networkidle" });
-    return [
-      await cart.count(),
-      (await cart.count()) && (await cart.getAttribute("aria-label")),
-      shop.url() === store,
-    ];
+    return [await item.count(), await title(), await where()];
   };
   const linked = await to(7016);
-  await shop.waitForFunction(() => history.state === "");
   await shop.reload({ waitUntil: "networkidle" });
-  const again = await cart.getAttribute("aria-label");
-  await shop.keyboard.press("Escape");
-  await cart.waitFor({ state: "detached" });
+  const again = await title();
+  // Who came by a link has no step back in the store. The arrow leads to the list.
+  await shop.getByRole("button", { name: "Back", exact: true }).click();
   await rested(shop);
-  const gone = await to(4);
-  // On a computer the store stays around it.
-  await shop.setViewportSize({ width: 1360, height: 900 });
-  await name.click();
-  const desk = await cart.boundingBox();
+  const left = new URL(shop.url()).searchParams.get("view"),
+    [gone, , address] = await to(4),
+    wide = {};
+  await to(7015);
+  for (const width of [195, 320, 390, 430, 768, 1360]) {
+    await shop.setViewportSize({ width, height: 900 });
+    await shop.waitForTimeout(100);
+    wide[width] = await sideways(shop);
+  }
+  // On a computer the head of the store stays, and there are words that lead back.
+  await rested(shop);
+  await shop.getByRole("button", { name: /^Back to all/ }).click();
+  await rested(shop);
+  const desk = [await item.count(), await shop.locator(".offer").count()];
   return {
-    ...{ box, text, foot, many, back, looked, linked, again, gone },
-    desk: [desk.width < 1000, desk.height < 900],
+    ...{ at, text, foot, asked, many, back, looked, linked, again, left },
+    ...{ gone: [gone, address], wide, desk },
   };
 });
 // A small window of another website has the store as one page: what its top says of the dates,
@@ -2511,7 +2602,7 @@ await step("calendar", async () => {
   await rested(shop);
   const list = [
     new URL(shop.url()).searchParams.get("view"),
-    await shop.locator(".datesPill").innerText(),
+    await shop.locator(".dateLine").innerText(),
     await shop
       .locator(".offer", { hasText: "Tent, 10" })
       .locator(".price")
@@ -2808,7 +2899,7 @@ await step("marqueeBooked", async () => {
   await title.waitFor();
   const number = Number((await title.innerText()).match(/#(\d+)/)[1]),
     made = (await load()).orders.find((o) => o.id === number);
-  await shop.getByRole("button", { name: /^Browse/ }).click();
+  await shop.getByRole("button", { name: "Continue browsing" }).click();
   return {
     before,
     saved,
@@ -2868,6 +2959,7 @@ await step("marqueeAway", async () => {
       d.limit = limit;
       d.products = d.products.filter((p) => p.deliveryOnly);
     });
+  await days(none.shop);
   return {
     said,
     send,
@@ -2956,6 +3048,115 @@ await step("marqueeAlways", async () => {
     await dialog.waitFor({ state: "detached" });
   }
   return { fee, stops, forms, then: await whole(false, false) };
+});
+// The dispatch board: who has which stop, a stop opened, one given to a crew, and a run put in
+// another order with the keyboard alone.
+await step("board", async () => {
+  const day = new Date(Date.now() + 70 * 864e5).toISOString().slice(0, 10),
+    last = new Date(Date.now() + 71 * 864e5).toISOString().slice(0, 10),
+    chair = (await load()).products.find((p) => p.name === "Chair").id;
+  await save({
+    op: "settings",
+    only: true,
+    delivery: true,
+    crews: JSON.stringify([{ name: "Blue van" }, { name: "Green van" }]),
+  });
+  const [blue, green] = (await load()).settings.crews.map((c) => c.id),
+    made = [];
+  for (const [fromTime, crew] of [
+    ["09:00", blue],
+    ["11:30", blue],
+    ["13:00", green],
+    ["16:00", null],
+  ]) {
+    await save({
+      op: "order",
+      ...{ c: people.dev, start: day, end: last, delivery: true },
+      ...{ timed: true, fromTime, toTime: "18:00" },
+      ...{ address: "4 Elm St, Clearwater, FL 33755", zip: "33755" },
+      lines: [{ id: chair, qty: 1 }],
+    });
+    const { id } = (await load()).orders.toSorted((a, b) => b.id - a.id)[0];
+    made.push(id);
+    await save({ op: "assign", jobs: [{ id, leg: "out", crew }] });
+  }
+  // What the board says, with 1, 2, 3 and 4 for the orders made here.
+  const words = async (on) =>
+      made.reduce(
+        (t, id, i) => t.replaceAll("#" + id, "#" + (i + 1)),
+        (await on.innerText()).replace(/\s+/g, " "),
+      ),
+    // Blue van, Green van, Unassigned: a card for each that has a stop.
+    cards = page.locator(".runCard"),
+    stops = async (n) =>
+      (await cards.nth(n).locator(".stopText b").allInnerTexts()).map(
+        (t) => made.findIndex((id) => t.includes("#" + id)) + 1,
+      ),
+    shot = () => page.evaluate(() => document.activeElement.ariaLabel);
+  await open("Delivery run", "Dispatch board");
+  await page.getByLabel("Delivery day").fill(day);
+  await cards.nth(2).waitFor();
+  const line = (await words(page.locator(".pageHead"))).replace(/^.*? · /, ""),
+    pills = await page.locator(".boardCounts").innerText(),
+    seen = [await words(cards.nth(1)), await words(cards.nth(2))];
+  // Opened, a stop has all that its crew needs, and the way there.
+  const more = cards.nth(1).locator(".stopMore"),
+    shut = await more.isVisible();
+  await cards.nth(1).getByRole("button", { name: "Open stop" }).click();
+  const opened = [
+    shut,
+    await more.isVisible(),
+    await more.getByRole("link", { name: "Call" }).getAttribute("href"),
+    await more.getByRole("link", { name: "4 Elm St" }).getAttribute("href"),
+  ];
+  // The stop nobody has goes to a crew.
+  await cards.nth(2).getByRole("button", { name: "Assign crew" }).click();
+  await page.waitForTimeout(100);
+  const at = await focused(page);
+  await page.keyboard.press("Enter");
+  await page.getByText("Blue van has this stop").first().waitFor();
+  await cards.nth(2).waitFor({ state: "detached" });
+  const given = await stops(0);
+  // The first stop goes to the end, with the keyboard alone, and the focus stays on its button.
+  await page.getByRole("button", { name: "Change order, Blue van" }).focus();
+  await page.keyboard.press("Enter");
+  await page.locator("#move-down-out" + made[0]).focus();
+  await page.keyboard.press("Enter");
+  const held = (await shot()) === "Move down, order #" + made[0];
+  await page.keyboard.press("Enter");
+  // It is the last one now, and only the way up is left.
+  const turned = (await shot()) === "Move up, order #" + made[0],
+    moved = await stops(0);
+  await cards.nth(0).getByRole("button", { name: "Cancel" }).click();
+  const back = await stops(0);
+  await page.getByRole("button", { name: "Change order, Blue van" }).click();
+  await page.locator("#move-down-out" + made[0]).click();
+  await cards.nth(0).getByRole("button", { name: "Save order" }).click();
+  await cards.nth(0).getByText("In the order you chose.").waitFor();
+  const kept = await stops(0);
+  // Split the day proposes, and saves nothing by itself.
+  await page.getByRole("button", { name: "Split the day" }).click();
+  await dialog.getByText("Crews working this day").waitFor();
+  await press("Cancel");
+  await dialog.waitFor({ state: "detached" });
+  // On a small phone it is all there, and large enough for a finger.
+  await page.setViewportSize({ width: 320, height: 640 });
+  const small = await page.evaluate(() => [
+    document.documentElement.scrollWidth - innerWidth,
+    [...document.querySelectorAll(".board button, .board select")]
+      .filter((b) => b.checkVisibility() && !b.closest(".eyebrow"))
+      .filter((b) => b.getBoundingClientRect().height < 43.5)
+      .map((b) => b.ariaLabel || b.innerText),
+  ]);
+  await page.setViewportSize({ width: 1360, height: 900 });
+  // A day without a stop says so.
+  await page.getByRole("button", { name: "Next day" }).click();
+  await page.getByRole("button", { name: "Next day" }).click();
+  await page.getByText("No stops this day").waitFor();
+  return {
+    ...{ line, pills, seen, opened, at, given },
+    ...{ held, turned, moved, back, kept, small },
+  };
 });
 await browser.close();
 console.log(JSON.stringify(out));

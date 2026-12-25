@@ -22,7 +22,6 @@ import {
   here,
   keepStep,
   onStep,
-  renameStep,
   reveal,
   storeSlug,
   takeEarly,
@@ -45,6 +44,7 @@ import { useKeptCart } from "./KeepCart";
 import { words, worded } from "./words";
 import { Waiting } from "./Home";
 import { usePhone, useScreens } from "./screens";
+import { screenIn } from "./shop";
 import { Currency, Words } from "./useWords";
 import Standing, { Closed } from "./Standing";
 import { mayLeave } from "./Unsaved";
@@ -104,11 +104,11 @@ export default function App({ shop: own }) {
     // The other fields of the checkout, for the next time it opens (tab.js).
     typed = useRef({}),
     toList = useRef(), // the list of a store that has it on Home
-    sought = useRef(""), // what somebody looked for in the list on a phone
-    // On a phone a store is an app with a few screens (screens.js).
+    sought = useRef({}), // what somebody looked for in the list, and whether they see all
+    // A store is a few screens (screens.js), and on a phone an app.
     narrow = usePhone(),
     app = shop && narrow,
-    screens = useScreens(app, !!d, shop ? storeSlug() : "");
+    screens = useScreens(!!shop, !!d, shop ? storeSlug() : "");
   const edits = useRef(null);
   const money = (v) => currencyAmount(v, d?.settings?.currency || "USD"),
     sign = currencySign(d?.settings?.currency || "USD");
@@ -177,40 +177,59 @@ export default function App({ shop: own }) {
         typed: typed.current,
         receipt,
         open: m,
-        item: m === "Item" ? x.id : undefined,
       });
     };
   // A reload, or Back from the card page, finds all of it again.
   useEffect(() => {
     if (shop && d) remember();
-  }, [shop, d, chosen, receipt, m, x.id]);
+  }, [shop, d, chosen, receipt, m]);
   // The request a tab shows may be paid, accepted or canceled from an email meanwhile. So it
-  // asks when it opens and when somebody comes back to it.
-  const mine = shop && receipt?.mine;
-  useEffect(() => {
-    if (!mine?.key) return;
-    const look = async () => {
-      if (document.visibilityState !== "visible") return;
-      const r = await fetch("/pay", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            op: "waiting",
-            key: mine.key,
-            slug: mine.slug,
-            id: mine.id,
-          }),
-        }).catch(() => null),
-        v = r?.ok && (await r.json().catch(() => null));
-      if (v?.waiting !== false) return;
+  // asks when it opens and when somebody comes back to it, and says how it stands now.
+  const mine = shop && receipt?.mine,
+    paying = shop && /[?&]card=received/.test(location.search);
+  const askHow = async () => {
+    const r = await fetch("/pay", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          op: "waiting",
+          key: mine.key,
+          slug: mine.slug,
+          id: mine.id,
+        }),
+      }).catch(() => null),
+      v = r?.ok && (await r.json().catch(() => null));
+    if (v?.sent)
+      confirm((old) => old && { ...old, sent: v.sent, waiting: v.waiting });
+    else if (v?.waiting === false) {
       confirm(null);
       gone(mine.id);
-      load(true);
+    }
+    return v;
+  };
+  useEffect(() => {
+    if (!mine?.key) return;
+    let timer,
+      tries = 0,
+      was;
+    const look = async () => {
+      if (document.visibilityState !== "visible") return;
+      const v = await askHow();
+      // Stripe tells the store about a payment a moment after it sent the customer back.
+      clearTimeout(timer);
+      if (paying && v?.sent && !v.sent.paid && tries++ < 20)
+        timer = setTimeout(look, 3000);
+      // What is free for others changed with it.
+      if (v?.waiting === false && was !== v.sent?.status) {
+        was = v.sent?.status;
+        load(true);
+      }
     };
     look();
     const back = ["focus", "pageshow", "visibilitychange"];
     for (const k of back) window.addEventListener(k, look);
     return () => {
+      clearTimeout(timer);
       for (const k of back) window.removeEventListener(k, look);
     };
   }, [mine?.key]);
@@ -231,11 +250,15 @@ export default function App({ shop: own }) {
       modal(n);
       toggle(false);
     };
-  // The page of an item of the store. A link can lead to one of its variations.
-  const openItem = (p) => {
-    if (p.family) pick((old) => ({ ...old, [p.family]: p.id }));
-    show("Item", { id: p.id });
-  };
+  // The page of an item of the store, and of the variation of it that was pressed.
+  const openItem = (p) =>
+    screens.go(
+      { view: "item", item: p.id },
+      {
+        way: "in",
+        with: () => p.family && pick((old) => ({ ...old, [p.family]: p.id })),
+      },
+    );
   const opened = useRef(false), // whether this page showed a store since it was loaded
     lost = useRef(null), // the save that got no answer, and the store it was sent to
     looking = useRef(""), // what to look for on the page that opens next
@@ -352,14 +375,12 @@ export default function App({ shop: own }) {
       }
       // A link to one item. One that is gone or hidden just opens the store. Before a sign-in
       // the link stays too.
-      const at = pub && new URL(location.href),
-        linked = pub && at.searchParams.get("item");
+      const linked = pub && screenIn(location.search).item;
       if (linked && (data.settings.accounts !== "Browse" || data.profile)) {
-        const p = data.products.find((p) => p.id === Number(linked));
-        if (p && data.settings.open && !document.querySelector("dialog"))
-          openItem(p);
-        at.searchParams.delete("item");
-        renameStep(at.pathname + at.search + at.hash);
+        const p = data.products.find((p) => p.id === linked);
+        // It can lead to one variation. Another one that was chosen since stays.
+        if (p?.family) pick((old) => ({ [p.family]: p.id, ...old }));
+        if (!p) screens.go({ view: "home" }, { way: "", instead: true });
       }
       set(data);
       lock(false);
@@ -440,6 +461,7 @@ export default function App({ shop: own }) {
           const { receipt: id, asked, mailed, mine, card, owes, sign } = data;
           confirm({
             ...{ id, asked, mailed, mine, card, owes, sign },
+            sent: data.sent,
             delivery: cart.delivery,
           });
           typed.current = {};
@@ -492,7 +514,7 @@ export default function App({ shop: own }) {
       else {
         // It is paid already.
         alert(result.message);
-        confirm(null);
+        if (!(await askHow())?.sent) confirm(null);
         await load();
       }
     } catch (e) {
@@ -540,8 +562,9 @@ export default function App({ shop: own }) {
       if (was.cart) basket(was.cart);
       typed.current = was.typed || {};
       if (paid) told(!!was.receipt?.card?.mails);
-      else if (!(was.receipt?.owes?.until < Date.now()))
-        confirm(was.receipt || null);
+      // One that ran out is over, unless it was just paid. Not every one runs out.
+      const until = was.receipt?.owes?.until;
+      if (paid || !until || until >= Date.now()) confirm(was.receipt || null);
     }
     if (!pub && location.hash.startsWith("#key=")) {
       bring().then(() => lock(true), unread);
@@ -573,10 +596,9 @@ export default function App({ shop: own }) {
     route();
     // The dialog that was open opens again, on the step it has in the browser's history.
     if (pub && onStep) {
-      const { open, item } = fromTab(storeSlug());
+      const { open } = fromTab(storeSlug());
       if (open) {
         keepStep();
-        if (item) edit({ id: item });
         modal(open);
       } else history.back();
     }

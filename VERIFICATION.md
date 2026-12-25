@@ -53,9 +53,12 @@ Rules that run without a server:
 - words-test.mjs and wording-test.mjs: see [The store's own words](#the-stores-own-words).
 - figures-test.mjs: what each item was charged after discounts, and 6,000 made-up orders (60,000 with ORDERS=60000) with discounts, items without tax, part payments, refunds, failed refunds, kept deposits, missing pieces and cancellations. The parts equal the total and the money paid to the cent on each, and the lines, groups and rows of the sales tax report equal the orders, by rental date and by payment date. Worked examples cover a period that stays as filed when a booking is canceled later, three guest records with one email, a rain check that counts once, money for a booking that is not confirmed yet, periods across years and leap days, three-decimal rates and reading CSV files.
 - delivery-rules-test.mjs: the order of a day's stops (along a road, without known places, promised times before distance, no collection before the rental ends, pieces that have to come back first, an order chosen by hand and when it lapses, a late collection that stays on today's run), splitting a day, the postal code a new order takes from an earlier one, distances in several countries, postal codes inside addresses, every branch of the price, and the texts and links of the run. A day of 150 stops, a split of 100 stops between 6 crews and a store with 5,000 orders have to stay within a time limit.
+- board-test.mjs, in verify.sh, for the dispatch board: who has which stop, the line under its heading, the hour, words and pill of a stop, what comes next on the day and only today, what needs a look before anybody opens a stop, and a run whose order is being changed.
 - domains-rules-test.mjs: which names are accepted, the domain a name belongs to, every state a domain can be in and the words for it, when to look again, that three bad looks in a row are needed before a working address counts as broken, and that Relay never opens an address inside its own network because a stranger's DNS record says so.
 - checkout-rules-test.mjs: rules for checkout questions, quote requests and jobs a day. Every refusal and its words, prices that a visitor cannot set, charges that never double, every reason why a coupon does not hold, the store's clock in another time zone, the edges of "too close together", and 20,000 orders in under 200 ms.
 - cart-rules-test.mjs: links to a cart that are old, cut off or made up, and whether a store would still take a cart, with the day's limit and in a store that prices each rental first. Nothing is offered for a day that is closed or full.
+- steps-test.mjs: the steps of the checkout, and what stands there after sending: a request with and without card payments, one that needs no payment, one that a payment confirms, a quote request, and what the same page says once it is paid, reserved, changed or over. Its sums, how long it is held in the store's own time, and that "reserved" is never said before it is.
+- due-test.mjs: the page of a payment link in every state of a quote or a booking, with its sums, the amounts a card can pay, the security deposit and the agreement. Whoever comes back from the card page before Relay hears of the payment is not asked to pay again.
 - store-rules-test.mjs: see [The list in the store](#the-list-in-the-store).
 - text-rules-test.mjs: phone numbers of several countries and which of them Relay texts, how many texts some words take, the fields, what counts as STOP, START and HELP in a reply, when a text may go in the store's time zone, that no reminder asks for money the store gave back, and what the crew's button may do.
 - visitors-rules-test.mjs, against a stand-in for Umami: when a day begins in several zones and on the nights the clocks change, which countries ask first, everything a visit sends, who is never counted, one website for a store whatever fails and none for a deleted store, and the numbers of the page.
@@ -250,6 +253,8 @@ delivery-test.py, in verify.sh, passed 174 checks:
 - Two crews and the office saving at the same time, an agreement that stays valid when a stop changes crew, a suspended store and a store whose trial is over.
 - Eleven rules on the server were broken on purpose. One was not caught at first and has a check of its own now.
 
+pages-test.py, also in verify.sh, walks over the dispatch board in Chromium: the numbers of the day, a stop that opens in its place with the call and the way there, a stop without a crew that gets one with two presses, another order by the keyboard alone, taken back and saved, "Split the day" that saves nothing by itself, all of it at 320 pixels, and a day without stops.
+
 In Chromium, a made-up party rental business in St. Petersburg with 14 stops on one day and two vans:
 
 - On a phone, the owner added two crews, split the day, moved one stop, saved, changed a run by keyboard and went back to the suggested order. The driver of Van 2 saw only that van's stops, marked deliveries while the office was saving, was asked to look again at an order the office had changed, and counted a collection back in.
@@ -290,18 +295,24 @@ At 390 and 1300 pixels the form of an item, the order in Settings and the import
 
 The store page itself, on a phone unless it says otherwise, in pages-test.py in Chromium:
 
-- The strip of categories, the headings with their counts, two items side by side and the first price on the first screen. A category leads to its heading and is marked while its items are on the screen. "Show all" brings the rest, and the keyboard goes on with the first new one. One category, seven items, or headings switched off: no strip and no headings.
-- At 320, 360, 390, 430, 768 and 1360 pixels nothing moves sideways and no text of an entry is cut at its side, with a name of 50 letters, a price of $1,250 and one per person. Short facts of 80 characters are there to their end.
+- The chips of the categories, how many items the list says it has, two items side by side and the first price on the first screen. A chip and a tile show one category, which Back leaves in one step. "Show all" brings the rest, and the keyboard goes on with the first new one. One category, seven items, or headings switched off: no chips. Before somebody chose dates nothing says how many are there; after that what is taken is out of the way, and one press shows it last, with why.
+- At 195, 320, 360, 390, 430, 768, 1024 and 1360 pixels nothing moves sideways and no text of a card is cut at its side, with a name of 50 letters, a price of $1,250 and one per person. On a tablet and a computer, where cards have them, short facts of 80 characters are there to their end.
 - The search by name, short facts and description, what is called so before what mentions it, how many there are, nothing found, and clearing it with the button and Escape.
-- The page of an item: it fills a phone and not a computer, has the whole description and the button to add it on the screen. After Back the list is where it was, with the keyboard on that item. It counts as one look at the item. A link to an item opens it, also after a reload, and one to an item that is gone opens the store.
+- The page of an item: it has an address, the whole description and the button to add it on the screen, which says what the amount comes to and leads to the cart afterwards. After Back the list is where it was, with the keyboard on that item. It counts as one look at the item. A link to an item opens it, also after a reload, and leads to the list from there; one to an item that is gone opens the store.
 - The sentence about the dates before and after somebody chose them, the times behind "Change times", the price of two days beside the rate, delivery in short and in full, a long introduction, links in the contact text, and the bar with total and dates, which leaves while a number is typed. On a computer all of that is in view at once.
 - A store that is paused, and one that asks for a sign-in first, say so.
 
 On the page as it was before, all of these fail except the last. The page was looked at with 29, 50 and 300 items, with one category, without photos, with long names in another language, in both layouts, with both themes, with accounts and quotes in each setting and with own colors, at 320, 390, 768 and 1360 pixels. The contrast of all text on it was worked out in 13 such settings, and none is below 4.5:1.
 
+## A customer's account
+
+- account-rules-test.mjs, in verify.sh: what the server gives away of an order to its customer, and what its card in the account says. The pill in the customer's words, the days, the way it gets there, each item with its amount, the sums, the security deposit apart from the total, until when it is held, and the one thing to do next: accept, sign, pay, or contact the store by phone, else by email. A quote without a price shows none, nor one the store is changing. What is ahead stands above what is over, and a booking with something left to do counts as ahead.
+- checkout-test.py: a quote the store sent can be opened from the account of whoever asked for it and accepted there, by nobody else, and not while the store changes it.
+- pages-test.py: a new account starts with what was typed at checkout, the link in the email leads to one password and one button, and the bar and the card for sign-ups come and go when they should.
+
 ## The look of a store and a phone's home screen
 
-home-test.py, in verify.sh, passed 47 checks against the running app:
+home-test.py, in verify.sh, passed 53 checks against the running app:
 
 - The small line above the headline is kept in the draft and shown in the preview, and visitors read it once it is published. One of more than 40 characters is refused with a sentence, and a store may have none.
 - The theme "Party" and the letters "Playful" are kept in the draft, shown in the preview and seen by visitors once they are published. A name that is not on the list becomes the first one. Only a store that chose the letters names their file in its page. A store that never chose anything has neither theme, letters nor photo, and works.

@@ -1,4 +1,4 @@
-import { answered, refused, valid } from "./commercial.mjs";
+import { answered, brand, refused, valid } from "./commercial.mjs";
 import Stripe from "stripe";
 import {
   need,
@@ -28,11 +28,13 @@ import {
   longDay,
   money,
   nextStep,
+  online,
   owed,
   payButton,
   payLink,
   payTo,
   send,
+  storeLink,
 } from "./letters.mjs";
 import { signing } from "./sign.mjs";
 import { wrongSignature } from "./hooks.mjs";
@@ -59,6 +61,7 @@ import { emailSetup } from "../app/emails.js";
 import { codeGone, codeNote } from "../app/ops.js";
 import { answersOf } from "../app/questions.js";
 import { quoteState, waiting } from "../app/quotes.js";
+import { reach, sentOf } from "../app/sums.js";
 import { note } from "../app/refunds.js";
 import { words } from "../app/words.js";
 export function gateway() {
@@ -437,6 +440,15 @@ const linkedOrder = (w, b) => {
   );
   return o;
 };
+// An item of an order as the page of a link shows it, with the first of its photos.
+function pictured(w, { id, name, qty, unit }) {
+  const { photos, photo, art } = w.data.products.find((p) => p.id === id) || {};
+  return {
+    ...{ id, name, qty, unit, art },
+    // An older item has its picture inside its own record.
+    ...(photos?.length ? { photos: [{ id: photos[0].id }] } : { photo }),
+  };
+}
 // What the page of a payment link shows: a booking with what is left to pay, or a quote to
 // accept.
 function linked(w, o) {
@@ -446,12 +458,19 @@ function linked(w, o) {
     state = q && (valid(w) ? quoteState(o, clock(w).today) : "closed"),
     // A draft the store is working on, or gave up on, is not the customer's to read.
     shows =
-      !draft || (["open", "ended", "accepted"].includes(state) && !q.outdated);
+      !draft || (["open", "ended", "accepted"].includes(state) && !q.outdated),
+    { theme, font, accent, logo } = brand(w),
+    { until } = sentOf(o);
   return {
     store: s.name,
     email: s.email,
     currency: s.currency || "USD",
     words: s.words,
+    // The page is the store's own: its colors, how to reach it and the way to its list.
+    look: { theme, font, accent: accent || s.brand, logo },
+    reach: reach(s),
+    shop: online(w) ? storeLink(w) : "",
+    zone: w.prefs.zone || "America/New_York",
     id: o.id,
     status: o.status,
     ...(shows
@@ -461,9 +480,18 @@ function linked(w, o) {
           fromTime: o.fromTime,
           toTime: o.toTime,
           timed: o.timed,
+          delivery: !!o.delivery,
         }
       : {}),
+    // Line by line, and what the page shows beside the first of them: the items.
     rows: shows ? billRows(o) : [],
+    items: shows ? o.lines.map((l) => pictured(w, l)) : [],
+    // A request that is not paid runs out then. Whether a payment reserves it by itself.
+    until,
+    confirms: !!s.autoReserve,
+    // The security deposit that is still to come, apart from the total.
+    deposit:
+      (active(o) && !o.held && !o.authorization && !o.kept && o.deposit) || 0,
     total: draft ? q?.total || 0 : total(o),
     paid: o.paid,
     options: valid(w) && w.prefs.ready ? payOptions(w, o) : [],
@@ -679,14 +707,16 @@ async function connect(req, b) {
 }
 // Whether a request is still as the tab it was sent from says: nothing booked, nothing paid
 // and no quote yet. The email about it can be what it was paid or accepted from.
+// `sent` is how it stands now, for that tab alone: what "Request received" shows (sums.js).
 function stillWaits(w, b) {
   const o = w?.data.orders.find((v) => v.id === Number(b.id));
-  return (
-    !!o?.tabKey &&
-    o.tabKey === hash(String(b.key)) &&
-    (waiting(o, clock(w).today) ||
-      (o.status === "Requested" && !o.paid && !(o.until <= Date.now())))
-  );
+  if (!o?.tabKey || o.tabKey !== hash(String(b.key))) return { waiting: false };
+  return {
+    waiting:
+      waiting(o, clock(w).today) ||
+      (o.status === "Requested" && !o.paid && !(o.until <= Date.now())),
+    sent: sentOf(o),
+  };
 }
 // What a customer may do with their card: the deposit the store asked for, or an amount for
 // the booking.
@@ -1261,7 +1291,7 @@ export async function pay(req) {
     if (b.op === "waiting")
       return await tx(async (c) => {
         const w = await one(c, "select * from spaces where slug=$1", b.slug);
-        return Response.json({ waiting: stillWaits(w, b) });
+        return Response.json(stillWaits(w, b));
       });
     if (b.op === "connect") return await connect(req, b);
     if (b.op === "online") return await payOnline(req, b);
