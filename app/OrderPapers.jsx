@@ -2,6 +2,7 @@
 // its history, the agreement it is signed with and the slip it is packed by.
 import { useState } from "react";
 import * as I from "lucide-react";
+import { icons } from "./icons";
 import { clockText, fullDay, lineText, spanText } from "./lib";
 import { place } from "./areas";
 import { answersOf } from "./questions";
@@ -184,7 +185,7 @@ const moment = (at) =>
 const Happened = ({ rows }) => (
   <ul className="happened">
     {rows.map((r) => {
-      const Icon = I[r.icon];
+      const Icon = icons[r.icon];
       return (
         <li key={r.key}>
           <Icon aria-hidden="true" />

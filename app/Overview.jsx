@@ -2,6 +2,7 @@
 // what goes out and comes back today, and below that the money of the last 30 days. The rows come
 // from attention.js, each with the button of its next step.
 import * as I from "lucide-react";
+import { icons } from "./icons";
 import { useMemo, useState } from "react";
 import { figures, greeting, toDoToday, todaysStops } from "./attention";
 import { moneyByDay } from "./figures";
@@ -66,7 +67,7 @@ function Attention({ rows, visit }) {
         }
       />
       {(all ? rows : rows.slice(0, few)).map((r) => (
-        <Row key={r.key} r={r} icon={I[r.icon]} visit={visit} />
+        <Row key={r.key} r={r} icon={icons[r.icon]} visit={visit} />
       ))}
       {!rows.length && <p className="calm">Nothing is waiting for you.</p>}
     </article>

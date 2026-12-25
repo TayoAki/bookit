@@ -84,6 +84,12 @@ const load = async () => (await context.request.get(url + "/api")).json(),
   tap = (name) => sheet.getByRole("button", { name }).first().click(),
   unfold = (name) => sheet.locator("summary", { hasText: name }).click(),
   press = (name) => dialog.getByRole("button", { name }).click(),
+  // While the tick says that all of an item came back, there is no number to change.
+  some = (on = dialog) =>
+    on
+      .getByRole("checkbox", { name: /^All came back/ })
+      .first()
+      .click(),
   focused = (p) =>
     p.evaluate(() => {
       const at = document.activeElement;
@@ -185,7 +191,8 @@ await step("again", async () => {
 await step("count", async () => {
   await order(orders.out);
   await tap("Return equipment");
-  const back = dialog.getByLabel(/came back/).first();
+  await some();
+  const back = dialog.getByLabel(/^How many .* came back/).first();
   await back.fill("3");
   await back.blur();
   await dialog.getByLabel("Missing or broken").check();
@@ -310,6 +317,7 @@ await step("bookingRequests", async () => {
     .getByRole("button", { name: /^(Check out|Mark delivered)$/ })
     .first()
     .waitFor();
+  await open("Overview");
   const reserved = [await rows(), (await the(near)).status, await counted()];
   await save({ op: "status", id: far, status: "Canceled", keep: "Keep" });
   await look();
@@ -554,7 +562,7 @@ await step("paymentDayChosen", async () => {
       await desk.goto(url + "/#Orders/" + id);
       await behind.getByRole("heading", { name: `#${id}` }).waitFor();
     },
-    start = (name) => behind.getByRole("button", { name }).first().click(),
+    begin = (name) => behind.getByRole("button", { name }).first().click(),
     tap = (name) => box.getByRole("button", { name }).click(),
     shut = () => box.waitFor({ state: "detached" }),
     date = box.getByLabel("Date", { exact: true }),
@@ -562,7 +570,7 @@ await step("paymentDayChosen", async () => {
     listed = async () => behind.locator(".paidRow").allInnerTexts(),
     pay = async (button, amount, day, save) => {
       await show();
-      await start(button);
+      await begin(button);
       await box.getByLabel("Amount ($)").fill(amount);
       if (day) await date.fill(day);
       const said = await note.allInnerTexts();
@@ -570,7 +578,7 @@ await step("paymentDayChosen", async () => {
       return said;
     };
   await show();
-  await start("Add payment");
+  await begin("Add payment");
   const field = [
       await date.inputValue(),
       await date.getAttribute("max"),
@@ -617,7 +625,7 @@ await step("paymentDayChosen", async () => {
   await shut();
   await show();
   const after = await listed();
-  await start("Record deposit");
+  await begin("Record deposit");
   await date.fill(early);
   const held = await note.count();
   await tap("Record deposit");
@@ -658,7 +666,8 @@ await step("paymentDayChosen", async () => {
 await step("partly", async () => {
   await order(orders.later);
   await tap("Return equipment");
-  const back = dialog.getByLabel(/came back/).first();
+  await some();
+  const back = dialog.getByLabel(/^How many .* came back/).first();
   await back.fill("1");
   await back.blur();
   await press("Save count");
@@ -684,7 +693,7 @@ await step("partly", async () => {
   await tap("Count the rest");
   const starts = [
     await dialog
-      .getByLabel(/came back/)
+      .getByLabel(/^How many .* came back/)
       .first()
       .inputValue(),
     await dialog.getByLabel("How many are still out?").inputValue(),
@@ -712,7 +721,7 @@ await step("charge", async () => {
   await tap("Set the charge");
   const starts = [
     await dialog
-      .getByLabel(/came back/)
+      .getByLabel(/^How many .* came back/)
       .first()
       .inputValue(),
     await dialog.getByLabel("How many are still out?").inputValue(),
@@ -729,6 +738,68 @@ await step("charge", async () => {
     still: lines[0].still,
     amount: missing[0].amount,
     then: await sheet.getByRole("button", { name: "Set the charge" }).count(),
+  };
+});
+// The crew comes back for the rest of it tomorrow, on a phone.
+await step("crewDay", async () => {
+  const { context, page: van } = await start({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+      extraHTTPHeaders: { Origin: url },
+    }),
+    screen = van.locator("dialog[open]").last(),
+    main = van.locator("main"),
+    wide = () =>
+      van.evaluate(() => {
+        const at =
+          document.querySelector("dialog[open]") || document.documentElement;
+        return at.scrollWidth - at.clientWidth;
+      }),
+    amounts = (text) => [...new Set(text.match(/\$[\d,.]+/g))];
+  await context.addCookies(given.crew);
+  await van.goto(url + "/");
+  await van.getByRole("heading", { name: "Your jobs", level: 1 }).waitFor();
+  const today = await main.innerText();
+  await van.getByRole("button", { name: "Other days" }).click();
+  await screen.getByRole("button", { name: /^Tomorrow/ }).click();
+  const card = main.locator("article", { hasText: "#" + orders.crewed });
+  await card.waitFor();
+  const tomorrow = await card.innerText(),
+    over = [await wide()];
+  // The whole stop, and the phone's own way back.
+  await card.getByRole("button", { name: "Dev", exact: true }).click();
+  await screen.getByRole("heading", { name: "What to collect" }).waitFor();
+  const stop = await screen.innerText();
+  over.push(await wide());
+  await screen.getByRole("checkbox").first().check();
+  await van.goBack();
+  await screen.waitFor({ state: "detached" });
+  await card.getByRole("button", { name: "Count and collect" }).click();
+  const sum = screen.locator(".countBar").getByRole("status"),
+    sums = [await sum.innerText()];
+  over.push(await wide());
+  await screen
+    .getByRole("button", { name: "All that was still out is back" })
+    .click();
+  sums.push(await sum.innerText());
+  const count = await screen.innerText();
+  await screen.getByRole("button", { name: "Save count" }).click();
+  await screen.waitFor({ state: "detached" });
+  const after = await main.innerText(),
+    { status, missing } = await the(orders.crewed);
+  await context.close();
+  return {
+    today,
+    tomorrow,
+    stop,
+    count,
+    sums,
+    over,
+    after,
+    amounts: amounts(today + tomorrow + stop + count + after),
+    status,
+    gone: missing.map((m) => m.qty),
   };
 });
 await step("passed", async () => {
@@ -1200,7 +1271,7 @@ await step("over", async () => {
   await order(orders.done);
   const out = await held();
   await tap("Return equipment");
-  await press("All came back");
+  await press("Save count");
   await closed();
   await order(orders.done);
   const done = await held();
@@ -1703,7 +1774,7 @@ await step("kept", async () => {
   await field("Full name").fill(mine.name);
   await field("Email").fill("gwen-" + email);
   await field("Phone").fill(mine.phone);
-  await box.getByLabel(/^Delivery · /).check({ force: true });
+  await box.locator(".chip", { hasText: "Delivery · " }).click();
   await field("Delivery address").fill(mine.address);
   await box.locator("[name=note]").fill(mine.note);
   // The arrow goes a step back, and from the first one to the store.
@@ -1735,7 +1806,7 @@ await step("kept", async () => {
   const reload = await v.typed();
   // The last step comes back too, and nobody agreed to anything meanwhile. A pickup needs no
   // postal code, which this store may ask for by now.
-  await box.getByLabel(/^Pickup · /).check({ force: true });
+  await box.locator(".chip", { hasText: "Pickup · " }).click();
   await v.last();
   await box.getByLabel(/I accept/).check();
   await shop.reload({ waitUntil: "networkidle" });
@@ -1838,7 +1909,12 @@ await step("iphone", async () => {
     tab = async (name) => {
       await blank(p);
       await p.goto(url + "/#" + name);
-      await p.getByRole("heading", { name, level: 1 }).waitFor();
+      await p
+        .getByRole("heading", {
+          name: name === "Overview" ? /^Good / : name,
+          level: 1,
+        })
+        .waitFor();
     },
     wrong = [],
     // Lists, days and times that still have the iPhone's own look, or are too low for a finger.
@@ -1957,7 +2033,9 @@ await step("iphone", async () => {
   await p.goto(store, { waitUntil: "networkidle" });
   await look("store");
   await p.getByRole("button", { name: "Chair", exact: true }).click();
-  await p.locator(".itemPage").waitFor();
+  // The page of the item, over the whole width of the phone.
+  await p.getByRole("heading", { name: "Chair", level: 1 }).waitFor();
+  await p.waitForTimeout(300);
   await look("item");
   // Numbers in the text of a page that still changes are not made into links.
   const numbers = await p.evaluate(
@@ -2924,7 +3002,7 @@ await step("calendar", async () => {
   await shop.getByRole("button", { name: /^Cart/ }).click();
   const change = () =>
       checkout.getByRole("button", { name: "Edit", exact: true }).click(),
-    when = () => checkout.locator(".dateLine b").innerText();
+    when = () => checkout.locator(".dateLine").innerText();
   await change();
   await shop.keyboard.press("Escape");
   await rested(shop);
@@ -3040,6 +3118,7 @@ await step("loaded", async () => {
 // further than the first screen, and makes room for whatever else needs the bottom.
 await step("signup", async () => {
   const { shop, add } = await visit({}, undefined, (d) => {
+      stocked(d);
       d.signup = {
         ...{ popup: true, footer: false, delay: 3, offer: "10% off" },
         ...{ title: "Join us", text: "Deals now and then." },
@@ -3058,12 +3137,22 @@ await step("signup", async () => {
   await bar.waitFor();
   seen.bar = (await bar.innerText()).split(/\s*\n\s*/).filter(Boolean);
   seen.size = await bar.evaluate((e) => [e.offsetWidth, e.offsetHeight]);
-  // It stands on the bar with the screens, not over it.
+  // Once it is there, it stands on the bar with the screens, not over it.
+  await bar.evaluate((e) =>
+    Promise.all(e.getAnimations().map((a) => a.finished)),
+  );
   seen.over = await bar.evaluate(
     (e) =>
       e.getBoundingClientRect().bottom <=
       document.querySelector(".storeTabs").getBoundingClientRect().top,
   );
+  // Not while somebody types.
+  await turn(shop, "Rentals");
+  const search = shop.getByRole("searchbox");
+  await search.focus();
+  seen.typing = await bar.isVisible();
+  await search.blur();
+  seen.typed = await bar.isVisible();
   await add();
   seen.cart = [await bar.isVisible(), await inCart(shop)];
   await shop.getByRole("button", { name: "Remove Chair" }).click();
@@ -3273,7 +3362,8 @@ await step("marqueeAway", async () => {
       d.limit = limit;
       d.products = d.products.filter((p) => p.deliveryOnly);
     });
-  await days(none.shop);
+  // Before somebody chose dates an item that is gone asks for them, and says nothing.
+  for (const v of [full, none]) await days(v.shop);
   return {
     said,
     send,

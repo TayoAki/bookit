@@ -599,11 +599,6 @@
 .app > div.fullDays > p {
   color: var(--bad);
 }
-.app > .signupFoot {
-  margin-block: 22px 0;
-  padding: 20px 16px;
-  border-radius: var(--card-r);
-}
 
 /* ---- The bar at the bottom. Its color goes to the edges, where Safari takes it up. */
 .storeTabs {
