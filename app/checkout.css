@@ -346,12 +346,20 @@ fieldset.answer legend {
   padding: 0;
   list-style: none;
 }
+/* Where the name has no room beside its button, with text enlarged, the button goes below. */
 .coItems > li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 9px;
   padding: 10px 0;
   border-top: 1px solid var(--line);
+}
+.coItems > li > .grow {
+  flex: 1 1 110px;
+}
+.coItems > li > :is(.step, .tinted) {
+  margin-left: auto;
 }
 .coItems > li:first-child {
   padding-top: 0;
@@ -609,17 +617,6 @@ fieldset.answer legend {
   .checkout > .screenHead,
   .checkout .bottomBar {
     position: static;
-  }
-}
-@media (max-width: 340px) {
-  .coItems > li {
-    flex-wrap: wrap;
-  }
-  .coItems > li > .grow {
-    flex: 1 1 calc(100% - 70px);
-  }
-  .coItems > li > :is(.step, .tinted) {
-    margin-left: auto;
   }
 }
 @media (max-width: 260px) {

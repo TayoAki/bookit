@@ -92,7 +92,7 @@ export default function Cart(props) {
       screens.go({ view: viewOf(id) }, { way });
   // Somebody who came to another step reads it from its top. One who was sent there because
   // something is wrong gets to that.
-  const was = useRef(step);
+  const was = useRef("");
   useEffect(() => {
     if (moved) {
       reveal(step);
