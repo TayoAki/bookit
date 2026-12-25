@@ -440,6 +440,8 @@ export default function Office(props) {
             <span>{s.name}</span>
           </button>
           <Search {...all} />
+          <div className="grow" />
+          <Live d={d} />
           <button
             className="search"
             aria-label="Search"
@@ -447,8 +449,6 @@ export default function Office(props) {
           >
             <I.Search />
           </button>
-          <div className="grow" />
-          <Live d={d} />
           {newOrder}
           <button
             className="portrait"

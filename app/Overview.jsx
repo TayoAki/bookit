@@ -28,7 +28,9 @@ export const Figures = ({ list, visit }) => (
     ))}
   </div>
 );
-const few = 5;
+// So many rows are there at once: the stops are higher, and both cards end at the same place.
+const few = 5,
+  fewStops = 4;
 // One thing to do, or one stop: what it is, how it stands and the button that opens it.
 const Row = ({ r, icon, visit }) => (
   <ListRow icon={icon} title={r.title} note={r.line}>
@@ -74,8 +76,8 @@ function Stops({ day, visit }) {
   const run = () => visit({ tab: "Delivery run" });
   // On a full day what is done makes room for what is still to come.
   let shown = day.rows;
-  while (shown.length > few && shown[0].done) shown = shown.slice(1);
-  shown = shown.slice(0, few);
+  while (shown.length > fewStops && shown[0].done) shown = shown.slice(1);
+  shown = shown.slice(0, fewStops);
   const more = day.rows.length - shown.length;
   return (
     <article className="card todaysStops">
@@ -188,6 +190,7 @@ function Money({ d, money, visit }) {
 }
 export default function Overview(props) {
   const { d, s, our, money, rows, rights, visit, standing } = props,
+    { may, order } = props,
     { day, title, line } = greeting(d),
     // By the store's own clock, whatever this computer says.
     list = useMemo(() => figures(d, Date.now(), rights, rows), [d, rows]),
@@ -200,9 +203,21 @@ export default function Overview(props) {
         eyebrow={day}
         title={title}
         action={
-          <button type="button" onClick={() => visit({ tab: "Schedule" })}>
-            <I.CalendarDays /> View schedule
-          </button>
+          <>
+            {/* On a computer it stands in the head of every page. */}
+            {may("order") && (
+              <button
+                type="button"
+                className="primary newOrder"
+                onClick={() => order()}
+              >
+                <I.Plus /> New order
+              </button>
+            )}
+            <button type="button" onClick={() => visit({ tab: "Schedule" })}>
+              <I.Calendar /> View schedule
+            </button>
+          </>
         }
       >
         {line}

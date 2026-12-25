@@ -3,13 +3,13 @@
 import * as I from "lucide-react";
 import { CardHead, ListRow } from "./parts";
 
-export default function FirstSteps({ d, s, visit }) {
+export default function FirstSteps({ d, s, our, visit }) {
   const { kind, privateStore, standing } = d.workspace;
   if (kind !== "Owner" || !privateStore || standing?.over) return null;
   const steps = [
       [
         d.products.some((p) => p.visible),
-        "Add what you rent out",
+        `Add your ${our.things}`,
         "Add items",
         { tab: "Inventory" },
       ],
