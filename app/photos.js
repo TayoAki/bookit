@@ -16,6 +16,15 @@ export const kindOf = (kind, name) =>
 // Where a file is, or the small copy of a picture.
 export const photoUrl = (id, small) =>
   "/files?id=" + id + (small ? "&s=1" : "");
+// The small copy of an item's photo for the store page. A phone shows two items side by side,
+// or the photo beside the text, and takes the smaller one of 540 pixels (server/media.mjs).
+export const forStore = ({ id, small }) => ({
+  src: small,
+  ...(id && {
+    srcSet: `/files?id=${id}&s=2 540w, ${small} 800w`,
+    sizes: "(max-width: 720px) 46vw, 800px",
+  }),
+});
 // The pictures of an item, the cover first. An older item has one inside its own record.
 export const pictures = (p) =>
   p.photos?.length

@@ -86,6 +86,35 @@ export async function convert(buffer, purpose) {
   }
 }
 
+// On a phone the store shows an item in 110 to 200 points, which are 330 to 600 pixels. The
+// small copy is about twice as large as that in bytes, and photos are most of what the page
+// loads. So a phone gets one more, made from the small copy when somebody first asks for it
+// and kept in memory: nothing more is stored, and photos from before have one too.
+const PHONE = 540,
+  MOST = 500;
+const tiny = new Map();
+// `read` gives the small copy. It is only asked when this one is not there yet.
+export async function forPhone(id, read) {
+  const made =
+    tiny.get(id) ??
+    read().then((small) =>
+      sharp(small)
+        .resize(PHONE, PHONE, { fit: "inside", withoutEnlargement: true })
+        .jpeg({ quality: 72, mozjpeg: true })
+        .toBuffer()
+        // Whatever sharp cannot make smaller, the browser may still show.
+        .catch(() => small),
+    );
+  // The one nobody asked for the longest goes first.
+  tiny.delete(id);
+  tiny.set(id, made);
+  if (tiny.size > MOST) tiny.delete(tiny.keys().next().value);
+  return made.catch((e) => {
+    tiny.delete(id);
+    throw e;
+  });
+}
+
 const unused = (key) =>
   pool
     .query("insert into media_trash(key) values($1) on conflict do nothing", [
