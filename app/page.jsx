@@ -35,7 +35,7 @@ import Art from "./Art";
 import { Gallery, ItemPhotos, OrderFiles, PhotosAndFiles } from "./Photos";
 import { filesOfCustomer, pictures } from "./photos";
 import { asksTimes, byHour, duration, howLong, spanEnd } from "./lib";
-import { terms, period, lineTotal } from "./lib";
+import { terms, period, lineTotal, onlyDelivered } from "./lib";
 import { date, days, left, total, subtotal, active } from "./lib";
 import { blocked, busy as tiedUp, dueNow, freeAt, rainCheck } from "./lib";
 import { afterCancel, asks, firstDue, givenBack, openBalance } from "./lib";
@@ -47,9 +47,10 @@ import { closure, fullDay, fullTime, nowIn, openDays } from "./lib";
 import { comesBack, lineText, returnable, unitText } from "./lib";
 import { isLate, lateFree, mayDo, stillOut } from "./lib";
 import { freeFrom, handedOver, lateBy, markedLate, notHanded } from "./lib";
-import { nowStamp } from "./lib";
+import { deliveryOnlyText, nowStamp } from "./lib";
 import { Children, cloneElement, useMemo } from "react";
 import { byPlace, deliveryQuote, farText, place, placeNote } from "./areas";
+import { noTrip } from "./areas";
 import { canGive, crewOf, crewsOf } from "./stops";
 import { everybody, findPeople, has, searchOrders } from "./find";
 import Pick from "./Pick";
@@ -106,7 +107,8 @@ import { quoteText, waiting } from "./quotes";
 import { land, QuotePanel, QuoteReceipt } from "./Quotes";
 import { cartFull, DayLoad, JobsNote, LimitNote } from "./Limit";
 import { countsBy, dayText } from "./limit";
-import { cartFrom, cartHint, firstDates, workday } from "./cart";
+import { asDelivered, cartFrom, cartHint, firstDates } from "./cart";
+import { ownDelivery, workday } from "./cart";
 import Coupon, { noCoupon, toCoupon, useCoupon } from "./Coupon";
 import { fromTab, toTab } from "./tab";
 import KeepCart, { useKeptCart } from "./KeepCart";
@@ -368,14 +370,17 @@ export default function App({ shop: own }) {
         ? "Overview"
         : wanted,
     trouble = d?.workspace?.connections?.trouble || [];
-  // What the store asks of every rental (clock times, delivery) applies to the cart too.
-  const cart = {
-    ...chosen,
-    ...(shop && d && asksTimes(d)
-      ? { timed: true, ...workday(d.settings, chosen) }
-      : {}),
-    ...(shop && d?.settings.deliveryOnly ? { delivery: true } : {}),
-  };
+  // What the store asks of every rental (clock times, delivery) applies to the cart too, and
+  // so does an item in it that is only delivered.
+  const brought = shop && d ? onlyDelivered(chosen.lines, d.products) : [],
+    cart = {
+      ...(shop && d
+        ? asDelivered(chosen, d.settings.deliveryOnly || brought.length > 0)
+        : chosen),
+      ...(shop && d && asksTimes(d)
+        ? { timed: true, ...workday(d.settings, chosen) }
+        : {}),
+    };
   // Where a store order goes and what bringing it costs. A price by distance waits for the
   // server, which knows where the postal code is.
   const quoted =
@@ -515,8 +520,8 @@ export default function App({ shop: own }) {
           }),
         }));
       if (pub && data.hold) {
-        const { start, end, timed, fromTime, toTime, delivery, lines } =
-          data.hold;
+        const { start, end, timed, fromTime, toTime, lines } = data.hold,
+          { delivery, chose } = data.hold;
         basket((prev) =>
           prev.lines.length
             ? prev
@@ -527,6 +532,7 @@ export default function App({ shop: own }) {
                 fromTime,
                 toTime,
                 delivery,
+                chose,
                 lines: lines.flatMap((l) => {
                   const p = data.products.find((p) => p.id === l.id);
                   return p ? [{ ...l, name: p.name, ...terms(p) }] : [];
@@ -554,7 +560,9 @@ export default function App({ shop: own }) {
           left = cartFrom(location.hash, data, now);
         if (left)
           basket((prev) =>
-            prev.lines.length ? prev : { ...prev, ...left.cart },
+            prev.lines.length
+              ? prev
+              : { ...prev, chose: undefined, ...left.cart },
           );
         show("Store account", { link, back: !!left });
         history.replaceState(null, "", location.pathname + location.search);
@@ -568,7 +576,7 @@ export default function App({ shop: own }) {
       ) {
         const link = cartFrom(location.hash, data, now);
         if (data.settings.open) {
-          if (link) inCart(link.cart);
+          if (link) inCart({ chose: undefined, ...link.cart });
           show("Your rental", { hint: cartHint(link, words(data.settings)) });
         }
         history.replaceState(null, "", location.pathname + location.search);
@@ -617,6 +625,8 @@ export default function App({ shop: own }) {
       if (!res.ok) {
         // The answer had the distance this page could not get, or a newer one.
         if (data.distance !== undefined) away.learn(data.distance);
+        // An item is only delivered since this page was opened.
+        if (data.deliver) await load();
         // The store's prices, tax or rules as they are now, and what the coupon takes off.
         if (data.price) {
           await load();
@@ -650,7 +660,10 @@ export default function App({ shop: own }) {
         if (data.receipt) {
           track(d.visits, data.asked ? "quote_requested" : "booking_requested");
           const { receipt: id, asked, mailed, mine, card, owes, sign } = data;
-          confirm({ id, asked, mailed, mine, card, owes, sign });
+          confirm({
+            ...{ id, asked, mailed, mine, card, owes, sign },
+            delivery: cart.delivery,
+          });
           typed.current = {};
           // The shorter page would open below its heading.
           window.scrollTo(0, 0);
@@ -660,7 +673,7 @@ export default function App({ shop: own }) {
             timed: cart.timed,
             fromTime: cart.fromTime,
             toTime: cart.toTime,
-            delivery: cart.delivery,
+            delivery: ownDelivery(cart),
             lines: [],
           });
         }
@@ -1162,13 +1175,19 @@ export default function App({ shop: own }) {
           .sort((a, b) => a.asked.localeCompare(b.asked)),
     pending = queued.length + unanswered.length;
   // A new order, set up the way this store works.
-  const blank = (start, c = "") => ({
+  // `p` is the item it starts with, which may be one that is only delivered.
+  const blank = (start, c = "", p) => ({
     c,
     lines: [],
     start,
     end: asksTimes(d) ? start : date(1, start),
     ...(asksTimes(d) ? { timed: true, ...workday(s) } : {}),
-    delivery: !!s.deliveryOnly,
+    delivery: !!s.deliveryOnly || !!p?.deliveryOnly,
+    ...(p?.deliveryOnly && !s.deliveryOnly && { brought: true }),
+    // A price that depends on the place comes with the postal code.
+    ...((s.deliveryOnly || p?.deliveryOnly) &&
+      !byPlace(s) &&
+      s.deliveryFee && { fee: s.deliveryFee, feeName: "Delivery" }),
   });
   // Somebody in a list to choose from. Two with one name are told apart by the rest.
   const named = (p) => ({
@@ -1206,6 +1225,14 @@ export default function App({ shop: own }) {
         ),
       r,
     );
+  // A cart of the store as it would be with these items too: some make it a delivery.
+  const withMore = (r, ids) => ({
+    ...r,
+    delivery: r.delivery || ids.some((id) => prod(id)?.deliveryOnly),
+    lines: [...r.lines, ...ids.map((id) => ({ id, qty: 1 }))],
+  });
+  // Nothing worth saying where everything is delivered.
+  const alwaysBrought = (p) => p.deliveryOnly && !s.deliveryOnly;
   const kitText = (k) =>
     k.ids
       .map((id) => lineText({ ...prod(id), qty: k.counts?.[id] || 1 }))
@@ -1256,6 +1283,7 @@ export default function App({ shop: own }) {
           <small className={qty > max && !asking ? "danger" : ""}>
             {priced(r, terms)}
             {p.keep && shop && " · yours to keep"}
+            {alwaysBrought(p) && " · delivery only"}
             {!p.service &&
               " · " +
                 (max
@@ -1277,15 +1305,18 @@ export default function App({ shop: own }) {
   }
   // An item on the public store.
   function offer(r, p, change, eager) {
-    const at = room(r, p),
+    const more = withMore(r, [p.id]),
+      at = room({ ...r, delivery: more.delivery }, p),
       { qty, max, free } = at,
       [cost, per] = priced(r, p),
+      // A day with no deliveries left has no room for what is only delivered.
+      shut = p.deliveryOnly ? cartFull(d, more, asking) : full,
       // What cannot be booked can still be asked for, but not on a day the store is closed.
       ask =
         s.quotes === "Beside" &&
         !asking &&
-        (!max || !!full) &&
-        !cartFull(d, r, true);
+        (!max || !!shut) &&
+        !cartFull(d, p.deliveryOnly ? more : r, true);
     return (
       <>
         <Gallery
@@ -1297,9 +1328,10 @@ export default function App({ shop: own }) {
           <h3>{p.name}</h3>
           {p.description && <p>{p.description}</p>}
           {p.keep && <span className="stock">Yours to keep</span>}
+          {alwaysBrought(p) && <span className="stock">Delivery only</span>}
           {!p.service && (
-            <span className={"stock" + (max && !full ? "" : " gone")}>
-              {max && !full
+            <span className={"stock" + (max && !shut ? "" : " gone")}>
+              {max && !shut
                 ? s.hideQty
                   ? "Available"
                   : max + " available"
@@ -1322,7 +1354,7 @@ export default function App({ shop: own }) {
                   aria-label={
                     ask ? "Ask for a quote for " + p.name : "Add " + p.name
                   }
-                  disabled={!ask && ((!max && !asking) || !!full)}
+                  disabled={!ask && ((!max && !asking) || !!shut)}
                   onClick={() => {
                     change({
                       ...add(r, p, 1),
@@ -1871,7 +1903,10 @@ export default function App({ shop: own }) {
                         ? " to pay the booking deposit of " +
                           money(receipt.owes.now) +
                           " and confirm."
-                        : " to confirm" + (s.deliveryOnly ? "." : " pickup."))}
+                        : " to confirm" +
+                          (s.deliveryOnly || receipt.delivery
+                            ? "."
+                            : " pickup."))}
                 </p>
                 {receipt.sign && <SignAgreement sign={receipt.sign} />}
                 {receipt.card && (
@@ -2083,6 +2118,27 @@ export default function App({ shop: own }) {
                                   ),
                               );
                               if (!rec.length && !kits.length) return null;
+                              // Whether the store has not got them, or no delivery left for them.
+                              const none = (ids, counts) => {
+                                const more = withMore(cart, ids);
+                                return (
+                                  !asking &&
+                                  (ids.some(
+                                    (id) =>
+                                      left(
+                                        d,
+                                        prod(id),
+                                        cart.start,
+                                        cart.end,
+                                        null,
+                                        more,
+                                        storeNow,
+                                      ) < (counts?.[id] || 1),
+                                  ) ||
+                                    (more.delivery !== cart.delivery &&
+                                      !!cartFull(d, more, asking)))
+                                );
+                              };
                               return (
                                 <article>
                                   <b>Recommended for your {our.booking}</b>
@@ -2091,22 +2147,12 @@ export default function App({ shop: own }) {
                                       type="button"
                                       key={p.id}
                                       className="result"
-                                      disabled={
-                                        !asking &&
-                                        left(
-                                          d,
-                                          p,
-                                          cart.start,
-                                          cart.end,
-                                          null,
-                                          cart,
-                                          storeNow,
-                                        ) < 1
-                                      }
+                                      disabled={none([p.id])}
                                       onClick={() => basket(add(cart, p, 1))}
                                     >
                                       Include {p.name} · {money(p.rate)}
                                       {period(p)}
+                                      {alwaysBrought(p) && " · delivery only"}
                                     </button>
                                   ))}
                                   {kits.map((k) => (
@@ -2114,22 +2160,13 @@ export default function App({ shop: own }) {
                                       className="result"
                                       key={k.id}
                                       type="button"
-                                      disabled={k.ids.some(
-                                        (id) =>
-                                          !asking &&
-                                          left(
-                                            d,
-                                            prod(id),
-                                            cart.start,
-                                            cart.end,
-                                            null,
-                                            cart,
-                                            storeNow,
-                                          ) < (k.counts?.[id] || 1),
-                                      )}
+                                      disabled={none(k.ids, k.counts)}
                                       onClick={() => basket(addKit(cart, k))}
                                     >
                                       Include bundle · {k.name}
+                                      {k.ids.some((id) =>
+                                        alwaysBrought(prod(id)),
+                                      ) && " · delivery only"}
                                       <small>{kitText(k)}</small>
                                     </button>
                                   ))}
@@ -2149,13 +2186,19 @@ export default function App({ shop: own }) {
                                 </button>
                               )}
                               {customerFields}
-                              {s.delivery && (
+                              {(s.delivery || brought.length > 0) && (
                                 <>
-                                  {!s.deliveryOnly && (
+                                  {s.delivery && !s.deliveryOnly && (
                                     <label className="check">
                                       <input
                                         type="checkbox"
                                         checked={!!cart.delivery}
+                                        disabled={brought.length > 0}
+                                        aria-describedby={
+                                          brought.length
+                                            ? "onlyDelivered"
+                                            : undefined
+                                        }
                                         onChange={(e) =>
                                           basket({
                                             ...cart,
@@ -2170,13 +2213,21 @@ export default function App({ shop: own }) {
                                           " · priced by distance"}
                                     </label>
                                   )}
+                                  {!s.deliveryOnly && brought.length > 0 && (
+                                    <p id="onlyDelivered" role="status">
+                                      {deliveryOnlyText(brought) +
+                                        (s.delivery
+                                          ? `, so we deliver this ${our.booking}.`
+                                          : ", and this store does not deliver now.")}
+                                    </p>
+                                  )}
                                   {/* Only the delivery is full, so it is said where it is chosen too. */}
                                   {cart.delivery &&
                                     full &&
                                     d.limit.counts === "Deliveries" && (
                                       <p className="fullDays">{full}</p>
                                     )}
-                                  {cart.delivery && (
+                                  {cart.delivery && s.delivery && (
                                     <Destination
                                       profile={d.profile}
                                       typed={typed.current.address}
@@ -2215,7 +2266,8 @@ export default function App({ shop: own }) {
                                             ? "Checking the delivery price…"
                                             : unpriced
                                               ? "The store will price the delivery."
-                                              : trip.problem ||
+                                              : (trip.problem &&
+                                                  noTrip(trip, brought)) ||
                                                 "Delivery" +
                                                   (trip.area
                                                     ? " to " + trip.area
@@ -2321,8 +2373,11 @@ export default function App({ shop: own }) {
                                               : "cartHold",
                                           }),
                                         });
-                                        if (!r.ok)
-                                          return error((await r.json()).error);
+                                        if (!r.ok) {
+                                          const v = await r.json();
+                                          if (v.deliver) await load(true);
+                                          return error(v.error);
+                                        }
                                         await load(true);
                                       } catch {
                                         error("Could not update hold.");
@@ -2674,7 +2729,9 @@ export default function App({ shop: own }) {
                         key={a}
                         aria-label={"Book " + p.name + " " + a}
                         disabled={!may("order")}
-                        onClick={() => show("New order", add(blank(a), p, 1))}
+                        onClick={() =>
+                          show("New order", add(blank(a, "", p), p, 1))
+                        }
                       />
                     ))}
                     {events.map(
@@ -3308,13 +3365,13 @@ export default function App({ shop: own }) {
               onClick={() =>
                 download(
                   "inventory",
-                  ["Name", "Category", "Stock", "Rate", "Barcode"],
+                  [
+                    ...["Name", "Category", "Stock", "Rate", "Barcode"],
+                    ...(s.delivery ? ["Delivery only"] : []),
+                  ],
                   gear.map((p) => [
-                    p.name,
-                    p.category,
-                    p.stock,
-                    p.rate / 100,
-                    p.barcode,
+                    ...[p.name, p.category, p.stock, p.rate / 100, p.barcode],
+                    ...(s.delivery ? [p.deliveryOnly ? "yes" : "no"] : []),
                   ]),
                 )
               }
@@ -3368,7 +3425,12 @@ export default function App({ shop: own }) {
                 <td>
                   {p.service ? "Not tracked" : left(d, p, today, date(1))}
                 </td>
-                <td>{p.visible ? "Listed" : "Hidden"}</td>
+                <td>
+                  {p.visible ? "Listed" : "Hidden"}
+                  {p.deliveryOnly && !s.deliveryOnly && (
+                    <small>Delivery only</small>
+                  )}
+                </td>
               </tr>
             )),
           )
@@ -3386,6 +3448,7 @@ export default function App({ shop: own }) {
       return (
         <CsvImport
           inventory={tab === "Inventory"}
+          delivers={!!s.delivery}
           {...{ send, busy, warning }}
         />
       );
@@ -3930,6 +3993,22 @@ export default function App({ shop: own }) {
             />
             Show in storefront
           </label>
+          {!s.deliveryOnly && (s.delivery || x.deliveryOnly) && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={!!x.deliveryOnly}
+                onChange={(e) => patch({ deliveryOnly: e.target.checked })}
+              />
+              <span>
+                Delivery only
+                <small>
+                  {our.People} cannot pick it up themselves. {our.A("booking")}{" "}
+                  with it is always delivered.
+                </small>
+              </span>
+            </label>
+          )}
           <div className="two">
             <label>
               Barcode

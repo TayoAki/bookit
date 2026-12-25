@@ -1392,5 +1392,163 @@ await step("account", async () => {
   };
 });
 await desk({ ...given, step, page, context, dialog, open, press, load, save });
+// An item that is only delivered: a customer whose page is older than that rule, then one who
+// lives too far away and one on a day without deliveries. Last of all, so that no other step
+// finds it in the store.
+const marquee = async () =>
+  (await load()).products.find((p) => p.name === "Marquee");
+await step("marqueeBooked", async () => {
+  // One price for every address, whatever an earlier step left.
+  await save({
+    op: "settings",
+    only: true,
+    ...{ areas: "[]", areasOnly: false, miles: "null", deliveryFee: 2500 },
+  });
+  await save({
+    op: "product",
+    ...{ name: "Marquee", rate: 90000, basis: "Fixed", stock: 4 },
+    visible: true,
+  });
+  const { id } = await marquee(),
+    v = await visit({ crossSell: true }, undefined, (d) => {
+      d.products.find((p) => p.name === "Chair").related = [id];
+    }),
+    { shop, cart, field } = v,
+    delivery = cart.getByLabel(/^Delivery · /),
+    now = async () => ({
+      on: await delivery.isChecked(),
+      locked: await delivery.isDisabled(),
+      why: await cart.locator("#onlyDelivered").allInnerTexts(),
+      dates: await cart.getByLabel("Start date", { exact: true }).count(),
+      fee: (await v.sum()).includes("Delivery"),
+    });
+  await v.add();
+  await shop.getByRole("button", { name: "Add Marquee", exact: true }).click();
+  await v.review();
+  await field("Full name").fill(mine.name);
+  await field("Email").fill("tent-" + email);
+  const before = await now();
+  // The owner makes the rule in the form of the item.
+  await open("Inventory");
+  await page.getByRole("button", { name: "Marquee", exact: true }).click();
+  await dialog.getByLabel(/^Delivery only/).check();
+  await press("Save item");
+  await dialog.waitFor({ state: "detached" });
+  const saved = (await marquee()).deliveryOnly;
+  await cart.getByRole("button", { name: "Request booking" }).click();
+  await cart.getByText("Choose delivery and enter an address.").waitFor();
+  const told = await cart
+      .getByText("Choose delivery and enter an address.")
+      .innerText(),
+    after = {
+      ...(await now()),
+      name: await field("Full name").inputValue(),
+      items: [
+        await field("How many Chair").inputValue(),
+        await field("How many Marquee").inputValue(),
+      ],
+    };
+  // In the same tab after a reload it is still not what they had chosen themselves.
+  await shop.reload({ waitUntil: "networkidle" });
+  const reload = await now();
+  await cart.getByRole("button", { name: "Remove Marquee" }).click();
+  const without = await now();
+  await cart.getByRole("button", { name: /^Include Marquee/ }).click();
+  const again = await now();
+  await field("Delivery address").fill(mine.address);
+  await cart.getByRole("button", { name: "Request booking" }).click();
+  const title = shop.getByRole("heading", { name: /received/ });
+  await title.waitFor();
+  const number = Number((await title.innerText()).match(/#(\d+)/)[1]),
+    made = (await load()).orders.find((o) => o.id === number);
+  await shop.getByRole("button", { name: /^Browse/ }).click();
+  return {
+    before,
+    saved,
+    told,
+    after,
+    reload,
+    without,
+    again,
+    made: [made.delivery, made.fee > 0, made.address],
+    // The next cart starts with their own choice.
+    next: await shop.getByLabel("Pickup", { exact: true }).count(),
+    card: await shop
+      .locator(".offer", { hasText: "Marquee" })
+      .locator(".stock")
+      .allInnerTexts(),
+  };
+});
+await step("marqueeAway", async () => {
+  const far = await visit({
+    areas: [{ name: "Tampa", codes: ["336"], fee: 9900, minimum: 0 }],
+    areasOnly: true,
+  });
+  await far.shop
+    .getByRole("button", { name: "Add Marquee", exact: true })
+    .click();
+  await far.review();
+  await far.cart.getByLabel(/postal code/i).fill("90210");
+  const said = await far.cart.getByText("Sorry, we do not deliver").innerText(),
+    send = await far.cart
+      .getByRole("button", { name: "Request booking" })
+      .isDisabled();
+  // Every day of the coming month has its deliveries.
+  const full = await visit({}, undefined, (d) => {
+      const day = (n) =>
+        new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+      d.limit = {
+        ...{ counts: "Deliveries", back: false, pickup: true },
+        full: Array.from({ length: 30 }, (_, n) => day(n - 2)),
+        ...{ closed: [], busy: {} },
+      };
+    }),
+    add = (name) =>
+      full.shop
+        .getByRole("button", { name: "Add " + name, exact: true })
+        .isDisabled();
+  return {
+    said,
+    send,
+    full: [await add("Marquee"), await add("Chair")],
+    note: await full.shop.locator(".when .fullDays").innerText(),
+  };
+});
+// Staff: such an order starts as a delivery, and is only a pickup when they say so.
+await step("marqueeStaff", async () => {
+  await open("Orders");
+  await page.getByRole("button", { name: "New order" }).first().click();
+  const deliver = dialog.getByLabel("Deliver this order"),
+    note = dialog.getByText("Marquee is delivery only"),
+    plus = (name) => dialog.getByRole("button", { name, exact: true }).click(),
+    steps = [await deliver.isChecked()];
+  await plus("Add Marquee");
+  await note.waitFor();
+  steps.push(await deliver.isChecked());
+  await plus("Remove Marquee");
+  await note.waitFor({ state: "detached" });
+  steps.push(await deliver.isChecked());
+  await plus("Add Marquee");
+  await note.waitFor();
+  await deliver.uncheck();
+  const warned = await note.innerText();
+  await plus("Add Chair");
+  steps.push(await deliver.isChecked());
+  await dialog.getByRole("combobox", { name: "Customer" }).fill("Dev");
+  await dialog.getByRole("option", { name: /^Dev/ }).first().click();
+  await press("Reserve order");
+  await dialog.waitFor({ state: "detached" });
+  const made = (await load()).orders.toSorted((a, b) => b.id - a.id)[0];
+  await order(made.id);
+  await press("Edit order");
+  await note.waitFor();
+  await page.waitForTimeout(300);
+  return {
+    steps,
+    warned,
+    made: [made.delivery, made.fee, made.lines.length],
+    opened: await deliver.isChecked(),
+  };
+});
 await browser.close();
 console.log(JSON.stringify(out));

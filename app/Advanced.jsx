@@ -618,22 +618,37 @@ export function Options({ s, d, products }) {
   );
 }
 
-export function CsvImport({ inventory, send, busy, warning }) {
-  const sign = useSign();
+export function CsvImport({ inventory, delivers, send, busy, warning }) {
+  const our = useWords(),
+    sign = useSign();
   // The file that was chosen: its name and its rows, or what is wrong with it.
   const [file, take] = useState({ rows: [] }),
     { rows } = file;
   const headers = inventory
-    ? ["Name", "Category", "Stock", "Rate", "Barcode"]
-    : ["Name", "Email", "Phone", "Tags"];
+      ? ["Name", "Category", "Stock", "Rate", "Barcode"]
+      : ["Name", "Email", "Phone", "Tags"],
+    // A list from before has no such column.
+    more = inventory ? ["Delivery only"] : [],
+    shown = rows.some((r) => "deliveryOnly" in r)
+      ? [...headers, ...more]
+      : headers;
   return (
     <>
       <p>
         Add up to 500 new records. Existing entries stay unchanged.{" "}
         {inventory &&
           `Use daily rates in ${sign}. Imported products start hidden from the store.`}
+        {inventory &&
+          delivers &&
+          " Write yes under “Delivery only” for what " +
+            our.people +
+            " cannot pick up themselves."}
       </p>
-      <button onClick={() => download("template", headers, [])}>
+      <button
+        onClick={() =>
+          download("template", [...headers, ...(delivers ? more : [])], [])
+        }
+      >
         Download template
       </button>
       <label>
@@ -652,7 +667,7 @@ export function CsvImport({ inventory, send, busy, warning }) {
               if (chosen.size > 500000)
                 throw Error("Maximum file size is 500 KB.");
               const { text, guess } = fileText(await chosen.arrayBuffer());
-              take({ name, guess, rows: parseCSV(text, headers) });
+              take({ name, guess, rows: parseCSV(text, headers, more) });
             } catch (err) {
               take({ name, problem: err.message, rows: [] });
             }
@@ -679,7 +694,7 @@ export function CsvImport({ inventory, send, busy, warning }) {
             <table>
               <thead>
                 <tr>
-                  {headers.map((h) => (
+                  {shown.map((h) => (
                     <th key={h}>{h}</th>
                   ))}
                 </tr>
@@ -687,11 +702,15 @@ export function CsvImport({ inventory, send, busy, warning }) {
               <tbody>
                 {rows.map((r, i) => (
                   <tr key={i}>
-                    {headers.map((h) => (
+                    {shown.map((h) => (
                       <td key={h}>
                         {h === "Rate"
                           ? (r.rate / 100).toFixed(2)
-                          : r[h.toLowerCase()]}
+                          : h === "Delivery only"
+                            ? r.deliveryOnly
+                              ? "Yes"
+                              : "No"
+                            : r[h.toLowerCase()]}
                       </td>
                     ))}
                   </tr>
