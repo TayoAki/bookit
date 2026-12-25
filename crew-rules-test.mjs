@@ -309,11 +309,25 @@ const day = new Date().toISOString().slice(0, 10),
             ...(Array.isArray(v) ? [] : [k]),
             ...names(w),
           ])
-        : [];
+        : [],
+    // Every number that is sent, with the name it stands under.
+    numbers = (v, at) =>
+      typeof v === "number"
+        ? [[at, v]]
+        : v && typeof v === "object"
+          ? Object.entries(v).flatMap(([k, w]) =>
+              numbers(w, Array.isArray(v) ? at : k),
+            )
+          : [];
   const [o] = seen.orders;
   assert.equal(seen.orders.length, 1);
-  // One amount alone: what the customer still owes at the door.
+  // One amount alone: what the customer still owes at the door. A sum has none of the prices
+  // above in it, so every larger number is looked at, whatever its name.
   assert.equal(o.due, total(d.orders[0]) - 2500);
+  assert.deepEqual(
+    numbers(seen).filter(([, n]) => n > 10),
+    [["due", o.due]],
+  );
   assert.ok(!text.replace(`"due":${o.due}`, "").includes(String(secret)), text);
   assert.ok(
     !text.includes("example.net") && !text.includes("Not theirs"),
