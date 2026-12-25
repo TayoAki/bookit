@@ -29,6 +29,7 @@ import { forAll, idOf, inTurn, look } from "../../server/shelf.mjs";
 import {
   afterPaying,
   answerFacts,
+  canAccept,
   clock,
   depositDue,
   facts,
@@ -2301,7 +2302,7 @@ async function handle(req) {
       init(d);
       const portal = await accounts(c, d, req, w.slug);
       if (shop && actions.includes(b.op)) {
-        // From "My bookings" to the page where they sign and pay.
+        // From the list of their bookings to the page where they accept, sign and pay.
         if (b.op === "payPage") {
           const o =
             portal.user &&
@@ -2309,7 +2310,11 @@ async function handle(req) {
               (v) => v.id === b.id && ownRecords(d, portal).includes(v.c),
             );
           need(
-            o && !["Draft", "Canceled"].includes(o.status),
+            o &&
+              // A quote that was sent to them is read and accepted there too.
+              (o.status === "Draft"
+                ? canAccept({ ...w, data: d }, o)
+                : o.status !== "Canceled"),
             "This booking is not open any more.",
             404,
           );
@@ -2710,6 +2715,7 @@ async function handle(req) {
           // What they still have to do for it, on the page of a pay link.
           o.sign = canSign({ ...w, data: d }, order);
           o.pay = !!payButton({ ...w, data: d }, order);
+          o.accept = canAccept({ ...w, data: d }, order);
         }
       }
       const staff = shop

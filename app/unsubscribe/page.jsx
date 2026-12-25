@@ -2,7 +2,8 @@
 // Where the unsubscribe link of an offer leads. It takes one press rather than happening
 // on its own, because mail scanners open every link in an email before people do.
 import { useEffect, useState } from "react";
-import "../checkout.css";
+import * as I from "lucide-react";
+import Beside from "../Beside";
 const ask = async (b) => {
   const r = await fetch("/list", {
     method: "POST",
@@ -38,22 +39,33 @@ export default function Unsubscribe() {
     }
     wait(false);
   };
+  const { store, email, out } = v || {},
+    done = out || asked,
+    Icon = done ? I.Check : I.Mail;
   return (
-    <main className="entry">
-      <article className="balance">
+    <Beside look={v?.look} title={store || "Emails"} small>
+      <article className="besideCard">
         {!v && !message && <p role="status">One moment…</p>}
-        {v && !v.out && (
+        {v && (
           <>
+            <span className={"besideIcon" + (done ? " done" : "")}>
+              <Icon aria-hidden="true" />
+            </span>
             <h1>
-              {asked ? "Welcome back" : "Stop offers from " + v.store + "?"}
+              {out
+                ? "You are unsubscribed"
+                : asked
+                  ? "Welcome back"
+                  : "Stop offers from " + store + "?"}
             </h1>
-            <p>
-              {asked
-                ? v.store + " can send offers to " + v.email + " again."
-                : v.email +
-                  " will get no more offers or news. Emails about your own bookings still arrive."}
+            <p role={done ? "status" : undefined}>
+              {out
+                ? `${store} will send no more offers to ${email}. Emails about your own bookings still arrive.`
+                : asked
+                  ? `${store} can send offers to ${email} again.`
+                  : `${email} will get no more offers or news. Emails about your own bookings still arrive.`}
             </p>
-            {!asked && (
+            {!done && (
               <button
                 className="primary"
                 disabled={busy}
@@ -62,22 +74,15 @@ export default function Unsubscribe() {
                 Unsubscribe
               </button>
             )}
-          </>
-        )}
-        {v?.out && (
-          <>
-            <h1>You are unsubscribed</h1>
-            <p role="status">
-              {v.store} will send no more offers to {v.email}. Emails about your
-              own bookings still arrive.
-            </p>
-            <button disabled={busy} onClick={() => act("back")}>
-              That was a mistake, sign me up again
-            </button>
+            {out && (
+              <button disabled={busy} onClick={() => act("back")}>
+                That was a mistake, sign me up again
+              </button>
+            )}
           </>
         )}
         {message && <p role="alert">{message}</p>}
       </article>
-    </main>
+    </Beside>
   );
 }

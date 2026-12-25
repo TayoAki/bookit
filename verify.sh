@@ -38,6 +38,7 @@ node orders-test.mjs
 node figures-test.mjs
 node desk-rules-test.mjs
 node office-rules-test.mjs
+node account-rules-test.mjs
 node books-test.mjs
 node checkout-rules-test.mjs
 node cart-rules-test.mjs

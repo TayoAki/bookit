@@ -1,0 +1,293 @@
+/* What stands around a store: the account of a customer (Account.jsx), the bar, the card and
+   the form for sign-ups (Signup.jsx), and the pages beside the store, such as its policies and
+   the way out of its emails (Beside.jsx). Shared parts and the values are in style.css. */
+
+/* ---- The account */
+.account,
+.account > form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.accountHead {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+.accountHead h1,
+.besideTop h1 {
+  font-size: 27px;
+}
+.accountWho {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 16px;
+}
+.accountWho p {
+  min-width: 0;
+}
+.account .link {
+  min-height: 44px;
+}
+.account .chips {
+  margin-bottom: 4px;
+}
+.account > h2,
+.account .myStore h2 {
+  margin-top: 10px;
+}
+.accountCard,
+.besideCard,
+.policies section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 16px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--card-r);
+}
+/* What the server answered: a fault, or that it worked. */
+.accountSaid {
+  padding: 12px 14px;
+  color: var(--ink);
+  background: var(--tint);
+  border-radius: var(--card-r);
+}
+.account > form > .primary {
+  min-height: 49px;
+}
+.accountOther {
+  display: grid;
+  justify-items: center;
+  margin-top: 4px;
+}
+.accountOther p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 6px;
+}
+
+/* ---- One booking in it */
+.myBooking {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 16px;
+  scroll-margin-top: 80px;
+}
+.myHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+.myHead h3 {
+  font-size: 19px;
+}
+.myHead + p {
+  margin-top: -6px;
+}
+.myItems {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.myItems li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-block: 11px;
+  border-top: 1px solid var(--line);
+}
+.myItems li:last-child {
+  border-bottom: 1px solid var(--line);
+}
+.myItems .gear {
+  width: 54px;
+  height: 48px;
+  border-radius: var(--small-r);
+}
+.myItems span {
+  flex: 1;
+  min-width: 0;
+}
+.myItems .amount,
+.mySums dd {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.mySums {
+  display: grid;
+  gap: 8px;
+}
+.mySums > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+.mySums dt {
+  min-width: 0;
+}
+.mySums dd {
+  font-weight: 700;
+}
+.mySums .myTotal {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.myHold {
+  display: flex;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--note-tint);
+  border: 1px solid var(--note-line);
+  border-radius: var(--card-r);
+}
+.myHold,
+.myHold p {
+  color: var(--note);
+}
+.myHold b {
+  display: block;
+}
+.myHold svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+}
+.myActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.myActions:empty {
+  display: none;
+}
+.myActions > * {
+  flex: 1 1 auto;
+  min-height: 46px;
+}
+.myStore {
+  display: grid;
+  gap: 4px;
+}
+.myStore a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+.myStore svg {
+  flex: none;
+  width: 18px;
+}
+
+/* ---- The pages beside a store */
+.beside {
+  min-height: 100dvh;
+}
+.besideHead {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  gap: 4px;
+  min-height: 60px;
+  padding: 0 20px;
+  background: var(--page);
+  border-bottom: 1px solid var(--line);
+}
+.besideHead > a {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-left: -14px;
+  color: var(--ink);
+}
+.besideHead > b {
+  min-width: 0;
+  font-size: 19px;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+.besideBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  width: min(100%, 800px);
+  margin: 0 auto;
+  padding: 20px 18px 56px;
+}
+.besideBody.small {
+  width: min(100%, 520px);
+}
+.besideTop {
+  display: grid;
+  gap: 4px;
+}
+.besideCard {
+  gap: 14px;
+  padding: 24px 20px;
+}
+.besideCard h1 {
+  font-size: 25px;
+}
+.besideCard .primary {
+  min-height: 49px;
+}
+.besideIcon {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  color: var(--second);
+  background: var(--tint-icon);
+  border-radius: 50%;
+}
+.besideIcon.done {
+  color: var(--good);
+  background: var(--good-tint);
+}
+.besideCodes {
+  margin: 0;
+  padding: 16px;
+  font-size: 16px;
+  line-height: 1.8;
+  text-align: center;
+  background: var(--tint);
+  border-radius: var(--field-r);
+}
+.besideQr {
+  justify-self: center;
+  max-width: 100%;
+}
+.besideCard code {
+  overflow-wrap: anywhere;
+}
+.policies {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.policies section {
+  gap: 8px;
+  scroll-margin-top: 76px;
+}
+.policies p {
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+.closedStore {
+  display: grid;
+  gap: 14px;
+}
