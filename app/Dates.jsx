@@ -332,7 +332,7 @@ export default function Dates(props) {
             </div>
           </section>
         )}
-        <div className={"note works" + (said || wrong ? " warn" : "")}>
+        <div className={"note works " + (said || wrong ? "warn" : "tint")}>
           {said || wrong ? (
             <I.CircleAlert aria-hidden="true" />
           ) : (

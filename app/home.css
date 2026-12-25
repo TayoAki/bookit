@@ -300,8 +300,8 @@
     padding: 32px;
   }
   .front h1 {
-    max-width: 14ch;
     /* Its longest word has room beside the dates (--long letters). */
+    max-width: max(14ch, calc(var(--long) * 0.64em));
     font-size: min(clamp(38px, 4.9vw, 62px), calc(78vw / (var(--long) * 0.62)));
     line-height: 1.03;
   }
@@ -425,7 +425,10 @@
   .front h1 {
     margin-top: 6px;
     text-wrap: wrap;
-    font-size: min(35px, 8.2vw, calc((100vw - 84px) / (var(--long) * 0.6)));
+    font-size: max(
+      17px,
+      min(35px, 8.2vw, calc((100vw - 84px) / (var(--long) * 0.58)))
+    );
     line-height: 1.03;
   }
   .front h1:first-child {
@@ -465,6 +468,20 @@
     margin-top: 14px;
     padding: 18px;
     border: 1px solid var(--line);
+  }
+  /* Half of a phone has room for the date or for the little calendar beside it. A press
+     anywhere in the field opens it. */
+  .whenFields input {
+    position: relative;
+    padding-inline: 11px;
+  }
+  .whenFields input::-webkit-calendar-picker-indicator {
+    position: absolute;
+    inset: 0;
+    width: auto;
+    height: auto;
+    margin: 0;
+    opacity: 0;
   }
   /* The times, and the tick for them, until somebody asks for them. */
   .whenFields:not(.times) > :nth-child(n + 2) {
@@ -737,8 +754,9 @@ body:has(dialog[open]) .storeTabs {
 }
 .menuGroup dl > div {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 16px;
+  gap: 2px 16px;
   padding: 11px 16px;
   font-size: 15px;
 }
@@ -748,9 +766,11 @@ body:has(dialog[open]) .storeTabs {
 .menuGroup :is(dt, dd) {
   font-weight: 600;
 }
+.menuGroup dt {
+  flex: 1 1 0;
+  min-width: min-content;
+}
 .menuGroup dd {
-  flex: none;
-  max-width: 45%;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
@@ -889,6 +909,7 @@ body:has(dialog[open]) .storeTabs {
   margin-top: 8px;
 }
 .dayBoxes.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: stretch;
   gap: 12px;
 }
@@ -936,6 +957,7 @@ body:has(dialog[open]) .storeTabs {
 }
 .datesPage .dayBoxes .box > input {
   min-height: 24px;
+  line-height: 24px;
 }
 .dayBoxes input::-webkit-date-and-time-value {
   margin: 0;
@@ -995,9 +1017,46 @@ body:has(dialog[open]) .storeTabs {
 .works > .quick {
   width: 100%;
 }
+.datesPage .bottomBar .primary {
+  white-space: normal;
+}
+/* A phone that shows everything twice as large: one thing under the other. */
 @media (max-width: 260px) {
   .app .menuItem {
-    padding-inline: 12px;
+    gap: 9px;
+    padding-inline: 10px;
+  }
+  .menuItem .iconBox {
+    width: 32px;
+    height: 32px;
+  }
+  .month.card {
+    padding-inline: 5px;
+  }
+  .month > .row {
+    margin-right: 0;
+  }
+  .month > .row button {
+    width: 34px;
+  }
+  .month td button {
+    font-size: 12px;
+  }
+  .dayBoxes.two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* The time of the pickup goes with its day. */
+  .dayBoxes > :nth-child(3) {
+    order: 1;
+  }
+  .dayBoxes > :nth-child(2) {
+    order: 2;
+  }
+  .dayBoxes > :nth-child(4) {
+    order: 3;
+  }
+  .works > small {
+    display: none;
   }
 }
 /* A small screen, or one that shows everything twice as large, has no room for what stays. */
