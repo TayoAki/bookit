@@ -132,6 +132,7 @@ def walk(**kw):
     p = subprocess.run(["node", "pages-walk.mjs", json.dumps({
         "url": url, "store": url + "/?store=" + prefix, "orders": orders, "people": {"ann": ann, "dev": dev}, "email": "kay-" + prefix + "@example.com",
         "me": email, "password": pw, "staff": clerk,
+        "crew": [{"name": c.name, "value": c.value, "url": url} for c in crew.cookies],
         "cookies": [{"name": c.name, "value": c.value, "url": url} for c in a.cookies], **kw})], capture_output=True, text=True, timeout=500)
     return p, json.loads((p.stdout.strip().splitlines() or ["{}"])[-1])
 
@@ -218,6 +219,15 @@ check("a longer return says that the new price counts what is back already too, 
 v = see("charge")
 check("what a crew found broken can be charged while the rest is still out, from the numbers it counted",
       v == {"early": 1, "starts": ["1", "2"], "status": "Out", "still": 2, "amount": 1200, "then": 0}, why("charge"))
+v = see("crewDay")
+check("a crew's screen says how much of the day is done, and its calendar has the other days",
+      "1 of 1 stop complete" in v.get("today", "") and "Dev · #%d" % orders["crewed"] in v["today"], why("crewDay"))
+check("the next stop there: who, where, what is still to fetch, what is owed, and one button", all(s in v.get("tomorrow", "") for s in
+      ("Dev", f"Order #{orders['crewed']}", "4 Elm St, Clearwater", "Open in Maps", "2 Stool", "due", "Call", "Photos", "Count and collect")), why("crewDay"))
+check("its own screen opens from the name, and the phone's way back leads to the list", "What to collect" in v.get("stop", "") and "2 Stool" in v["stop"], why("crewDay"))
+check("the crew counts the rest back in, and reads the sum and that the office decides", [s.split("\n") for s in v.get("sums", [])] == [["1 of 4 returned", "1 missing · 2 still out · Needs office review"],
+      ["3 of 4 returned", "1 missing · Needs office review"]] and "Office decides any charge" in v["count"] and (v["status"], v["gone"]) == ("Returned", [1]) and "1 of 1 stop complete" in v["after"], why("crewDay"))
+check("the only amount on its screens is what is left to pay at the door, and nothing is wider than the phone", len(v.get("amounts", [1, 2])) == 1 and "email" not in v["stop"].lower() and "@" not in v["stop"] + v["tomorrow"] + v["count"] and max(v["over"]) <= 0, why("crewDay"))
 v = see("passed")
 check("an order that a colleague handed over meanwhile is no longer edited: it opens as it is now, and says that nothing was saved",
       "What you were changing was not saved" in v.get("news", "") and v["now"][1:] == [2, 0] and v["now"][0] and not v["note"], why("passed"))
@@ -454,7 +464,7 @@ check("it asks before its script is there", v.get("early") == [ask], why("loaded
 check("the script of the store page stays small", 300000 < v.get("script", 0) < 850000, why("loaded"))
 v = see("signup")
 check("on a phone the sign-up card is a slim bar, and waits until somebody scrolled past the first screen", v.get("first") == 0 and v["bar"] == ["Get 10% off", "Send me the code"] and v["size"][0] == 370 and v["size"][1] < 64 and v["over"] is True, why("signup"))
-check("it makes room for the cart and its own form", v.get("after") is True and v["cart"] == [False, "Cart (1), $5"] and v["form"][1] == 0 and "Deals now and then." in v["form"][0], why("signup"))
+check("it makes room for a field, the cart and its own form", [v.get("typing"), v.get("typed")] == [False, True] and v["after"] is True and v["cart"] == [False, "Cart (1), $5"] and v["form"][1] == 0 and "Deals now and then." in v["form"][0], why("signup"))
 check("closed it stays away, and a computer has the card", v.get("closed") == [0, 0] and v["computer"] == [0, 1], why("signup"))
 v = see("updated")
 check("a page that was open during an update says that it has to load again, and keeps what was typed", "Load the page again" in v.get("told", "") and v["typed"] == "1 Half Typed St", why("updated"))
@@ -507,6 +517,8 @@ check("the short facts stop at 80 characters and are saved with the category", v
 check("a heading moves with the keyboard, which stays on it, and it is said out loud", v.get("at") == "Move Chairs up" and v["first"][:2] == ["Chairs", "Seats"] and v["second"][:2] == ["Seats", "Chairs"] and v["heard"] == "Chairs is number 2 of 2 now.", why("headings"))
 check("what nobody sorted stays last, the order is saved and is there after a reload", v.get("kept") == {"hide": False, "order": ["Seats", "Chairs"]} and v["third"] == v["second"] == ["Seats", "Chairs", "Other equipment"], why("headings"))
 check("and headings can be switched off", v.get("off") == [0, True], why("headings"))
+v = see("sections")
+check("a closed section of the settings says what is set in it, and stays open after saving", v == {"before": "No limit", "closed": True, "after": "At most 8 a day", "stays": True, "again": "No limit"}, why("sections"))
 v = see("staff")
 check("removing somebody from the staff asks first, and so does another role",
       v.get("role") == "Clerk" and v["kept"] == 1 and v["gone"] == 0 and len(v["asked"]) == 3 and all(clerk in t and "signed out" in t for t in v["asked"]), why("staff"))

@@ -45,13 +45,13 @@ function waysOf(o) {
     (o.back ? " · Return " + at(o.end, o.toTime) : "")
   );
 }
-// "20 × $5", "1 × $125" or, where the amount is no whole number for each, "30 feet".
+// "20 × $5", "1 × $125" or, where there is no amount for each, "30 feet" and "Quantity 2".
 function many(l, money) {
   const n = l.qty + (l.unit ? " " + unitText(l.qty, l.unit) : "");
   return l.amount == null || l.amount % l.qty
     ? l.unit
       ? n
-      : n + " ×"
+      : "Quantity " + n
     : n + " × " + money(l.amount / l.qty);
 }
 // What the card of one booking says, `today` being the store's day:
