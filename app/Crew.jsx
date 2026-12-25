@@ -162,8 +162,11 @@ export default function Crew({ d, send, busy, money, warning, notice, form }) {
       who,
       viewer: d.workspace.kind === "Viewer",
     };
-  // A day is read from its beginning.
-  useEffect(() => scrollTo(0, 0), [day, picked]);
+  // A day is read from its beginning. In braces: a browser may give back a promise here, which
+  // React would take for something to call.
+  useEffect(() => {
+    scrollTo(0, 0);
+  }, [day, picked]);
   return (
     <div className="crew">
       <Head {...{ d, tag }} account={() => show("Workspace")} />

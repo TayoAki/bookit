@@ -59,7 +59,7 @@ const load = async () => (await context.request.get(url + "/api")).json(),
     on
       .getByRole("checkbox", { name: /^All came back/ })
       .first()
-      .uncheck(),
+      .click(),
   focused = (p) =>
     p.evaluate(() => {
       const at = document.activeElement;
