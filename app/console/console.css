@@ -157,7 +157,7 @@
 }
 .bStep[aria-current="true"],
 .bStep[aria-current="true"]:hover {
-  color: var(--accent);
+  color: var(--link);
   background: var(--tint);
 }
 .bStep > svg {
