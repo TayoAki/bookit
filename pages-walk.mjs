@@ -1852,6 +1852,74 @@ await step("payLink", async () => {
   await context.close();
   return { lines, gone, back };
 });
+await step("quoted", async () => {
+  // A quote from the store, accepted on the customer's phone.
+  const day = (n) =>
+      new Date(Date.now() + n * 864e5).toISOString().slice(0, 10),
+    send = async (change) => {
+      const { workspace, rev } = await load();
+      const r = await context.request.post(url + "/api", {
+        data: { workspace: workspace.space, rev, ...change },
+      });
+      return r.json();
+    },
+    { products } = await load(),
+    chair = products.find((p) => p.name === "Chair").id,
+    made = await send({
+      ...{ op: "order", draft: true, c: people.dev },
+      ...{ start: day(45), end: day(46), lines: [{ id: chair, qty: 2 }] },
+    }),
+    id = Math.max(...made.orders.map((o) => o.id)),
+    { quoteLink } = await send({ op: "sendQuote", id, email: false }),
+    { page: p, context: phone } = await start({
+      viewport: { width: 390, height: 844 },
+    }),
+    title = p.getByRole("heading", { level: 1 }),
+    accept = p.getByRole("button", { name: "Accept quote" }),
+    name = p.getByLabel("Full name"),
+    tick = p.getByRole("checkbox"),
+    at = () => p.evaluate(() => document.activeElement.name);
+  // The rental terms of a store that has some.
+  await p.route(url + "/pay", async (route) => {
+    if (route.request().postDataJSON().op !== "balance")
+      return route.continue();
+    const response = await route.fetch(),
+      d = await response.json();
+    d.quote.terms = "Keep it clean.";
+    await route.fulfill({ response, json: d });
+  });
+  const link = new URL(quoteLink);
+  await p.goto(url + link.pathname + link.search + link.hash);
+  await accept.waitFor();
+  const offered = [
+    await title.textContent(),
+    await p.locator(".pill").innerText(),
+    await p.locator(".bookedItems").innerText(),
+  ];
+  // Nothing is accepted without a name and the tick.
+  await accept.click();
+  const missing = [await at()];
+  await name.fill("Dev");
+  await accept.click();
+  missing.push(await at());
+  // Reading the terms does not accept them.
+  await p.getByRole("button", { name: "rental terms" }).click();
+  const terms = await p.getByRole("dialog").getByText("Keep it").count();
+  await p.keyboard.press("Escape");
+  const ticked = [await tick.isChecked()];
+  await p.getByText("I accept this quote").click();
+  ticked.push(await tick.isChecked());
+  await accept.click();
+  await p.getByRole("heading", { level: 1, name: /reserved/ }).waitFor();
+  const now = [
+    await title.textContent(),
+    await p.locator(".pill").innerText(),
+    await p.evaluate(() => document.activeElement.tagName),
+  ];
+  await phone.close();
+  const { status } = (await load()).orders.find((o) => o.id === id);
+  return { id, offered, missing, terms, ticked, now, status };
+});
 await step("capped", async () => {
   const v = await visit();
   await v.add();
@@ -1901,11 +1969,16 @@ await step("paying", async () => {
   );
   await pay.click();
   await title.waitFor({ state: "detached" });
+  // From an empty page, or the store would write over it once it has loaded again.
+  await shop.route(url + "/empty", (route) =>
+    route.fulfill({ contentType: "text/html", body: "" }),
+  );
+  await shop.goto(url + "/empty");
   await shop.evaluate((v) => Object.assign(sessionStorage, v), tab);
   await shop.goto(store + "&card=received", { waitUntil: "networkidle" });
   const paid = [
     await title.textContent(),
-    await shop.getByText("Payment received", { exact: true }).count(),
+    await shop.getByText("Done: Payment received", { exact: true }).count(),
     await shop.getByRole("button", { name: /^Pay / }).count(),
   ];
   // Going on ends it, and the address says nothing of the payment any more.
