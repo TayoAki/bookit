@@ -2706,6 +2706,7 @@ await step("loaded", async () => {
 // further than the first screen, and makes room for whatever else needs the bottom.
 await step("signup", async () => {
   const { shop, add } = await visit({}, undefined, (d) => {
+      stocked(d);
       d.signup = {
         ...{ popup: true, footer: false, delay: 3, offer: "10% off" },
         ...{ title: "Join us", text: "Deals now and then." },
@@ -2740,7 +2741,6 @@ await step("signup", async () => {
   seen.typing = await bar.isVisible();
   await search.blur();
   seen.typed = await bar.isVisible();
-  await turn(shop, "Home");
   await add();
   seen.cart = [await bar.isVisible(), await inCart(shop)];
   await shop.getByRole("button", { name: "Remove Chair" }).click();
