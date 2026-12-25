@@ -3,7 +3,7 @@
 // And its looks (app/look.js): text that can be read on each theme, the letters that come with
 // Relay, and the name under the icon on a phone.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import fontkit from "@pdf-lib/fontkit";
 import {
   categoryFor,
@@ -170,11 +170,13 @@ assert.deepEqual(
 for (const nothing of [null, undefined, {}, [], "x", { order: "Tents" }])
   assert.deepEqual(cleanSections(nothing, all), { hide: false, order: [] });
 
-// ---- The colors of a theme, as style.css has them
+// ---- The values of the look, which stand in the first part of style.css and nowhere else
 const css = readFileSync("app/style.css", "utf8"),
+  END = "/* ---- End of the values */",
+  values = css.slice(0, css.indexOf(END)),
   colors = (rule) =>
     Object.fromEntries(
-      css
+      values
         .match(
           new RegExp(
             "\\n" + rule.replace(/[.()]/g, "\\$&") + " \\{(.*?)\\n\\}",
@@ -192,22 +194,104 @@ const css = readFileSync("app/style.css", "utf8"),
   contrast = (a, b) => {
     const [low, high] = [light(a), light(b)].sort((x, y) => x - y);
     return (high + 0.05) / (low + 0.05);
-  },
-  plain = colors("html"),
-  party = { ...plain, ...colors("html:has(.Party)") };
-for (const [name, c] of Object.entries({ plain, party }))
+  };
+assert.ok(values.length > 3000, "the values end at " + END);
+// Comments may name a color, and a mask is no color: how dark it is says how much is seen.
+const sheets = readdirSync("app", { recursive: true }).filter(
+  (f) => f.endsWith(".css") && f !== "contracts.css",
+);
+assert.ok(sheets.length >= 6, sheets);
+for (const file of sheets) {
+  const text = readFileSync("app/" + file, "utf8"),
+    rest = text
+      .slice(file === "style.css" ? text.indexOf(END) + END.length : 0)
+      .replace(/\/\*.*?\*\//gs, "")
+      .replace(/(-webkit-)?mask(-image)?:[^;]*;/g, "");
+  assert.deepEqual(
+    rest.match(/#[0-9a-f]{3,8}\b|\b(rgb|hsl|oklch)a?\(/gi) || [],
+    [],
+    file + " has a color of its own",
+  );
+  // A name that no rule gives a value would leave its place without a color.
+  const known = new Set(
+    [css, text].flatMap((v) =>
+      [...v.matchAll(/(--[\w-]+):/g)].map((v) => v[1]),
+    ),
+  );
+  // These come from the page itself.
+  for (const v of "till long size across tablet col side steps ratio in".split(
+    " ",
+  ))
+    known.add("--" + v);
+  assert.deepEqual(
+    [...rest.matchAll(/var\((--[\w-]+)/g)]
+      .map((v) => v[1])
+      .filter((v) => !known.has(v)),
+    [],
+    file + " uses a value that is not there",
+  );
+}
+// Every theme can be read, and a phone above the page has the color of the page.
+const plain = colors("html"),
+  looks = {
+    Studio: plain,
+    Party: { ...plain, ...colors("html:has(.Party, .crew)") },
+    Ink: { ...plain, ...colors("html:has(.Ink)") },
+    Meadow: { ...plain, ...colors("html:has(.Meadow)") },
+  };
+assert.deepEqual(Object.keys(looks).sort(), [...themes].sort());
+for (const [name, c] of Object.entries(looks)) {
   for (const ground of ["page", "card", "sunken"]) {
-    for (const text of ["ink", "muted", "good", "warn", "bad"])
+    for (const text of ["ink", "muted", "good", "warn", "bad", "second"])
       assert.ok(contrast(c[text], c[ground]) >= 4.5, [name, text, ground]);
-    assert.ok(contrast(c.edge, c[ground]) >= 2.9, [name, "edge", ground]);
+    assert.ok(contrast(c.edge, c[ground]) >= 3, [name, "edge", ground]);
   }
-assert.equal(groundOf("Party"), party.page);
-assert.equal(groundOf("Studio"), plain.card);
-assert.equal(groundOf(), plain.card);
-// The owner's own color, as buttons with white on them and as words on the page.
-for (const accent of ["#ffee00", "#ff66cc", "#5b2ad1", "#00ffcc", "#ffffff"])
-  for (const ground of [plain.page, party.page, "#ffffff"])
-    assert.ok(contrast(readable(accent), ground) >= 4.5, [accent, ground]);
+  assert.equal(groundOf(name), c.page);
+}
+assert.equal(groundOf(), plain.page);
+for (const [text, ground] of [
+  ["muted", "tint"],
+  ["link", "tint-deep"],
+  ["accent", "tint-button"],
+  ["second", "tint-icon"],
+  ["violet", "violet-tint"],
+  ["good", "good-tint"],
+  ["warn", "warn-tint"],
+  ["note", "note-tint"],
+  ["bad", "bad-tint"],
+  ["quiet", "quiet-tint"],
+  ["face-ink", "face"],
+  ["dark-text", "dark"],
+  ["dark-text", "dark-on"],
+  ["dark-text", "dark-card"],
+  ["dark-count", "dark-on"],
+])
+  assert.ok(contrast(plain[text], plain[ground]) >= 4.5, [text, ground]);
+// The owner's own color, as buttons with white on them, as words on the page and as words on
+// the tints that come from it. Relay's own is the one in style.css, with all that belongs to it.
+assert.equal(ACCENT, plain.accent);
+assert.deepEqual([colorsOf(ACCENT), colorsOf(""), colorsOf()], [{}, {}, {}]);
+for (const accent of ["#ffee00", "#ff66cc", "#5b2ad1", "#00ffcc", "#ffffff"]) {
+  for (const { page } of [...Object.values(looks), { page: "#ffffff" }])
+    assert.ok(contrast(readable(accent), page) >= 4.5, [accent, page]);
+  const own = colorsOf(accent);
+  assert.deepEqual(
+    Object.keys(own).filter((k) => !css.includes("  " + k + ":")),
+    [],
+  );
+  assert.ok(contrast(own["--accent"], "#ffffff") >= 4.5, accent);
+  for (const [text, ground] of [
+    ["link", "tint"],
+    ["link", "tint-deep"],
+    ["second", "tint-icon"],
+    ["violet", "violet-tint"],
+  ])
+    assert.ok(contrast(own["--" + text], own["--" + ground]) >= 4.5, [
+      accent,
+      text,
+      ground,
+    ]);
+}
 // Every theme and choice of letters but the first of each does something.
 for (const name of [...themes, ...fonts].filter(
   (v) => v !== themes[0] && v !== fonts[0],
