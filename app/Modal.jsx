@@ -52,7 +52,8 @@ const fields = (box) =>
     ["checkbox", "radio"].includes(el.type) ? el.checked : el.value;
 // With `typed`, closing asks first once something in a form of this dialog was changed. It is
 // what the form keeps outside its fields, or "". `unsaved` says that it opened with text that
-// was typed before, and `kept` that a reload brings the text back.
+// was typed before, and `kept` that a reload brings the text back. A dialog that is a screen of
+// its own draws its `head` itself, with the way out it is given.
 export default function Modal({
   title,
   close,
@@ -60,6 +61,7 @@ export default function Modal({
   unsaved,
   kept,
   className,
+  head,
   children,
 }) {
   const ref = useRef(),
@@ -172,12 +174,16 @@ export default function Modal({
       }}
     >
       <div>
-        <div className="row between">
-          <h2>{title}</h2>
-          <button type="button" aria-label="Close" onClick={leave}>
-            <I.X />
-          </button>
-        </div>
+        {head ? (
+          head(leave)
+        ) : (
+          <div className="row between">
+            <h2>{title}</h2>
+            <button type="button" aria-label="Close" onClick={leave}>
+              <I.X />
+            </button>
+          </div>
+        )}
         {children}
       </div>
     </dialog>

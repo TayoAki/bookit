@@ -871,6 +871,98 @@ export function OrderFiles({ order, d, only, first, loaded, reload }) {
     </section>
   );
 }
+// At the count of what came back: photos of one damaged `item`, named after it, so that the
+// office sees which one is on them. `others` are the names of all items, where the photos that
+// carry none of them belong as well.
+export function DamagePhotos({ order, d, item, others }) {
+  const [list, set] = useState([]),
+    [look, show] = useState(null),
+    kinds = kindsFor(useWords()),
+    here = (f) =>
+      f.kind === "damage" &&
+      (f.name === item || (others && !others.includes(f.name))),
+    sending = useSending(order).filter(here),
+    shown = list.filter(here),
+    before = useRef(0),
+    // Without a signal the count goes on. The photos wait below, and so does this list.
+    load = () =>
+      filesOf(order).then(
+        ({ files }) => set(files),
+        () => {},
+      );
+  useEffect(() => {
+    load();
+  }, [order]);
+  useEffect(() => {
+    if (sending.length < before.current) load();
+    before.current = sending.length;
+  }, [sending.length]);
+  return (
+    <div className="damage">
+      <div className="row between">
+        <Pick
+          take={phone()}
+          aria-label={"Damage photo of " + item}
+          add={(files) =>
+            addFiles(order, files, {
+              workspace: d.workspace.space,
+              kind: "damage",
+              name: item,
+            })
+          }
+        >
+          <I.Camera aria-hidden="true" /> {kinds.damage}
+        </Pick>
+        <small>Optional</small>
+      </div>
+      {(shown.length > 0 || sending.length > 0) && (
+        <ul className="damageList">
+          {shown.map((f, i) => (
+            <li key={f.id}>
+              <Thumb f={f} open={() => show(i)} />
+            </li>
+          ))}
+          {sending.map((f) => (
+            <li key={f.key}>
+              <span className="thumb">
+                {f.url ? <img src={f.url} alt="" /> : <I.Camera />}
+              </span>
+              {f.failed ? (
+                <span role="alert">
+                  <b>Not sent yet</b>
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => sendFile(f)}
+                  >
+                    Try again
+                  </button>
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => forget(order, f.key)}
+                  >
+                    Remove
+                  </button>
+                </span>
+              ) : (
+                <small role="status">Sending…</small>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {look != null && (
+        <Look
+          title={"Files of #" + order}
+          list={looks(shown, kinds)}
+          first={look}
+          close={() => show(null)}
+        />
+      )}
+    </div>
+  );
+}
 const inSight = (el) => el?.scrollIntoView({ block: "nearest" });
 // Changing what a file is, inside its row.
 function FileForm({ f, accounts, busy, trouble, save, close }) {

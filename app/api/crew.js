@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { date, stillQty, total } from "../lib.js";
+import { date, handedOver, stillQty, total } from "../lib.js";
 import { shortages } from "../ops.js";
 import { crewOf, hasLeg, legs } from "../stops.js";
 import { answersOf } from "../questions.js";
@@ -68,17 +68,21 @@ export function crewView(d, { workspace, staff, route, files, texts }) {
       // Why nothing can be saved any more, once the trial or plan is over.
       "standing",
     ]),
-    settings: pick(d.settings, [
-      "name",
-      "email",
-      "currency",
-      "pickup",
-      "times",
-      "deliveryOnly",
-      "crews",
-      "start",
-      "words",
-    ]),
+    settings: {
+      ...pick(d.settings, [
+        "name",
+        "email",
+        "currency",
+        "pickup",
+        "times",
+        "deliveryOnly",
+        "crews",
+        "start",
+        "words",
+      ]),
+      // The store's own mark, at the head of their screen.
+      logo: d.settings.siteDesign?.logo || undefined,
+    },
     route,
     orders: orders.map((o) => ({
       ...pick(o, [
@@ -113,6 +117,8 @@ export function crewView(d, { workspace, staff, route, files, texts }) {
       missing: (o.missing || []).map((m) =>
         pick(m, ["id", "name", "unit", "qty"]),
       ),
+      // When somebody marked it as brought or fetched.
+      when: handedOver(o),
       mark: crewMark(o),
       // Also once it is handed over or back: many crews collect the money last.
       due: Math.max(0, total(o) - o.paid),

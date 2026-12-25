@@ -1,5 +1,7 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import * as I from "lucide-react";
 import Count from "./Count";
+import { countLine, countSum } from "./jobs";
 import {
   comesBack,
   date,
@@ -9,20 +11,127 @@ import {
   paidFor,
   spanText,
   total,
+  unitText,
 } from "./lib";
 import { shortages, withEnd, withMissing } from "./ops";
-import { OrderFiles } from "./Photos.jsx";
+import { DamagePhotos } from "./Photos.jsx";
 import { useSign, useWords } from "./useWords";
 // Counting an order back in: how many of each item came back and, for anything missing or
 // broken, what the customer is charged. The same form changes the count of an order that is
 // already back. A crew only counts (`d.workspace.kind` is Crew): prices never reach it. What
-// did not come yet is missing or broken, or still out: then the order waits for it.
+// did not come yet is missing or broken, or still out: then the order waits for it. For a crew
+// it is a screen of its own (Crew.jsx), for the office a dialog with the same cards.
 const WHERE = {
   still: "Still out. It comes later",
   gone: "Missing or broken",
   both: "Some of both",
 };
-export default function CountBack({ d, o, send, submit, form, money }) {
+// One item. As long as all of it is back a tick says so; whoever takes it away counts.
+function Card({ l, r, again, crew, rest, sign, change, children }) {
+  const back = l.qty - r.qty,
+    box = useRef(),
+    asked = useRef(false);
+  // The tick is gone then, and the keyboard goes on with the number.
+  useEffect(() => {
+    if (r.open && asked.current)
+      box.current.querySelector(".step button")?.focus();
+  }, [r.open]);
+  return (
+    <article className="card countCard" ref={box}>
+      <div className="row between">
+        <div>
+          <h2>{l.name}</h2>
+          <p>
+            {l.qty} {l.unit && unitText(l.qty, l.unit) + " "}expected
+            {l.still > 0 && ` · ${l.still} still out until now`}
+          </p>
+        </div>
+        <span className={"pill " + (r.qty ? "warn" : "good")}>
+          {r.qty
+            ? again
+              ? r.qty + " missing"
+              : back + " returned"
+            : "All came back"}
+        </span>
+      </div>
+      {r.open ? (
+        <div className="row between countNow">
+          <b>{rest || again ? "Returned so far" : "Returned now"}</b>
+          <Count
+            name={l.name}
+            label={"How many " + l.name + " came back"}
+            value={back}
+            max={l.qty}
+            there="went out"
+            set={(n) => change({ qty: l.qty - n })}
+          />
+        </div>
+      ) : (
+        <label className="check">
+          <input
+            type="checkbox"
+            checked
+            aria-label={"All came back: " + l.name}
+            onChange={() => {
+              asked.current = true;
+              change({ open: true, qty: 1 });
+            }}
+          />
+          All came back
+        </label>
+      )}
+      {!again && r.qty > 0 && (
+        <fieldset className="countWhy">
+          <legend className="offscreen">What happened to {l.name}?</legend>
+          <div className="payNote warnNote">
+            <b>
+              {r.qty}{" "}
+              {l.unit
+                ? unitText(r.qty, l.unit)
+                : r.qty === 1
+                  ? "piece"
+                  : "pieces"}{" "}
+              not returned
+            </b>
+            <span>
+              {crew ? "Tell the office what happened." : "Say what happened."}
+            </span>
+          </div>
+          {Object.entries(WHERE)
+            .filter(([k]) => k !== "both" || r.qty > 1)
+            .map(([k, label]) => (
+              <label className="check" key={k}>
+                <input
+                  type="radio"
+                  name={"where" + l.id}
+                  required
+                  checked={r.where === k}
+                  onChange={() => change({ where: k })}
+                />
+                {label}
+              </label>
+            ))}
+          {r.where === "both" && r.qty > 1 && (
+            <label>
+              How many are still out?
+              <input
+                type="number"
+                inputMode="numeric"
+                required
+                min="1"
+                max={r.qty - 1}
+                value={r.still}
+                onChange={(e) => change({ still: Number(e.target.value) })}
+              />
+            </label>
+          )}
+        </fieldset>
+      )}
+      {children}
+    </article>
+  );
+}
+export default function CountBack({ d, o, person, send, submit, form, money }) {
   const our = useWords(),
     sign = useSign(),
     crew = d.workspace.kind === "Crew",
@@ -41,6 +150,7 @@ export default function CountBack({ d, o, send, submit, form, money }) {
           id: l.id,
           // Not here now, which of it is where, and how many are still out of a mix.
           qty: gone + later,
+          open: gone + later > 0,
           where: gone && later ? "both" : gone ? "gone" : later ? "still" : "",
           still: later || 1,
           price: ((old?.amount ?? item?.replace ?? 0) / 100).toFixed(2),
@@ -85,6 +195,14 @@ export default function CountBack({ d, o, send, submit, form, money }) {
       total(
         withEnd(d, o, today > o.start ? today : date(1, o.start), o.toTime),
       ) < total(o);
+  const sum = countSum(
+    out,
+    rows.map((r) => ({
+      ...r,
+      still: stillOut(r),
+      said: again || !!r.where,
+    })),
+  );
   // What the store has left for later orders once these pieces are gone.
   const short =
     !crew && missing.length
@@ -116,13 +234,23 @@ export default function CountBack({ d, o, send, submit, form, money }) {
               : "Marked returned",
       ),
     <>
-      <p>
-        {again
-          ? "Change what came back, for example when a missing piece turns up."
-          : rest
-            ? "The numbers are from the last count. Change them to what is back in good shape by now."
-            : "Count what is back in good shape by now. Leave the numbers as they are if it is all there."}
-      </p>
+      <div className="countHead">
+        {crew && (
+          <span className="eyebrow">
+            #{o.id} · {person.name}
+          </span>
+        )}
+        {crew && <h1>Count and collect</h1>}
+        <p>
+          {again
+            ? "Change what came back, for example when a missing piece turns up."
+            : rest
+              ? "The numbers are from the last count. Change them to what is back in good shape by now."
+              : crew
+                ? "Count each item before leaving the stop."
+                : "Count what is back in good shape by now. Leave the ticks as they are if it is all there."}
+        </p>
+      </div>
       {rest && still.length > 0 && (
         <button type="button" onClick={came}>
           All that was still out is back
@@ -138,72 +266,15 @@ export default function CountBack({ d, o, send, submit, form, money }) {
         </div>
       )}
       {out.map((l) => {
-        const r = rows.find((v) => v.id === l.id);
+        const r = rows.find((v) => v.id === l.id),
+          gone = r.qty > stillOut(r) && (again || !!r.where);
         return (
-          <div className="countRow" key={l.id}>
-            <div className="row between">
-              <span className="grow">
-                <b>{l.name}</b>
-                <small>
-                  {l.qty} went out
-                  {l.still > 0 &&
-                    ` · ${l.still} ${l.still === 1 ? "was" : "were"} still out`}
-                  {r.qty > 0 && (
-                    <b className="danger">
-                      {" · "}
-                      {r.qty} {again ? "missing or broken" : "not back"}
-                    </b>
-                  )}
-                </small>
-              </span>
-              <Count
-                name={l.name}
-                label={"How many " + l.name + " came back"}
-                unit={l.unit}
-                value={l.qty - r.qty}
-                max={l.qty}
-                there="went out"
-                set={(n) => change(l.id, { qty: l.qty - n })}
-              />
-            </div>
-            {!again && r.qty > 0 && (
-              <fieldset className="choice">
-                <legend>
-                  {r.qty === 1 ? "The one" : "The " + r.qty} not back
-                </legend>
-                {Object.entries(WHERE)
-                  .filter(([k]) => k !== "both" || r.qty > 1)
-                  .map(([k, label]) => (
-                    <label className="check" key={k}>
-                      <input
-                        type="radio"
-                        name={"where" + l.id}
-                        required
-                        checked={r.where === k}
-                        onChange={() => change(l.id, { where: k })}
-                      />
-                      {label}
-                    </label>
-                  ))}
-                {r.where === "both" && r.qty > 1 && (
-                  <label>
-                    How many are still out?
-                    <input
-                      type="number"
-                      inputMode="numeric"
-                      required
-                      min="1"
-                      max={r.qty - 1}
-                      value={r.still}
-                      onChange={(e) =>
-                        change(l.id, { still: Number(e.target.value) })
-                      }
-                    />
-                  </label>
-                )}
-              </fieldset>
-            )}
-            {!crew && r.qty > stillOut(r) && (again || r.where) && (
+          <Card
+            key={l.id}
+            {...{ l, r, again, crew, rest, sign }}
+            change={(v) => change(l.id, v)}
+          >
+            {!crew && gone && (
               <label>
                 Charge for each {l.unit || "piece"} ({sign})
                 <input
@@ -217,7 +288,18 @@ export default function CountBack({ d, o, send, submit, form, money }) {
                 />
               </label>
             )}
-          </div>
+            {gone && (
+              <DamagePhotos
+                order={o.id}
+                d={d}
+                item={l.name}
+                // Photos that nobody put to an item stand with the first one.
+                others={
+                  missing[0]?.id === l.id ? out.map((v) => v.name) : undefined
+                }
+              />
+            )}
+          </Card>
         );
       })}
       {still.length > 0 && (
@@ -231,24 +313,34 @@ export default function CountBack({ d, o, send, submit, form, money }) {
           . Count the order again when that is back. Nothing is charged for it.
         </p>
       )}
-      {missing.length > 0 && (
-        <p>
-          {missing.length === 1 && missing[0].qty === 1
-            ? "This piece leaves"
-            : "These pieces leave"}{" "}
-          your stock.{" "}
-          {crew
-            ? `The office decides what the ${our.person} is charged.`
-            : charge
+      {crew ? (
+        <div className="payNote countNote">
+          <I.TriangleAlert aria-hidden="true" />
+          <div>
+            <b>Office decides any charge</b>
+            <p>
+              Saving the count records what came back; it does not charge the{" "}
+              {our.person}.
+            </p>
+          </div>
+        </div>
+      ) : (
+        missing.length > 0 && (
+          <p>
+            {missing.length === 1 && missing[0].qty === 1
+              ? "This piece leaves"
+              : "These pieces leave"}{" "}
+            your stock.{" "}
+            {charge
               ? `The ${our.person} is charged ` +
                 money(charge) +
                 (charge === before
                   ? ", as before."
                   : ", and gets an email about it.")
               : `The ${our.person} is not charged.`}
-        </p>
+          </p>
+        )
       )}
-      {missing.length > 0 && <OrderFiles order={o.id} d={d} only="damage" />}
       {!crew && charge > before && o.held && (
         <p>
           You hold a security deposit of {money(o.holding?.amount ?? o.deposit)}{" "}
@@ -279,9 +371,19 @@ export default function CountBack({ d, o, send, submit, form, money }) {
             The {our.person} already paid for these pieces. Refund that first.
           </p>
         )}
-      {submit(
-        again || rows.some((r) => r.qty) ? "Save count" : "All came back",
-      )}
+      <div className="countBar">
+        <div role="status">
+          <b>
+            {sum.back} of {sum.all} returned
+          </b>
+          <small>{countLine(sum, crew)}</small>
+        </div>
+        {submit(
+          <>
+            <I.Check aria-hidden="true" /> Save count
+          </>,
+        )}
+      </div>
     </>,
   );
 }
