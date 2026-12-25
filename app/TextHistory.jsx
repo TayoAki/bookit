@@ -2,6 +2,7 @@
 // they said about getting any. The server side is server/text-pages.mjs. `loaded` hears the
 // list each time it comes in.
 import { useEffect, useRef, useState } from "react";
+import { Pill } from "./parts";
 import { askTexts as ask, looks, moving, went } from "./OnWay";
 const day = (v) =>
     new Date(v).toLocaleDateString("en-US", {
@@ -35,7 +36,7 @@ function Text({ m }) {
           <b>{m.name}</b>
           <small>{moment(m.at)}</small>
         </span>
-        <span className={"mailState " + tone}>{text}</span>
+        <Pill kind={tone || "quiet"}>{text}</Pill>
       </summary>
       {why && <p className="mailWhy">{why}</p>}
       {m.body && <pre>{m.body}</pre>}

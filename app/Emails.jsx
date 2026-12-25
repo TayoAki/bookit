@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import * as I from "lucide-react";
+import { Chip, Pill } from "./parts";
 import countries from "./countries.json";
 import {
   consentText,
@@ -79,7 +80,7 @@ function Letter({ m, to, open }) {
             {m.name} · {moment(m.sent || m.created)}
           </small>
         </span>
-        <span className={"mailState " + tone}>{text}</span>
+        <Pill kind={tone || "quiet"}>{text}</Pill>
       </summary>
       {why && <p className="mailWhy">{why}</p>}
       <pre>{m.body}</pre>
@@ -304,15 +305,11 @@ export default function Emails({ d, tell, open, go, money }) {
     shared = { d, v, act, busy, tell, open, go, space, money, show, ask };
   return (
     <>
-      <div className="segments invTabs">
+      <div className="chips">
         {tabs.map((k) => (
-          <button
-            key={k}
-            className={tab === k ? "on" : ""}
-            onClick={() => show(k)}
-          >
+          <Chip key={k} on={tab === k} onClick={() => show(k)}>
             {k}
-          </button>
+          </Chip>
         ))}
       </div>
       {!v.delivery && (
@@ -358,180 +355,194 @@ function Automatic({ v, act, busy, write, go, d, money }) {
   const our = useWords();
   return (
     <>
-      <article className="pad">
-        <form
-          key={JSON.stringify([v.hours, v.address, v.country, v.review])}
-          onSubmit={(e) => {
-            e.preventDefault();
-            const f = Object.fromEntries(new FormData(e.currentTarget));
-            act(
-              {
-                op: "settings",
-                ...f,
-                notify: !!f.notify,
-                from: Number(f.from),
-                to: Number(f.to),
-              },
-              "Email settings saved",
-            );
-          }}
-        >
-          <fieldset className="sheet" disabled={!v.owner}>
-            <legend>How your emails go out</legend>
-            <p>
-              {our.People} see <b>{d.settings.name}</b>{" "}
-              {v.from ? "at " + v.from : "as the sender"}, and their replies go
-              to {d.settings.email || "your store email"}.
-              {!d.settings.email && (
-                <button
-                  type="button"
-                  className="link"
-                  onClick={() => go("Settings")}
-                >
-                  Add it in Settings
+      <div className="mailPage">
+        <article className="mailHow">
+          <form
+            className="boxes"
+            key={JSON.stringify([v.hours, v.address, v.country, v.review])}
+            onSubmit={(e) => {
+              e.preventDefault();
+              const f = Object.fromEntries(new FormData(e.currentTarget));
+              act(
+                {
+                  op: "settings",
+                  ...f,
+                  notify: !!f.notify,
+                  from: Number(f.from),
+                  to: Number(f.to),
+                },
+                "Email settings saved",
+              );
+            }}
+          >
+            <fieldset className="sheet" disabled={!v.owner}>
+              <legend>How your emails go out</legend>
+              <p>
+                {our.People} see <b>{d.settings.name}</b>{" "}
+                {v.from ? "at " + v.from : "as the sender"}, and their replies
+                go to {d.settings.email || "your store email"}.
+                {!d.settings.email && (
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => go("Settings")}
+                  >
+                    Add it in Settings
+                  </button>
+                )}
+              </p>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  name="notify"
+                  defaultChecked={v.notify}
+                />
+                Send booking emails and reminders
+              </label>
+              <div className="two">
+                <label>
+                  Reminders and offers go out from
+                  <select name="from" defaultValue={v.hours.from}>
+                    {Array.from({ length: 24 }, (_, h) => (
+                      <option key={h} value={h}>
+                        {hourText(h)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  until
+                  <select name="to" defaultValue={v.hours.to}>
+                    {Array.from({ length: 24 }, (_, h) => (
+                      <option key={h} value={h + 1}>
+                        {hourText(h + 1)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <small>
+                {v.zone.split("/").at(-1).replaceAll("_", " ")} time.
+                Confirmations and receipts go out at once.
+              </small>
+              <div className="two">
+                <label>
+                  Postal address
+                  <input
+                    name="address"
+                    maxLength={300}
+                    autoComplete="street-address"
+                    defaultValue={v.address}
+                  />
+                </label>
+                <label>
+                  Country
+                  <select name="country" defaultValue={v.country}>
+                    <option value="">Choose</option>
+                    {v.country && !countries.includes(v.country) && (
+                      <option>{v.country}</option>
+                    )}
+                    {countries.map((n) => (
+                      <option key={n}>{n}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <small>
+                The law asks for your address at the foot of every offer. Your
+                country decides who may get them
+                {v.country && ": in your case, " + v.rule}. Announcements and
+                Book again only go to people who signed up.
+              </small>
+              <label>
+                Link to your review page
+                <input
+                  type="url"
+                  name="review"
+                  maxLength={500}
+                  placeholder="https://"
+                  defaultValue={v.review}
+                />
+                <small>For example your Google review link.</small>
+              </label>
+              {v.owner && (
+                <button className="primary" disabled={!!busy}>
+                  Save
                 </button>
               )}
-            </p>
-            <label className="check">
-              <input type="checkbox" name="notify" defaultChecked={v.notify} />
-              Send booking emails and reminders
-            </label>
-            <div className="two">
-              <label>
-                Reminders and offers go out from
-                <select name="from" defaultValue={v.hours.from}>
-                  {Array.from({ length: 24 }, (_, h) => (
-                    <option key={h} value={h}>
-                      {hourText(h)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                until
-                <select name="to" defaultValue={v.hours.to}>
-                  {Array.from({ length: 24 }, (_, h) => (
-                    <option key={h} value={h + 1}>
-                      {hourText(h + 1)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            <small>
-              {v.zone.split("/").at(-1).replaceAll("_", " ")} time.
-              Confirmations and receipts go out at once.
-            </small>
-            <div className="two">
-              <label>
-                Postal address
-                <input
-                  name="address"
-                  maxLength={300}
-                  autoComplete="street-address"
-                  defaultValue={v.address}
-                />
-              </label>
-              <label>
-                Country
-                <select name="country" defaultValue={v.country}>
-                  <option value="">Choose</option>
-                  {v.country && !countries.includes(v.country) && (
-                    <option>{v.country}</option>
-                  )}
-                  {countries.map((n) => (
-                    <option key={n}>{n}</option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            <small>
-              The law asks for your address at the foot of every offer. Your
-              country decides who may get them
-              {v.country && ": in your case, " + v.rule}. Announcements and Book
-              again only go to people who signed up.
-            </small>
-            <label>
-              Link to your review page
-              <input
-                type="url"
-                name="review"
-                maxLength={500}
-                placeholder="https://"
-                defaultValue={v.review}
-              />
-              <small>For example your Google review link.</small>
-            </label>
-            {v.owner && <button disabled={!!busy}>Save</button>}
-          </fieldset>
-        </form>
-      </article>
-      {emailGroups.map((title, i) => (
-        <article className="pad" key={title}>
-          <h2>{title}</h2>
-          {Object.entries(kindsFor(our))
-            .filter(([k, known]) => known.group === i && v.kinds[k])
-            .map(([k, known]) => {
-              const own = v.kinds[k],
-                off = !known.offer && !v.notify;
-              return (
-                <div className="mailRow" key={k}>
-                  <label className="check">
-                    <input
-                      type="checkbox"
-                      role="switch"
-                      aria-label={known.name}
-                      checked={own.on && !(known.offer && v.stop)}
-                      disabled={!v.owner || !!busy || off}
-                      onChange={(e) =>
-                        act(
-                          { op: "set", kind: k, on: e.target.checked },
-                          known.name +
-                            (e.target.checked ? " is on" : " is off"),
-                        )
-                      }
-                    />
-                  </label>
-                  <span className="grow">
-                    <b>
-                      {known.name}
-                      {known.offer && <span className="kind">Offer</span>}
-                    </b>
-                    <small>
-                      {known.when}
-                      {known.timing && ": " + timingText(k, own.timing)}
-                      {k === "balance" &&
-                        (v.balanceDays == null
-                          ? ". You have not chosen a number of days, so it only goes out by hand"
-                          : " (" + v.balanceDays + ")")}
-                      .
-                    </small>
-                    {v.results[k]?.sent > 0 && (
-                      <small>
-                        Last 12 months: {resultText(v.results[k], money)}
-                      </small>
-                    )}
-                  </span>
-                  <button onClick={() => write(k)}>
-                    {v.owner ? "Edit" : "View"}
-                    <span className="offscreen"> {known.name}</span>
-                  </button>
-                </div>
-              );
-            })}
+            </fieldset>
+          </form>
         </article>
-      ))}
-      <p>
-        <small>
-          An offer is an email that asks for business. Offers start switched
-          off, carry an unsubscribe link, and nobody gets more than one a week
-          from you. The Welcome email and the unfinished booking email are the
-          exceptions, because they asked for them.
-          {v.stop && " " + v.stop} Payment links and invoices always go out. The
-          sign-in and password emails for {our.people} are under Settings.
-        </small>
-      </p>
-      <Counting />
+        <div className="mailKinds">
+          {emailGroups.map((title, i) => (
+            <article key={title}>
+              <h2>{title}</h2>
+              {Object.entries(kindsFor(our))
+                .filter(([k, known]) => known.group === i && v.kinds[k])
+                .map(([k, known]) => {
+                  const own = v.kinds[k],
+                    off = !known.offer && !v.notify;
+                  return (
+                    <div className="mailRow" key={k}>
+                      <label className="check">
+                        <input
+                          type="checkbox"
+                          role="switch"
+                          aria-label={known.name}
+                          checked={own.on && !(known.offer && v.stop)}
+                          disabled={!v.owner || !!busy || off}
+                          onChange={(e) =>
+                            act(
+                              { op: "set", kind: k, on: e.target.checked },
+                              known.name +
+                                (e.target.checked ? " is on" : " is off"),
+                            )
+                          }
+                        />
+                      </label>
+                      <span className="grow">
+                        <b>
+                          {known.name}
+                          {known.offer && <Pill kind="violet">Offer</Pill>}
+                        </b>
+                        <small>
+                          {known.when}
+                          {known.timing && ": " + timingText(k, own.timing)}
+                          {k === "balance" &&
+                            (v.balanceDays == null
+                              ? ". You have not chosen a number of days, so it only goes out by hand"
+                              : " (" + v.balanceDays + ")")}
+                          .
+                        </small>
+                        {v.results[k]?.sent > 0 && (
+                          <small>
+                            Last 12 months: {resultText(v.results[k], money)}
+                          </small>
+                        )}
+                      </span>
+                      <button onClick={() => write(k)}>
+                        {v.owner ? "Edit" : "View"}
+                        <span className="offscreen"> {known.name}</span>
+                      </button>
+                    </div>
+                  );
+                })}
+            </article>
+          ))}
+          <p>
+            <small>
+              An offer is an email that asks for business. Offers start switched
+              off, carry an unsubscribe link, and nobody gets more than one a
+              week from you. The Welcome email and the unfinished booking email
+              are the exceptions, because they asked for them.
+              {v.stop && " " + v.stop} Payment links and invoices always go out.
+              The sign-in and password emails for {our.people} are under
+              Settings.
+            </small>
+          </p>
+          <Counting />
+        </div>
+      </div>
     </>
   );
 }
@@ -561,10 +572,10 @@ function Sent({ v, open }) {
     load();
   }, [show]);
   return (
-    <article className="pad mailPane">
+    <article className="mailPane">
       <div className="row between">
         <h2>Sent in the last two years</h2>
-        <div className="segments">
+        <div className="chips">
           {[
             ["all", "All"],
             [
@@ -573,13 +584,9 @@ function Sent({ v, open }) {
                 (v.month.problems ? " (" + v.month.problems + ")" : ""),
             ],
           ].map(([k, label]) => (
-            <button
-              key={k}
-              className={show === k ? "on" : ""}
-              onClick={() => pick(k)}
-            >
+            <Chip key={k} on={show === k} onClick={() => pick(k)}>
               {label}
-            </button>
+            </Chip>
           ))}
         </div>
       </div>
@@ -657,23 +664,19 @@ function People({ v, space, tell }) {
     }
   };
   return (
-    <article className="pad mailPane">
+    <article className="mailPane">
       <p>
         {v.stop
           ? v.stop + " After that, offers can go to " + v.rule + "."
           : "Offers can go to " + v.rule + "."}
       </p>
       <div className="row">
-        <div className="segments">
+        <div className="chips">
           {Object.entries(lists).map(([k, label]) => (
-            <button
-              key={k}
-              className={group === k ? "on" : ""}
-              onClick={() => pick(k)}
-            >
+            <Chip key={k} on={group === k} onClick={() => pick(k)}>
               {label}
-              {r?.counts && " (" + r.counts[k] + ")"}
-            </button>
+              {r?.counts && " " + r.counts[k]}
+            </Chip>
           ))}
         </div>
         <div className="lookup">
@@ -751,6 +754,7 @@ function People({ v, space, tell }) {
       <details>
         <summary>Add someone who agreed on paper or by phone</summary>
         <form
+          className="boxes"
           onSubmit={async (e) => {
             e.preventDefault();
             const form = e.currentTarget;
@@ -814,9 +818,10 @@ function Signups({ d, v, act, busy, go }) {
     </label>
   );
   return (
-    <article className="pad">
+    <article className="mailPane">
       <div className="signupSetup">
         <form
+          className="boxes"
           onSubmit={(e) => {
             e.preventDefault();
             act(

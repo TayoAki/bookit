@@ -22,7 +22,6 @@ import {
   lineText,
   markedLate,
   mostOff,
-  nowStamp,
   openBalance,
   paidFor,
   rainCheck,
@@ -46,6 +45,7 @@ import {
   payment,
   refusal,
   rightsOf,
+  stampAt,
   steps,
   undecided,
 } from "./states";
@@ -92,8 +92,8 @@ function stock({ d, short, our }, o, l) {
   const { status } = o,
     gone = o.missing?.find((m) => m.id === l.id)?.qty || 0,
     p = d.products.find((v) => v.id === l.id);
-  if (status === "Canceled") return ["Not held", "quiet"];
-  if (l.service) return ["Service", "quiet"];
+  if (status === "Canceled") return [["Not held", "quiet"]];
+  if (l.service) return [["Service", "quiet"]];
   if (["Draft", "Requested", "Reserved"].includes(status)) {
     // What is booked keeps its place. It is only short when stock went missing since.
     const less = short.find((v) => v.o.id === o.id && v.line.id === l.id),
@@ -102,16 +102,24 @@ function stock({ d, short, our }, o, l) {
         : status === "Draft" && p
           ? Math.max(0, left(d, p, o.start, o.end, o.id, o))
           : l.qty;
-    return !p
-      ? ["Not in your list", "quiet"]
-      : free >= l.qty
-        ? ["Available", "good"]
-        : [free ? free + " of " + l.qty + " free" : "Not available", "bad"];
+    return [
+      !p
+        ? ["Not in your list", "quiet"]
+        : free >= l.qty
+          ? ["Available", "good"]
+          : [free ? free + " of " + l.qty + " free" : "Not available", "bad"],
+    ];
   }
-  if (gone) return [gone + " missing or broken", "bad"];
-  if (l.keep) return [`With the ${our.person}`, "quiet"];
-  if (status === "Out" && l.still === undefined) return ["Checked out", "warn"];
-  return l.still ? [l.still + " still out", "warn"] : ["Back", "good"];
+  // Some can be broken while others are still with the customer.
+  const list = [
+    gone && [gone + " missing or broken", "bad"],
+    l.still && [l.still + " still out", "warn"],
+  ].filter(Boolean);
+  if (list.length) return list;
+  if (l.keep) return [[`With the ${our.person}`, "quiet"]];
+  if (status === "Out" && l.still === undefined)
+    return [["Checked out", "warn"]];
+  return [["Back", "good"]];
 }
 // "Sat Jan 9", with the year where that could be another one.
 const dayName = (today, day) =>
@@ -133,7 +141,7 @@ function Details(props) {
     { today } = props,
     { out, back } = handedOver(o),
     before = ["Draft", "Requested", "Reserved"].includes(o.status),
-    late = back && !markedLate(o) && lateBy(o, nowStamp(back)),
+    late = back && !markedLate(o) && lateBy(o, stampAt(d, back)),
     tied = active(o) && blocked(d, o),
     missing = short.filter((v) => v.o.id === o.id),
     counted = o.status === "Returned" && returnable(o),
@@ -195,7 +203,6 @@ function Details(props) {
         </thead>
         <tbody>
           {o.lines.map((l) => {
-            const [text, kind] = stock(props, o, l);
             return (
               <tr key={l.id}>
                 <th scope="row">
@@ -216,7 +223,13 @@ function Details(props) {
                     : l.qty}
                 </td>
                 <td>
-                  <Pill kind={kind}>{text}</Pill>
+                  <span className="orderPills">
+                    {stock(props, o, l).map(([text, kind]) => (
+                      <Pill key={text} kind={kind}>
+                        {text}
+                      </Pill>
+                    ))}
+                  </span>
                 </td>
                 <td>{exact(lineTotal(l, o))}</td>
               </tr>
@@ -226,10 +239,10 @@ function Details(props) {
       </table>
       {(out || tied || o.over) && (
         <p className="orderSmall">
-          {out && `Marked as handed over ${when(nowStamp(out))}. `}
+          {out && `Marked as handed over ${when(stampAt(d, out))}. `}
           {back &&
             returnable(o) &&
-            `Back ${when(nowStamp(back))}${late ? ", " + late + " late" : ""}. `}
+            `Back ${when(stampAt(d, back))}${late ? ", " + late + " late" : ""}. `}
           {tied &&
             `Tied up from ${when(tied.from)} to ${when(tied.until)}, with setup, travel and cleaning. `}
           {o.over && o.status !== "Canceled" && "Taken past your jobs limit."}
@@ -608,7 +621,7 @@ function Next(props) {
     stuck = o.checkout
       ? "A card payment link is open. " +
         (o.checkout.until > Date.now()
-          ? `It ends by itself ${when(nowStamp(o.checkout.until))}. `
+          ? `It ends by itself ${when(stampAt(d, o.checkout.until))}. `
           : "It ends by itself. ") +
         `Until then ${our.things} can go out and come back, and nothing else about this order can change. ` +
         (owner

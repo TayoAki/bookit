@@ -32,6 +32,8 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+.orderHead .orderPills {
   margin-top: 8px;
 }
 .orderPills:empty {

@@ -1034,7 +1034,9 @@ await step("booked", async () => {
     await dialog.waitFor({ state: "detached" });
     const total = async () => {
       await order(orders.priced);
-      return sheet.locator(".orderTotal").innerText();
+      // With its cents there, and without them in the form.
+      const all = await sheet.locator(".orderTotal dd").innerText();
+      return "Total\n" + all.replace(/\.00$/, "");
     };
     const saved = await total();
     await edit();

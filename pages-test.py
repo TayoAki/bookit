@@ -216,7 +216,7 @@ check("what a crew found broken can be charged while the rest is still out, from
       v == {"early": 1, "starts": ["1", "2"], "status": "Out", "still": 2, "amount": 1200, "then": 0}, why("charge"))
 v = see("passed")
 check("an order that a colleague handed over meanwhile is no longer edited: it opens as it is now, and says that nothing was saved",
-      "What you were changing was not saved" in v.get("news", "") and v["now"][1:] == [1, 0] and v["now"][0] and not v["note"], why("passed"))
+      "What you were changing was not saved" in v.get("news", "") and v["now"][1:] == [2, 0] and v["now"][0] and not v["note"], why("passed"))
 check("somebody back early can owe less, and the form says what becomes of the total", "The total goes from $20 to $15. $15 is then left to pay." in v.get("sum", "") and v["adjust"], why("passed"))
 v = see("short")
 check("fewer than the bookings need: the form lists them and asks once more, and Overview has the order",
