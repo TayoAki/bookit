@@ -20,6 +20,7 @@ const parts = {
     app/CustomerForm.jsx app/Inventory.jsx app/ItemForm.jsx app/Office.jsx app/Order.jsx
     app/Dispatch.jsx app/DayBar.jsx app/board.js app/OrderForm.jsx app/Orders.jsx app/Overview.jsx app/Schedule.jsx app/Search.jsx
     app/SettingsForm.jsx app/Table.jsx app/pages.js
+    app/AccountSettings.jsx app/Coupons.jsx app/Part.jsx app/SettingsRules.jsx
     app/Between.jsx app/Pick.jsx app/ask.js app/staff.js app/draft.js app/find.js app/same.js
     app/Advanced.jsx app/Announcements.jsx app/Connections.jsx app/ContractEditor.jsx
     app/Count.jsx app/Crew.jsx app/Crews.jsx app/Customer.jsx app/Customers.jsx

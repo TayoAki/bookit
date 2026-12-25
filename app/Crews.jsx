@@ -1,7 +1,9 @@
 import { useState } from "react";
+import { Route } from "lucide-react";
 import { cash, farText, postalIn, typedCode } from "./areas";
 import { date } from "./lib";
 import { canGive, crewOf, crewsOf, hasLeg, legs } from "./stops";
+import Part from "./Part.jsx";
 import { useDistance } from "./useDistance";
 import { useNewer } from "./Unsaved";
 import { useSign, useWords } from "./useWords";
@@ -283,7 +285,7 @@ const free = (rows, n = 1) =>
     ? free(rows, n + 1)
     : n;
 // Settings, Crews and route: where the crews start, and who they are.
-export function CrewSettings({ d, start, setStart, hidden, unfolded, unfold }) {
+export function CrewSettings({ d, start, setStart, hidden }) {
   const { settings: s, workspace } = d,
     old = crewsOf(s),
     load = () => old.map((c) => ({ ...c, key: c.id })),
@@ -316,12 +318,16 @@ export function CrewSettings({ d, start, setStart, hidden, unfolded, unfold }) {
       ).length,
     }));
   return (
-    <details
+    <Part
+      icon={Route}
+      title="Crews and route"
+      now={
+        rows.length
+          ? rows.map((c) => c.name.trim()).join(", ")
+          : "Every stop on one run"
+      }
       hidden={hidden}
-      open={unfolded}
-      onToggle={(e) => unfold(e.currentTarget.open)}
     >
-      <summary>Crews and route</summary>
       <h3>Where your crews start</h3>
       <p>
         Only you and your team see this. Relay uses it to put the day’s stops in
@@ -490,6 +496,6 @@ export function CrewSettings({ d, start, setStart, hidden, unfolded, unfold }) {
           rows.map(({ id, name, first }) => ({ id, name, first })),
         )}
       />
-    </details>
+    </Part>
   );
 }

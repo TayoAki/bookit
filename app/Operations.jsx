@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { CalendarCheck2, Timer, Truck } from "lucide-react";
 import { clockText, upfrontModes } from "./lib";
 import { deliveryOnlyText, onlyDelivered } from "./lib";
 import {
@@ -17,6 +18,7 @@ import {
   sentMiles,
   typedMiles,
 } from "./Crews";
+import Part from "./Part.jsx";
 import { useDistance } from "./useDistance";
 import { useNewer } from "./Unsaved";
 import { useSign, useWords } from "./useWords";
@@ -95,8 +97,19 @@ export function TimeSettings({ s, hourly }) {
       />
     );
   return (
-    <details open={!!gap}>
-      <summary>Setup, travel and cleaning time</summary>
+    <Part
+      icon={Timer}
+      title="Setup, travel and cleaning time"
+      now={
+        [
+          s.times?.setup && lengthText(s.times.setup) + " setup",
+          s.times?.travel && lengthText(s.times.travel) + " travel each way",
+          s.times?.clean && lengthText(s.times.clean) + " cleaning",
+        ]
+          .filter(Boolean)
+          .join(", ") || "No time kept free"
+      }
+    >
       <p>
         Relay keeps an item unavailable for these times around every{" "}
         {our.booking}, so you never have to block them by hand. An item can have
@@ -147,7 +160,7 @@ export function TimeSettings({ s, hourly }) {
         {our.Bookings} booked by day, without times, only use lengths of a day
         or more: 1 day of cleaning keeps the item free the day after.
       </small>
-    </details>
+    </Part>
   );
 }
 export function ItemTimes({ x, patch, s }) {
@@ -192,7 +205,7 @@ export function ItemTimes({ x, patch, s }) {
     </>
   );
 }
-export function DeliverySettings({ s, d, unfolded, unfold }) {
+export function DeliverySettings({ s, d }) {
   const our = useWords(),
     sign = useSign(),
     { land, problem } = d.workspace.postal,
@@ -234,8 +247,20 @@ export function DeliverySettings({ s, d, unfolded, unfold }) {
     inside = rows.length > 0 && only;
   return (
     <>
-      <details open={!!mode}>
-        <summary>Delivery</summary>
+      <Part
+        icon={Truck}
+        title="Delivery"
+        now={[
+          { always: "Every order", offer: "Pickup or delivery" }[mode] ||
+            "Pickup only",
+          mode &&
+            rows.length > 0 &&
+            rows.length + (rows.length === 1 ? " area" : " areas"),
+          mode && !inside && price === "miles" && "by distance",
+        ]
+          .filter(Boolean)
+          .join(", ")}
+      >
         <label>
           How {our.people} get their order
           <select value={mode} onChange={(e) => choose(e.target.value)}>
@@ -380,11 +405,8 @@ export function DeliverySettings({ s, d, unfolded, unfold }) {
             })),
           )}
         />
-      </details>
-      <CrewSettings
-        {...{ d, start, setStart, unfolded, unfold }}
-        hidden={!mode}
-      />
+      </Part>
+      <CrewSettings {...{ d, start, setStart }} hidden={!mode} />
     </>
   );
 }
@@ -400,8 +422,17 @@ export function DepositSettings({ s }) {
   const percent = mode === "Percentage",
     part = percent || mode === "Fixed amount";
   return (
-    <details open={mode !== "Full amount" || later}>
-      <summary>Booking deposit, balance and cancellations</summary>
+    <Part
+      icon={CalendarCheck2}
+      title="Booking deposit, balance and cancellations"
+      now={
+        ({
+          Nothing: "Nothing",
+          Percentage: (s.upfrontAmount || 0) / 100 + "%",
+          "Fixed amount": cash(s, s.upfrontAmount || 0),
+        }[s.upfront] || "The full amount") + " due when booking"
+      }
+    >
       <p>
         What {our.a("person")} pays to hold their date. It counts toward the
         total. (The refundable security deposit is set separately above.)
@@ -504,7 +535,7 @@ export function DepositSettings({ s }) {
         turn it into a rain check for another date. To give money back, refund
         it on the order first.
       </small>
-    </details>
+    </Part>
   );
 }
 // Delivery on an order the staff write themselves. The fee follows the store's areas or the

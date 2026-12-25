@@ -1752,6 +1752,14 @@ a.onward {
   stroke-width: 2.4;
 }
 @media (max-width: 720px) {
+  /* One row to swipe. The room around it is for the line around a chip in focus. */
+  .chips {
+    flex-wrap: nowrap;
+    margin: -5px;
+    padding: 5px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
   .figures {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
