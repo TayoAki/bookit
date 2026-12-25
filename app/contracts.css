@@ -91,6 +91,19 @@ dialog.contracts > .contractWriter {
 .contractFoot .box {
   flex: 0 1 340px;
 }
+@media (max-width: 720px) {
+  /* Back and "Save" on the first line, the name on its own below. */
+  .ofContract > .contractBack {
+    margin-right: auto;
+  }
+  .ofContract > :is(input, .contractUses) {
+    flex: 1 1 100%;
+    order: 1;
+  }
+  .contractFoot .box {
+    flex: 1 1 150px;
+  }
+}
 .contractTools {
   padding-block: 6px;
 }

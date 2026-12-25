@@ -515,6 +515,9 @@ input[type="file"]::file-selector-button {
     padding: 0;
     text-align: left;
   }
+  .listing table.report td:first-child {
+    font-weight: 700;
+  }
   /* The whole card opens what it is about. */
   .listing table:is(.goods, .people, .papers, .modules) td:last-child {
     display: none;
