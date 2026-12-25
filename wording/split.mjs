@@ -5,7 +5,10 @@
 // wording-test.mjs fails.
 const parts = {
   store: `
-    app/AgreeTexts.jsx app/Art.jsx app/Coupon.jsx app/Fields.jsx app/Item.jsx
+    app/AgreeTexts.jsx app/Art.jsx app/Cart.jsx app/Coupon.jsx app/DateBoxes.jsx app/Fields.jsx
+    app/Item.jsx app/Received.jsx app/Status.jsx app/Storefront.jsx app/Sum.jsx app/cartwork.jsx
+    app/lines.jsx app/parts.jsx app/written.js
+    app/Dates.jsx app/Home.jsx app/Menu.jsx app/Rentals.jsx app/Tabs.jsx app/days.js app/screens.js
     app/KeepCart.jsx app/Modal.jsx app/Portal.jsx app/Questions.jsx app/Quotes.jsx app/Shelf.jsx
     app/Short.jsx app/Sign.jsx app/Signup.jsx app/shop.js
     app/balance/page.jsx app/cart.js app/here.js app/layout.jsx app/lib.js app/limit.js app/look.js
@@ -14,6 +17,9 @@ const parts = {
     app/store/icon/route.js app/store/manifest/route.js app/store/page.jsx app/tab.js app/track.js app/unsubscribe/page.jsx app/useDistance.js
     app/useWords.js app/words.js`,
   staff: `
+    app/CustomerForm.jsx app/Inventory.jsx app/ItemForm.jsx app/Office.jsx app/Order.jsx
+    app/OrderForm.jsx app/Orders.jsx app/Overview.jsx app/Schedule.jsx app/Search.jsx
+    app/SettingsForm.jsx app/Table.jsx app/pages.js
     app/Between.jsx app/Pick.jsx app/ask.js app/staff.js app/draft.js app/find.js app/same.js
     app/Advanced.jsx app/Announcements.jsx app/Connections.jsx app/ContractEditor.jsx
     app/Count.jsx app/Crew.jsx app/Crews.jsx app/Customer.jsx app/Customers.jsx
@@ -55,9 +61,8 @@ for (const part of names)
     if (listed.has(file)) throw Error(file + " is in two parts");
     listed.set(file, part);
   }
-// app/page.jsx is the store page and the staff's app in one. The store's part is everything
-// in App up to the end of `if (shop) {…}`, with the helpers both use (price, line, offered,
-// dates, bill, customerFields). The staff's part is what stands above App and below that.
+// app/page.jsx opens the store page and the staff's app. The store's part is everything in App
+// up to the end of `if (shop) {…}`. The staff's part is what stands above App and below that.
 export const split = "app/page.jsx";
 export const known = (file) => file === split || listed.has(file);
 // `sentence` is one that read.mjs found, and `shopEnds` the line `if (shop) {…}` ends on.

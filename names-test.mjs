@@ -1,9 +1,9 @@
 // Names that are used and never defined. A build does not find them, and the page breaks only
 // for whoever presses the button. And imports that find another file on a Mac.
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
-import { posix } from "node:path";
+import { dirname, join, posix } from "node:path";
 const require = createRequire(import.meta.url),
   { parse } = require("next/dist/compiled/babel/parser"),
   traverse = require("next/dist/compiled/babel/traverse").default;
@@ -118,6 +118,34 @@ traverse(
     },
   },
 );
+// The same for whole files: what a store's page imports comes along with it, and so do the rules
+// of a style sheet. The screens in app/staff.js are asked for later, and so are their rules.
+{
+  const from = (file) =>
+      parse(readFileSync(file, "utf8"), {
+        sourceType: "module",
+        plugins: ["jsx"],
+      })
+        .program.body.filter((v) => v.source)
+        .map((v) => v.source.value)
+        .filter((v) => v.startsWith("."))
+        .map((v) =>
+          ["", ".js", ".jsx"]
+            .map((end) => join(dirname(file), v) + end)
+            .find((v) => existsSync(v) && !statSync(v).isDirectory()),
+        ),
+    late = new Set([
+      ...from("app/staff.js"),
+      "app/office.css",
+      "app/field.css",
+    ]),
+    way = new Map([["app/page.jsx", "app/page.jsx"]]);
+  for (const [file, path] of way)
+    if (/\.jsx?$/.test(file))
+      for (const next of from(file))
+        if (late.has(next)) strays.push(path + " > " + next);
+        else if (!way.has(next)) way.set(next, path + " > " + next);
+}
 if (missing.length) {
   console.log("Not defined:\n" + missing.join("\n"));
   process.exit(1);
@@ -138,7 +166,7 @@ if (full.length) {
 }
 if (strays.length) {
   console.log(
-    "Only staff have these (app/staff.js), but the store uses them. Import them in app/page.jsx itself:\n" +
+    "Only staff have these (app/staff.js), but the store uses them. Import what both need where the store does:\n" +
       strays.join("\n"),
   );
   process.exit(1);

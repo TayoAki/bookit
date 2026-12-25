@@ -817,9 +817,9 @@ The test compares with a saved copy, `wording/copy.json`. Make it again after me
 
 ### The store page on a slow phone
 
-The store and the staff pages are one page, `app/page.jsx`, and a visitor waits for its script before anything can be seen. So keep out of it what only staff need:
+The store and the staff pages open from one page, `app/page.jsx`: it has the data, the cart, what is open and how a change is saved. `app/Storefront.jsx` is what a visitor sees of it, `app/Office.jsx` what the staff see. A visitor waits for the script of the page before anything can be seen, so keep out of it what only staff need:
 
-- A screen only staff see goes into `app/staff.js` and is used as `staff.Name`. The staff pages load that file when they open. `node names-test.mjs` fails when the part for visitors uses it.
+- A screen only staff see is imported by `app/Office.jsx` or a file behind it. `app/staff.js` brings all of these when the staff pages open. `node names-test.mjs` fails when the part for visitors imports one of them.
 - What is only needed after a press, like the text editor, is loaded then, with `dynamic(() => import("./X").catch(outdated), { ssr: false })`. `outdated` (`app/Outdated.jsx`) is for a page that was open while Relay was updated: the file is gone from the server then, and the page says that it has to be loaded again.
 - A few lines in the page itself ask for the store's data before the script is there (`askEarly` in `app/here.js`). `load()` takes that answer the first time and asks itself after that.
 - pages-test.py fails when the script of a store page has more than 850 KB, about 270 KB as it is sent.
@@ -835,7 +835,7 @@ What the design follows, and why:
 - The price, what is due now and what is due later sit together and stay in view at checkout. Extra costs, distrust with card details and no total up front are among the main reasons people leave a checkout ([Baymard 2026](https://baymard.com/lists/cart-abandonment-rate)).
 - Text of 14px or more, apart from a few small labels of 12 or 13px. Fields on phones have 16px (Safari zooms in on anything smaller). Touch targets are 44px, except on the schedule.
 - iPhones change what a page asks for. As long as a list, date or time has their own look it gets their size, so `appearance: none` stands beside those fields in style.css. Something new at the edge of the screen needs `env(safe-area-inset-left)` and `-right` for a phone on its side. A number needs `inputMode`, or the whole keyboard comes. A file made in the page goes through `app/save.js`. `node ios-walk.mjs <address of a store page>` walks through a store in Safari's engine.
-- On phones each row of a list becomes a card. `table()` in app/page.jsx copies the column names onto the cells for this.
+- On phones each row of a list becomes a card. `app/Table.jsx` copies the column names onto the cells for this.
 
 The store page on a phone (`app/Shelf.jsx` is the list, `app/Item.jsx` an entry and its page, `app/Short.jsx` what is cut or folded, `app/shop.js` the sentences). No study we found tested party rental stores, so these are findings from other shops and booking sites, carried over with care:
 

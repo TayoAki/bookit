@@ -1,6 +1,6 @@
 // The first screen of a store on a phone: its photo with the headline on it, one button for
 // the dates, and what it offers as tiles, a photo with the name and the lowest price. Wide
-// screens show the same tiles above the list (page.jsx).
+// screens show the same tiles above the list (Storefront.jsx).
 import { useLayoutEffect, useRef, useState } from "react";
 import * as I from "lucide-react";
 import { forStore } from "./photos";

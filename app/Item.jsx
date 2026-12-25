@@ -1,6 +1,6 @@
 // One item on a store page: its entry in the list, and its own page, which opens over the
 // store with all there is to know about it. What it costs and how many are free on the
-// chosen dates comes from the page (`offered` in page.jsx).
+// chosen dates comes from the page (`offered` in Storefront.jsx).
 import { useEffect, useRef, useState } from "react";
 import * as I from "lucide-react";
 import Modal from "./Modal";

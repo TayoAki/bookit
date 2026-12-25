@@ -46,3 +46,5 @@ export const takeEarly = (url) => {
   window.relayAsked = null;
   return early === url ? answer.catch(ask) : ask();
 };
+// A long form puts the reason for a refusal below what is on the screen.
+export const reveal = (el) => el?.scrollIntoView({ block: "nearest" });

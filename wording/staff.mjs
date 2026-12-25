@@ -188,9 +188,14 @@ export const allowed = [
     why: "What Intuit calls that kind of entry in its own interface.",
   },
   {
-    file: "app/page.jsx",
+    file: "app/pages.js",
     text: "Customers",
     why: "The name of the page in code and in its address. The menu, the heading and the phone's bar show it through titlesFor.",
+  },
+  {
+    file: "app/Office.jsx",
+    text: "Customers",
+    why: "The same name, beside the page that opens with it.",
   },
   {
     file: "app/SalesTax.jsx",

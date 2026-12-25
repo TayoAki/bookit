@@ -316,6 +316,7 @@ Also in other suites:
 - demo-test.py: the test business has all of it.
 
 In Chromium and in WebKit, the engine of Safari, at 320, 390 and 1280 pixels, the store with "Party" was looked at with its list, the page of an item and the cart, and the owner's page with its photo. In Chromium also the sign-in, long names in German, Polish and Spanish, and text at 200%. The letters of the headline were held back and let go with five names at three widths: the headline kept its height each time, and nothing below it moved. Chromium finds nothing in the way of installing the store as an app. The other three themes, and a store that never chose, were compared with and without the new rules of the style sheet: every picture is the same, up to one step of color where the browser's own two pictures differ as much.
+
 ## iPhones
 
 Chromium shows a page the way it was written. An iPhone changes some of it, and says so only in the source of WebKit, Safari's engine. No real iPhone was there for these checks.
