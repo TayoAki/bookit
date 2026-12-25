@@ -1,23 +1,34 @@
-/* Relay's look: one quiet page colour, white cards with a thin line, navy for the frame and
-   one blue for actions. Colour otherwise only means something (a status, a warning). The
-   research and measurements behind these choices are in README.md, "Styling and fonts".
-   The public store swaps --blue for the store's own colour (app/page.jsx). */
+/* Relay's look. This first part holds every value of it: colors, lines, corners and letters.
+   Nothing below and no other style sheet writes a color of its own, so a change here is a
+   change everywhere (store-rules-test.mjs reads this part). It ends at "End of the values".
+   Where the choices come from is in README.md, "Styling and fonts". */
 @font-face {
-  font-family: "Schibsted Grotesk";
-  src: url(/schibsted-grotesk.woff2) format("woff2");
-  font-weight: 400 900;
+  font-family: "Inter";
+  src: url(/inter.woff2) format("woff2");
+  font-weight: 100 900;
   font-display: swap;
 }
 /* Letters outside Western European languages, loaded only when a page has some. */
 @font-face {
-  font-family: "Schibsted Grotesk";
-  src: url(/schibsted-grotesk-ext.woff2) format("woff2");
-  font-weight: 400 900;
+  font-family: "Inter";
+  src: url(/inter-ext.woff2) format("woff2");
+  font-weight: 100 900;
   font-display: swap;
   unicode-range:
-    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
-    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB,
-    U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+    U+0100-0130, U+0132-0151, U+0154-02BA, U+02BD-02C5, U+02C7-02CC,
+    U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
+    U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* Stands in until they are there, as wide and as high as they are, so that no line breaks
+   anew. */
+@font-face {
+  font-family: "Inter stand-in";
+  src:
+    local("Arial"), local("ArialMT"), local("Liberation Sans"), local("Roboto");
+  size-adjust: 107.1%;
+  ascent-override: 90.4%;
+  descent-override: 22.5%;
+  line-gap-override: 0%;
 }
 /* The round letters of the choice "Playful", for the headlines and the name of a store that
    chose them; no other page loads them. There is one weight, which stands for all, so that no
@@ -38,8 +49,6 @@
     U+013D-0144, U+0147-0148, U+014A-0151, U+0154-0155, U+0157-0161,
     U+0164-0165, U+0168-017E, U+0192, U+02C7, U+02DD, U+2020;
 }
-/* Stands in until they are there, as wide and as high as they are, so that no line breaks
-   anew. */
 @font-face {
   font-family: "Titan One stand-in";
   src:
@@ -52,36 +61,128 @@
   line-gap-override: 0%;
 }
 html {
-  --page: #f3f5f9;
+  /* The grounds: the page, a card on it, and what lies back in a card. */
+  --page: #f5f4f8;
   --card: #fff;
-  --sunken: #f7f9fc;
-  --ink: #0f1b30;
-  --muted: #4d5a72;
-  --line: #dfe5ee;
-  /* Edges of fields and buttons, dark enough to find (3:1 on white). */
-  --edge: #8491a7;
-  --navy: #0f1d36;
-  --blue: #1d4fd7;
-  --blue-dark: #173fae;
-  --tint: #e9effd;
-  --good: #0b6b4d;
-  --good-tint: #e3f4ec;
-  --warn: #8a4b08;
-  --warn-tint: #fdf0dc;
-  --bad: #a5231f;
-  --bad-tint: #fdeceb;
-  --r: 10px;
+  --sunken: #faf9fc;
+  /* What is written, and the lines: between things, around a field or a quiet button, and
+     around what shows by its edge alone, such as a tick (3 to 1 on each ground). */
+  --ink: #25213a;
+  --muted: #6b6678;
+  --line: #e4e0e9;
+  --field: #dcd8e4;
+  --edge: #8a839c;
+  /* The color of buttons and of what is chosen, and white on it. A store has its own here:
+     `colorsOf` in app/look.js works out this whole group from what the owner chose. */
+  --accent: #34215d;
+  --accent-dark: #271848;
+  --on-accent: #fff;
+  --second: #5a3f93;
+  --link: #4b2f86;
+  --tint: #f1edf6;
+  --tint-deep: #ebe4f6;
+  --tint-button: #eee8f7;
+  --tint-icon: #f0eaf8;
+  --violet: #34215d;
+  --violet-tint: #ebe6f5;
+  /* What a color says: text and its ground. */
+  --good: #1c6b45;
+  --good-tint: #e6f5ea;
+  --good-line: #bfe0cb;
+  --warn: #8a5410;
+  --warn-tint: #ffefd3;
+  --note: #7a4d10;
+  --note-tint: #fff4e3;
+  --note-line: #f0d2a1;
+  --bad: #a3322b;
+  --bad-tint: #fde7e4;
+  --bad-line: #eec0ba;
+  --quiet: #55505f;
+  --quiet-tint: #ededf0;
+  /* A large figure that asks for somebody. */
+  --urgent: #a94f30;
+  /* A day in the calendar: closed, and full. */
+  --closed: #f1edee;
+  --full: #b2523f;
+  --full-tint: #fce7df;
+  /* The dark side of the staff's app. */
+  --dark: #201735;
+  --dark-on: #493665;
+  --dark-card: #2e2248;
+  --dark-line: #43335f;
+  --dark-ink: #fff;
+  --dark-text: #c6bed5;
+  --dark-quiet: #a99bc2;
+  --dark-count: #c4a9fc;
+  --mark: #8b70d0;
+  --face: #e7ddf8;
+  --face-ink: #4b337a;
+  /* Behind a dialog, on a photo, and the soft shades. */
+  --shade: #25213a99;
+  --glass: #ffffffeb;
+  --dark-glass: #201735d9;
+  --shadow: 0 1px 3px #25213a24;
+  --lift: 0 20px 48px -20px #25213a52;
+  --above: 0 -10px 24px -16px #25213a33;
+  /* Corners: a card, a large photo, a button, a field, a small photo, a day, and round. */
   --card-r: 14px;
-  --shadow: 0 1px 2px #0f1b300f;
-  --lift: 0 20px 48px -20px #0f1b3052;
+  --photo-r: 22px;
+  --r: 13px;
+  --field-r: 11px;
+  --small-r: 9px;
+  --day-r: 8px;
+  --round: 999px;
+  --text: "Inter", "Inter stand-in", system-ui, sans-serif;
+  /* The arrow of a list to choose from. */
+  --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b6678' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+/* What a theme changes (app/look.js). The values are for the whole page, also for what a
+   browser shows around it, and are there before the store is (app/store/page.jsx). "Studio"
+   is the list above. "Party" is warm cream, and so is the page of a crew. */
+html:has(.Party, .crew) {
+  --page: #f9f7f2;
+  --sunken: #fcfbf8;
+}
+html:has(.Ink) {
+  --page: #f4f4f6;
+  --sunken: #fafafb;
+  --ink: #1b1a22;
+  --muted: #62616c;
+  --line: #e2e2e6;
+  --field: #d6d6dc;
+}
+html:has(.Meadow) {
+  --page: #f3f7f3;
+  --sunken: #f9fbf9;
+  --ink: #1c2e26;
+  --muted: #55655c;
+  --line: #dde6df;
+  --field: #cfdbd2;
+}
+/* The banner of a store without a photo, and the letters of its headlines. */
+.tenant {
+  --hero: var(--accent);
+  --hero-ink: var(--on-accent);
+  --head: var(--text);
+}
+.tenant.Ink {
+  --hero: #1b1a22;
+}
+.tenant.Meadow {
+  --hero: #d5eadf;
+  --hero-ink: #0c3a2c;
+}
+.tenant.Editorial {
+  --head: Georgia, serif;
+}
+.tenant.Playful {
+  --head: "Titan One", "Titan One stand-in", system-ui, sans-serif;
+}
+/* ---- End of the values */
+html {
   background: var(--page);
   color: var(--ink);
-  font:
-    15px/1.5 "Schibsted Grotesk",
-    system-ui,
-    -apple-system,
-    "Segoe UI",
-    sans-serif;
+  font: 14px/1.5 var(--text);
   -webkit-text-size-adjust: 100%;
 }
 * {
@@ -106,37 +207,40 @@ body {
 h1,
 h2,
 h3 {
-  line-height: 1.25;
   font-weight: 700;
-  letter-spacing: -0.012em;
   text-wrap: balance;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
 }
 h1 {
-  font-size: 28px;
-  letter-spacing: -0.02em;
+  font-size: 34px;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
 }
 h2 {
-  font-size: 18px;
+  font-size: 20px;
 }
 h3 {
   font-size: 16px;
+  letter-spacing: -0.02em;
 }
 p {
   color: var(--muted);
 }
 small {
   display: block;
-  font-size: 14px;
   font-weight: 400;
   color: var(--muted);
+  font-size: 13px;
 }
 b,
 strong {
-  font-weight: 650;
+  font-weight: 700;
 }
 a {
-  color: var(--blue);
   text-underline-offset: 3px;
+  color: var(--link);
+  font-weight: 600;
 }
 h1,
 h2,
@@ -151,12 +255,13 @@ td,
   overflow-wrap: anywhere;
 }
 /* Digits of equal width, so amounts and times line up. */
-table,
-.stats,
-.sum,
+td.num,
+.num,
+.stats strong,
+.sum dd,
+.sumTotal,
 .line,
 .schedule,
-.stops,
 .price {
   font-variant-numeric: tabular-nums;
 }
@@ -165,7 +270,6 @@ table,
 .row,
 header,
 .logo,
-.status,
 .avatar,
 .toast,
 button {
@@ -200,7 +304,6 @@ article,
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: var(--card-r);
-  box-shadow: var(--shadow);
 }
 .pad {
   width: min(100%, 760px);
@@ -211,7 +314,7 @@ details {
   min-width: 0;
   padding: 14px 16px;
   border: 1px solid var(--line);
-  border-radius: var(--r);
+  border-radius: var(--card-r);
 }
 fieldset {
   max-height: 230px;
@@ -234,7 +337,7 @@ summary {
   cursor: pointer;
 }
 summary:hover {
-  color: var(--blue);
+  color: var(--link);
 }
 details[open] > summary {
   margin-bottom: 14px;
@@ -254,24 +357,26 @@ textarea,
 select {
   min-width: 0;
   min-height: 40px;
-  padding: 8px 14px;
   font: inherit;
   color: inherit;
-  background: #fff;
-  border: 1px solid var(--edge);
-  border-radius: var(--r);
+  padding: 8px 14px;
+  background: var(--card);
+  border: 1px solid var(--field);
+  border-radius: var(--field-r);
 }
 button,
 a.button {
   justify-content: center;
-  font-size: 15px;
-  font-weight: 600;
   white-space: nowrap;
-  border-color: #c3ccda;
   cursor: pointer;
   transition:
     background 0.14s,
     border-color 0.14s;
+  color: var(--accent);
+  border-color: var(--field);
+  border-radius: var(--r);
+  font-size: 14px;
+  font-weight: 700;
 }
 a.button {
   display: inline-flex;
@@ -295,28 +400,28 @@ header svg,
   width: 18px;
   height: 18px;
   flex-shrink: 0;
-  stroke-width: 1.9;
+  stroke-width: 1.8;
 }
 .primary,
 a.button.primary {
   min-height: 44px;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
   padding-inline: 18px;
-  color: #fff;
-  background: var(--blue);
-  border-color: var(--blue);
 }
 /* A finger or pointer that rests on it must not turn it into white on white. */
 .primary:disabled {
-  background: var(--blue);
-  border-color: var(--blue);
+  background: var(--accent);
+  border-color: var(--accent);
 }
 .primary:hover:not(:disabled),
 a.button.primary:hover {
-  background: var(--blue-dark);
-  border-color: var(--blue-dark);
+  background: var(--accent-dark);
+  border-color: var(--accent-dark);
 }
 :focus-visible {
-  outline: 3px solid var(--blue);
+  outline: 3px solid var(--link);
   outline-offset: 2px;
 }
 .link,
@@ -328,9 +433,10 @@ a.button.primary:hover {
   white-space: normal;
   background: none;
   border: 0;
+  font-weight: 700;
 }
 .link {
-  color: var(--blue);
+  color: var(--link);
 }
 .link:hover,
 .asset:hover {
@@ -342,6 +448,8 @@ a.button.primary:hover {
   justify-content: start;
   text-align: left;
   white-space: normal;
+  color: var(--ink);
+  font-weight: 600;
 }
 .actions {
   flex-wrap: wrap;
@@ -356,38 +464,38 @@ a.button.primary:hover {
 }
 p.danger {
   padding: 8px 12px;
-  border-radius: 8px;
+  border-radius: var(--field-r);
 }
 button.danger {
-  border-color: #e6b3b0;
+  border-color: var(--bad-line);
 }
 button.danger:hover {
-  background: #fbdedb;
+  background: color-mix(in srgb, var(--bad) 14%, var(--card));
 }
 .segments {
   display: flex;
   gap: 2px;
   padding: 3px;
-  background: #e6ebf3;
-  border-radius: 12px;
+  background: var(--tint-deep);
+  border-radius: var(--r);
 }
 .segments button {
   min-height: 34px;
   padding: 4px 14px;
   font-size: 14px;
-  color: #3d4a61;
   background: none;
   border: 0;
-  border-radius: 9px;
+  color: var(--quiet);
+  border-radius: 10px;
 }
 .segments button:hover {
   color: var(--ink);
 }
 .segments .on,
 .segments .on:hover {
-  color: var(--ink);
-  background: #fff;
-  box-shadow: 0 1px 3px #0f1b3033;
+  color: var(--accent);
+  background: var(--card);
+  box-shadow: var(--shadow);
 }
 
 /* ---------------------------------------------------------------- Forms */
@@ -400,8 +508,8 @@ label {
   display: grid;
   gap: 6px;
   min-width: 0;
-  font-size: 15px;
   font-weight: 600;
+  font-size: 14px;
 }
 input,
 select,
@@ -412,23 +520,57 @@ textarea {
 input:hover,
 select:hover,
 textarea:hover {
-  border-color: #5f6d85;
+  border-color: var(--edge);
 }
 textarea {
   min-height: 84px;
   resize: vertical;
 }
 ::placeholder {
-  color: #66738a;
   opacity: 1;
+  color: var(--muted);
 }
+/* A tick and a dot in the store's color, the same in every browser. */
 input:is([type="checkbox"], [type="radio"]) {
   flex: none;
-  width: 20px;
-  min-height: 20px;
-  height: 20px;
+  display: grid;
+  place-content: center;
+  width: 22px;
+  min-height: 22px;
+  height: 22px;
   margin: 0;
-  accent-color: var(--blue);
+  padding: 0;
+  color: var(--on-accent);
+  border-color: var(--edge);
+  border-radius: 6px;
+  -webkit-appearance: none;
+  appearance: none;
+}
+input[type="radio"] {
+  border-radius: 50%;
+}
+input:is([type="checkbox"], [type="radio"]):checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+input:is([type="checkbox"], [type="radio"]):checked::before {
+  content: "";
+  width: 6px;
+  height: 11px;
+  border: solid currentColor;
+  border-width: 0 2.2px 2.2px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+input[type="radio"]:checked::before {
+  width: 8px;
+  height: 8px;
+  background: currentColor;
+  border: 0;
+  border-radius: 50%;
+  transform: none;
+}
+input:is([type="checkbox"], [type="radio"]):disabled {
+  opacity: 0.6;
 }
 input[type="color"] {
   padding: 4px;
@@ -446,12 +588,10 @@ input::-webkit-date-and-time-value {
    their own look. Without it the arrow is a picture. */
 select {
   padding-right: 36px;
-  background: #fff
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234d5a72' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
-    no-repeat right 11px center / 18px;
   text-overflow: ellipsis;
   -webkit-appearance: none;
   appearance: none;
+  background: var(--card) var(--arrow) no-repeat right 11px center / 18px;
 }
 /* And they show at 40% what cannot be changed, also a whole form that somebody may only read,
    but not that a list cannot be changed. */
@@ -509,9 +649,9 @@ select:disabled {
   width: 40px;
   height: 40px;
   padding: 9px;
-  color: var(--muted);
-  background: var(--page);
-  border-radius: 50%;
+  background: var(--tint-icon);
+  color: var(--second);
+  border-radius: var(--r);
 }
 .toast {
   position: fixed;
@@ -520,27 +660,29 @@ select:disabled {
   z-index: 100;
   max-width: min(92vw, 560px);
   padding: 14px 20px;
-  color: #fff;
-  background: var(--navy);
   border-radius: var(--r);
   box-shadow: var(--lift);
   transform: translateX(-50%);
+  color: var(--dark-ink);
+  background: var(--dark);
 }
 .payNote,
 .dueNow {
   padding: 14px 16px;
   color: var(--good);
   background: var(--good-tint);
-  border: 1px solid #bfe2d2;
-  border-radius: var(--r);
+  border: 1px solid var(--good-line);
+  border-radius: var(--card-r);
 }
 
 /* What a booking costs, one charge per line. */
 .sum {
   display: grid;
   gap: 12px;
-  background: var(--sunken);
   border: 1px solid var(--line);
+  background: var(--card);
+  border-radius: var(--card-r);
+  padding: 18px;
 }
 .sum dl {
   display: grid;
@@ -552,11 +694,9 @@ select:disabled {
   justify-content: space-between;
   gap: 16px;
 }
-.sum dt {
-  color: var(--muted);
-}
 .sum dd {
   white-space: nowrap;
+  font-weight: 700;
 }
 .sumTotal {
   flex-wrap: wrap;
@@ -571,43 +711,45 @@ select:disabled {
 }
 .sumTotal h2 {
   max-width: 100%;
-  font-size: 22px;
+  font-size: 24px;
 }
 .sum .owed {
-  font-weight: 650;
+  font-weight: 700;
 }
 .sum .owed dt {
   color: inherit;
 }
 
 /* ---------------------------------------------------------------- Statuses */
+/* An order in the calendar. As a word it is a pill (Status.jsx) in the same colors. What waits
+   for an answer has no ground of its own. */
 .Reserved {
-  --dot: #2f63e6;
-  --tone: #e4ecfe;
-  --fg: #1b44ad;
+  --dot: var(--second);
+  --tone: var(--violet-tint);
+  --fg: var(--violet);
 }
 .Out {
-  --dot: #0f8f69;
-  --tone: #dcf3e9;
-  --fg: #0a5a42;
+  --dot: var(--warn);
+  --tone: var(--warn-tint);
+  --fg: var(--warn);
 }
 .Requested {
-  --dot: #d97a0d;
-  --tone: #fdecd2;
-  --fg: #7d430a;
+  --dot: var(--note-line);
+  --tone: var(--card);
+  --fg: var(--warn);
 }
-.Returned,
+.Returned {
+  --dot: var(--good);
+  --tone: var(--good-tint);
+  --fg: var(--good);
+}
 .Draft,
 .Canceled,
-.Archived {
-  --dot: #6f7d94;
-  --tone: #e9edf3;
-  --fg: #3f4b60;
-}
+.Archived,
 .Downtime {
-  --dot: #8455ad;
-  --tone: #efe6f7;
-  --fg: #573471;
+  --dot: var(--quiet);
+  --tone: var(--quiet-tint);
+  --fg: var(--quiet);
 }
 i {
   display: inline-block;
@@ -615,17 +757,6 @@ i {
   height: 8px;
   background: var(--dot);
   border-radius: 50%;
-}
-.status {
-  display: inline-flex;
-  gap: 7px;
-  padding: 3px 10px;
-  font-size: 14px;
-  font-weight: 600;
-  white-space: nowrap;
-  color: var(--fg);
-  background: var(--tone);
-  border-radius: 99px;
 }
 .avatar {
   display: inline-flex;
@@ -635,11 +766,11 @@ i {
   height: 32px;
   margin-right: 10px;
   font-size: 13px;
-  font-weight: 650;
-  color: #2b3a55;
   vertical-align: middle;
-  background: #e4eaf4;
   border-radius: 50%;
+  color: var(--face-ink);
+  background: var(--face);
+  font-weight: 700;
 }
 .gear {
   flex-shrink: 0;
@@ -647,17 +778,13 @@ i {
   height: 40px;
   object-fit: cover;
   background: var(--page);
-  border-radius: 8px;
+  border-radius: var(--small-r);
 }
 .logo {
-  gap: 8px;
-  height: 68px;
-  font-size: 23px;
-  font-weight: 750;
-  letter-spacing: -0.03em;
-}
-.logo svg {
-  color: var(--blue);
+  gap: 9px;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.045em;
 }
 nav {
   flex: 1;
@@ -669,35 +796,37 @@ em {
   font-weight: 700;
   font-style: normal;
   text-align: center;
-  color: #3d2300;
-  background: #ffc46b;
-  border-radius: 99px;
+  color: var(--warn);
+  background: var(--warn-tint);
+  border-radius: var(--round);
 }
 kbd {
   margin-left: auto;
   padding: 1px 6px;
   font: inherit;
   font-size: 13px;
-  background: #fff;
-  border: 1px solid var(--line);
   border-radius: 5px;
+  background: none;
+  border: 0;
+  color: var(--muted);
 }
 
 /* ---------------------------------------------------------------- Overview */
 .stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
+  gap: 13px;
 }
 .stats > div {
   position: relative;
-  padding: 18px 20px;
   overflow: hidden;
+  padding: 16px 14px;
 }
 .stats span {
   gap: 8px;
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
 }
 .stats span svg {
   color: var(--muted);
@@ -759,11 +888,11 @@ kbd {
 .bars i {
   width: 100%;
   min-height: 2px;
-  background: var(--blue);
   border-radius: 5px 5px 0 0;
+  background: var(--second);
 }
 .bars > div:hover i {
-  background: var(--navy);
+  background: var(--accent);
 }
 .bars small {
   position: absolute;
@@ -808,22 +937,24 @@ kbd {
 }
 table {
   width: 100%;
-  font-size: 15px;
   text-align: left;
   white-space: nowrap;
   border-collapse: collapse;
+  font-size: 14px;
 }
 th,
 td {
-  padding: 12px 20px;
   border-top: 1px solid var(--line);
+  padding: 12px 14px;
 }
 th {
   padding-block: 10px;
-  font-size: 14px;
-  font-weight: 600;
   color: var(--muted);
   background: var(--sunken);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
 }
 :is(th, td).num {
   text-align: right;
@@ -841,7 +972,7 @@ td .asset {
   max-width: 340px;
 }
 td .link {
-  font-weight: 650;
+  font-weight: 700;
 }
 /* Beside columns that do not break, the name would shrink to a letter on each line. */
 td .link > span:last-child {
@@ -879,9 +1010,9 @@ td .link small {
   font-weight: inherit;
 }
 .sum summary > :first-child {
-  color: var(--blue);
   text-decoration: underline;
   text-underline-offset: 3px;
+  color: var(--link);
 }
 .sum details dl {
   padding-left: 16px;
@@ -896,9 +1027,9 @@ td .link small {
   left: 50%;
   width: max-content;
   max-width: min(92vw, 560px);
-  border: 1px solid #e6b3b0;
   box-shadow: var(--lift);
   transform: translateX(-50%);
+  border: 1px solid var(--bad-line);
 }
 dialog {
   width: min(94vw, 600px);
@@ -910,11 +1041,11 @@ dialog {
   color: inherit;
   background: var(--card);
   border: 0;
-  border-radius: 18px;
   box-shadow: var(--lift);
   /* A message, the field the browser says is missing and what the Tab key reaches are not
      left under the title that stays at the top, nor under the total at the bottom. */
   scroll-padding: 80px 0 110px;
+  border-radius: 20px;
 }
 dialog > div {
   display: grid;
@@ -930,7 +1061,7 @@ dialog > div > .row.between:first-child {
   padding: 14px 14px 14px 24px;
   background: var(--card);
   border-bottom: 1px solid var(--line);
-  border-radius: 18px 18px 0 0;
+  border-radius: 20px 20px 0 0;
 }
 dialog > div > .row.between:first-child h2 {
   font-size: 20px;
@@ -942,7 +1073,7 @@ dialog button[aria-label="Close"] {
   border-color: transparent;
 }
 dialog::backdrop {
-  background: #0f1b3099;
+  background: var(--shade);
 }
 dialog article {
   padding: 16px;
@@ -995,9 +1126,9 @@ dialog article > .result {
 .warnNote {
   display: grid;
   gap: 4px;
-  color: var(--warn);
-  background: var(--warn-tint);
-  border-color: #efd3a4;
+  color: var(--note);
+  background: var(--note-tint);
+  border-color: var(--note-line);
 }
 .warnNote .actions {
   margin-top: 8px;
@@ -1014,6 +1145,581 @@ dialog article > .result {
   overflow: auto;
 }
 
+/* ---------------------------------------------------------------- Shared parts
+   One rule for each part in parts.jsx, under the same name. What only one screen needs stands
+   in the style sheet of that screen. */
+.eyebrow {
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--second);
+}
+/* Relay's mark, and the logo of a store in its place. */
+.mark {
+  display: grid;
+  flex: none;
+  place-content: center;
+  width: 30px;
+  height: 30px;
+  overflow: hidden;
+  color: var(--dark-ink);
+  background: var(--mark);
+  border-radius: 9px;
+}
+.mark.own {
+  background: var(--card);
+}
+.mark svg {
+  width: 19px;
+  height: 19px;
+  stroke-width: 2.4;
+}
+.mark img {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+}
+.screenHead {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  gap: 8px;
+  min-height: calc(56px + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) 12px 0 20px;
+  background: var(--page);
+  border-bottom: 1px solid var(--line);
+}
+.screenHead:has(> .iconButton:first-child) {
+  padding-left: 8px;
+}
+.screenHead > b {
+  overflow: hidden;
+  font-size: 20px;
+  letter-spacing: -0.03em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* On the dark side of Relay, for the staff and the crew. */
+.screenHead.dark {
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+/* A button that is only an icon. It needs a name (aria-label). */
+.iconButton {
+  position: relative;
+  flex: none;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  color: inherit;
+  background: none;
+  border-color: transparent;
+}
+.iconButton svg:not(.gear) {
+  width: 22px;
+  height: 22px;
+}
+.iconButton:hover {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  border-color: transparent;
+}
+/* How many are in the cart, on its icon. */
+.iconButton > em {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  min-width: 18px;
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--on-accent);
+  background: var(--accent);
+}
+.pageHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+}
+.pageHead > .grow {
+  flex: 1 1 260px;
+}
+.pageHead p:not(.eyebrow) {
+  margin-top: 4px;
+}
+.pageHead .eyebrow + :is(h1, h2) {
+  margin-top: 2px;
+}
+.card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  align-content: start;
+  min-width: 0;
+  padding: 16px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--card-r);
+}
+.card > hr {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.cardHead {
+  display: flex;
+  align-items: start;
+  gap: 12px;
+}
+.cardHead p {
+  margin-top: 2px;
+  font-size: 13px;
+}
+.pill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  min-height: 24px;
+  padding: 3px 9px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--quiet);
+  background: var(--quiet-tint);
+  border-radius: var(--round);
+}
+.pill.good {
+  color: var(--good);
+  background: var(--good-tint);
+}
+.pill.warn {
+  color: var(--warn);
+  background: var(--warn-tint);
+}
+.pill.bad {
+  color: var(--bad);
+  background: var(--bad-tint);
+}
+.pill.violet {
+  color: var(--violet);
+  background: var(--violet-tint);
+}
+.pill i {
+  background: currentColor;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chip {
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 14px;
+  font-size: 13px;
+  color: var(--ink);
+  border-color: var(--field);
+  border-radius: var(--round);
+}
+.chip:is([aria-pressed="true"], [aria-current]) {
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+/* A field in a box with its small label inside. "box" goes on a label that has its control in
+   it, and "boxes" on a form gives it to all of them. Ticks and buttons stay as they are. */
+label.box,
+.boxes
+  label:not(.check, .chip):has(
+    > :is(
+      select,
+      textarea,
+      input:not(
+        [type="checkbox"],
+        [type="radio"],
+        [type="color"],
+        [type="file"],
+        [type="range"]
+      )
+    )
+  ) {
+  position: relative;
+  gap: 1px;
+  align-content: start;
+  padding: 9px 13px 7px;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  background-color: var(--card);
+  border: 1px solid var(--field);
+  border-radius: var(--field-r);
+  cursor: text;
+}
+:is(label.box, .boxes label:not(.check, .chip))
+  > :is(
+    select,
+    textarea,
+    input:not(
+      [type="checkbox"],
+      [type="radio"],
+      [type="color"],
+      [type="file"],
+      [type="range"]
+    )
+  ) {
+  min-height: 28px;
+  padding: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink);
+  background-color: transparent;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+}
+:is(label.box, .boxes label:not(.check, .chip)) > textarea {
+  min-height: 66px;
+}
+:is(label.box, .boxes label:not(.check, .chip)) > select {
+  padding-right: 26px;
+  background: var(--arrow) no-repeat right center / 18px;
+}
+:is(label.box, .boxes label:not(.check, .chip)) > small {
+  font-size: 13px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+:is(label.box, .boxes label:not(.check, .chip)):hover {
+  border-color: var(--edge);
+}
+:is(label.box, .boxes label:not(.check, .chip)):has(
+  > :is(input, select, textarea):focus
+) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+/* Wrong by what the page says (`wrong`, aria-invalid), or by the browser's own rules once
+   somebody has typed there. */
+label.box.wrong,
+:is(label.box, .boxes label:not(.check, .chip)):has(> [aria-invalid="true"]),
+:is(label.box, .boxes label:not(.check, .chip)):has(> :user-invalid) {
+  border-color: var(--bad);
+}
+:is(label.box, .boxes label:not(.check, .chip)):has(> :disabled) {
+  background-color: var(--sunken);
+}
+.fieldWith {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+}
+.fieldWith > small {
+  padding-inline: 2px;
+}
+.fieldWith > .fault {
+  padding: 0 2px;
+  font-weight: 600;
+  background: none;
+}
+.dateLine {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 9px 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--card-r);
+}
+.dateLine > svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.8;
+}
+.stepBar {
+  display: grid;
+  grid-template-columns: repeat(var(--steps), minmax(0, 1fr));
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.stepBar li {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.stepBar li::before {
+  content: "";
+  display: block;
+  height: 4px;
+  margin-bottom: 5px;
+  background: var(--line);
+  border-radius: var(--round);
+}
+.stepBar .done {
+  color: var(--second);
+}
+.stepBar .done::before {
+  background: var(--second);
+}
+.stepBar [aria-current] {
+  color: var(--accent);
+}
+.stepBar button {
+  justify-content: start;
+  width: 100%;
+  min-height: 44px;
+  margin: -9px 0 -13px;
+  padding: 0;
+  font-size: inherit;
+  color: inherit;
+  text-align: left;
+  white-space: normal;
+  background: none;
+  border: 0;
+}
+.moneyRows {
+  display: grid;
+  gap: 9px;
+}
+.moneyRows > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+/* The words break on a narrow phone, never the amount. */
+.moneyRows dt {
+  flex: 1 1 0;
+  min-width: min-content;
+}
+.moneyRows dd {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.moneyRows .total {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.moneyRows .total dd {
+  font-weight: 800;
+}
+.note {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--tint);
+  border: 1px solid var(--tint);
+  border-radius: var(--card-r);
+}
+.note > svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.8;
+}
+.note .grow > div {
+  font-size: 13px;
+  color: var(--quiet);
+}
+.note:not(.tint) .grow > div {
+  color: inherit;
+}
+.note.warn {
+  color: var(--note);
+  background: var(--note-tint);
+  border-color: var(--note-line);
+}
+.note.good {
+  color: var(--good);
+  background: var(--good-tint);
+  border-color: var(--good-line);
+}
+.note.bad {
+  color: var(--bad);
+  background: var(--bad-tint);
+  border-color: var(--bad-line);
+}
+.bottomBar {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 6px 16px;
+  padding: 15px max(20px, env(safe-area-inset-right))
+    calc(15px + env(safe-area-inset-bottom))
+    max(20px, env(safe-area-inset-left));
+  background: var(--card);
+  border-top: 1px solid var(--line);
+  box-shadow: var(--above);
+}
+.bottomBar strong {
+  display: block;
+  font-size: 23px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+}
+.bottomBar .primary {
+  min-height: 48px;
+  padding-inline: 20px;
+  font-size: 16px;
+}
+.bottomBar.whole {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.bottomBar.whole > .link {
+  justify-content: center;
+  min-height: 44px;
+  font-size: 16px;
+  text-align: center;
+}
+.listRow {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 10px 0;
+}
+.listRow + .listRow {
+  border-top: 1px solid var(--line);
+}
+.iconBox {
+  display: grid;
+  flex: none;
+  place-content: center;
+  width: 40px;
+  height: 40px;
+  color: var(--second);
+  background: var(--tint-icon);
+  border-radius: 12px;
+}
+.iconBox svg {
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.8;
+}
+.figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  gap: 13px;
+}
+.figure {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  min-width: 0;
+  padding: 15px 14px 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--card-r);
+}
+.figure span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.figure strong {
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.figure.urgent strong {
+  color: var(--urgent);
+}
+/* Besides .primary, the main one, and the plain one: tinted, small in a line of a list, and
+   as wide as its place. .link is only words. */
+.tinted {
+  color: var(--accent);
+  background: var(--tint-button);
+  border-color: var(--tint-button);
+}
+.tinted:hover {
+  background: var(--tint-deep);
+  border-color: var(--tint-deep);
+}
+.small {
+  min-height: 34px;
+  padding: 5px 14px;
+  font-size: 13px;
+  border-radius: 10px;
+}
+.wide {
+  width: 100%;
+}
+button.onward,
+a.onward {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 0;
+  font-weight: 700;
+  color: var(--link);
+  text-decoration: none;
+  background: none;
+  border: 0;
+}
+.onward:hover {
+  text-decoration: underline;
+}
+.onward svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.4;
+}
+@media (max-width: 720px) {
+  .figures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .figure strong {
+    font-size: 26px;
+  }
+}
+/* A row of a list with a pill and a button has no room for its words on a narrow phone, nor
+   with text enlarged: those go below. */
+@media (max-width: 400px) {
+  .listRow {
+    flex-wrap: wrap;
+  }
+  .listRow > .grow {
+    flex: 1 1 calc(100% - 70px);
+  }
+}
+@media (max-width: 260px) {
+  .figures {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bottomBar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* ---------------------------------------------------------------- Sign in, pay and other
    single-card pages */
 .entry {
@@ -1021,54 +1727,19 @@ dialog article > .result {
   place-items: center;
   min-height: 100dvh;
   padding: 24px 16px;
-  background: linear-gradient(var(--navy) 0 42dvh, var(--page) 42dvh);
+  background: var(--page);
 }
 .entry article {
   width: min(100%, 520px);
   padding: 32px;
-  box-shadow: var(--lift);
 }
 .entry .logo {
   height: auto;
   margin-bottom: 20px;
 }
-/* What a theme and a choice of letters change (app/look.js), beside the store's own color. */
-.tenant {
-  /* The page, the corners of buttons and of tiles, and the headlines. */
-  --ground: var(--page);
-  --pill: var(--r);
-  --tile: var(--card-r);
-  --head: "Schibsted Grotesk", system-ui, sans-serif;
-  --headline: var(--ink);
-}
-.tenant.Editorial {
-  --head: Georgia, serif;
-}
-.tenant.Playful {
-  --head: "Titan One", "Titan One stand-in", system-ui, sans-serif;
-}
-/* Party: warm cream, violet ink, round corners. The colors are for the whole page, also for
-   what a browser shows around it, and are there before the store is (app/store/page.jsx).
-   Text has at least 6.5 to 1 on each of these grounds, and an edge 3.2 to 1. */
-html:has(.Party) {
-  --page: #fff6e9;
-  --sunken: #fdf0de;
-  --ink: #1f1147;
-  --muted: #5b4f7a;
-  --line: #eedfca;
-  --edge: #8e80aa;
-  --navy: #1f1147;
-  --r: 14px;
-  --card-r: 22px;
-  --shadow: 0 1px 2px #1f11470f;
-  --lift: 0 20px 48px -20px #1f114752;
-}
-.tenant.Party {
-  --pill: 999px;
-}
 :where(.tenant) button,
 :where(.tenant) a.button {
-  border-radius: var(--pill);
+  border-radius: var(--r);
 }
 .shot > .gear,
 form > .gear {
@@ -1199,11 +1870,11 @@ body:has(dialog[open]) .signupBar {
 .mailState {
   flex: none;
   padding: 3px 10px;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--muted);
-  background: #edf1f7;
-  border-radius: 7px;
+  color: var(--quiet);
+  background: var(--quiet-tint);
+  border-radius: var(--round);
+  font-size: 12px;
+  font-weight: 700;
 }
 .mailState.bad {
   color: var(--bad);
@@ -1223,7 +1894,7 @@ body:has(dialog[open]) .signupBar {
 progress {
   width: 100%;
   height: 12px;
-  accent-color: var(--blue);
+  accent-color: var(--accent);
 }
 
 /* ---------------------------------------------------------------- Photos and files */
@@ -1282,9 +1953,9 @@ progress {
 .strip > :is(.turn, .which) {
   position: absolute;
   color: var(--ink);
-  background: #ffffffeb;
   border-color: transparent;
-  box-shadow: 0 1px 4px #0f1b3040;
+  background: var(--glass);
+  box-shadow: var(--shadow);
 }
 .strip > .turn {
   top: calc(50% - 22px);
@@ -1364,7 +2035,7 @@ progress {
   border-radius: var(--r);
 }
 .tiles > .pick > button {
-  color: var(--blue);
+  color: var(--link);
   border: 1px dashed var(--edge);
 }
 .tiles > .pick:not(:has(button)) {
@@ -1402,10 +2073,10 @@ progress {
   align-content: center;
   color: var(--bad);
   background: var(--bad-tint);
-  border-color: #e6b3b0;
+  border-color: var(--bad-line);
 }
 .tile > [aria-pressed="true"] {
-  outline: 3px solid var(--blue);
+  outline: 3px solid var(--link);
   outline-offset: 2px;
 }
 .tile.held {
@@ -1504,7 +2175,7 @@ article > .files {
   overflow: hidden;
   font-size: 14px;
   font-weight: 600;
-  color: var(--blue);
+  color: var(--link);
   text-decoration: none;
   background: var(--sunken);
   border: 1px solid var(--line);
@@ -1592,6 +2263,7 @@ article > .files {
   }
   dialog {
     overscroll-behavior: contain;
+    border-radius: 20px 20px 0 0;
   }
   button:not(.link, .asset, .event, .time > button),
   a.button,
@@ -1639,7 +2311,7 @@ article > .files {
     grid-column: 1/-1;
   }
   h1 {
-    font-size: 25px;
+    font-size: 27px;
   }
   .pad {
     padding: 18px;
@@ -1848,7 +2520,7 @@ article > .files {
   height: 100dvh;
   max-height: none;
   margin: 0;
-  background: var(--ground);
+  background: var(--page);
   border-radius: 0;
   overscroll-behavior: contain;
   animation: rise 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -1861,11 +2533,11 @@ article > .files {
   padding-top: 18vh;
 }
 .app > dialog > div > .row.between:first-child {
-  background: var(--ground);
+  background: var(--page);
   border-radius: 0;
 }
 .app > dialog > div > .row.between:first-child h2 {
-  color: var(--headline);
+  color: var(--ink);
 }
 .app > dialog > div > .row.between:first-child button {
   width: 44px;
