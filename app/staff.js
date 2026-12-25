@@ -6,6 +6,7 @@ import "./field.css";
 import "./crewapp.css";
 import "./order.css";
 import "./dispatch.css";
+import "./pages.css";
 import "./settings.css";
 export { default as Office } from "./Office";
 export { default as Crew } from "./Crew";

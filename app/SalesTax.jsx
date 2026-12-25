@@ -1,7 +1,9 @@
 // Reports, "Sales tax": what was taxed, what was not, and the tax, by place or month. The
 // figures come from taxReport() in figures.js; the screen and both files show the same cents.
 import { useMemo, useState } from "react";
+import * as I from "lucide-react";
 import { taxReport } from "./figures";
+import { CardHead } from "./parts";
 import { useWords } from "./useWords";
 const month = (v) =>
   new Date(v + "-15T12:00:00").toLocaleDateString("en-US", {
@@ -28,6 +30,7 @@ export default function SalesTax({
   table,
   download,
   controls,
+  title,
   from,
   to,
   wrong,
@@ -160,38 +163,45 @@ export default function SalesTax({
       ]),
     );
   return (
-    <article>
-      <div className="head row actions reportHead">
+    <article className="listing">
+      <CardHead
+        title={title}
+        action={
+          <span className="pills">
+            <button className="small" onClick={report} disabled={!!wrong}>
+              Export report <I.ArrowDown />
+            </button>
+            <button
+              className="small"
+              onClick={paid ? payments : bookings}
+              disabled={!!wrong}
+            >
+              {paid ? "Export payments" : "Export bookings"} <I.ArrowDown />
+            </button>
+          </span>
+        }
+      />
+      <div className="reportFields">
         {controls}
-        <div className="row">
-          <button onClick={report} disabled={!!wrong}>
-            Export report
-          </button>
-          <button onClick={paid ? payments : bookings} disabled={!!wrong}>
-            {paid ? "Export payments" : "Export bookings"}
-          </button>
-        </div>
+        <label className="box">
+          Count by
+          <select value={basis} onChange={(e) => count(e.target.value)}>
+            <option value="Rental date">{our.Booking} date</option>
+            <option>Payment date</option>
+          </select>
+        </label>
+        <label className="box">
+          Group by
+          <select value={group} onChange={(e) => sort(e.target.value)}>
+            <option>Postal code</option>
+            <option>Delivery area</option>
+            <option>Month</option>
+          </select>
+        </label>
       </div>
       {wrong || (
         <>
           <div className="taxReport">
-            <div className="two">
-              <label>
-                Count by
-                <select value={basis} onChange={(e) => count(e.target.value)}>
-                  <option value="Rental date">{our.Booking} date</option>
-                  <option>Payment date</option>
-                </select>
-              </label>
-              <label>
-                Group by
-                <select value={group} onChange={(e) => sort(e.target.value)}>
-                  <option>Postal code</option>
-                  <option>Delivery area</option>
-                  <option>Month</option>
-                </select>
-              </label>
-            </div>
             <p>
               {paid
                 ? "Money that came in or went back in this period and the tax inside it. A part payment counts for its share."
@@ -320,10 +330,14 @@ export default function SalesTax({
                   <td>{g === r.all ? <b>All</b> : g.name}</td>
                   <td>{g.bookings}</td>
                   {figures.map((k) => (
-                    <td key={k}>{money(g[k])}</td>
+                    <td key={k} className="num">
+                      {money(g[k])}
+                    </td>
                   ))}
                 </tr>
               )),
+              undefined,
+              "report",
             )}
         </>
       )}

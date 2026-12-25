@@ -317,6 +317,7 @@ await step("bookingRequests", async () => {
     .getByRole("button", { name: /^(Check out|Mark delivered)$/ })
     .first()
     .waitFor();
+  await open("Overview");
   const reserved = [await rows(), (await the(near)).status, await counted()];
   await save({ op: "status", id: far, status: "Canceled", keep: "Keep" });
   await look();
@@ -1198,7 +1199,28 @@ await step("paper", async () => {
   await print("invoice");
   await press("Finalize and email");
   await page.getByText("Finalized and emailed to").first().waitFor();
-  return { says, sheets, status: await page.locator("td").last().innerText() };
+  // The last button of the row opens the paper, so all of it is read.
+  const row = page.locator("tbody tr", { hasText: "Finalized" }).first();
+  const status = await row.innerText(),
+    figures = await page.locator(".figures > *").allInnerTexts();
+  // On a phone the rows are cards, and no page of these is wider than the phone.
+  const wide = {};
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const n of ["Documents", "Inventory", "Customers", "Reports"]) {
+    await open(n);
+    wide[n] = await page.evaluate(() => {
+      const row = document.querySelector("table.cards tbody tr");
+      return [
+        document.documentElement.scrollWidth - innerWidth,
+        row.getBoundingClientRect().height > 60,
+        !document.querySelector("table.cards thead").checkVisibility({
+          visibilityProperty: true,
+        }) || document.querySelector("table.cards thead").offsetWidth <= 1,
+      ];
+    });
+  }
+  await page.setViewportSize({ width: 1360, height: 900 });
+  return { says, sheets, status, figures, wide };
 });
 // A table shows its last column without scrolling, also with a long name, two days with their
 // times and a long status in it, and on a phone the name stays beside the initials.
@@ -1209,7 +1231,7 @@ await step("fits", async () => {
     .evaluate((e) =>
       [...e.querySelectorAll("tr")]
         .slice(0, 2)
-        .map((row) => getComputedStyle(row.cells[4]).textAlign),
+        .map((row) => getComputedStyle(row.cells[3]).textAlign),
     );
   await open("Orders");
   const table = page.locator("table.orders").first();
@@ -1773,7 +1795,7 @@ await step("kept", async () => {
   await field("Full name").fill(mine.name);
   await field("Email").fill("gwen-" + email);
   await field("Phone").fill(mine.phone);
-  await box.getByLabel(/^Delivery · /).check({ force: true });
+  await box.locator(".chip", { hasText: "Delivery · " }).click();
   await field("Delivery address").fill(mine.address);
   await box.locator("[name=note]").fill(mine.note);
   // The arrow goes a step back, and from the first one to the store.
@@ -1805,7 +1827,7 @@ await step("kept", async () => {
   const reload = await v.typed();
   // The last step comes back too, and nobody agreed to anything meanwhile. A pickup needs no
   // postal code, which this store may ask for by now.
-  await box.getByLabel(/^Pickup · /).check({ force: true });
+  await box.locator(".chip", { hasText: "Pickup · " }).click();
   await v.last();
   await box.getByLabel(/I accept/).check();
   await shop.reload({ waitUntil: "networkidle" });
@@ -1930,7 +1952,12 @@ await step("iphone", async () => {
               .filter(
                 (e) =>
                   getComputedStyle(e).appearance !== "none" ||
-                  e.getBoundingClientRect().height < 43.5,
+                  // A field in a box: the whole box takes the finger.
+                  Math.max(
+                    e.getBoundingClientRect().height,
+                    e.closest("label.box, .boxes label:not(.check)")
+                      ?.offsetHeight || 0,
+                  ) < 43.5,
               )
               .map(
                 (e) => where + " " + (e.name || e.getAttribute("aria-label")),
@@ -3001,7 +3028,7 @@ await step("calendar", async () => {
   await shop.getByRole("button", { name: /^Cart/ }).click();
   const change = () =>
       checkout.getByRole("button", { name: "Edit", exact: true }).click(),
-    when = () => checkout.locator(".dateLine b").innerText();
+    when = () => checkout.locator(".dateLine").innerText();
   await change();
   await shop.keyboard.press("Escape");
   await rested(shop);
@@ -3361,7 +3388,8 @@ await step("marqueeAway", async () => {
       d.limit = limit;
       d.products = d.products.filter((p) => p.deliveryOnly);
     });
-  await days(none.shop);
+  // Before somebody chose dates an item that is gone asks for them, and says nothing.
+  for (const v of [full, none]) await days(v.shop);
   return {
     said,
     send,

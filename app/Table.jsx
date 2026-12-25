@@ -11,6 +11,9 @@ export default function Table({
   kind = "",
   clear,
 }) {
+  // Amounts stand at the right, and so does the name of their column.
+  const amounts = (i) =>
+    Children.toArray(rows[0].props.children)[i]?.props.className === "num";
   return rows.length ? (
     <div className="scroll">
       <table className={"cards " + kind}>
@@ -18,10 +21,7 @@ export default function Table({
           <tr>
             {/* By place: a store's own word can be the name of another column. */}
             {head.map((h, i) => (
-              <th
-                key={i}
-                className={["Total", "Balance"].includes(h) ? "num" : ""}
-              >
+              <th key={i} className={amounts(i) ? "num" : ""}>
                 {h}
               </th>
             ))}
