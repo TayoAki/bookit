@@ -43,10 +43,10 @@ const load = async () => (await context.request.get(url + "/api")).json(),
     );
     await on.goto("about:blank");
   },
-  open = async (tab) => {
+  open = async (tab, title = tab) => {
     await blank();
     await page.goto(url + "/#" + tab);
-    await page.getByRole("heading", { name: tab, level: 1 }).waitFor();
+    await page.getByRole("heading", { name: title, level: 1 }).waitFor();
   },
   order = async (id) => {
     await open("Orders");
@@ -101,7 +101,8 @@ const load = async () => (await context.request.get(url + "/api")).json(),
 
 await step("printed", async () => {
   await open("Schedule");
-  await page.getByRole("button", { name: "Delivery run" }).click();
+  await page.locator(".dayBar").getByText("Delivery run").click();
+  await page.getByRole("heading", { name: "Dispatch board" }).waitFor();
   await page
     .getByLabel("Delivery day")
     .fill((await load()).orders.find((o) => o.id === orders.open).start);
@@ -109,9 +110,14 @@ await step("printed", async () => {
   await phone.waitFor({ state: "attached" });
   const screen = await phone.isVisible();
   await page.emulateMedia({ media: "print" });
-  const paper = await phone.isVisible();
+  const paper = await phone.isVisible(),
+    // Neither a button nor the drawing takes room on the paper.
+    rest = await page
+      .locator("main")
+      .locator("button:visible:not(.link), .routeMap:visible, header:visible")
+      .count();
   await page.emulateMedia({ media: null });
-  return { screen, paper };
+  return { screen, paper, rest };
 });
 await step("cancel", async () => {
   await order(orders.open);
@@ -2097,17 +2103,24 @@ const stocked = (d) => {
         document.documentElement.scrollWidth -
         document.documentElement.clientWidth,
     ),
-  // How far a page moves sideways, how much of what a tile says is cut off at its side, and
+  // How far a page moves sideways, how much of what a card says stands outside of it, and
   // whether the end of the short facts is there.
   uncut = async (shop, tiles) => [
     await sideways(shop),
-    await tiles.evaluateAll(
-      (all) =>
-        all
-          .flatMap((e) => [...e.querySelectorAll("*")])
-          .filter((e) => e.clientWidth && e.scrollWidth > e.clientWidth + 1)
-          .length,
-    ),
+    await tiles.evaluateAll((all) => {
+      const text = document.createRange();
+      return all.flatMap((tile) => {
+        const { left, right } = tile.getBoundingClientRect(),
+          words = document.createTreeWalker(tile, NodeFilter.SHOW_TEXT),
+          out = [];
+        while (words.nextNode()) {
+          text.selectNodeContents(words.currentNode);
+          for (const r of text.getClientRects())
+            if (r.width && (r.left < left || r.right > right)) out.push(r);
+        }
+        return out;
+      }).length;
+    }),
     await shop
       .getByText(/an outlet within 50 ft away$/)
       .evaluateAll((all) =>
@@ -3095,6 +3108,115 @@ await step("marqueeAlways", async () => {
     await dialog.waitFor({ state: "detached" });
   }
   return { fee, stops, forms, then: await whole(false, false) };
+});
+// The dispatch board: who has which stop, a stop opened, one given to a crew, and a run put in
+// another order with the keyboard alone.
+await step("board", async () => {
+  const day = new Date(Date.now() + 70 * 864e5).toISOString().slice(0, 10),
+    last = new Date(Date.now() + 71 * 864e5).toISOString().slice(0, 10),
+    chair = (await load()).products.find((p) => p.name === "Chair").id;
+  await save({
+    op: "settings",
+    only: true,
+    delivery: true,
+    crews: JSON.stringify([{ name: "Blue van" }, { name: "Green van" }]),
+  });
+  const [blue, green] = (await load()).settings.crews.map((c) => c.id),
+    made = [];
+  for (const [fromTime, crew] of [
+    ["09:00", blue],
+    ["11:30", blue],
+    ["13:00", green],
+    ["16:00", null],
+  ]) {
+    await save({
+      op: "order",
+      ...{ c: people.dev, start: day, end: last, delivery: true },
+      ...{ timed: true, fromTime, toTime: "18:00" },
+      ...{ address: "4 Elm St, Clearwater, FL 33755", zip: "33755" },
+      lines: [{ id: chair, qty: 1 }],
+    });
+    const { id } = (await load()).orders.toSorted((a, b) => b.id - a.id)[0];
+    made.push(id);
+    await save({ op: "assign", jobs: [{ id, leg: "out", crew }] });
+  }
+  // What the board says, with 1, 2, 3 and 4 for the orders made here.
+  const words = async (on) =>
+      made.reduce(
+        (t, id, i) => t.replaceAll("#" + id, "#" + (i + 1)),
+        (await on.innerText()).replace(/\s+/g, " "),
+      ),
+    // Blue van, Green van, Unassigned: a card for each that has a stop.
+    cards = page.locator(".runCard"),
+    stops = async (n) =>
+      (await cards.nth(n).locator(".stopText b").allInnerTexts()).map(
+        (t) => made.findIndex((id) => t.includes("#" + id)) + 1,
+      ),
+    shot = () => page.evaluate(() => document.activeElement.ariaLabel);
+  await open("Delivery run", "Dispatch board");
+  await page.getByLabel("Delivery day").fill(day);
+  await cards.nth(2).waitFor();
+  const line = (await words(page.locator(".pageHead"))).replace(/^.*? · /, ""),
+    pills = await page.locator(".boardCounts").innerText(),
+    seen = [await words(cards.nth(1)), await words(cards.nth(2))];
+  // Opened, a stop has all that its crew needs, and the way there.
+  const more = cards.nth(1).locator(".stopMore"),
+    shut = await more.isVisible();
+  await cards.nth(1).getByRole("button", { name: "Open stop" }).click();
+  const opened = [
+    shut,
+    await more.isVisible(),
+    await more.getByRole("link", { name: "Call" }).getAttribute("href"),
+    await more.getByRole("link", { name: "4 Elm St" }).getAttribute("href"),
+  ];
+  // The stop nobody has goes to a crew.
+  await cards.nth(2).getByRole("button", { name: "Assign crew" }).click();
+  await page.waitForTimeout(100);
+  const at = await focused(page);
+  await page.keyboard.press("Enter");
+  await page.getByText("Blue van has this stop").first().waitFor();
+  await cards.nth(2).waitFor({ state: "detached" });
+  const given = await stops(0);
+  // The first stop goes to the end, with the keyboard alone, and the focus stays on its button.
+  await page.getByRole("button", { name: "Change order, Blue van" }).focus();
+  await page.keyboard.press("Enter");
+  await page.locator("#move-down-out" + made[0]).focus();
+  await page.keyboard.press("Enter");
+  const held = (await shot()) === "Move down, order #" + made[0];
+  await page.keyboard.press("Enter");
+  // It is the last one now, and only the way up is left.
+  const turned = (await shot()) === "Move up, order #" + made[0],
+    moved = await stops(0);
+  await cards.nth(0).getByRole("button", { name: "Cancel" }).click();
+  const back = await stops(0);
+  await page.getByRole("button", { name: "Change order, Blue van" }).click();
+  await page.locator("#move-down-out" + made[0]).click();
+  await cards.nth(0).getByRole("button", { name: "Save order" }).click();
+  await cards.nth(0).getByText("In the order you chose.").waitFor();
+  const kept = await stops(0);
+  // Split the day proposes, and saves nothing by itself.
+  await page.getByRole("button", { name: "Split the day" }).click();
+  await dialog.getByText("Crews working this day").waitFor();
+  await press("Cancel");
+  await dialog.waitFor({ state: "detached" });
+  // On a small phone it is all there, and large enough for a finger.
+  await page.setViewportSize({ width: 320, height: 640 });
+  const small = await page.evaluate(() => [
+    document.documentElement.scrollWidth - innerWidth,
+    [...document.querySelectorAll(".board button, .board select")]
+      .filter((b) => b.checkVisibility() && !b.closest(".eyebrow"))
+      .filter((b) => b.getBoundingClientRect().height < 43.5)
+      .map((b) => b.ariaLabel || b.innerText),
+  ]);
+  await page.setViewportSize({ width: 1360, height: 900 });
+  // A day without a stop says so.
+  await page.getByRole("button", { name: "Next day" }).click();
+  await page.getByRole("button", { name: "Next day" }).click();
+  await page.getByText("No stops this day").waitFor();
+  return {
+    ...{ line, pills, seen, opened, at, given },
+    ...{ held, turned, moved, back, kept, small },
+  };
 });
 await browser.close();
 console.log(JSON.stringify(out));

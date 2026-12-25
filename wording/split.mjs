@@ -17,6 +17,7 @@ const parts = {
     app/store/icon/route.js app/store/manifest/route.js app/store/page.jsx app/steps.js app/sums.js app/tab.js app/track.js app/unsubscribe/page.jsx app/useDistance.js app/useStep.js
     app/useWords.js app/words.js`,
   staff: `
+    app/Dispatch.jsx app/DayBar.jsx app/RouteMap.jsx app/board.js app/placing.js
     app/CustomerForm.jsx app/Inventory.jsx app/ItemForm.jsx app/Office.jsx app/Order.jsx
     app/OrderForm.jsx app/Orders.jsx app/Overview.jsx app/Schedule.jsx app/Search.jsx
     app/SettingsForm.jsx app/Table.jsx app/pages.js
