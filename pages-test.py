@@ -464,6 +464,13 @@ check("an order in a store that delivers everything starts with the delivery pri
 check("such a store has to take the tick off its items before it stops delivering, and finds it in their form", v.get("stops") == 400 and v["forms"] == {"Chair": 0, "Marquee": [1, False], "Awning": [1, False]} and v["then"] == 200, why("marqueeAlways"))
 check("nothing failed and no page had an error", not failed and went.get("problems") == [], (failed, went.get("problems"), p.stderr[-300:]))
 
+# The store in Safari's engine, where that is installed. It says so itself where it is not.
+safari = subprocess.run(["node", "ios-walk.mjs", url + "/?store=" + prefix], capture_output=True, text=True, timeout=240)
+if safari.stdout.startswith("Skipped"):
+    print(safari.stdout.strip())
+else:
+    check("on an iPhone nothing in the store covers anything else or stands outside of its place", safari.returncode == 0, safari.stdout + safari.stderr)
+
 
 # The trial of the store ends while one announcement goes out and another is planned.
 subprocess.run(["psql", "-XAtqc", f"insert into announcements(space,subject,state,due) values('{space}','[{{\"type\":\"text\",\"text\":\"Spring sale\"}}]','sending',now()),('{space}','[{{\"type\":\"text\",\"text\":\"Summer sale\"}}]','scheduled',now()+interval '3 days');"
@@ -487,13 +494,6 @@ p, went = walk(ended="halted")
 v, failed = went.get("halted") or {}, went.get("failed", {})
 check("the owner of a suspended store reads so, gets to Support and can sign out", "Pages Co" in v.get("seen", "") and v["link"] == "/console#Support" and "suspended" not in v["out"], why("halted"))
 check("and once more without an error on a page", not failed and went.get("problems") == [], (failed, went.get("problems"), p.stderr[-300:]))
-
-# The store in Safari's engine, where that is installed. It says so itself where it is not.
-safari = subprocess.run(["node", "ios-walk.mjs", url + "/?store=" + prefix], capture_output=True, text=True, timeout=240)
-if safari.stdout.startswith("Skipped"):
-    print(safari.stdout.strip())
-else:
-    check("on an iPhone nothing in the store covers anything else or stands outside of its place", safari.returncode == 0, safari.stdout + safari.stderr)
 
 passed = sum(results)
 print(f"\n{passed}/{len(results)} page checks passed")

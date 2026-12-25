@@ -213,10 +213,9 @@ try {
     await click(".shelf article .itemName", ".shelf article button");
     await dialog(true);
     await look("item");
-    await click(".itemBar .primary", "Add");
-    if (await page(() => !!document.querySelector("dialog[open]")))
-      await page(press, "Close");
+    await click("Close");
     await dialog(false);
+    await click(".step [aria-label^='Add ']", ".step [aria-label^='Ask ']");
     await click("Cart");
     await until(
       () => page(() => !!document.querySelector("[name=note]")),

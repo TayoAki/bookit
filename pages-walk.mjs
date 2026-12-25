@@ -1731,9 +1731,9 @@ await step("iphone", async () => {
   await box.waitFor();
   await look("item");
   // Numbers in the text of a page that still changes are not made into links.
-  const numbers = await p
-    .locator('meta[name="format-detection"]')
-    .getAttribute("content");
+  const numbers = await p.evaluate(
+    () => document.querySelector('meta[name="format-detection"]')?.content,
+  );
   await phone.context.close();
   return { wrong, faded, behind, stays, covered, numbers };
 });
