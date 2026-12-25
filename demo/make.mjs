@@ -243,6 +243,7 @@ async function make(name, email, slug, password, known) {
     });
   await change("settings", {
     only: true,
+    sections: JSON.stringify({ hide: false, order: business.headings }),
     questions: JSON.stringify(
       Object.values(business.questions).map((q) => ({
         when: q.items ? "Items" : "Always",
