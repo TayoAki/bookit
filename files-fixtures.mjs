@@ -83,6 +83,30 @@ if (process.argv[2] === "look") {
       .toBuffer(),
   );
   save("small.png", await sharp(drawn(120, 90)).png().toBuffer());
+  // As many bytes as a photo can have: every dot is another one, like grass from close by.
+  save(
+    "lawn.jpg",
+    await sharp({
+      create: {
+        width: 3000,
+        height: 2000,
+        channels: 3,
+        noise: { type: "gaussian", mean: 128, sigma: 40 },
+      },
+    })
+      .composite([{ input: drawn(3000, 2000), blend: "multiply" }])
+      .jpeg({ quality: 70 })
+      .withExif(exif)
+      .toBuffer(),
+  );
+  save(
+    "square.png",
+    await sharp({
+      create: { width: 300, height: 300, channels: 3, background: "#0f0" },
+    })
+      .png()
+      .toBuffer(),
+  );
   save(
     "huge.png",
     await sharp({

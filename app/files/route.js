@@ -76,9 +76,9 @@ const forever = "public, max-age=604800, immutable",
   never = "private, no-store";
 // Whether this visitor may open a file: how long a browser may keep it, or null.
 async function access(c, req, m, w) {
-  const { logo, icon } = w.config.live || {},
+  const { logo, icon, cover } = w.config.live || {},
     accounts = w.settings?.accounts || "Off";
-  if (m.purpose === "brand" && live(w) && [logo, icon].includes(m.id))
+  if (m.purpose === "brand" && live(w) && [logo, icon, cover].includes(m.id))
     return forever;
   const listed =
     m.purpose === "item" &&
@@ -120,8 +120,12 @@ async function open(c, req, id, small) {
     cache = m && (await access(c, req, m, await store(c, "id", m.space)));
   if (!cache) return null;
   if (m.object_key) {
-    // Logos and documents have no small copy.
-    if (small && m.purpose !== "brand" && m.mime.startsWith("image/"))
+    // Logos and documents have no small copy, the home screen photo has one.
+    if (
+      small &&
+      (m.purpose !== "brand" || m.kind === "cover") &&
+      m.mime.startsWith("image/")
+    )
       m.object_key += "-s";
   } else
     m.src = (
@@ -396,6 +400,7 @@ async function add(req) {
       expires: until(f.kind, head("expires")),
     });
   } else if (open) row.kind = "answer";
+  else if (f.purpose === "brand" && f.kind === "cover") row.kind = f.kind;
   // Nothing stays locked while a phone sends, the picture is made or S3 answers.
   let { w, s, there } = await tx((c) => allowed(c, req, f));
   if (there) return shown(there, s);
@@ -408,7 +413,7 @@ async function add(req) {
     );
     need((await hits("photos:" + w.id)) <= 60, busy, 429);
   } else need((await hits("files:" + s.who)) <= 120, busy, 429);
-  const made = await convert(await body(req), f.purpose);
+  const made = await convert(await body(req), f.purpose, row.kind);
   Object.assign(row, made, {
     space: w.id,
     shared: s && s.kind !== "Crew" && row.kind && head("shared") === "1",

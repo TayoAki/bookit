@@ -1,8 +1,8 @@
-// Files a store keeps: its logo, pictures of its items, files of its orders and photos
-// customers add to an answer. Each is a row of the table media. The bytes are in the row,
-// or in S3 when RELAY_MEDIA_BUCKET is set: the file under object_key, its small copy under
-// the same name with "-s". A row that goes puts its object_key in media_trash (a trigger in
-// commerce.sql), and the worker deletes what is in there from S3.
+// Files a store keeps: its logo, icon and home screen photo, pictures of its items, files of
+// its orders and photos customers add to an answer. Each is a row of the table media. The
+// bytes are in the row, or in S3 when RELAY_MEDIA_BUCKET is set: the file under object_key, its
+// small copy under the same name with "-s". A row that goes puts its object_key in media_trash
+// (a trigger in commerce.sql), and the worker deletes what is in there from S3.
 import sharp from "sharp";
 import { createHash, randomUUID } from "node:crypto";
 import { active } from "../app/lib.js";
@@ -11,6 +11,8 @@ import { beat, beats, need, one, pool, tx } from "./db.mjs";
 import { remove, upload } from "./object.mjs";
 
 export const MAX = 10_000_000;
+// The most bytes of the home screen photo: on a computer, and the small copy for a phone.
+export const COVER = { large: 300_000, small: 120_000 };
 export const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 // What a crew may see of an order's files. Only the office sees "other".
 export const crewKinds = ["setup", "damage", "certificate", "permit", "answer"];
@@ -33,8 +35,9 @@ const typeOf = (b) =>
 let turn = Promise.resolve();
 const inTurn = (fn) => (turn = turn.then(fn, fn));
 // A picture is made again, upright and without what the phone wrote into it, such as where
-// it was taken. A PDF stays as it is, and only an order can have one.
-export async function convert(buffer, purpose) {
+// it was taken. A PDF stays as it is, and only an order can have one. The home screen photo
+// is a picture of the store ("brand") of the kind "cover".
+export async function convert(buffer, purpose, kind) {
   const type = typeOf(buffer);
   if (type === "pdf" && purpose === "order")
     return {
@@ -50,12 +53,15 @@ export async function convert(buffer, purpose) {
       : "Choose a JPEG, PNG or WebP photo.",
     400,
   );
-  const png = purpose === "brand" && type === "png",
-    copy = (edge, quality) => {
-      const picture = sharp(buffer, {
+  const cover = purpose === "brand" && kind === "cover",
+    png = purpose === "brand" && !cover && type === "png",
+    sized = (edge) =>
+      sharp(buffer, {
         limitInputPixels: purpose === "answer" ? 2.5e7 : 6e7,
         autoOrient: true,
-      }).resize(edge, edge, { fit: "inside", withoutEnlargement: true });
+      }).resize(edge, edge, { fit: "inside", withoutEnlargement: true }),
+    copy = (edge, quality) => {
+      const picture = sized(edge);
       return (
         png
           ? picture.png()
@@ -64,11 +70,31 @@ export async function convert(buffer, purpose) {
               .jpeg({ quality, mozjpeg: true })
       ).toBuffer();
     };
+  // The home screen photo is the first thing a visitor waits for, and one of a lawn has three
+  // times as many bytes as one of a wall. So each copy has a limit, and gets the best quality
+  // that fits. A phone shows the photo as wide as its screen, about 1200 of its small dots.
+  async function within(edge, most) {
+    const { data, info: raw } = await sized(edge)
+      .flatten({ background: "#fff" })
+      .toColorspace("srgb")
+      .removeAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    for (const quality of [82, 76, 70, 64, 58, 52, 46]) {
+      const made = await sharp(data, { raw })
+        .jpeg({ quality, mozjpeg: true })
+        .toBuffer();
+      if (made.length <= most) return made;
+    }
+    return within(Math.round(edge * 0.8), most);
+  }
   try {
     const [src, small] = await inTurn(async () =>
-      purpose === "brand"
-        ? [await copy(1000, 85), null]
-        : [await copy(1600, 80), await copy(800, 75)],
+      cover
+        ? [await within(1800, COVER.large), await within(1200, COVER.small)]
+        : purpose === "brand"
+          ? [await copy(1000, 85), null]
+          : [await copy(1600, 80), await copy(800, 75)],
     );
     return {
       mime: png ? "image/png" : "image/jpeg",
@@ -387,10 +413,11 @@ async function movePhoto(space, id) {
     }),
   );
 }
-// Once an hour, files nothing uses go: item photos and logos after two days, time enough to
-// finish a form that is open, and photos of a booking that was never made after one. Each
-// round, what is on the list goes from S3. The items that have a photo are counted, although
-// one would do: then the database uses the index item_photos, and not all items each time.
+// Once an hour, files nothing uses go: item photos and pictures of the store after two days,
+// time enough to finish a form that is open, and photos of a booking that was never made after
+// one. Each round, what is on the list goes from S3. The items that have a photo are counted,
+// although one would do: then the database uses the index item_photos, and not all items each
+// time.
 export async function tidy(signal) {
   if (
     !(await one(
@@ -402,7 +429,7 @@ export async function tidy(signal) {
     await pool.query(
       `delete from media m using spaces s where s.id=m.space and (
          m.purpose='item' and m.added<now()-interval '2 days' and (select count(*) from products p where p.record->'photos' @> jsonb_build_array(jsonb_build_object('id',m.id::text)))=0
-         or m.purpose='brand' and m.added<now()-interval '2 days' and not coalesce(m.id::text=any(array[s.config#>>'{draft,logo}',s.config#>>'{draft,icon}',s.config#>>'{live,logo}',s.config#>>'{live,icon}']),false)
+         or m.purpose='brand' and m.added<now()-interval '2 days' and not coalesce(m.id::text=any(array[s.config#>>'{draft,logo}',s.config#>>'{draft,icon}',s.config#>>'{draft,cover}',s.config#>>'{live,logo}',s.config#>>'{live,icon}',s.config#>>'{live,cover}']),false)
          or m.purpose='answer' and m.booking is null and m.added<now()-interval '1 day')`,
     );
     await beat(pool, beats.tidy);

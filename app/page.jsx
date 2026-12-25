@@ -53,6 +53,7 @@ import { outdated } from "./Outdated";
 import { askEarly, endpoint, here, takeEarly } from "./here";
 import { keepStep, onStep, renameStep, storeSlug } from "./here";
 import { track } from "./track";
+import { dress } from "./look";
 import {
   answerCharge,
   answerLines,
@@ -514,8 +515,10 @@ export default function App({ shop: own }) {
       if (data.halted && !opened.current) return;
       if (!res.ok) throw Error(data.error);
       opened.current = !pub;
-      if (pub)
+      if (pub) {
         document.title = data.settings.siteDesign?.title || data.settings.name;
+        dress(storeSlug(), data.settings);
+      }
       if (pub && data.settings.siteDesign?.icon) {
         const link = document.createElement("link");
         link.rel = "icon";
@@ -2024,6 +2027,8 @@ export default function App({ shop: own }) {
         className={
           "shop tenant " +
           (s.siteDesign?.theme || "") +
+          " " +
+          (s.siteDesign?.font || "") +
           " " +
           (s.siteDesign?.layout || "") +
           (app ? " app" : "")

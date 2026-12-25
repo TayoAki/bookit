@@ -29,6 +29,7 @@ export const brand = (w) =>
     [
       "logo",
       "icon",
+      "cover",
       "description",
       "title",
       "theme",

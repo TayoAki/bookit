@@ -4,6 +4,7 @@ import { discard, storage } from "../../server/media.mjs";
 import { percent } from "../lib.js";
 import { currencies } from "../currencies.js";
 import { endless } from "../pricing.js";
+import { fonts, themes } from "../look.js";
 import {
   one,
   tx,
@@ -345,20 +346,29 @@ async function handle(req) {
               "accent",
               "logo",
               "icon",
+              "cover",
             ])
               draft[k] = clean(b[k], 4000);
-            for (const k of ["logo", "icon"])
+            for (const k of ["logo", "icon", "cover"])
               need(
                 !draft[k] ||
+                  // Only a home screen photo has the copy that a phone loads.
                   (await one(
                     c,
-                    "select id from media where space=$1 and id::text=$2 and purpose='brand'",
+                    "select id from media where space=$1 and id::text=$2 and purpose='brand' and (kind='cover') is not distinct from $3",
                     w.id,
                     draft[k],
+                    k === "cover" || null,
                   )),
                 "Invalid image.",
                 400,
               );
+            // These two become names of classes on the store page.
+            for (const [k, known] of [
+              ["theme", themes],
+              ["font", fonts],
+            ])
+              if (!known.includes(draft[k])) draft[k] = known[0];
             need(/^#[0-9a-f]{6}$/i.test(draft.accent), "Choose a color.", 400);
             config.draft = draft;
           } else if (op === "preflight" || op === "publish") {
@@ -432,7 +442,7 @@ async function handle(req) {
             await otp(c, u, b.code);
             // Deleting the rows puts the keys in media_trash, in case S3 does not answer.
             const files = await rows(
-              "select object_key as key,mime like 'image/%' and purpose<>'brand' as small from media where space=$1 and object_key is not null",
+              "select object_key as key,mime like 'image/%' and (purpose<>'brand' or kind='cover') as small from media where space=$1 and object_key is not null",
               w.id,
             );
             if (files.length) after.push((signal) => discard(files, signal));
