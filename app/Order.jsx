@@ -523,7 +523,10 @@ function Deposit(props) {
   // Once it is over nobody takes one any more: then there is only one that is held or was kept.
   if (
     !o.kept &&
-    !(o.held || (o.deposit && !["Returned", "Archived"].includes(o.status)))
+    !(
+      o.held ||
+      (o.deposit && !["Returned", "Archived", "Canceled"].includes(o.status))
+    )
   )
     return null;
   // The store kept it, or a part of it, and the rest is let go.

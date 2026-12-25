@@ -191,6 +191,7 @@ import { contractKinds } from "../contract";
 import { cleanWords, words } from "../words";
 import { wholeForm } from "./settings";
 import { COPIES } from "../quotes";
+import { sentOf } from "../sums";
 import { standing } from "../../server/standing.mjs";
 export const dynamic = "force-dynamic";
 // More quote requests than this in a day, and the owners get one email about all the rest.
@@ -206,18 +207,20 @@ const openLink = (crew) =>
   crew
     ? "The card page for this order is open, and this would change what it costs. Try again in half an hour, or ask the office."
     : "A card payment link is open on this order. It ends by itself. To change the order before that, the owner presses “Expire link” under Payment on the order.";
-const check = (v, msg) => {
-  need(v, msg, 400);
+// `at` is the field of the checkout that the refusal is about (faultAt in steps.js).
+const check = (v, msg, at) => {
+  need(v, msg, 400, at && { at });
 };
 const str = (v, max = 150) =>
   String(v ?? "")
     .trim()
     .slice(0, max);
-const number = (v, min = 0, max = 10000000) => {
+const number = (v, min = 0, max = 10000000, at) => {
   let n = Number(v);
   check(
     Number.isSafeInteger(n) && n >= min && n <= max,
     "Check quantity and amount.",
+    at,
   );
   return n;
 };
@@ -313,13 +316,13 @@ const mustDeliver = (d, b) => {
     !names.length || d.settings.delivery,
     why + ", and this store does not deliver now.",
     400,
-    { deliver: true },
+    { deliver: true, at: "items" },
   );
   need(
     !names.length || b.delivery,
     why + ". Choose delivery and enter an address.",
     400,
-    { deliver: true },
+    { deliver: true, at: "delivery" },
   );
 };
 // Where the crews start and when. A field that was not sent keeps its value, for a page
@@ -410,6 +413,7 @@ function mutate(
         (!email || /^\S+@\S+\.\S+$/.test(email)) &&
         (!publicOrder || email),
       "Enter a name and a valid email.",
+      name ? "email" : "name",
     );
     return {
       name,
@@ -843,20 +847,23 @@ function mutate(
       check(
         !asking || quotes !== "Off",
         "This store does not take quote requests.",
+        "quote",
       );
       check(
         asking || quotes !== "Instead",
         `This store prices each ${our.booking} first. Ask for a quote.`,
+        "quote",
       );
       check(
         !asksTimes(d) || b.timed,
         `Choose the start and end times of your ${our.booking}.`,
+        "times",
       );
       need(
         !d.settings.deliveryOnly || b.delivery,
         "Every booking here is delivered. Enter a delivery address.",
         400,
-        { deliver: true },
+        { deliver: true, at: "delivery" },
       );
       o = null;
     } else
@@ -885,32 +892,41 @@ function mutate(
         billDays(b) <= 365 &&
         (!publicOrder || start >= d.today),
       "Choose valid dates, 365 days at most.",
+      "dates",
     );
     check(
       Array.isArray(b.lines) &&
         b.lines.length &&
         new Set(b.lines.map((l) => l.id)).size === b.lines.length,
       `Choose at least one ${our.thing} and combine repeated quantities.`,
+      "items",
     );
     const problem = restriction(d.settings, start, end, b, now);
-    check(!(publicOrder || d.settings.manual) || !problem, problem);
+    check(!(publicOrder || d.settings.manual) || !problem, problem, "dates");
     if (publicOrder) {
       mustDeliver(d, b);
       const full = crowded(d, b);
-      check(!full, full);
+      check(!full, full, "dates");
       check(
         !d.settings.requirePhone || str(b.phone),
         "Enter your phone number.",
+        "phone",
       );
       check(
         !b.delivery || (d.settings.delivery && str(b.address)),
         "Enter a delivery address.",
+        d.settings.delivery ? "address" : "delivery",
       );
-      check(!d.settings.noCodes || !str(b.code), "Store coupons are disabled.");
+      check(
+        !d.settings.noCodes || !str(b.code),
+        "Store coupons are disabled.",
+        "coupon",
+      );
       // A quote brings its terms with it.
       check(
         asking || !d.settings.terms || b.accepted,
         `Accept the ${our.booking} terms.`,
+        "accepted",
       );
     }
     let status =
@@ -934,13 +950,18 @@ function mutate(
       was = b.today ? null : o;
     let lines = b.lines.map((l) => {
       let p = products.find((p) => p.id === l.id);
-      check(p && (!publicOrder || p.visible), `${our.Thing} unavailable.`);
+      check(
+        p && (!publicOrder || p.visible),
+        `${our.Thing} unavailable.`,
+        "items",
+      );
       if (publicOrder && !asking)
         check(
           JSON.stringify(terms(p)) === JSON.stringify(terms(l)),
           "Rates changed. Refresh to review before booking.",
+          "items",
         );
-      let qty = number(l.qty, 1, 9999);
+      let qty = number(l.qty, 1, 9999, "items");
       const fits = (rush) =>
         qty <= left(d, p, start, end, o?.id, rush ? { ...slot, rush } : slot);
       const had = settled ? o.lines.find((v) => v.id === p.id)?.qty || 0 : 0,
@@ -959,6 +980,7 @@ function mutate(
               ? `${p.name} is still out on order #${late.id}, which was due back ${dayText(late.end)}${late.timed ? ", " + clockText(late.toTime) : ""}. Count it back in first, or tick “Allow less time between ${our.bookings}” if you have it.`
               : p.name +
                 ` needs its setup, travel and cleaning time around another booking. Change the time, or tick “Allow less time between ${our.bookings}”.`,
+          "items",
         );
       }
       const priced = asBooked(p, was);
@@ -983,6 +1005,7 @@ function mutate(
         asking ||
         answerCharge(answers, lines) === Number(b.charges || 0),
       "Rates changed. Refresh to review before booking.",
+      "question",
     );
     let c = publicOrder ? user?.id : b.c;
     if ((publicOrder && !user) || c === -1) {
@@ -1001,12 +1024,12 @@ function mutate(
         : null;
     let checkPlace;
     if (quote && byPlace(d.settings)) {
-      check(!quote.missing, quote.problem);
+      check(!quote.missing, quote.problem, "zip");
       const { land } = d.geo,
         said = postalIn(b.address),
         // Five digits at the end can also be the number of an apartment.
         known = said && (!land || placeOf(land, said));
-      check(!known || samePlace(land, said, zip), twoCodes(said, zip));
+      check(!known || samePlace(land, said, zip), twoCodes(said, zip), "zip");
       checkPlace = !known || undefined;
     }
     // Where the store has no price for a delivery, it can still make a quote for one.
@@ -1014,6 +1037,7 @@ function mutate(
     check(
       !quote?.problem || unpriced,
       quote && noTrip(quote, onlyDelivered(lines, products)),
+      "zip",
     );
     // The customer agreed to the price they saw. `feeSeen` is null when the page could not
     // work it out; pages from before the price by distance do not send it.
@@ -1033,7 +1057,7 @@ function mutate(
                 ". Refresh to review before booking.",
         ),
         // The distance is what a page needs to work the same price out itself.
-        { status: 400, more: { distance: quote.far } },
+        { status: 400, more: { distance: quote.far, at: "price" } },
       );
     }
     const far =
@@ -1173,7 +1197,10 @@ function mutate(
           // For the page to show it that way too.
           {
             status: 400,
-            more: { price: { discount: r.discount, applied: r.code } },
+            more: {
+              price: { discount: r.discount, applied: r.code },
+              at: "price",
+            },
           },
         );
     }
@@ -1569,7 +1596,11 @@ async function handle(req) {
               texts.state !== "off"
             ? numberOf(w, b.phone)
             : "";
-      check(agreedTo !== null, "Check the phone number, or untick texts.");
+      check(
+        agreedTo !== null,
+        "Check the phone number, or untick texts.",
+        "texts",
+      );
       // What they said about texts, kept by number. Before the booking is confirmed, so that
       // the text about it finds the answer.
       async function texting(d, portal) {
@@ -2316,6 +2347,7 @@ async function handle(req) {
               !portal.user
             ),
           "Sign in to continue.",
+          "account",
         );
         if (portal.user) {
           b.email = portal.user.email;
@@ -2836,6 +2868,12 @@ async function handle(req) {
                 },
                 { today: d.today },
               ),
+              // How a request here goes on, for what the page says before and after it.
+              requests: {
+                hours: w.prefs.hours || 24,
+                cards: !!w.prefs.ready,
+                sign: !!w.prefs.agreements && signing(),
+              },
               hold: portal.user
                 ? (d.holds || []).find((h) => h.c === portal.user.id)
                 : null,
@@ -2865,6 +2903,9 @@ async function handle(req) {
                     .map((l) => ({ id: l.id, qty: stillQty(l) })),
                 })),
               receipt: id,
+              // What the page may show of it, in the figures it was saved with (sums.js).
+              sent:
+                post && b.op === "request" ? sentOf(d.orders[0]) : undefined,
               // A request for a quote, and the address its email went to.
               asked: (post && !!b.quote) || undefined,
               mailed,

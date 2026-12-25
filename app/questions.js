@@ -17,8 +17,12 @@ export const questionKinds = [
   "Photo",
 ];
 export const MOST_QUESTIONS = 12;
-const fail = (msg) => {
-  throw Object.assign(Error(msg), { status: 400 });
+// `q` is the question of a checkout that this is about, for faultAt in steps.js.
+const fail = (msg, q) => {
+  throw Object.assign(Error(msg), {
+    status: 400,
+    ...(q && { more: { at: "question", q } }),
+  });
 };
 const clean = (v, max) => (typeof v === "string" ? v : "").trim().slice(0, max);
 const plain = (ask) => ({
@@ -168,7 +172,7 @@ function read(q, value) {
   if (q.kind === "Photo") {
     const ids = [...new Set(Array.isArray(value?.ids) ? value.ids : [])];
     if (ids.length > 3 || !ids.every((id) => uuid.test(id)))
-      fail("Add a photo for " + about + ".");
+      fail("Add a photo for " + about + ".", q.id);
     if (!ids.length && !value?.later) return null;
     return {
       value: "",
@@ -182,7 +186,7 @@ function read(q, value) {
   const given = clean(typeof value === "number" ? String(value) : value, 500);
   if (!given) return null;
   if (q.kind === "Yes or no") {
-    if (!["Yes", "No"].includes(given)) fail("Answer " + about);
+    if (!["Yes", "No"].includes(given)) fail("Answer " + about, q.id);
     return {
       value: given,
       text: given,
@@ -192,12 +196,15 @@ function read(q, value) {
   if (q.kind === "Choose one") {
     const option = q.options.find((c) => c.id === given);
     if (!option)
-      fail("The choices for " + about + " changed. Refresh and choose again.");
+      fail(
+        "The choices for " + about + " changed. Refresh and choose again.",
+        q.id,
+      );
     return { value: given, text: option.label, charge: option.charge };
   }
   if (q.kind === "Number") {
     if (!/^\d{1,3}$/.test(given))
-      fail("Enter a whole number for " + about + ".");
+      fail("Enter a whole number for " + about + ".", q.id);
     const n = String(Number(given));
     return { value: n, text: n, charge: q.charge };
   }
@@ -258,11 +265,15 @@ export function readAnswers(s, r, raw, { need, old = [], staff, was } = {}) {
             q.kind === "Photo"
               ? "Add a photo for “" + q.ask + "”."
               : "Answer “" + q.ask + "”",
+            q.id,
           );
         return found ? [answer(q, found)] : [];
       });
     if (need && list.reduce((n, a) => n + (a.files?.length || 0), 0) > 10)
-      fail("A booking can have 10 photos. Remove some.");
+      fail(
+        "A booking can have 10 photos. Remove some.",
+        list.findLast((a) => a.files?.length).q,
+      );
     return list;
   }
   const kept = new Map(old.map((a) => [a.q, a])),

@@ -22,7 +22,6 @@ import {
   here,
   keepStep,
   onStep,
-  renameStep,
   reveal,
   storeSlug,
   takeEarly,
@@ -45,6 +44,7 @@ import { useKeptCart } from "./KeepCart";
 import { words, worded } from "./words";
 import { Waiting } from "./Home";
 import { usePhone, useScreens } from "./screens";
+import { screenIn } from "./shop";
 import { Currency, Words } from "./useWords";
 import Standing, { Closed } from "./Standing";
 import { mayLeave } from "./Unsaved";
@@ -107,11 +107,11 @@ export default function App({ shop: own }) {
     // The other fields of the checkout, for the next time it opens (tab.js).
     typed = useRef({}),
     toList = useRef(), // the list of a store that has it on Home
-    sought = useRef(""), // what somebody looked for in the list on a phone
-    // On a phone a store is an app with a few screens (screens.js).
+    sought = useRef({}), // what somebody looked for in the list, and whether they see all
+    // A store is a few screens (screens.js), and on a phone an app.
     narrow = usePhone(),
     app = shop && narrow,
-    screens = useScreens(app, !!d, shop ? storeSlug() : "");
+    screens = useScreens(!!shop, !!d, shop ? storeSlug() : "");
   const edits = useRef(null);
   const money = (v) => currencyAmount(v, d?.settings?.currency || "USD"),
     sign = currencySign(d?.settings?.currency || "USD");
@@ -180,13 +180,12 @@ export default function App({ shop: own }) {
         typed: typed.current,
         receipt,
         open: m,
-        item: m === "Item" ? x.id : undefined,
       });
     };
   // A reload, or Back from the card page, finds all of it again.
   useEffect(() => {
     if (shop && d) remember();
-  }, [shop, d, chosen, receipt, m, x.id]);
+  }, [shop, d, chosen, receipt, m]);
   // The request a tab shows may be paid, accepted or canceled from an email meanwhile. So it
   // asks when it opens and when somebody comes back to it.
   const mine = shop && receipt?.mine;
@@ -250,11 +249,15 @@ export default function App({ shop: own }) {
       modal(n);
       toggle(false);
     };
-  // The page of an item of the store. A link can lead to one of its variations.
-  const openItem = (p) => {
-    if (p.family) pick((old) => ({ ...old, [p.family]: p.id }));
-    show("Item", { id: p.id });
-  };
+  // The page of an item of the store, and of the variation of it that was pressed.
+  const openItem = (p) =>
+    screens.go(
+      { view: "item", item: p.id },
+      {
+        way: "in",
+        with: () => p.family && pick((old) => ({ ...old, [p.family]: p.id })),
+      },
+    );
   // The page below, for whoever comes back to it: its name, which order is open on top of it
   // and how far down somebody was.
   const leaf = useRef({ tab: "Overview", id: null, y: 0 });
@@ -374,14 +377,12 @@ export default function App({ shop: own }) {
       }
       // A link to one item. One that is gone or hidden just opens the store. Before a sign-in
       // the link stays too.
-      const at = pub && new URL(location.href),
-        linked = pub && at.searchParams.get("item");
+      const linked = pub && screenIn(location.search).item;
       if (linked && (data.settings.accounts !== "Browse" || data.profile)) {
-        const p = data.products.find((p) => p.id === Number(linked));
-        if (p && data.settings.open && !document.querySelector("dialog"))
-          openItem(p);
-        at.searchParams.delete("item");
-        renameStep(at.pathname + at.search + at.hash);
+        const p = data.products.find((p) => p.id === linked);
+        // It can lead to one variation. Another one that was chosen since stays.
+        if (p?.family) pick((old) => ({ [p.family]: p.id, ...old }));
+        if (!p) screens.go({ view: "home" }, { way: "", instead: true });
       }
       set(data);
       lock(false);
@@ -629,10 +630,9 @@ export default function App({ shop: own }) {
     route();
     // The dialog that was open opens again, on the step it has in the browser's history.
     if (pub && onStep) {
-      const { open, item } = fromTab(storeSlug());
+      const { open } = fromTab(storeSlug());
       if (open) {
         keepStep();
-        if (item) edit({ id: item });
         modal(open);
       } else history.back();
     }
