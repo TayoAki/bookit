@@ -162,6 +162,7 @@ const called = worded((our) => {
     "the amount": "value minimum kind",
     "the stock": "stock lots",
     "the photos": "photos photo art",
+    "the short facts": "brief",
     "the category": "category",
     "the description": "description prep",
     "the codes": "barcode sku",

@@ -397,6 +397,21 @@ v = news("newsCopy", id=n["id"])
 check("nor in a copy", mails("newsSend", id=v["id"], audience=v["audience"])[0] == 409 and look(v["id"])["audience"]["categories"] == ["Water"], look(v["id"]))
 news("newsDelete", id=v["id"])
 write(a, "product", id=goods["Dunk tank"], name="Dunk tank", rate=9000, stock=1, visible=True, category="Water")
+# The category is a heading of the store, so an owner may want it in capitals. That is no rename.
+tank = lambda category: write(a, "product", id=goods["Dunk tank"], name="Dunk tank", rate=9000, stock=1, visible=True, category=category)
+v = news("newsSet", id=n["id"], audience={"who": "customers", "items": [], "categories": ["Water"], "months": None})
+tank("WATER")
+now = look(n["id"])
+check("the same category written another way still finds the same people", now["audience"] == {**v["audience"], "categories": ["WATER"]} and now["count"]["people"] == v["count"]["people"] == water, (v, now["audience"], now["count"]))
+# Two spellings from before, of which the announcement has one, become one.
+sql(f"update products set f_category='Water' where space='{space}' and id={goods['Chair']}")
+now = news("newsSet", id=n["id"], audience={"who": "customers", "items": [], "categories": ["WATER"], "months": None})
+check("two spellings from before are two", now["count"]["people"] == water, now["count"])
+tank("Water")
+now = look(n["id"])
+check("and one that chose one of them does not get the other's people when they become one", now["audience"]["categories"] == [] and now["audience"]["items"] == [goods["Dunk tank"]] and now["count"]["people"] == water, (now["audience"], now["count"]))
+write(a, "product", **{**next(p for p in get(a, "/api")["products"] if p["name"] == "Chair"), "category": ""})
+news("newsSet", id=n["id"], audience={"who": "customers", "items": [], "categories": ["Water"], "months": None})
 
 # ------------------------------------------------------------------ Sending: ten a round, everyone once
 refused("a coupon that does not exist is refused", "coupon", "newsSave", id=n["id"], subject=words("x"), body=doc("Hello"), coupon="NOPE")

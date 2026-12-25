@@ -68,6 +68,13 @@ check("About 20 items or more are in the store", len(shown) >= 20, len(shown))
 check("Items are priced by the day, by the hour, once, by the foot and in steps",
       {"Daily", "Hourly", "Fixed", "Tiered"} <= {p["basis"] for p in shown} and any(p["unit"] == "foot" for p in shown))
 check("Some things stay with the customer", any(p["keep"] for p in shown))
+check("Each has a line of short facts of its own, which its description does not just repeat",
+      len({p["brief"] for p in items.values()}) == len(items) and all(20 < len(p["brief"]) <= 80 and p["brief"] not in p["description"] for p in items.values()), [p["brief"] for p in items.values()])
+headings = d["settings"]["sections"]["order"]
+check("They stand under a few headings with short names, in an order that has all of them",
+      len(headings) <= 7 and {p["category"] for p in items.values()} == set(headings) and all(len(v) <= 20 for v in headings) and not d["settings"]["sections"]["hide"], headings)
+check("First what a party is planned around, and no heading over a single thing",
+      headings[0] == "Inflatables" and min(sum(p["category"] == v for p in shown) for v in headings if v != "Staff") > 1, headings)
 only = {p["id"]: p["name"] for p in shown if p["deliveryOnly"]}
 check("What only a crew can bring is delivery only: the tents, the big inflatables and the garland. The rest is not",
       sorted(re.search(r"tent|slide|garland", v, re.I)[0].lower() for v in only.values()) == ["garland", "slide", "slide", "tent", "tent"] and
@@ -271,7 +278,7 @@ def plain(d):
     """A store without what is new each time: the marks and keys Relay makes up."""
     known = {c["id"]: c["name"] for c in d["settings"]["crews"]}
     return [
-        [{k: p[k] for k in ("id", "name", "rate", "plan", "stock", "description", "visible", "related", "relatedKits")} for p in d["products"]],
+        [{k: p[k] for k in ("id", "name", "rate", "plan", "stock", "brief", "category", "description", "visible", "related", "relatedKits")} for p in d["products"]],
         [{k: p[k] for k in ("id", "name", "email", "phone", "address", "discount")} for p in d["people"]],
         [{**{k: o.get(k) for k in ("id", "c", "start", "end", "fromTime", "toTime", "status", "lines", "paid", "fee", "tax", "discount", "deposit", "note", "address", "payments", "created", "handoffs", "counted", "canceledOn", "raincheck")},
           "crew": {k: known.get(v) for k, v in (o.get("crew") or {}).items()}, "answers": [x["text"] for x in o["answers"]]} for o in d["orders"]],

@@ -974,6 +974,24 @@ assert.deepEqual(
   ),
   [{ name: "Chair", category: "Seats", rate: 250, stock: 40 }],
 );
+// The list of items as the Inventory page writes it, read again. A line that starts like a
+// formula is kept from being one, and comes back as it was.
+{
+  const top = ["Name", "Category", "Stock", "Rate", "Barcode"],
+    more = ["Short facts", "Delivery only"],
+    facts = ["13 × 13 ft · up to 8 children", '- 5" high, "soft"', ""];
+  assert.deepEqual(
+    parseCSV(
+      csv([
+        [...top, ...more],
+        ...facts.map((v) => ["Tent", "Tents", 3, 185, "", v, "yes"]),
+      ]),
+      top,
+      more,
+    ).map((v) => [v.category, v.rate, v.brief, v.deliveryOnly]),
+    facts.map((v) => ["Tents", 18500, v, true]),
+  );
+}
 // The columns may stand in any order: each is found by its name.
 assert.deepEqual(
   read([

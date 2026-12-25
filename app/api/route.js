@@ -47,6 +47,7 @@ import {
 import { onRequested, onReserved } from "../../server/booking.mjs";
 import { isAsked, isCart, noOffers, takeCarts } from "../../server/carts.mjs";
 import { credit } from "../../server/results.mjs";
+import { sameAudience } from "../../server/announcements.mjs";
 import { attention, row } from "../../server/connections.mjs";
 import { forgetCustomers, known } from "../../server/quickbooks.mjs";
 import {
@@ -102,6 +103,7 @@ import { stillQty, waive } from "../lib";
 import { mostByHand, stillOwed, takeFromCard } from "../refunds";
 import { clockText, duration, billDays } from "../lib";
 import { deliveryOnlyText, onlyDelivered, terms } from "../lib";
+import { BRIEF, categoryFor, cleanSections, respelled, tidy } from "../lib";
 import {
   init,
   operate,
@@ -235,8 +237,17 @@ const dated = (was, d, b) => {
       ? ""
       : `: ${what} dated ${fullDay(date)}`;
 };
-// The settings a store page gets. What only the store itself should know is left out here.
-const storeSettings = ({ start, crews, limit, ...s }) => s;
+// The settings a store page gets. What only the store itself should know is left out here, as
+// is the heading of items that visitors do not see.
+const storeSettings = ({ start, crews, limit, ...s }, products = []) => ({
+  ...s,
+  sections:
+    s.sections &&
+    cleanSections(
+      s.sections,
+      products.filter((p) => p.visible),
+    ),
+});
 const byId = (d) => new Map(d.products.map((p) => [p.id, p]));
 // Why the store's limits on jobs do not let a customer book this, or "". What comes back is
 // read from the items, not from what was sent.
@@ -359,7 +370,7 @@ function mutate(
       try {
         const { name, category, stock, rate, barcode, email, phone, tags } =
             row,
-          { deliveryOnly } = row;
+          { deliveryOnly, brief } = row;
         mutate(
           d,
           {
@@ -370,6 +381,7 @@ function mutate(
             rate,
             barcode,
             deliveryOnly,
+            brief,
             email,
             phone,
             tags,
@@ -475,6 +487,10 @@ function mutate(
       policy: str(b.policy),
       amount: number(b.amount, 0, b.policy === "Percentage" ? 10000 : 10000000),
       sort: str(b.sort),
+      sections:
+        b.sections === undefined
+          ? d.settings.sections
+          : cleanSections(JSON.parse(b.sections || "null"), products),
       headline: str(b.headline),
       message: str(b.message, 1000),
       brand: /^#[0-9a-f]{6}$/i.test(b.brand) ? b.brand : "#285ae1",
@@ -605,7 +621,9 @@ function mutate(
     let item = stock
       ? {
           name: str(b.name),
-          category: str(b.category) || "Equipment",
+          // The line under the name in the list. Who does not send it changes nothing.
+          brief: b.brief === undefined ? r?.brief || "" : tidy(b.brief),
+          category: categoryFor(products, str(b.category), r),
           service: !!b.service,
           // The customer keeps it (balloons, favors): never collected or returned.
           keep: !!b.keep,
@@ -682,6 +700,10 @@ function mutate(
         }
       : person();
     check(item.name, "A name is required.");
+    check(
+      !stock || item.brief.length <= BRIEF,
+      `Short facts can have ${BRIEF} characters at most.`,
+    );
     if (stock) {
       assignTemplate(item, d.templates || []);
       assignRules(item, d.rulesets || []);
@@ -736,6 +758,10 @@ function mutate(
           b,
         );
     }
+    // A heading written another way is written that way on every item under it.
+    if (stock && r && respelled(r.category, item.category))
+      for (const p of products)
+        if (respelled(p.category, item.category)) p.category = item.category;
     if (stock && b.variants?.length) {
       check(
         !item.service && Array.isArray(b.variants) && b.variants.length <= 60,
@@ -2099,6 +2125,15 @@ async function handle(req) {
             "downtime",
           ].includes(b.op);
         await saveStore(c, w, d);
+        if (b.op === "product" && b.id && !b.remove) {
+          const of = (v) => v.products.find((p) => p.id === b.id).category;
+          if (respelled(of(w.data), of(d))) {
+            // The role of this page may not read announcements (boundary.mjs).
+            await c.query("RESET ROLE");
+            await sameAudience(c, w.id, w.data.products, of(d));
+            await scope(c, w.id);
+          }
+        }
         if (resetTest)
           await c.query("update spaces set config=config-'test' where id=$1", [
             w.id,
@@ -2726,7 +2761,7 @@ async function handle(req) {
         shop
           ? {
               settings: {
-                ...storeSettings(d.settings),
+                ...storeSettings(d.settings, d.products),
                 siteDesign,
                 siteKey: d.settings.captcha ? site() : "",
               },

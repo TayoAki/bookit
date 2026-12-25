@@ -76,6 +76,7 @@ import {
   RecordDeposit,
 } from "./OrderLife";
 import ItemType, { KeptStock } from "./ItemType";
+import { ListFields } from "./Sections.jsx";
 import SignAgreement, { Secure, unsigned } from "./Sign";
 import Emails, { EmailHistory, OrderMessages } from "./Emails.jsx";
 import TextHistory from "./TextHistory";
@@ -3440,10 +3441,12 @@ export default function App({ shop: own }) {
                   "inventory",
                   [
                     ...["Name", "Category", "Stock", "Rate", "Barcode"],
+                    "Short facts",
                     ...(s.delivery ? ["Delivery only"] : []),
                   ],
                   gear.map((p) => [
                     ...[p.name, p.category, p.stock, p.rate / 100, p.barcode],
+                    p.brief,
                     ...(s.delivery ? [p.deliveryOnly ? "yes" : "no"] : []),
                   ]),
                 )
@@ -3865,10 +3868,7 @@ export default function App({ shop: own }) {
               required
             />
           </label>
-          <label>
-            Category
-            <input name="category" defaultValue={x.category} />
-          </label>
+          <ListFields key={"l" + x.id} {...{ x, s, products }} />
           <ItemPhotos
             key={"p" + (x.id || 0)}
             {...{ x, patch }}

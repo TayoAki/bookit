@@ -366,6 +366,13 @@ check("a list from Excel on Windows keeps its accents, and the page asks to chec
 check("a list whose letters are lost is refused with the reason", v.get("none") == 0 and "cannot be read" in v["lost"][0], why("lists"))
 check("a missing column is named", len(v.get("missing", [])) == 1 and "no column named “Barcode”" in v["missing"][0], why("lists"))
 check("the corrected file can be chosen under the same name", v.get("emptied") == "" and v["after"] == [] and v["bench"] == 250, why("lists"))
+v = see("headings")
+check("the category of an item nobody sorted is empty, with the headings there are to choose from", v.get("empty") == "" and v["choices"] == ["Seats"], why("headings"))
+check("the word Relay keeps for it is no heading, and the form says so", len(v.get("told", [])) == 1 and "the same as empty" in v["told"][0], why("headings"))
+check("the short facts stop at 80 characters and are saved with the category", v.get("most") == 80 and v["saved"] == ["Chairs", "Holds 300 lb"], why("headings"))
+check("a heading moves with the keyboard, which stays on it, and it is said out loud", v.get("at") == "Move Chairs up" and v["first"][:2] == ["Chairs", "Seats"] and v["second"][:2] == ["Seats", "Chairs"] and v["heard"] == "Chairs is number 2 of 2 now.", why("headings"))
+check("what nobody sorted stays last, the order is saved and is there after a reload", v.get("kept") == {"hide": False, "order": ["Seats", "Chairs"]} and v["third"] == v["second"] == ["Seats", "Chairs", "Other equipment"], why("headings"))
+check("and headings can be switched off", v.get("off") == [0, True], why("headings"))
 v = see("staff")
 check("removing somebody from the staff asks first, and so does another role",
       v.get("role") == "Clerk" and v["kept"] == 1 and v["gone"] == 0 and len(v["asked"]) == 3 and all(clerk in t and "signed out" in t for t in v["asked"]), why("staff"))

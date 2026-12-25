@@ -19,7 +19,7 @@ import {
   storeLink,
 } from "./letters.mjs";
 import { results, troubled } from "./results.mjs";
-import { date } from "../app/lib.js";
+import { date, headingKey } from "../app/lib.js";
 import { counted, customerValues } from "../app/figures.js";
 import {
   audienceText,
@@ -102,6 +102,44 @@ function covers(w, a) {
     for (const key of fit) if (!rented.has(key)) fit.delete(key);
   }
   return (email) => fit.has(email);
+}
+// The owner wrote a category another way: "chairs" is `to`, "Chairs", now on all the items that
+// had it (app/api/route.js), which were the products `was` before. Announcements keep categories
+// as text, so theirs change too, and each goes on finding exactly the people it found before.
+export async function sameAudience(c, space, was, to) {
+  const under = was.filter((p) => headingKey(p.category) === headingKey(to)),
+    ways = [...new Set(under.map((p) => p.category))],
+    { rows } = await c.query(
+      "select id,audience from announcements where space=$1 and audience->'categories' ?| $2 for update",
+      [space, ways],
+    );
+  for (const { id, audience } of rows) {
+    const { items = [], categories } = audience,
+      had = ways.filter((k) => categories.includes(k)),
+      rest = categories.filter((k) => !ways.includes(k));
+    await c.query(
+      "update announcements set audience=$3 where space=$1 and id=$2",
+      [
+        space,
+        id,
+        had.length === ways.length
+          ? { ...audience, categories: [...rest, to] }
+          : // Two headings became one, and only one of them was chosen: its items stay chosen.
+            {
+              ...audience,
+              categories: rest,
+              items: [
+                ...new Set([
+                  ...items,
+                  ...under
+                    .filter((p) => had.includes(p.category))
+                    .map((p) => p.id),
+                ]),
+              ],
+            },
+      ],
+    );
+  }
 }
 // Who gets an announcement that goes out at `at`, and how many are left out and why:
 // {list: [{email, name, customer}], out: {unasked, unsubscribed, bounced, recent}}. `had` are

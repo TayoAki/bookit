@@ -130,13 +130,27 @@ export const settings = (name, quiet) => ({
   }),
 });
 
-// In the order the store shows them: its first page shows the photos of the first three.
+// The headings of the store, in the order a family plans a party: what the children come for,
+// where the guests sit, and then the extras.
+export const headings = [
+  "Inflatables",
+  "Tables and chairs",
+  "Tents and lights",
+  "Fun and games",
+  "Food and drinks",
+  "Balloons and decor",
+  "Staff",
+];
+
+// In the order the store shows them under each heading. The top of its page shows the photos
+// of the first three.
 // `photos` are file names in the folder photos, without the ending. An item that has none of
 // its photos there stays out of the store. What only a crew can put up, or two people cannot
 // lift, is `deliveryOnly`: the tents, the big inflatables and the garland.
 export const items = {
   bounce: {
     name: "Bounce house with roof",
+    brief: "Up to 8 children, ages 3 to 10 · needs 17 × 17 ft and an outlet",
     category: "Inflatables",
     photos: ["bounce-house-2"],
     basis: "Tiered",
@@ -156,6 +170,7 @@ export const items = {
   },
   tentWedding: {
     name: "Wedding tent with lights, 40 × 60 ft",
+    brief: "120 to 160 guests at round tables · needs 50 × 70 ft, level",
     category: "Tents and lights",
     photos: ["tent-inside", "tent"],
     basis: "Fixed",
@@ -173,7 +188,8 @@ export const items = {
   },
   arch: {
     name: "Balloon garland",
-    category: "Balloons and backdrops",
+    brief: "Up to 4 colors · 12 ft for a door, 20 ft for a dessert table",
+    category: "Balloons and decor",
     photos: ["balloon-arch", "balloon-arch-2"],
     basis: "Fixed",
     rate: 1600,
@@ -189,7 +205,8 @@ export const items = {
   },
   party: {
     name: "Birthday table set for 8",
-    category: "Party supplies",
+    brief: "For 8 children · plates, cups, napkins, hats and candles",
+    category: "Balloons and decor",
     photos: ["cover"],
     basis: "Fixed",
     rate: 2900,
@@ -197,11 +214,12 @@ export const items = {
     stock: 90,
     times: { setup: 0, clean: 0 },
     description:
-      "Paper plates, cups, napkins and hats for 8 children, with a cake topper, candles and confetti. Yours to keep. The cake is up to you.",
+      "Paper plates, cups, napkins and hats, with a cake topper, candles and confetti. The cake is up to you.",
     related: ["bouquet", "clown"],
   },
   slide: {
     name: "Water slide, 18 ft",
+    brief: "Ages 5 and up · needs 35 × 15 ft, a garden hose and an outlet",
     category: "Inflatables",
     photos: ["water-slide"],
     basis: "Tiered",
@@ -222,6 +240,8 @@ export const items = {
   },
   obstacle: {
     name: "Climb and slide park, 40 ft",
+    brief:
+      "Up to 12 children, ages 5 and up · needs 45 × 25 ft and two outlets",
     category: "Inflatables",
     photos: ["obstacle-course"],
     basis: "Tiered",
@@ -241,6 +261,7 @@ export const items = {
   },
   clown: {
     name: "Clown bouncer for small children",
+    brief: "Up to 6 children, ages 2 to 6 · needs 16 × 18 ft and an outlet",
     category: "Inflatables",
     photos: ["bounce-house"],
     basis: "Tiered",
@@ -259,6 +280,7 @@ export const items = {
   },
   tent: {
     name: "White party tent, 20 × 20 ft",
+    brief: "Shade for 40 seated guests · on grass or concrete",
     category: "Tents and lights",
     photos: ["tent"],
     basis: "Tiered",
@@ -278,6 +300,7 @@ export const items = {
   },
   chair: {
     name: "White folding chair",
+    brief: "Padded seat · holds 300 lb · for indoors and lawns",
     category: "Tables and chairs",
     photos: ["chairs-folding", "chairs-folding-2"],
     basis: "Daily",
@@ -291,6 +314,7 @@ export const items = {
   },
   gold: {
     name: "Gold ballroom chair",
+    brief: "White cushion that ties on · for weddings and dinners",
     category: "Tables and chairs",
     photos: ["chairs-gold"],
     basis: "Daily",
@@ -304,6 +328,7 @@ export const items = {
   },
   tableRound: {
     name: "Round table, 60 in",
+    brief: "Seats 8 · folding legs · cloth and chairs booked separately",
     category: "Tables and chairs",
     photos: ["table-round", "table-round-2"],
     basis: "Daily",
@@ -317,6 +342,7 @@ export const items = {
   },
   tableLong: {
     name: "Long table, 6 ft",
+    brief: "Seats 6 to 8 · 72 × 30 in · folding legs",
     category: "Tables and chairs",
     photos: ["table-long"],
     basis: "Daily",
@@ -330,6 +356,7 @@ export const items = {
   },
   farm: {
     name: "Wooden farm table, 8 ft",
+    brief: "Seats 8 to 10 · 96 × 40 in · solid wood",
     category: "Tables and chairs",
     photos: ["table-long-2"],
     basis: "Daily",
@@ -343,6 +370,7 @@ export const items = {
   },
   cloth: {
     name: "White tablecloth, 120 in round",
+    brief: "Reaches the floor on a 60 in round table · washed and pressed",
     category: "Tables and chairs",
     photos: ["linens"],
     basis: "Fixed",
@@ -356,6 +384,7 @@ export const items = {
   },
   popcorn: {
     name: "Popcorn machine",
+    brief: "A batch in about 4 minutes · needs an outlet of its own",
     category: "Food and drinks",
     photos: ["popcorn"],
     basis: "Daily",
@@ -371,6 +400,7 @@ export const items = {
   },
   popcornSet: {
     name: "Popcorn set for 50",
+    brief: "Kernels, oil, salt and 50 paper bags",
     category: "Food and drinks",
     photos: ["popcorn-2"],
     basis: "Fixed",
@@ -378,12 +408,12 @@ export const items = {
     keep: true,
     stock: 120,
     times: { setup: 0, clean: 0 },
-    description:
-      "Kernels, oil, salt and 50 paper bags for the popcorn machine. What is left is yours.",
+    description: "For the popcorn machine. What is left is yours.",
     related: ["popcorn"],
   },
   cotton: {
     name: "Cotton candy machine",
+    brief: "Sugar and 60 cones included · needs an outlet of its own",
     category: "Food and drinks",
     photos: ["cotton-candy-2", "cotton-candy"],
     basis: "Daily",
@@ -399,6 +429,7 @@ export const items = {
   },
   cooler: {
     name: "Large cooler",
+    brief: "Holds about 80 cans with ice",
     category: "Food and drinks",
     photos: ["cooler"],
     basis: "Daily",
@@ -406,11 +437,12 @@ export const items = {
     stock: 8,
     replace: 16000,
     times: { setup: 0, clean: 30 },
-    description: "Holds about 80 cans with ice. Bring your own ice and drinks.",
+    description: "Bring your own ice and drinks.",
   },
   cornhole: {
     name: "Cornhole set",
-    category: "Games",
+    brief: "Two wooden boards and eight bags · set 27 ft apart",
+    category: "Fun and games",
     photos: ["cornhole"],
     basis: "Daily",
     rate: 2500,
@@ -418,12 +450,13 @@ export const items = {
     replace: 14000,
     times: { setup: 0, clean: 15 },
     description:
-      "Two wooden boards and eight bags in two colors. Put the boards 27 feet apart, or closer for children.",
+      "The bags come in two colors. For children, put the boards closer together.",
     related: ["giant"],
   },
   giant: {
     name: "Giant lawn games",
-    category: "Games",
+    brief: "Four in a row, chess and a block tower · ages 6 and up",
+    category: "Fun and games",
     photos: ["giant-games", "giant-games-2"],
     basis: "Daily",
     rate: 4500,
@@ -436,7 +469,9 @@ export const items = {
   },
   arcade: {
     name: "Arcade cabinet",
-    category: "Games",
+    brief:
+      "No coins needed · for indoors or a tent · needs an outlet and a 32 in door",
+    category: "Fun and games",
     photos: ["arcade"],
     basis: "Tiered",
     plan: {
@@ -457,7 +492,9 @@ export const items = {
   },
   booth: {
     name: "Photo booth",
-    category: "Entertainment",
+    brief:
+      "Paper for 200 prints and a box of props · needs 8 × 8 ft and an outlet",
+    category: "Fun and games",
     photos: ["photo-booth"],
     basis: "Hourly",
     rate: 9500,
@@ -466,13 +503,14 @@ export const items = {
     replace: 320000,
     times: { setup: 60, clean: 30 },
     description:
-      "A camera in a wooden case on a wooden cart, with a screen and a printer inside. Your guests take the photos and print them. Paper for 200 prints and a box of props come with it. You pay by the hour.",
+      "A camera in a wooden case on a wooden cart, with a screen and a printer inside. Your guests take the photos and print them. Paper for 200 prints and a box of props come with it. It needs 8 by 8 feet near an outlet. You pay by the hour.",
     prep: "Keep a space of 8 by 8 feet free near an outlet.",
     related: ["backdrop", "attendant"],
   },
   speaker: {
     name: "Speaker with two microphones",
-    category: "Entertainment",
+    brief: "For about 150 people outside · plays from any phone",
+    category: "Fun and games",
     photos: ["speaker"],
     basis: "Daily",
     rate: 8500,
@@ -486,7 +524,8 @@ export const items = {
   },
   projector: {
     name: "Outdoor movie screen, 16 ft",
-    category: "Entertainment",
+    brief: "With projector and cable · needs 20 ft of level ground",
+    category: "Fun and games",
     photos: ["projector"],
     basis: "Daily",
     rate: 11000,
@@ -501,7 +540,8 @@ export const items = {
   },
   backdrop: {
     name: "Flower wall, 8 × 8 ft",
-    category: "Balloons and backdrops",
+    brief: "Silk flowers on their own frame · set up by us",
+    category: "Balloons and decor",
     photos: ["backdrop"],
     basis: "Daily",
     rate: 17500,
@@ -515,19 +555,20 @@ export const items = {
   },
   bouquet: {
     name: "Balloon bouquet",
-    category: "Balloons and backdrops",
+    brief: "Seven balloons with helium, in your colors",
+    category: "Balloons and decor",
     photos: ["balloon-2"],
     basis: "Fixed",
     rate: 2800,
     keep: true,
     stock: 300,
     times: { setup: 0, clean: 0 },
-    description:
-      "Seven dotted balloons with helium on a weight, in your colors. Yours to keep.",
+    description: "Dotted balloons on a weight. Yours to keep.",
     related: ["arch"],
   },
   lights: {
     name: "String lights",
+    brief: "Warm white, for patios and tents · needs something to hang from",
     category: "Tents and lights",
     photos: ["string-lights"],
     basis: "Fixed",
@@ -542,7 +583,8 @@ export const items = {
   },
   generator: {
     name: "Generator",
-    category: "Entertainment",
+    brief: "For two inflatables or a sound system · runs about 8 hours",
+    category: "Tents and lights",
     photos: ["generator"],
     basis: "Daily",
     rate: 9500,
@@ -556,6 +598,7 @@ export const items = {
   // Staff add it when a customer asks for it. Nobody books it in the store.
   attendant: {
     name: "Event attendant",
+    brief: "Looks after the equipment during your event",
     category: "Staff",
     photos: [],
     basis: "Hourly",

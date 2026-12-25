@@ -14,6 +14,7 @@ export function wholeForm({ settings, mail }, b) {
     {
       questions,
       quotes,
+      sections,
       limit,
       words: own,
       crews,
