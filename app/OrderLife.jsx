@@ -16,6 +16,7 @@ import {
   nowIn,
   paidFor,
   returnable,
+  savable,
   shutAt,
   spanText,
   total,
@@ -382,7 +383,7 @@ export function RecordDeposit({ d, o, form, submit, money, send }) {
         For a deposit the {our.person} leaves with you. Relay moves no money.
         {connected &&
           (kind === "Owner"
-            ? " To hold it on their card, use “Authorize deposit” under Stripe payments."
+            ? " To hold it on their card, use “Authorize deposit” under Security deposit."
             : " The owner can hold it on their card instead.")}
       </p>
       <label>
@@ -436,7 +437,7 @@ export function Money({ d, o, refund, person, form, submit, money, send }) {
     // Where only the card was charged, it cannot be for anything else.
     other = refund ? mostByHand(o, true) : 0,
     [apart, set] = useState(false),
-    // What came by card goes back to the card (Stripe payments).
+    // What came by card goes back to the card (OrderStripe.jsx).
     most = refund ? mostByHand(o, apart) : due,
     [typed, type] = useState(
       (Math.min(waits || Infinity, most) / 100).toFixed(2),
@@ -538,6 +539,74 @@ export function ChangeDate({ d, o, person, form, submit, money, send }) {
       />
       <p>No money moves, and {person.name} gets no email.</p>
       {submit("Change the date", same)}
+    </>,
+  );
+}
+// What is asked before an order is called off, and what becomes of the money that was paid.
+export function CancelOrder(props) {
+  const { s, our, money, x, send, form, submit, today, who } = props;
+  const until = new Date(today + "T12:00:00");
+  until.setMonth(until.getMonth() + (s.rainMonths || 12));
+  const rain = savable(x),
+    // Nobody writes to a customer about a draft they never heard of.
+    told = who(x).email && (x.status !== "Draft" || x.quote || x.agreement);
+  if (!x.paid)
+    return form(
+      () =>
+        send({ op: "status", id: x.id, status: "Canceled" }, "Order canceled"),
+      <>
+        <p>
+          {who(x).name} · {spanText(x)}
+        </p>
+        <p>
+          {told
+            ? who(x).name + " gets an email that it is canceled. "
+            : who(x).name + " is not told. "}
+          You cannot bring a canceled order back.
+        </p>
+        {submit("Cancel order")}
+      </>,
+    );
+  return form(
+    (f) =>
+      send(
+        { op: "status", id: x.id, status: "Canceled", keep: f.keep },
+        "Order canceled",
+      ),
+    <>
+      <p>
+        {who(x).name} has paid {money(x.paid)}. What happens to it?
+      </p>
+      {stillOwed(x) > 0 && (
+        <p>
+          A refund to the card failed, and {who(x).name} still waits for{" "}
+          {money(stillOwed(x))} of it. Whatever you choose here also settles
+          that.
+        </p>
+      )}
+      {rain > 0 && (
+        <label className="check">
+          <input
+            type="radio"
+            name="keep"
+            value="Rain check"
+            defaultChecked
+            data-focus
+          />
+          Give a rain check for {money(rain)}, good until {fullDay(until)}
+          {x.kept > 0 &&
+            ". The deposit of " + money(x.kept) + " stays with you."}
+        </label>
+      )}
+      <label className="check">
+        <input type="radio" name="keep" value="Keep" defaultChecked={!rain} />
+        Keep {money(x.paid)} (non-refundable)
+      </label>
+      <small>
+        To give some or all of it back, refund it from the order first, then
+        cancel. The {our.person} is emailed what you choose.
+      </small>
+      {submit("Cancel order")}
     </>,
   );
 }
