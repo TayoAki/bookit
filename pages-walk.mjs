@@ -554,7 +554,7 @@ await step("paymentDayChosen", async () => {
       await desk.goto(url + "/#Orders/" + id);
       await behind.getByRole("heading", { name: `#${id}` }).waitFor();
     },
-    start = (name) => behind.getByRole("button", { name }).first().click(),
+    begin = (name) => behind.getByRole("button", { name }).first().click(),
     tap = (name) => box.getByRole("button", { name }).click(),
     shut = () => box.waitFor({ state: "detached" }),
     date = box.getByLabel("Date", { exact: true }),
@@ -562,7 +562,7 @@ await step("paymentDayChosen", async () => {
     listed = async () => behind.locator(".paidRow").allInnerTexts(),
     pay = async (button, amount, day, save) => {
       await show();
-      await start(button);
+      await begin(button);
       await box.getByLabel("Amount ($)").fill(amount);
       if (day) await date.fill(day);
       const said = await note.allInnerTexts();
@@ -570,7 +570,7 @@ await step("paymentDayChosen", async () => {
       return said;
     };
   await show();
-  await start("Add payment");
+  await begin("Add payment");
   const field = [
       await date.inputValue(),
       await date.getAttribute("max"),
@@ -617,7 +617,7 @@ await step("paymentDayChosen", async () => {
   await shut();
   await show();
   const after = await listed();
-  await start("Record deposit");
+  await begin("Record deposit");
   await date.fill(early);
   const held = await note.count();
   await tap("Record deposit");
