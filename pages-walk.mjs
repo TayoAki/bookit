@@ -1604,6 +1604,190 @@ await step("days", async () => {
     tomorrow: tomorrow.toUTCString().slice(0, 3),
   };
 });
+// What only an iPhone does wrong, by its cause: this browser shows none of it by itself.
+await step("iphone", async () => {
+  const phone = await start({
+      viewport: { width: 390, height: 664 },
+      hasTouch: true,
+      isMobile: true,
+      extraHTTPHeaders: { Origin: url },
+    }),
+    p = phone.page,
+    box = p.locator("dialog[open]").last(),
+    tab = async (name) => {
+      await blank(p);
+      await p.goto(url + "/#" + name);
+      await p.getByRole("heading", { name, level: 1 }).waitFor();
+    },
+    wrong = [],
+    // Lists, days and times that still have the iPhone's own look, or are too low for a finger.
+    fields = async (where) =>
+      wrong.push(
+        ...(await p
+          .locator(
+            "select, input:is([type=date], [type=time], [type=datetime-local])",
+          )
+          .evaluateAll((all, where) => {
+            for (const v of document.querySelectorAll("details")) v.open = true;
+            return all
+              .filter((e) => e.checkVisibility())
+              .filter(
+                (e) =>
+                  getComputedStyle(e).appearance !== "none" ||
+                  e.getBoundingClientRect().height < 43.5,
+              )
+              .map(
+                (e) => where + " " + (e.name || e.getAttribute("aria-label")),
+              );
+          }, where)),
+      );
+  await phone.context.addCookies(cookies);
+  for (const name of ["Orders", "Reports", "Emails", "Settings"]) {
+    await tab(name);
+    await p.waitForTimeout(300);
+    await fields(name);
+  }
+  // What the iPhone's own style sheet says, below every rule of the page.
+  const faded = await p.evaluate(() => {
+    document.head.insertAdjacentHTML(
+      "afterbegin",
+      "<style>@layer { input:disabled, textarea:disabled { opacity: 0.4 } }</style>",
+    );
+    const form = document.querySelector("main form"),
+      look = (k) => getComputedStyle(form.querySelector(k)).opacity;
+    form.insertAdjacentHTML(
+      "beforeend",
+      "<fieldset disabled><input class=a /><textarea class=b></textarea></fieldset>",
+    );
+    return [look(".a"), look(".b")];
+  });
+  await tab("Inventory");
+  await p.getByRole("button", { name: "Chair", exact: true }).click();
+  await box.getByRole("button", { name: "Save item" }).waitFor();
+  await fields("item");
+  // A finger beside the dialog moves nothing behind it.
+  await p.evaluate(() => (document.body.style.minHeight = "4000px"));
+  const at = () => p.evaluate(() => Math.round(scrollY)),
+    before = await at();
+  await p.mouse.move(200, 10);
+  await p.mouse.wheel(0, 500);
+  await p.waitForTimeout(400);
+  const behind = (await at()) - before;
+  await box.getByRole("button", { name: "Close" }).click();
+  await box.waitFor({ state: "detached" });
+  await p.mouse.wheel(0, 500);
+  await p.waitForFunction((from) => scrollY > from, before);
+  // Safari takes a file that was made in the page after the press, and may ask before.
+  await tab("Reports");
+  await p.evaluate(() => {
+    window.taken = [];
+    URL.revokeObjectURL = (v) => taken.push(v);
+    const was = setTimeout;
+    window.setTimeout = (f, ms, ...rest) =>
+      was(() => ((window.waited = ms), f()), Math.min(ms, 50), ...rest);
+  });
+  await p.getByRole("button", { name: "Export report" }).click();
+  await p.waitForFunction(() => taken.length);
+  const stays = await p.evaluate(() => waited);
+  // On its side its camera and its round corners cover 59px of the page at both ends.
+  await p.setViewportSize({ width: 844, height: 390 });
+  const cdp = await phone.context.newCDPSession(p);
+  await cdp.send("Emulation.setSafeAreaInsetsOverride", {
+    insets: { left: 59, right: 59, bottom: 21 },
+  });
+  const covered = {},
+    look = async (name) =>
+      (covered[name] = await p.evaluate(() =>
+        [
+          ...(
+            [...document.querySelectorAll("dialog[open]")].at(-1) || document
+          ).querySelectorAll("button, a, input, select, h1, h2, b, p, img"),
+        ]
+          .filter((e) => {
+            const r = e.getBoundingClientRect();
+            return (
+              e.checkVisibility({ visibilityProperty: true }) &&
+              // The calendar is moved sideways by itself.
+              !e.closest(".offscreen, .veil, .schedule") &&
+              r.width > 1 &&
+              (r.left < 58.5 || r.right > innerWidth - 58.5)
+            );
+          })
+          .map((e) => e.innerText || e.getAttribute("aria-label") || e.name),
+      ));
+  await tab("Overview");
+  await look("staff");
+  await p.getByRole("button", { name: "More" }).click();
+  await look("menu");
+  await tab("Settings");
+  await p.getByRole("button", { name: "Contracts" }).click();
+  await box.getByRole("heading").first().waitFor();
+  await p.waitForTimeout(300);
+  await look("contracts");
+  await blank(p).catch(() => {});
+  await p.goto(store, { waitUntil: "networkidle" });
+  await look("store");
+  await p.getByRole("button", { name: "Chair", exact: true }).click();
+  await box.waitFor();
+  await look("item");
+  // Numbers in the text of a page that still changes are not made into links.
+  const numbers = await p
+    .locator('meta[name="format-detection"]')
+    .getAttribute("content");
+  await phone.context.close();
+  return { wrong, faded, behind, stays, covered, numbers };
+});
+// The page of a payment link on the narrowest phone.
+await step("payLink", async () => {
+  const { page: p, context } = await start({
+      viewport: { width: 320, height: 640 },
+    }),
+    pay = p.getByRole("button", { name: "Pay $13,625.75 by card" }),
+    left = p.locator(".sumTotal h2");
+  let asked = 0;
+  await p.route(url + "/pay", (route) => {
+    const { op } = route.request().postDataJSON();
+    if (op === "balance") asked++;
+    return route.fulfill({
+      json:
+        op === "online"
+          ? { url: "#card" }
+          : {
+              store: "Pages Co",
+              id: 7,
+              status: "Reserved",
+              currency: "USD",
+              start: "2030-05-04",
+              end: "2030-05-05",
+              rows: [],
+              options: [1362575],
+              total: 1362575,
+              paid: 0,
+              hold: 0,
+              held: 0,
+            },
+    });
+  });
+  await p.goto(url + "/balance?store=pages#7.key");
+  await pay.waitFor();
+  const lines = await left.evaluate(
+    (e) =>
+      e.getBoundingClientRect().height /
+      parseFloat(getComputedStyle(e).lineHeight),
+  );
+  await pay.click();
+  await p.waitForURL(/#card$/);
+  const gone = await pay.isDisabled();
+  // Safari brings the page back as it was left when somebody goes back from the card page.
+  await p.goto(url + "/balance?store=pages#7.key");
+  await p.evaluate(() =>
+    dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })),
+  );
+  await p.waitForTimeout(1500);
+  const back = [await pay.isEnabled(), asked];
+  await context.close();
+  return { lines, gone, back };
+});
 await step("capped", async () => {
   const v = await visit();
   await v.add();
