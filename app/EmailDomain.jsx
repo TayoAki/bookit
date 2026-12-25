@@ -2,8 +2,8 @@
 // the store's own, the DNS records it needs and whether they were found. It has its own route
 // (server/sending.mjs); `change` gives the page what the card says after an operation.
 import { useEffect, useRef, useState } from "react";
+import { ask } from "./ask";
 import DnsRecord from "./DnsRecord";
-import { ask } from "./editor";
 import { useWords } from "./useWords";
 const when = (v) =>
   new Date(v).toLocaleString("en-US", {

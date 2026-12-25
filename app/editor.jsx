@@ -6,27 +6,6 @@ import { useEditorState } from "@tiptap/react";
 import * as I from "lucide-react";
 import { pushStep } from "./here";
 
-export async function ask(path, body) {
-  const lost =
-    "Relay could not be reached. Check your connection, then try again.";
-  const r = await fetch(
-    path,
-    body
-      ? {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-          signal: AbortSignal.timeout(60000),
-        }
-      : { cache: "no-store" },
-  ).catch(() => {
-    throw Error(lost);
-  });
-  const result = await r.json().catch(() => ({}));
-  if (!r.ok) throw Error(result.error || lost);
-  return result;
-}
-
 // A blank that Relay fills in from the booking.
 export const fieldNode = (fields) =>
   Node.create({

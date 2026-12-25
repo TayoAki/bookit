@@ -13,7 +13,7 @@ const parts = {
     app/store/page.jsx app/tab.js app/track.js app/unsubscribe/page.jsx app/useDistance.js
     app/useWords.js app/words.js`,
   staff: `
-    app/Between.jsx app/Pick.jsx app/draft.js app/find.js app/same.js
+    app/Between.jsx app/Pick.jsx app/ask.js app/draft.js app/find.js app/same.js
     app/Advanced.jsx app/Announcements.jsx app/Connections.jsx app/ContractEditor.jsx
     app/Count.jsx app/Crew.jsx app/Crews.jsx app/Customer.jsx app/Customers.jsx
     app/DnsRecord.jsx app/EmailDomain.jsx app/EmailEditor.jsx app/Emails.jsx app/Fold.jsx app/Going.jsx
