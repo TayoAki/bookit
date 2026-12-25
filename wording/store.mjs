@@ -57,9 +57,4 @@ export const allowed = [
     text: "Equipment",
     why: "The category an item gets when none was typed. It is kept with the item. The staff sees it, and a visitor reads “Other” with the store's word for its things.",
   },
-  {
-    file: "app/page.jsx",
-    text: "Equipment",
-    why: "The name of a view in the code. Its tab says what the store calls it.",
-  },
 ];
