@@ -1711,6 +1711,14 @@ await step("iphone", async () => {
     await p.waitForTimeout(300);
     await fields(name);
   }
+  // Nothing sticks out at the side: the whole page would move, and a dialog be as wide as that.
+  for (const name of ["Emails", "Settings", "Coupons", "Connections"]) {
+    await tab(name);
+    await p.waitForTimeout(300);
+    const wide = await p.evaluate(() => document.documentElement.scrollWidth);
+    if (wide > p.viewportSize().width) wrong.push(name + " is wider");
+  }
+  await tab("Settings");
   // What the iPhone's own style sheet says, below every rule of the page.
   const faded = await p.evaluate(() => {
     document.head.insertAdjacentHTML(

@@ -1372,7 +1372,7 @@ label.box,
   cursor: text;
 }
 :is(label.box, .boxes label:not(.check, .chip))
-  > :is(
+  > :where(
     select,
     textarea,
     input:not(
@@ -1399,9 +1399,20 @@ label.box,
 :is(label.box, .boxes label:not(.check, .chip)) > textarea {
   min-height: 66px;
 }
+/* A list, a day and a time open wherever a finger meets their box, also on the label. */
+:is(label.box, .boxes label:not(.check, .chip))
+  > :is(
+    select,
+    input:is([type="date"], [type="time"], [type="datetime-local"])
+  ) {
+  width: calc(100% + 26px);
+  min-height: 60px;
+  margin: -25px -13px -7px;
+  padding: 25px 13px 7px;
+}
 :is(label.box, .boxes label:not(.check, .chip)) > select {
-  padding-right: 26px;
-  background: var(--arrow) no-repeat right center / 18px;
+  padding-right: 39px;
+  background: var(--arrow) no-repeat right 13px bottom 12px / 18px;
 }
 :is(label.box, .boxes label:not(.check, .chip)) > small {
   font-size: 13px;

@@ -446,6 +446,30 @@ export default async function desk(tools) {
     };
   });
 
+  await step("sections", async () => {
+    // A section says in its row what is set in it, and stays open once that was saved.
+    await open("Settings");
+    const jobs = page
+        .locator("main details")
+        .filter({ hasText: "Jobs per day" })
+        .last(),
+      now = () => jobs.locator("summary small").innerText(),
+      keep = async (n) => {
+        await jobs.getByLabel("Most jobs a day").fill(n);
+        await page.getByRole("button", { name: "Save settings" }).click();
+        await page.getByText("Settings saved").waitFor();
+      };
+    const before = await now(),
+      closed = !(await jobs.evaluate((e) => e.open));
+    await jobs.locator("summary").first().click();
+    await keep("8");
+    const after = await now(),
+      stays = await jobs.evaluate((e) => e.open);
+    await page.getByText("Settings saved").waitFor({ state: "detached" });
+    await keep("");
+    return { before, closed, after, stays, again: await now() };
+  });
+
   await step("staff", async () => {
     await open("Settings");
     await page.getByRole("button", { name: "Workspace and staff" }).click();
