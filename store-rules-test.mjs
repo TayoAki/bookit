@@ -296,6 +296,47 @@ for (const accent of ["#ffee00", "#ff66cc", "#5b2ad1", "#00ffcc", "#ffffff"]) {
       ground,
     ]);
 }
+// Where a rule sets words on a ground of their own, they can be read in every theme and with
+// every accent color.
+{
+  const every = Object.entries(looks).flatMap(([name, look]) =>
+      ["", "#ffee00", "#ffe100", "#ff66cc", "#00ffcc", "#e4572e"].map(
+        (accent) => [
+          name + " " + accent,
+          {
+            ...look,
+            ...Object.fromEntries(
+              Object.entries(colorsOf(accent)).map(([k, v]) => [k.slice(2), v]),
+            ),
+          },
+        ],
+      ),
+    ),
+    pale = [];
+  let pairs = 0;
+  for (const file of sheets)
+    for (const [, rule] of readFileSync("app/" + file, "utf8")
+      .replace(/\/\*.*?\*\//gs, "")
+      .matchAll(/\{([^{}]*)\}/g)) {
+      const words = rule.match(/(?:^|[;\s])color: var\(--([\w-]+)\)/)?.[1],
+        ground = rule.match(/background(?:-color)?: var\(--([\w-]+)\);/)?.[1];
+      if (!plain[words] || !plain[ground]) continue;
+      pairs++;
+      for (const [name, c] of every)
+        // On the mark stands an arrow and no word.
+        if (contrast(c[words], c[ground]) < (ground === "mark" ? 3 : 4.5))
+          pale.push(file + ": " + words + " on " + ground + " in " + name);
+    }
+  assert.ok(pairs > 30, "found only " + pairs);
+  // The banner of a store without a photo.
+  for (const name of ["Ink", "Meadow"]) {
+    const { hero, "hero-ink": ink = plain["on-accent"] } = colors(
+      ".tenant." + name,
+    );
+    assert.ok(contrast(ink, hero) >= 4.5, name);
+  }
+  assert.deepEqual([...new Set(pale)], []);
+}
 // Every theme and choice of letters is another look than the first, which is the list above.
 for (const name of themes.slice(1))
   assert.notDeepEqual(looks[name], looks[themes[0]], name);
