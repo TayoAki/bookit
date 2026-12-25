@@ -9,7 +9,7 @@ const require = createRequire(import.meta.url),
   traverse = require("next/dist/compiled/babel/traverse").default;
 // What browsers, Node and React's compiler bring along.
 const browser =
-    "window document location history navigator sessionStorage localStorage screen alert confirm prompt open close scrollTo requestAnimationFrame cancelAnimationFrame matchMedia getSelection getComputedStyle Image Option FileReader Node Element HTMLElement History Event KeyboardEvent MouseEvent CustomEvent MutationObserver ResizeObserver IntersectionObserver DOMParser innerWidth innerHeight devicePixelRatio addEventListener removeEventListener CSS",
+    "window document location history navigator sessionStorage localStorage screen alert confirm prompt open close scrollTo scrollY requestAnimationFrame cancelAnimationFrame matchMedia getSelection getComputedStyle Image Option FileReader Node Element HTMLElement History Event KeyboardEvent MouseEvent CustomEvent MutationObserver ResizeObserver IntersectionObserver DOMParser innerWidth innerHeight devicePixelRatio addEventListener removeEventListener CSS",
   both =
     "undefined arguments fetch URL URLSearchParams Request Response Headers FormData Blob File AbortController AbortSignal TextEncoder TextDecoder ReadableStream TransformStream WritableStream DecompressionStream CompressionStream crypto performance queueMicrotask setTimeout clearTimeout setInterval clearInterval setImmediate structuredClone btoa atob console process Buffer",
   known = new Set([

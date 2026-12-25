@@ -851,6 +851,11 @@ function Signups({ d, v, act, busy, go }) {
                   It never covers the cart or checkout, and someone who closes
                   it does not see it again for 30 days.
                 </small>
+                <small>
+                  On a phone it is a slim bar at the bottom with a button that
+                  opens the form. It also waits until people have scrolled past
+                  the first screen.
+                </small>
               </label>
             )}
             {tick("footer", "Show a form at the foot of the page")}
