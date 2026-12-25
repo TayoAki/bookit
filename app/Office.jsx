@@ -503,7 +503,7 @@ export default function Office(props) {
                     </button>
                   )
                 : daily.includes(tab) &&
-                  !["Documents", "Automations", "Settings"].includes(tab) &&
+                  !["Documents", "Automations"].includes(tab) &&
                   newOrder}
             </div>
           )}
