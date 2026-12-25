@@ -221,6 +221,14 @@ check("somebody back early can owe less, and the form says what becomes of the t
 v = see("short")
 check("fewer than the bookings need: the form lists them and asks once more, and Overview has the order",
       v.get("before") == 1 and v["after"] == 0 and v["shown"] == 1 and len(v["named"]) == 1 and f"#{orders['short']} (Dev" in v["named"][0], why("short"))
+v = see("orderPage")
+long_ = orders["long"]
+check("an order is a page with its own address, in place of the list", v.get("opened") == [f"Booking #{long_}", f"#Orders/{long_}"] and v["under"] is False, why("orderPage"))
+check("Back leads to the list as it was left, with its search", v.get("back") == [f"#{long_}", "#Orders", 0], why("orderPage"))
+check("a link to it and a reload show it, and the menu says Orders", v.get("stays") == f"Booking #{long_}" and v["menu"].startswith("Orders"), why("orderPage"))
+check("one of the five steps is what comes next, and the history says how it began", (v.get("now") or "").split()[-1:] in (["Reserved"], ["out"], ["Returned"], ["Archived"]) and len(v["story"]) > 0, why("orderPage"))
+check("a dialog that closes leaves the page of the order", v.get("after") == f"Booking #{long_}", why("orderPage"))
+check("one that is not there says so and leads to the others", v.get("none") == "Order #99999 is not in Relay", why("orderPage"))
 v = see("held")
 check("with a deposit held, Edit and Cancel are off, the order says why, and one press leads to what helps",
       v.get("edit") and v["cancel"] and "release or keep it" in v["why"], why("held"))

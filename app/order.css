@@ -148,6 +148,26 @@
 .orderCard h2 {
   font-size: 21px;
 }
+/* As high as the line it stands in, and still easy to hit. */
+.orderCard .onward {
+  margin-block: -9px;
+}
+.orderCard > p {
+  font-size: 13px;
+}
+.orderHead p:not(.eyebrow) {
+  font-size: 13px;
+}
+.orderCard .moneyRows {
+  gap: 4px;
+}
+.orderCard .cardHead + .moneyRows {
+  margin-top: -5px;
+}
+/* "Sat Jan 9 · 10:00 AM" breaks before the hour, if at all. */
+.orderWhen span {
+  white-space: nowrap;
+}
 .orderCard .orderSecond {
   font-size: 17px;
   letter-spacing: -0.02em;
@@ -233,7 +253,11 @@
   align-items: center;
   gap: 10px;
   color: var(--ink);
+  font-size: 14px;
   font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+  background: none;
 }
 .orderItems .gear {
   flex: none;
@@ -258,6 +282,9 @@
 .orderWho > div {
   min-width: 0;
 }
+.orderWho a {
+  font-weight: 400;
+}
 .orderWho a,
 .orderWho p,
 .orderWho .answers {
@@ -279,6 +306,9 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0 6px;
+}
+.orderWho .answers :is(dt, dd) {
+  font-size: 13px;
 }
 .orderWho .answers dd b {
   color: var(--ink);
@@ -374,6 +404,15 @@
   rotate: 180deg;
 }
 
+/* ---------------------------------------------------------------- Dialogs */
+.countRow b.danger {
+  background: none;
+}
+.boxes .happened {
+  padding-top: 0;
+  border-top: 0;
+}
+
 /* ---------------------------------------------------------------- Narrow */
 @media (max-width: 1180px) {
   .orderGrid {
@@ -393,6 +432,16 @@
     flex: 1 1 auto;
     min-height: 49px;
   }
+  /* The pill of the note stands below its words. */
+  .orderPage > .note {
+    flex-wrap: wrap;
+  }
+  .orderPage > .note > .grow {
+    flex: 1 1 calc(100% - 40px);
+  }
+  .orderPage > .note > .pill {
+    margin-left: 32px;
+  }
   .orderSteps {
     padding-inline: 4px;
   }
@@ -404,6 +453,9 @@
   }
   .orderItems thead {
     position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
     clip-path: inset(50%);
   }
   .orderItems tr {

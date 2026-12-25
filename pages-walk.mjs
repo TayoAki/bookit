@@ -276,7 +276,10 @@ await step("bookingRequests", async () => {
   const paid = [await rows(), await bell()];
   await row(near).click();
   await tap("Confirm reservation");
-  await sheet.getByText("reserved", { exact: false }).first().waitFor();
+  await sheet
+    .getByRole("button", { name: /^(Check out|Mark delivered)$/ })
+    .first()
+    .waitFor();
   await open("Overview");
   const reserved = [await rows(), (await the(near)).status, await counted()];
   await save({ op: "status", id: far, status: "Canceled", keep: "Keep" });
@@ -353,7 +356,7 @@ await step("refundFailed", async () => {
   const at = await page.evaluate(() => document.activeElement.id);
   await tap(/^Refund up to/);
   const again = await dialog.getByLabel("Amount in USD").inputValue();
-  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await press("Close");
   // In cash, a part of it.
   await sheet.getByRole("button", { name: "Refund", exact: true }).click();
   const amount = dialog.getByLabel("Amount ($)"),
@@ -741,6 +744,49 @@ await step("short", async () => {
       .count(),
   };
 });
+// The page of an order: its address, how one leaves it, and what it says of itself.
+await step("orderPage", async () => {
+  const name = sheet.getByRole("heading", { level: 1 }),
+    at = () => page.evaluate(() => location.hash);
+  await open("Orders");
+  const list = () => page.locator(".body:not(.orderPage)"),
+    found = list().locator('input[type="search"]');
+  await found.fill("#" + orders.long);
+  await list()
+    .getByRole("button", { name: "#" + orders.long, exact: true })
+    .click();
+  await name.waitFor();
+  const opened = [await name.innerText(), await at()],
+    under = await list().isVisible();
+  await page.goBack();
+  await found.waitFor();
+  const back = [await found.inputValue(), await at(), await sheet.count()];
+  // A link to it, and a reload.
+  await blank();
+  await page.goto(url + "/#Orders/" + orders.long);
+  await name.waitFor();
+  await page.reload();
+  await name.waitFor();
+  const stays = await name.innerText(),
+    now = await sheet.locator('[aria-current="step"]').innerText(),
+    menu = await page.locator('aside [aria-current="page"]').innerText();
+  await tap(/^View history/);
+  const story = await dialog.locator(".happened li b").allInnerTexts();
+  await press("Close");
+  await closed();
+  await tap(/^Edit order/);
+  await dialog.getByLabel("Notes").waitFor();
+  await press("Close");
+  await closed();
+  const after = await name.innerText();
+  // One that is not there says so, and leads to the others.
+  await blank();
+  await page.goto(url + "/#Orders/99999");
+  const none = await name.innerText();
+  await tap("All orders");
+  await page.getByRole("heading", { name: "Orders", level: 1 }).waitFor();
+  return { opened, under, back, stays, now, menu, story, after, none };
+});
 await step("held", async () => {
   await order(orders.held);
   // Neither is offered: the server would refuse it.
@@ -758,7 +804,8 @@ await step("held", async () => {
   const reason = await dialog
     .getByLabel("What do you keep it for?")
     .evaluate((e) => e.validity.valueMissing);
-  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  page.once("dialog", (v) => v.accept());
+  await press("Close");
   await tap("Refund up to $10");
   const back = [
     await dialog.getByRole("button", { name: /^Refund \$/ }).innerText(),
@@ -1142,9 +1189,7 @@ await step("sums", async () => {
   });
   await order(orders.kept);
   const saved = {
-    rows: await sheet
-      .locator("#order-payment .orderSum > .part")
-      .allInnerTexts(),
+    rows: await sheet.locator("#order-payment .part").allInnerTexts(),
     total: await sheet.locator(".orderTotal dd").innerText(),
   };
   await unfold("Documents");

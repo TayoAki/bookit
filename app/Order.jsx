@@ -113,12 +113,20 @@ function stock({ d, short, our }, o, l) {
   if (status === "Out" && l.still === undefined) return ["Checked out", "warn"];
   return l.still ? [l.still + " still out", "warn"] : ["Back", "good"];
 }
-// "Sat Jan 9 · 10:00 AM", with the year where that could be another one.
-const moment = (today, day, time) =>
-  fmt(day, { weekday: "short" }) +
-  " " +
-  dayOf(day, today) +
-  (time ? " · " + clockText(time) : "");
+// "Sat Jan 9", with the year where that could be another one.
+const dayName = (today, day) =>
+  fmt(day, { weekday: "short" }) + " " + dayOf(day, today);
+const Moment = ({ today, day, time }) => (
+  <>
+    <span>{dayName(today, day)}</span>
+    {time && (
+      <>
+        {" · "}
+        <span>{clockText(time)}</span>
+      </>
+    )}
+  </>
+);
 
 function Details(props) {
   const { d, our, exact, o, may, open, short, busy, send, show } = props,
@@ -139,11 +147,15 @@ function Details(props) {
       <div className="orderWhen">
         <div>
           <small>{o.delivery ? "Delivery" : "Pickup"}</small>
-          <b>{moment(today, o.start, o.timed && o.fromTime)}</b>
+          <b>
+            <Moment {...{ today }} day={o.start} time={o.timed && o.fromTime} />
+          </b>
         </div>
         <div>
           <small>{o.delivery && returnable(o) ? "Collection" : "Return"}</small>
-          <b>{moment(today, o.end, o.timed && o.toTime)}</b>
+          <b>
+            <Moment {...{ today }} day={o.end} time={o.timed && o.toTime} />
+          </b>
         </div>
       </div>
       {o.delivery && (
@@ -731,8 +743,8 @@ function Sheet(props) {
           <p>
             {[
               who(o).name,
-              moment(today, o.start) +
-                (o.end === o.start ? "" : " – " + moment(today, o.end)),
+              dayName(today, o.start) +
+                (o.end === o.start ? "" : " – " + dayName(today, o.end)),
               o.delivery ? "Delivery" : "Pickup",
             ].join(" · ")}
           </p>
