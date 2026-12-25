@@ -259,7 +259,7 @@ export default async function desk(tools) {
           .locator("main tbody tr")
           .evaluateAll((all) => all.map((r) => r.innerText.split(/\s/)[0])),
       ask = async (q) => {
-        await page.getByRole("searchbox", { name: "Filter" }).fill(q);
+        await page.getByRole("searchbox", { name: "Search orders" }).fill(q);
         return (await rows()).includes("#" + orders.open)
           ? (await rows()).length
           : 0;
@@ -274,19 +274,47 @@ export default async function desk(tools) {
         nobody: await ask("9995550142"),
       };
     await ask("");
-    await button("Upcoming").click();
+    await page.getByLabel("Status").selectOption("Upcoming");
     const days = await page
-      .locator("main tbody tr td:nth-child(3)")
-      .allInnerTexts();
-    await button("All", true).click();
+      .locator("main tbody tr td:nth-child(2)")
+      .evaluateAll((all) => all.map((e) => e.firstChild.data));
+    await page.getByLabel("Status").selectOption("");
+    await button("Date range").click();
     const labels = await page
       .locator("main .dates label")
       .evaluateAll((all) => all.map((e) => e.innerText.trim()));
+    await escape();
+    // From the keyboard, wherever somebody is: the field in the head, its list, and Enter.
     await page.keyboard.press("Control+k");
-    await dialog.getByRole("textbox").fill("#" + orders.open);
-    const quick = await dialog.locator(".result").allInnerTexts();
+    const field = page.getByRole("combobox", { name: /^Search orders/ }),
+      there = await field.evaluate((e) => e === document.activeElement);
+    await page.keyboard.type("#" + orders.open);
+    await page.getByRole("option").first().waitFor();
+    const quick = await page.getByRole("option").locator("b").allInnerTexts(),
+      groups = async (q) => {
+        await field.fill(q);
+        await page.getByRole("option").first().waitFor();
+        return page.locator(".found h3").allInnerTexts();
+      },
+      person = await groups(ann.name),
+      thing = await groups("Chair");
+    await field.fill("#" + orders.open);
+    await page.getByRole("option").first().waitFor();
+    await page.keyboard.press("Enter");
+    // The page of the order, whatever the store calls one.
+    await page
+      .getByRole("heading", { name: new RegExp(`#${orders.open}$`), level: 1 })
+      .waitFor();
     await answer(true, escape);
-    return { found, days, labels, quick: quick.map((t) => t.split(/\s/)[0]) };
+    return {
+      found,
+      days,
+      labels,
+      quick: quick.map((t) => t.split(/\s/)[0]),
+      there,
+      person,
+      thing,
+    };
   });
 
   await step("pick", async () => {

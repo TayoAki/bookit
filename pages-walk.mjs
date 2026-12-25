@@ -43,16 +43,46 @@ const load = async () => (await context.request.get(url + "/api")).json(),
     );
     await on.goto("about:blank");
   },
+  // Overview says good morning, afternoon or evening instead of its name.
   open = async (tab, title = tab) => {
     await blank();
     await page.goto(url + "/#" + tab);
-    await page.getByRole("heading", { name: title, level: 1 }).waitFor();
+    await page
+      .getByRole("heading", {
+        name: tab === "Overview" ? /^Good / : title,
+        level: 1,
+      })
+      .waitFor();
+  },
+  // The row of an order in the list, which has pages: the search finds it on any of them.
+  listed = async (id) => {
+    await page.getByRole("searchbox", { name: "Search orders" }).fill("#" + id);
+    return page
+      .locator("table.orders")
+      .getByRole("button", { name: new RegExp(`^#${id} ·`) });
+  },
+  // The rows of "Needs attention" about an order, or with these words, also those that show
+  // when somebody asks for all of them.
+  needs = async (words) => {
+    const more = page
+      .locator(".todo")
+      .getByRole("button", { name: "Show all" });
+    if (await more.count()) await more.click();
+    return page.locator(".todo .listRow", {
+      hasText: typeof words === "number" ? `#${words} ·` : words,
+    });
   },
   order = async (id) => {
     await open("Orders");
-    await page.getByRole("button", { name: "#" + id, exact: true }).click();
-    await dialog.getByText("Order #" + id).waitFor();
+    await (await listed(id)).click();
+    await sheet
+      .getByRole("heading", { name: new RegExp(`#${id}$`), level: 1 })
+      .waitFor();
   },
+  // The page of the order that is open. Its next step is there twice.
+  sheet = page.locator(".orderPage"),
+  tap = (name) => sheet.getByRole("button", { name }).first().click(),
+  unfold = (name) => sheet.locator("summary", { hasText: name }).click(),
   press = (name) => dialog.getByRole("button", { name }).click(),
   focused = (p) =>
     p.evaluate(() => {
@@ -82,9 +112,9 @@ const load = async () => (await context.request.get(url + "/api")).json(),
       out.failed[name] = e.message.split("\n").slice(0, 3).join(" ");
       // PAGES_SHOTS=<folder> saves what was there, for review.
       if (process.env.PAGES_SHOTS)
-        await page.screenshot({
-          path: `${process.env.PAGES_SHOTS}/pages-${name}.png`,
-        });
+        await page
+          .screenshot({ path: `${process.env.PAGES_SHOTS}/pages-${name}.png` })
+          .catch(() => {});
       if (process.env.PAGES_SHOTS) {
         const v = browser.contexts().at(-1).pages()[0];
         if (v !== page)
@@ -121,7 +151,7 @@ await step("printed", async () => {
 });
 await step("cancel", async () => {
   await order(orders.open);
-  await press("Cancel order");
+  await tap("Cancel order");
   await dialog.getByText("You cannot bring a canceled order back.").waitFor();
   const status = async () =>
       (await load()).orders.find((o) => o.id === orders.open).status,
@@ -135,10 +165,10 @@ await step("again", async () => {
   const off = async () =>
     (await load()).orders.find((o) => o.id === orders.again).discount;
   await order(orders.again);
-  const said = dialog.getByText("was also used with"),
+  const said = sheet.getByText("was also used with"),
     note = await said.innerText(),
     before = await off();
-  await press("Take the code off");
+  await tap("Take the code off");
   const code = await dialog.getByLabel("Coupon code").inputValue(),
     next = await dialog.getByText("is taken off once").innerText();
   await press("Reserve order");
@@ -154,7 +184,7 @@ await step("again", async () => {
 });
 await step("count", async () => {
   await order(orders.out);
-  await press("Return equipment");
+  await tap("Return equipment");
   const back = dialog.getByLabel(/came back/).first();
   await back.fill("3");
   await back.blur();
@@ -182,13 +212,13 @@ const the = async (id) => (await load()).orders.find((o) => o.id === id),
   closed = () => dialog.waitFor({ state: "detached" });
 await step("missed", async () => {
   await open("Overview");
-  const row = page.getByRole("button", {
-      name: `Order #${orders.missed} was never marked as picked up`,
+  const row = (await needs(orders.missed)).filter({
+      hasText: "Hand-over not marked",
     }),
     shown = await row.count();
-  await row.first().click();
-  await dialog.getByText("Nobody marked this as picked up.").waitFor();
-  await press("Check out");
+  await row.getByRole("button").click();
+  await sheet.getByText("Nobody marked this as picked up").waitFor();
+  await tap("Check out");
   const [over] = await dialog.getByText("is over already").allInnerTexts(),
     [told] = await dialog.getByText(/gets (an|no) email/).allInnerTexts(),
     asked = (await the(orders.missed)).status;
@@ -196,50 +226,50 @@ await step("missed", async () => {
   await closed();
   const { status } = await the(orders.missed);
   await order(orders.missed);
-  await press("Not handed over after all");
+  await tap("Not handed over after all");
   await press("Not handed over");
   await closed();
   await open("Orders");
-  await page.getByRole("button", { name: "Late", exact: true }).click();
+  await page.getByLabel("Status").selectOption("Late");
   return {
     shown,
     over,
     told,
     asked,
     status,
-    late: await page
-      .getByRole("button", { name: "#" + orders.missed, exact: true })
-      .count(),
+    late: await (await listed(orders.missed)).count(),
     back: (await the(orders.missed)).status,
   };
 });
 await step("bookingRequests", async () => {
   // Booking requests that come in while Overview is open, and what becomes of them.
-  const row = (id) =>
-      page.locator(".todo button", { hasText: `Booking request #${id} ·` }),
+  const row = async (id) =>
+      (await needs(id)).filter({ hasText: "Booking request" }),
     rows = async () =>
-      (
-        await page
-          .locator(".todo button", { hasText: "Booking request #" })
-          .allInnerTexts()
-      ).map((v) => v.replaceAll("\u00a0", " ")),
+      (await (await needs("Booking request")).allInnerTexts()).map((v) =>
+        v.replaceAll("\u00a0", " ").split("\n").filter(Boolean).slice(0, 3),
+      ),
     // The page looks again when somebody comes back to it, and every half minute.
     look = () => page.evaluate(() => dispatchEvent(new Event("focus"))),
-    // The number beside Orders, and what the bell says.
-    counted = async () => [
-      await page
-        .locator("aside")
-        .getByRole("button", { name: /^Orders/ })
-        .innerText(),
-      await page.locator(".bell").getAttribute("aria-label"),
-    ],
-    bell = async () => {
-      await page.locator(".bell").click();
-      await dialog.locator("h2", { hasText: "Booking requests" }).waitFor();
-      const text = await dialog.innerText();
-      await press("Close");
-      await closed();
-      return text.replaceAll("\u00a0", " ");
+    // The number at Overview in the menu, on the card, and in the figure above it.
+    counted = async () => {
+      const all = await Promise.all([
+        page
+          .locator("aside")
+          .getByRole("button", { name: /^Overview/ })
+          .innerText(),
+        page.locator(".todo h2 .pill").innerText(),
+        page.locator(".figures button").first().locator("strong").innerText(),
+      ]);
+      return all.map((v) => Number(v.match(/\d+/)[0]));
+    },
+    // How the list of orders says the same, and which step it offers.
+    inList = async (id) => {
+      await open("Orders");
+      const line = (await listed(id)).locator("xpath=ancestor::tr"),
+        said = await line.innerText();
+      await open("Overview");
+      return said.split(/[\n\t]+/).filter(Boolean);
     },
     shop = store.replace("/?", "/api?shop&"),
     day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10),
@@ -262,7 +292,7 @@ await step("bookingRequests", async () => {
     far = await send("Cleo Far", 40),
     near = await send("Old Palm Homeowners Association", 30);
   await look();
-  await row(near).waitFor();
+  await (await row(near)).waitFor();
   const came = [await rows(), await counted()];
   await page.setViewportSize({ width: 390, height: 844 });
   const wide = await page.evaluate(
@@ -272,15 +302,18 @@ await step("bookingRequests", async () => {
   // Money on one of them: that one is more urgent now.
   await save({ op: "payment", id: far, amount: 500, method: "Cash" });
   await look();
-  await row(far).filter({ hasText: "paid" }).waitFor();
-  const paid = [await rows(), await bell()];
-  await row(near).click();
-  await press("Confirm reservation");
-  await closed();
+  await (await row(far)).filter({ hasText: "paid" }).waitFor();
+  const paid = [await rows(), await inList(far)];
+  await (await row(near)).getByRole("button").click();
+  await tap("Confirm reservation");
+  await sheet
+    .getByRole("button", { name: /^(Check out|Mark delivered)$/ })
+    .first()
+    .waitFor();
   const reserved = [await rows(), (await the(near)).status, await counted()];
   await save({ op: "status", id: far, status: "Canceled", keep: "Keep" });
   await look();
-  await row(far).waitFor({ state: "detached" });
+  await (await row(far)).waitFor({ state: "detached" });
   // Where a payment reserves a request, one that is not paid yet waits for its customer.
   const itself = await send("Ida Itself", 35);
   await page.route(url + "/api", async (route) => {
@@ -290,7 +323,7 @@ await step("bookingRequests", async () => {
     await route.fulfill({ response, json: d });
   });
   await open("Overview");
-  const waits = [await rows(), await counted(), await bell()];
+  const waits = [await rows(), await counted(), await inList(itself)];
   await page.unroute(url + "/api");
   await save({ op: "status", id: itself, status: "Canceled" });
   return {
@@ -307,12 +340,16 @@ await step("refundFailed", async () => {
   // A refund to the card failed long before anybody looks: from Overview to the order, a part
   // given back in cash, and then the store says that it is settled.
   const id = orders.failed,
-    row = page.locator(".todo button", { hasText: `order #${id}` }),
+    row = page.locator(".todo .listRow", {
+      hasText: `#${id} · Refund needs review`,
+    }),
     plain = (v) => v.replaceAll("\u00a0", " "),
-    rows = async () => (await row.allInnerTexts()).map(plain),
+    // What it is and what is known of it, without its pill and its button.
+    brief = (v) => plain(v).split("\n").filter(Boolean).slice(0, 2),
+    rows = async () => (await row.allInnerTexts()).map(brief),
     first = async () =>
-      plain(await page.locator(".todo button").first().innerText()),
-    note = dialog.locator(".warnNote", { hasText: "still waits for" }),
+      brief(await page.locator(".todo .listRow").first().innerText()),
+    note = sheet.locator(".warnNote", { hasText: "still waits for" }),
     shot = async (name) =>
       process.env.PAGES_SHOTS &&
       page.screenshot({
@@ -334,7 +371,7 @@ await step("refundFailed", async () => {
   const listed = [await first(), await rows()],
     narrow = [await wide()];
   await shot("overview");
-  await row.click();
+  await row.getByRole("button").click();
   await note.waitFor();
   const told = plain(await note.innerText()),
     // Without scrolling, also on a phone.
@@ -349,15 +386,12 @@ await step("refundFailed", async () => {
   narrow.push(await wide());
   await shot("order");
   await note.getByRole("button", { name: "Refund it again" }).click();
-  const at = await page.evaluate(() => [
-    document.activeElement.innerText,
-    document.activeElement.parentElement.open,
-  ]);
-  await press(/^Refund up to/);
+  const at = await page.evaluate(() => document.activeElement.id);
+  await tap(/^Refund up to/);
   const again = await dialog.getByLabel("Amount in USD").inputValue();
-  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await press("Close");
   // In cash, a part of it.
-  await dialog.getByRole("button", { name: "Refund", exact: true }).click();
+  await sheet.getByRole("button", { name: "Refund", exact: true }).click();
   const amount = dialog.getByLabel("Amount ($)"),
     asks = [
       await dialog.getByText("still waits for").innerText(),
@@ -376,7 +410,7 @@ await step("refundFailed", async () => {
   const part = await rows();
   await page.route(url + "/api", viewer);
   await open("Overview");
-  await row.click();
+  await row.getByRole("button").click();
   const looks = [
     plain(await note.innerText()),
     await note.getByRole("button").count(),
@@ -418,34 +452,34 @@ await step("refundFailed", async () => {
 });
 await step("refundOfDraft", async () => {
   await order(orders.draft);
-  const note = dialog.locator(".warnNote", { hasText: "still waits for" }),
+  const note = sheet.locator(".warnNote", { hasText: "still waits for" }),
     told = await note.innerText(),
-    rows = await dialog.locator(".paidRow").allInnerTexts();
+    rows = await sheet.locator(".paidRow").allInnerTexts();
   await note.getByRole("button", { name: "Refund it again" }).click();
   return {
     told,
     rows,
-    at: await page.evaluate(() => [
-      document.activeElement.innerText,
-      document.activeElement.parentElement.open,
-    ]),
-    offers: await dialog.locator("#stripe button").allInnerTexts(),
+    at: await page.evaluate(() => document.activeElement.id),
+    offers: await sheet
+      .locator("#order-payment")
+      .getByRole("button", { name: /payment|^Refund up/ })
+      .allInnerTexts(),
   };
 });
 await step("later", async () => {
   // A charge, another end, and money at the counter, on one that is out.
   await order(orders.later);
-  await press("Add a charge");
+  await tap("Add a charge");
   await dialog.getByLabel("What is it for?").fill("Late day");
   await dialog.getByLabel("Amount ($)").fill("15");
   const sum = await dialog.getByRole("status").innerText();
   await dialog.getByRole("button", { name: "Add charge" }).click();
   await closed();
   await order(orders.later);
-  const line = await dialog
+  const line = await sheet
     .getByRole("button", { name: "Take back the charge for Late day" })
     .count();
-  await press("Change the return");
+  await tap("Change the return");
   const day = dialog.getByLabel("New last day"),
     was = await day.inputValue(),
     next = new Date(Date.parse(was) + 86400000).toISOString().slice(0, 10);
@@ -455,7 +489,7 @@ await step("later", async () => {
   await closed();
   const o = await the(orders.later);
   await order(orders.later);
-  await press("Add payment");
+  await tap("Add payment");
   await dialog.getByLabel("Amount ($)").fill("100");
   await dialog.getByLabel("Method").selectOption("Check");
   const change = await dialog.getByRole("status").innerText();
@@ -474,13 +508,13 @@ await step("later", async () => {
 });
 await step("given", async () => {
   await order(orders.given);
-  const told = await dialog.innerText(),
+  const told = await sheet.innerText(),
     open = async () => {
       const o = await the(orders.given);
       return 2000 + 500 + (o.adjust || 0) - o.paid;
     },
     before = await open(),
-    drop = dialog.getByRole("button", {
+    drop = sheet.getByRole("button", {
       name: "They do not owe $10 any more",
     });
   await drop.click();
@@ -488,7 +522,7 @@ await step("given", async () => {
   return {
     told,
     left: [before, await open()],
-    gone: await dialog.getByText("You refunded").count(),
+    gone: await sheet.getByText("You refunded").count(),
   };
 });
 // The day of a payment that is typed in later than it was paid, and another one for it after
@@ -506,6 +540,7 @@ await step("paymentDayChosen", async () => {
       timezoneId,
     }),
     box = desk.locator("dialog[open]").last(),
+    behind = desk.locator(".orderPage"),
     sent = [];
   await away.addCookies(cookies);
   desk.on("request", (r) => {
@@ -516,21 +551,18 @@ await step("paymentDayChosen", async () => {
   });
   const show = async () => {
       await blank(desk);
-      await desk.goto(url + "/#Orders");
-      await desk.getByRole("button", { name: "#" + id, exact: true }).click();
-      await box.getByText("Order #" + id).waitFor();
+      await desk.goto(url + "/#Orders/" + id);
+      await behind.getByRole("heading", { name: `#${id}` }).waitFor();
     },
+    start = (name) => behind.getByRole("button", { name }).first().click(),
     tap = (name) => box.getByRole("button", { name }).click(),
     shut = () => box.waitFor({ state: "detached" }),
     date = box.getByLabel("Date", { exact: true }),
     note = box.getByText("This changes the figures"),
-    listed = async () =>
-      (await box.locator("small").allInnerTexts()).filter((t) =>
-        / · (Cash|Check) · /.test(t),
-      ),
+    listed = async () => behind.locator(".paidRow").allInnerTexts(),
     pay = async (button, amount, day, save) => {
       await show();
-      await tap(button);
+      await start(button);
       await box.getByLabel("Amount ($)").fill(amount);
       if (day) await date.fill(day);
       const said = await note.allInnerTexts();
@@ -538,7 +570,7 @@ await step("paymentDayChosen", async () => {
       return said;
     };
   await show();
-  await tap("Add payment");
+  await start("Add payment");
   const field = [
       await date.inputValue(),
       await date.getAttribute("max"),
@@ -572,7 +604,7 @@ await step("paymentDayChosen", async () => {
   const before = await listed();
   // The payment of today was of the month before that one, too.
   // With the keyboard, which is then at the date.
-  await box.getByRole("button", { name: "Change date of $5," }).focus();
+  await behind.getByRole("button", { name: "Change date of $5," }).focus();
   await desk.keyboard.press("Enter");
   await date.waitFor();
   const place = await desk.evaluate(() => document.activeElement.name),
@@ -585,13 +617,13 @@ await step("paymentDayChosen", async () => {
   await shut();
   await show();
   const after = await listed();
-  await tap("Record deposit");
+  await start("Record deposit");
   await date.fill(early);
   const held = await note.count();
   await tap("Record deposit");
   await shut();
   await show();
-  const deposit = await box.getByText("you hold").innerText();
+  const deposit = await behind.getByText("You hold").innerText();
   if (process.env.PAGES_SHOTS)
     await desk.screenshot({
       path: process.env.PAGES_SHOTS + "/pages-paymentDayChosen.png",
@@ -619,13 +651,13 @@ await step("paymentDayChosen", async () => {
     // Nobody who only looks can change it, and a card payment has no such button.
     card: await (async () => {
       await order(orders.held);
-      return dialog.getByRole("button", { name: /^Change date/ }).count();
+      return sheet.getByRole("button", { name: /^Change date/ }).count();
     })(),
   };
 });
 await step("partly", async () => {
   await order(orders.later);
-  await press("Return equipment");
+  await tap("Return equipment");
   const back = dialog.getByLabel(/came back/).first();
   await back.fill("1");
   await back.blur();
@@ -638,11 +670,9 @@ await step("partly", async () => {
   await closed();
   const { status, lines, missing } = await the(orders.later);
   await order(orders.later);
-  const [left] = await dialog
-    .getByText("still out", { exact: false })
-    .allInnerTexts();
+  const [left] = await sheet.getByText(/^\d+ still out$/).allInnerTexts();
   // Longer for what is still out: the price in the form is for all of the order.
-  await press("Change the return");
+  await tap("Change the return");
   const day = dialog.getByLabel("New last day"),
     last = Date.parse(await day.inputValue());
   await day.fill(new Date(last + 86400000).toISOString().slice(0, 10));
@@ -651,7 +681,7 @@ await step("partly", async () => {
   page.once("dialog", (v) => v.accept());
   await press("Close");
   await order(orders.later);
-  await press("Count the rest");
+  await tap("Count the rest");
   const starts = [
     await dialog
       .getByLabel(/came back/)
@@ -678,8 +708,8 @@ await step("charge", async () => {
   // The crew brought some of them back and found one broken. The office charges for that one,
   // and the others need not be back for it.
   await order(orders.crewed);
-  const early = await dialog.getByText("No charge yet").count();
-  await press("Set the charge");
+  const early = await sheet.getByText("has not been charged").count();
+  await tap("Set the charge");
   const starts = [
     await dialog
       .getByLabel(/came back/)
@@ -698,26 +728,26 @@ await step("charge", async () => {
     status,
     still: lines[0].still,
     amount: missing[0].amount,
-    then: await dialog.getByRole("button", { name: "Set the charge" }).count(),
+    then: await sheet.getByRole("button", { name: "Set the charge" }).count(),
   };
 });
 await step("passed", async () => {
   // Somebody changes an order while a colleague hands it over.
   await order(orders.busy);
-  await press("Edit order");
+  await tap("Edit order");
   await dialog.getByLabel("Notes").fill("Ring twice");
   await save({ op: "status", id: orders.busy, status: "Out" });
   await press("Save order");
-  const told = dialog.getByText("Somebody else changed order");
+  const told = sheet.getByText("Somebody else changed order");
   await told.waitFor();
   const [news] = await told.allInnerTexts(),
     now = [
-      await dialog.getByText("Order #" + orders.busy).count(),
-      await dialog.getByRole("button", { name: "Return equipment" }).count(),
+      await sheet.getByRole("heading", { name: `#${orders.busy}` }).count(),
+      await sheet.getByRole("button", { name: "Return equipment" }).count(),
       await dialog.getByRole("button", { name: "Save order" }).count(),
     ];
   // Back early, for less than it was booked for.
-  await press("They do not owe all of that");
+  await tap("They do not owe all of that");
   await dialog.getByLabel("Take off the price ($)").fill("5");
   const sum = await dialog.getByRole("status").innerText();
   await press("Lower the price");
@@ -741,29 +771,76 @@ await step("short", async () => {
     named,
     before,
     after: (await load()).products.find((p) => p.name === "Ladder").stock,
-    shown: await page
-      .getByRole("button", { name: `Order #${orders.short} is short of stock` })
+    shown: await (
+      await needs(orders.short)
+    )
+      .filter({ hasText: "Short of stock" })
       .count(),
   };
 });
+// The page of an order: its address, how one leaves it, and what it says of itself.
+await step("orderPage", async () => {
+  const name = sheet.getByRole("heading", { level: 1 }),
+    at = () => page.evaluate(() => location.hash);
+  await open("Orders");
+  const list = () => page.locator(".body:not(.orderPage)"),
+    found = list().locator('input[type="search"]');
+  await found.fill("#" + orders.long);
+  await list()
+    .getByRole("button", { name: new RegExp(`^#${orders.long} ·`) })
+    .click();
+  await name.waitFor();
+  const opened = [await name.innerText(), await at()],
+    under = await list().isVisible();
+  await page.goBack();
+  await found.waitFor();
+  const back = [await found.inputValue(), await at(), await sheet.count()];
+  // A link to it, and a reload.
+  await blank();
+  await page.goto(url + "/#Orders/" + orders.long);
+  await name.waitFor();
+  await page.reload();
+  await name.waitFor();
+  const stays = await name.innerText(),
+    now = await sheet.locator('[aria-current="step"]').innerText(),
+    menu = await page.locator('aside [aria-current="page"]').innerText();
+  await tap(/^View history/);
+  const story = await dialog.locator(".happened li b").allInnerTexts();
+  await press("Close");
+  await closed();
+  await tap(/^Edit order/);
+  await dialog.getByLabel("Notes").waitFor();
+  await press("Close");
+  await closed();
+  const after = await name.innerText();
+  // One that is not there says so, and leads to the others.
+  await blank();
+  await page.goto(url + "/#Orders/99999");
+  const none = await name.innerText();
+  await tap("All orders");
+  await page.getByRole("heading", { name: "Orders", level: 1 }).waitFor();
+  return { opened, under, back, stays, now, menu, story, after, none };
+});
 await step("held", async () => {
   await order(orders.held);
-  const off = (name) => dialog.getByRole("button", { name }).isDisabled(),
+  // Neither is offered: the server would refuse it.
+  const off = async (name) =>
+      !(await sheet.getByRole("button", { name }).count()),
     edit = await off("Edit order"),
     cancel = await off("Cancel order"),
-    why = await dialog.getByText("The deposit is held on").innerText();
-  await press("Release or keep the deposit");
-  await dialog.getByRole("button", { name: "Release deposit" }).waitFor();
+    why = await sheet.getByText("The deposit is held on").innerText();
+  await sheet.getByRole("button", { name: "Release deposit" }).waitFor();
   // Neither is sent here: what the forms say before anything moves.
-  await press("Capture deposit");
+  await tap("Capture deposit");
   await dialog.getByLabel("Amount in USD").fill("20");
   const rest = await dialog.getByText("is let go").innerText();
   await press("Keep $20");
   const reason = await dialog
     .getByLabel("What do you keep it for?")
     .evaluate((e) => e.validity.valueMissing);
-  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
-  await press("Refund up to $10");
+  page.once("dialog", (v) => v.accept());
+  await press("Close");
+  await tap("Refund up to $10");
   const back = [
     await dialog.getByRole("button", { name: /^Refund \$/ }).innerText(),
     await dialog.getByRole("radio").count(),
@@ -975,7 +1052,7 @@ await step("booked", async () => {
     sum = () => dialog.locator(".sumTotal").innerText(),
     edit = async () => {
       await order(orders.priced);
-      await press("Edit order");
+      await tap("Edit order");
       await dialog.getByText("This order keeps the prices").waitFor();
     };
   await save({ ...chair, op: "product", rate: 900 });
@@ -991,7 +1068,9 @@ await step("booked", async () => {
     await dialog.waitFor({ state: "detached" });
     const total = async () => {
       await order(orders.priced);
-      return sum();
+      // With its cents there, and without them in the form.
+      const all = await sheet.locator(".orderTotal dd").innerText();
+      return "Total\n" + all.replace(/\.00$/, "");
     };
     const saved = await total();
     await edit();
@@ -1009,7 +1088,11 @@ await step("paper", async () => {
   // What comes out of the printer, on both papers and from wherever the page is scrolled.
   const sheets = {},
     print = async (name) => {
-      await dialog.evaluate((e) => e.scrollTo(0, e.scrollHeight));
+      await page.evaluate(() => {
+        const e = document.querySelector("dialog[open]") || document.body;
+        e.scrollTo(0, e.scrollHeight);
+        scrollTo(0, document.body.scrollHeight);
+      });
       for (const [size, format, margin] of [
         ["letter", "Letter", "0.4in"],
         ["a4", "A4", "1cm"],
@@ -1028,12 +1111,12 @@ await step("paper", async () => {
     };
   await order(orders.long);
   await print("order");
-  await dialog.locator("summary", { hasText: "Documents" }).click();
-  await press("Create invoice");
+  await unfold("Documents");
+  await tap("Create invoice");
   await page.getByText("Invoice created").first().waitFor();
   await order(orders.long);
-  await dialog.locator("summary", { hasText: "Documents" }).click();
-  await press("Packing slip");
+  await unfold("Documents");
+  await tap("Packing slip");
   await dialog.getByRole("checkbox").first().waitFor();
   await print("slip");
   await open("Documents");
@@ -1073,39 +1156,56 @@ await step("fits", async () => {
             );
             node.forEach((n, i) => (n.data = i ? "" : text));
           };
-        write(1, "Old Palm Homeowners Association");
-        write(2, "Dec 23, 10:00 AM – Dec 24, 6:00 PM");
-        write(4, "$1,056.80");
-        write(5, "$1,056.80");
-        row.querySelector(".status").lastChild.data = "Checked out · Late";
+        row.querySelector(".name").textContent =
+          "#1042 · Old Palm Homeowners Association";
+        write(1, "Dec 23 – Jan 24");
+        const [went, paid] = row.querySelectorAll(".pill");
+        went.textContent = "Hand-over not marked";
+        paid.textContent = "Deposit not released";
+        write(4, "$11,056.80");
+        row.querySelector(".small").textContent = "Review deposit";
         return e.parentElement.scrollWidth - e.parentElement.clientWidth;
       }),
     );
   }
-  await page.setViewportSize({ width: 340, height: 900 });
-  const beside = await table.evaluate((e) => {
-    const cell = e.tBodies[0].rows[0].cells[1],
-      name = document.createRange();
-    name.selectNodeContents(cell.lastChild);
-    return (
-      name.getBoundingClientRect().left >=
-      cell.querySelector(".avatar").getBoundingClientRect().right
+  // On a phone an order is a card: nothing is cut or stands outside, and its button is as wide as
+  // the card.
+  const cards = [];
+  for (const width of [430, 340, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    cards.push(
+      await table.evaluate((e) => {
+        const row = e.tBodies[0].rows[0],
+          box = row.getBoundingClientRect(),
+          out = [...row.querySelectorAll("*")].filter((v) => {
+            const at = v.getBoundingClientRect();
+            return (
+              at.right > box.right + 0.5 || v.scrollWidth > v.clientWidth + 1
+            );
+          }),
+          step = row.querySelector(".small").getBoundingClientRect();
+        return [
+          out.filter((v) => getComputedStyle(v).display !== "inline").length,
+          step.width > box.width - 40 && step.height >= 44,
+        ];
+      }),
     );
-  });
+  }
   await page.setViewportSize({ width: 1360, height: 900 });
-  return { sides, over, beside };
+  return { sides, over, cards };
 });
 await step("over", async () => {
-  const deposit = () => dialog.getByText("Plus a refundable deposit").count();
+  const deposit = () => dialog.getByText("Plus a refundable deposit").count(),
+    held = () => sheet.getByText("Refundable, separate from").count();
   await order(orders.done);
-  const out = await deposit();
-  await press("Return equipment");
+  const out = await held();
+  await tap("Return equipment");
   await press("All came back");
   await closed();
   await order(orders.done);
-  const done = await deposit();
-  await dialog.locator("summary", { hasText: "Documents" }).click();
-  await press("Create invoice");
+  const done = await held();
+  await unfold("Documents");
+  await tap("Create invoice");
   await page.getByText("Invoice created").first().waitFor();
   await open("Documents");
   await page
@@ -1140,9 +1240,12 @@ await step("sums", async () => {
     total: await box.locator(".sumTotal h2").innerText(),
   });
   await order(orders.kept);
-  const saved = await bill(dialog);
-  await dialog.locator("summary", { hasText: "Documents" }).click();
-  await press("Create invoice");
+  const saved = {
+    rows: await sheet.locator("#order-payment .part").allInnerTexts(),
+    total: await sheet.locator(".orderTotal dd").innerText(),
+  };
+  await unfold("Documents");
+  await tap("Create invoice");
   await page.getByText("Invoice created").first().waitFor();
   await open("Documents");
   await page
@@ -1257,7 +1360,7 @@ await step("console", async () => {
 await step("told", async () => {
   // What the pages say about themselves.
   await order(orders.long);
-  await press("Cancel order");
+  await tap("Cancel order");
   const rain = await dialog.getByText("Give a rain check").innerText();
   await open("Coupons");
   await page.getByRole("button", { name: "New coupon" }).first().click();
@@ -1906,6 +2009,74 @@ await step("payLink", async () => {
   await context.close();
   return { lines, gone, back };
 });
+await step("quoted", async () => {
+  // A quote from the store, accepted on the customer's phone.
+  const day = (n) =>
+      new Date(Date.now() + n * 864e5).toISOString().slice(0, 10),
+    send = async (change) => {
+      const { workspace, rev } = await load();
+      const r = await context.request.post(url + "/api", {
+        data: { workspace: workspace.space, rev, ...change },
+      });
+      return r.json();
+    },
+    { products } = await load(),
+    chair = products.find((p) => p.name === "Chair").id,
+    made = await send({
+      ...{ op: "order", draft: true, c: people.dev },
+      ...{ start: day(45), end: day(46), lines: [{ id: chair, qty: 2 }] },
+    }),
+    id = Math.max(...made.orders.map((o) => o.id)),
+    { quoteLink } = await send({ op: "sendQuote", id, email: false }),
+    { page: p, context: phone } = await start({
+      viewport: { width: 390, height: 844 },
+    }),
+    title = p.getByRole("heading", { level: 1 }),
+    accept = p.getByRole("button", { name: "Accept quote" }),
+    name = p.getByLabel("Full name"),
+    tick = p.getByRole("checkbox"),
+    at = () => p.evaluate(() => document.activeElement.name);
+  // The rental terms of a store that has some.
+  await p.route(url + "/pay", async (route) => {
+    if (route.request().postDataJSON().op !== "balance")
+      return route.continue();
+    const response = await route.fetch(),
+      d = await response.json();
+    d.quote.terms = "Keep it clean.";
+    await route.fulfill({ response, json: d });
+  });
+  const link = new URL(quoteLink);
+  await p.goto(url + link.pathname + link.search + link.hash);
+  await accept.waitFor();
+  const offered = [
+    await title.textContent(),
+    await p.locator(".pill").innerText(),
+    await p.locator(".bookedItems").innerText(),
+  ];
+  // Nothing is accepted without a name and the tick.
+  await accept.click();
+  const missing = [await at()];
+  await name.fill("Dev");
+  await accept.click();
+  missing.push(await at());
+  // Reading the terms does not accept them.
+  await p.getByRole("button", { name: "rental terms" }).click();
+  const terms = await p.getByRole("dialog").getByText("Keep it").count();
+  await p.keyboard.press("Escape");
+  const ticked = [await tick.isChecked()];
+  await p.getByText("I accept this quote").click();
+  ticked.push(await tick.isChecked());
+  await accept.click();
+  await p.getByRole("heading", { level: 1, name: /reserved/ }).waitFor();
+  const now = [
+    await title.textContent(),
+    await p.locator(".pill").innerText(),
+    await p.evaluate(() => document.activeElement.tagName),
+  ];
+  await phone.close();
+  const { status } = (await load()).orders.find((o) => o.id === id);
+  return { id, offered, missing, terms, ticked, now, status };
+});
 await step("capped", async () => {
   const v = await visit();
   await v.add();
@@ -1953,11 +2124,16 @@ await step("paying", async () => {
   );
   await pay.click();
   await title.waitFor({ state: "detached" });
+  // From an empty page, or the store would write over it once it has loaded again.
+  await shop.route(url + "/empty", (route) =>
+    route.fulfill({ contentType: "text/html", body: "" }),
+  );
+  await shop.goto(url + "/empty");
   await shop.evaluate((v) => Object.assign(sessionStorage, v), tab);
   await shop.goto(store + "&card=received", { waitUntil: "networkidle" });
   const paid = [
     await title.textContent(),
-    await shop.getByText("Payment received", { exact: true }).count(),
+    await shop.getByText("Done: Payment received", { exact: true }).count(),
     await shop.getByRole("button", { name: /^Pay / }).count(),
   ];
   // Going on ends it, and the address says nothing of the payment any more.
@@ -3130,7 +3306,7 @@ await step("marqueeStaff", async () => {
     ...{ visible: false, deliveryOnly: true },
   });
   await order(made.id);
-  await press("Edit order");
+  await tap("Edit order");
   await note.waitFor();
   await page.waitForTimeout(300);
   const opened = await deliver.isChecked();

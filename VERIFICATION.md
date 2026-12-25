@@ -60,6 +60,7 @@ Rules that run without a server:
 - cart-rules-test.mjs: links to a cart that are old, cut off or made up, and whether a store would still take a cart, with the day's limit and in a store that prices each rental first. Nothing is offered for a day that is closed or full.
 - steps-test.mjs: the steps of the checkout, and what stands there after sending: a request with and without card payments, one that needs no payment, one that a payment confirms, a quote request, and what the same page says once it is paid, reserved, changed or over. Its sums, how long it is held in the store's own time, and that "reserved" is never said before it is.
 - due-test.mjs: the page of a payment link in every state of a quote or a booking, with its sums, the amounts a card can pay, the security deposit and the agreement. Whoever comes back from the card page before Relay hears of the payment is not asked to pay again.
+- pages-test.py, in Chromium on a phone: a quote from the store is opened by its link and accepted. It asks for the name and then for the tick, reading the rental terms does not set the tick, and afterwards the page and the order both say that the date is reserved.
 - store-rules-test.mjs: see [The list in the store](#the-list-in-the-store).
 - text-rules-test.mjs: phone numbers of several countries and which of them Relay texts, how many texts some words take, the fields, what counts as STOP, START and HELP in a reply, when a text may go in the store's time zone, that no reminder asks for money the store gave back, and what the crew's button may do.
 - visitors-rules-test.mjs, against a stand-in for Umami: when a day begins in several zones and on the nights the clocks change, which countries ask first, everything a visit sends, who is never counted, one website for a store whatever fails and none for a deleted store, and the numbers of the page.
@@ -532,14 +533,23 @@ Seen then and changed since: Overview listed a request for a quote under Needs a
 
 Not tested: the command on a Mac, for which README.md is written, and whether the rental terms would hold up in court.
 
+## The page of an order
+
+An order is a page and no longer a dialog. office-rules-test.mjs checks what it says of an order in every state: the pills, the five steps, the note on top and the next step, which is only offered where the server takes it. pages-test.py, in Chromium, goes through it as staff do:
+
+- From the list to the page and back: the address, and the list as it was left, with its search. A link to an order, a reload, and one that is not there.
+- "View history" and "Edit order" open above it, and closing them leaves it as it was. Handing over, counting back, a charge, another end, money in and out, a deposit and a cancellation each start there and are seen there afterwards.
+- With a deposit held on a card, "Edit order" and "Cancel order" are not there, and the page says why. Somebody else's change while a form is open leads back to the page, with what happened.
+- Looked at next to its picture at 1440 pixels, and at 1024, 768, 430, 390 and 320 pixels, on phones in WebKit too.
+
 ## What waits for the store
 
-The rows of Needs attention come from app/waits.js, and so do the number beside Orders and the list of the bell. The checks without a browser are in desk-rules-test.mjs:
+The rows of Needs attention come from app/attention.js, and so does the number at Overview in the menu. Whether a request waits for the store is decided in app/waits.js. The checks without a browser are in desk-rules-test.mjs and office-rules-test.mjs:
 
 - Whose turn it is with 14 kinds of request, each in a store that confirms bookings itself and in one where the payment does: unpaid, paid in part, paid and given back, with a deposit held, with the card page open, closed a moment ago or closed days ago, with a time that is over, from before Relay noted a time, with nothing to pay at first, and with a coupon that was used up meanwhile. Also in a store that takes no cards.
 - What each row says and opens, the order of all kinds of rows, and that 60 requests stay below an accepted quote and an order that is short of stock.
 
-In pages-test.py, in Chromium: two requests from the store come up on Overview while it is open. The number beside Orders and the bell say two as well. The one that is paid in part goes first and says how much. The other one is reserved from its row, and the row goes. A canceled one goes too. In a store where payments reserve, an unpaid one is only in the bell, and not counted.
+In pages-test.py, in Chromium: two requests from the store come up on Overview while it is open. The number in the menu, the one on the card and the figure above it go up by two as well. The one that is paid in part goes first and says how much, and the list of orders offers the same step for it. The other one is reserved from its row, and the row goes. A canceled one goes too. In a store where payments reserve, an unpaid one is not counted, and the list of orders asks nobody to review it. The search at the top opens with Ctrl K, finds orders, customers with their orders, and items, and Enter opens what is chosen.
 
 Looked at with 1, 6 and 60 requests and long names, at 1360 and 390 pixels, as Owner, Manager, Clerk and Viewer. A crew has a page of its own and gets none of this.
 
