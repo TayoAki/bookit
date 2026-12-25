@@ -535,7 +535,7 @@ export default function Console() {
             {picture(
               "cover",
               "Home screen photo",
-              "Your store opens with it on a phone. A wide, bright photo works best, with the rental in the right or lower half, because your headline stands at the top left.",
+              "Your store opens with it on a phone. A bright photo works best, with what matters in the upper half, because your headline and the button stand on the lower one.",
             )}
             <Field
               k="eyebrow"

@@ -257,13 +257,15 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  margin: 0;
   padding: 6px 4px 6px 16px;
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: var(--card-r);
   box-shadow: var(--above);
   animation: signupIn 0.25s ease-out;
+}
+.shop > .signupBar {
+  margin: 0;
 }
 .signupBar > b,
 .signupBar > .primary {
