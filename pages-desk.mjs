@@ -301,9 +301,9 @@ export default async function desk(tools) {
     await field.fill("#" + orders.open);
     await page.getByRole("option").first().waitFor();
     await page.keyboard.press("Enter");
+    // The page of the order, whatever the store calls one.
     await page
-      .getByText("Order #" + orders.open)
-      .first()
+      .getByRole("heading", { name: new RegExp(`#${orders.open}$`), level: 1 })
       .waitFor();
     await answer(true, escape);
     return {

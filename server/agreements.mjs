@@ -646,7 +646,7 @@ export async function quotePayment(id, oid) {
           "Payment link not sent · booking #" + o.id,
           `The ${our.person} accepted the quote for booking #` +
             o.id +
-            ", but Relay could not create a Stripe payment link. Create one from the order's Stripe payments panel.",
+            ", but Relay could not create a Stripe payment link. Create one under Payment on the order.",
         );
       }
     }
