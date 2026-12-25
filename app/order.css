@@ -230,9 +230,13 @@
   font-weight: 700;
 }
 .orderItems {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 14px;
+  white-space: normal;
+}
+.orderItems td {
+  white-space: nowrap;
+}
+.orderItems .orderPills {
+  white-space: normal;
 }
 .orderItems :is(th, td) {
   padding: 11px 10px;
