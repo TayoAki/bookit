@@ -932,6 +932,21 @@ table.orders td:nth-child(5) {
     display: none;
   }
 }
+@media (max-width: 560px) {
+  /* How it stands goes below what it is, and the button to the thumb. */
+  .now .listRow {
+    flex-wrap: wrap;
+  }
+  .now .listRow > .grow {
+    flex: 1 1 min(240px, 100% - 53px);
+  }
+  .now .listRow > .pill {
+    margin-left: 53px;
+  }
+  .now .listRow > .small {
+    margin-left: auto;
+  }
+}
 /* On a phone every order is a card of its own: who and how much, the days, how it stands, and
    the next step across the whole width. */
 @media (max-width: 720px) {
@@ -948,18 +963,9 @@ table.orders td:nth-child(5) {
   button.figure strong {
     font-size: 28px;
   }
-  /* How it stands goes below what it is, and the button to the thumb. */
-  .now .listRow {
-    flex-wrap: wrap;
-  }
-  .now .listRow > .grow {
-    flex: 1 1 min(240px, 100% - 53px);
-  }
-  .now .listRow > .pill {
-    margin-left: 53px;
-  }
-  .now .listRow > .small {
-    margin-left: auto;
+  /* The two buttons of Overview stay beside each other, below its name. */
+  .pageHead:has(> .newOrder) > :first-child {
+    flex-basis: 100%;
   }
   .lately > div:last-child {
     display: grid;
