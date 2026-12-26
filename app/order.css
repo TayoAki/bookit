@@ -442,7 +442,8 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  /* Its arrow stands at the right, also outside of an order. */
+  /* Its arrow stands at the right, also outside of an order, and needs no room beside it. */
+  padding-right: 0;
   list-style: none;
 }
 .orderCard > .fold > summary {
