@@ -25,6 +25,7 @@ import { reach } from "../ask";
 import Live from "../Live";
 import { useTitle } from "../pages";
 import { ACCENT, clockText, fullDay, fullTime } from "../lib";
+import { cardName } from "../cards";
 import { currencies, currencyIn } from "../currencies";
 import { EYEBROW, fonts, themes } from "../look";
 import { LIBRARY, photoUrl, shrink, upload } from "../photos";
@@ -708,22 +709,18 @@ export default function Console() {
     <>
       <p>
         {d.connected
-          ? "Stripe connected. Charges and payouts are enabled."
-          : "Open Workspace and staff, then select Stripe payments to connect a payout account. You can also take offline payments."}
+          ? `Customers can pay by card with ${cardName(d.by)}.`
+          : c.offline
+            ? "You collect payments yourself and record each one on its order."
+            : `Connect ${d.offers.map(cardName).join(" or ")} so that customers can pay by card, or collect payments yourself.`}
       </p>
-      {!d.connected && (
-        <div>
-          {btn(
-            "offline",
-            c.offline ? "Undo offline payment setup" : "Use offline payments",
-            { enabled: !c.offline },
-          )}
-          {c.offline && (
-            <p>Collect payment in person and record it on each order.</p>
-          )}
-        </div>
-      )}
-      <Onward href="/#Settings">Open workspace settings</Onward>
+      <Onward href="/?connected=cards#Connections">
+        {d.connected ? "Open card payments" : "Set up card payments"}
+      </Onward>
+      {!d.connected &&
+        btn("offline", c.offline ? "Undo this" : "I collect payments myself", {
+          enabled: !c.offline,
+        })}
     </>,
     <button onClick={() => go(1)}>
       <Store /> Customize storefront
@@ -1046,6 +1043,10 @@ export default function Console() {
                   [
                     "How do I take a booking?",
                     "List an item in Inventory, choose operating days in Settings and open your storefront. Requests hold stock until confirmed or expired.",
+                  ],
+                  [
+                    "How do customers pay by card?",
+                    "Open Connections in the office and choose who takes your cards. For Square you copy one key there and paste it in Relay. The money goes to your own account.",
                   ],
                   [
                     "How do I add staff?",
