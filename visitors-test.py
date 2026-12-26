@@ -217,6 +217,8 @@ check("back on Pro it goes on with the same website", site() == first and state(
 time.sleep(61)
 visit(ip="198.51.100.40")
 check("and the visits from before", settle(9) == 9, seen())
+v = browse("visitors", a)
+check("nine are too few for a share, and the page says so on one line", "stopped" not in v and v["figures"][2] == "Share who booked | Too few to say | From 20 visitors on" and v["broken"] == [], v)
 
 # ------------------------------------------------------------------ The numbers
 sql(f"update connections set data=data||'{{\"since\":\"2020-01-01T00:00:00Z\"}}' where space='{space}' and kind='visitors'")
@@ -255,6 +257,9 @@ check("devices", {x["name"] for x in v["devices"]} == {"Phone", "Computer"} and 
 check("a week and a quarter", len(report(7)["series"]) == 7 and len(report(90)["series"]) == 90 and report(90)["visitors"] == 74 and report("8")["days"] == 30, report(90)["visitors"])
 check("the page has the store's link", v["store"].endswith("/?store=" + prefix) or v["store"] == f"https://rent.{prefix}.example/", v["store"])
 check("the card says how many", card()["line"] == "49 visitors in the last 30 days.", card())
+v = browse("visitors", a)
+check("the page shows it on a phone, for a month and for a week", "stopped" not in v and v["problems"] == [] and v["chosen"] == "30 days" and [f.split(" | ")[:2] for f in v["figures"]] == [["Visitors", "49"], ["Online bookings", "2"], ["Share who booked", "2%"]] and v["broken"] == []
+      and v["page"] == v["week"] == v["card"] == [0, []], v)
 visit("quote_requested", ip="203.0.113.5", agent=LAPTOP)
 settle(1, lambda: seen("quote_requested"))
 sql(f"update orders set record=record||'{{\"asked\":\"{day(0)}\"}}',f_status='Draft' where space='{space}' and id={ids[1]}")

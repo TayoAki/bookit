@@ -311,9 +311,14 @@ function Moment({ kind, v, act, busy, note }) {
           </label>
           <small>Relay adds: {STOP}</small>
           <small id={id}>{countText(reads)}</small>
-          <div className="segments" role="group" aria-label="Put in">
+          <div className="chips putIn" role="group" aria-label="Put in">
             {Object.entries(fields).map(([key, label]) => (
-              <button type="button" key={key} onClick={() => put(key)}>
+              <button
+                type="button"
+                className="chip"
+                key={key}
+                onClick={() => put(key)}
+              >
                 {label}
               </button>
             ))}

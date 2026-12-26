@@ -59,11 +59,10 @@ fieldset.sheet {
   gap: 14px;
   padding: 20px;
 }
-.stats.three {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-.stats .few {
-  font-size: 22px;
+/* Words in the place of a number, on one line also on a phone. */
+.figure .few {
+  font-size: min(22px, 12cqi);
+  letter-spacing: -0.02em;
 }
 @media (min-width: 800px) {
   .visitors .cbcharts {
@@ -721,6 +720,10 @@ fieldset.sheet {
 }
 .moment > form {
   width: 100%;
+}
+/* All of them in sight, also on a phone: nobody looks for more behind the edge. */
+.chips.putIn {
+  flex-wrap: wrap;
 }
 /* A text as it reads on their phone. */
 .reads {

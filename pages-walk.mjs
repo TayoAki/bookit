@@ -97,7 +97,8 @@ const load = async () => (await context.request.get(url + "/api")).json(),
     }),
   // One step that goes wrong does not hide the others.
   step = async (name, work) => {
-    // ONLYSTEPS
+    // PAGES_ONLY=<names> walks these steps alone, for whoever writes one. The checks of all
+    // the others fail then.
     if (
       process.env.PAGES_ONLY &&
       !process.env.PAGES_ONLY.split(",").includes(name)
@@ -113,7 +114,7 @@ const load = async () => (await context.request.get(url + "/api")).json(),
         (await import("node:fs")).writeFileSync(
           `${process.env.PAGES_SHOTS}/out-${name}.json`,
           JSON.stringify(out[name], null, 1),
-        ); // ONLYSTEPS
+        );
     } catch (e) {
       out.failed[name] = e.message.split("\n").slice(0, 3).join(" ");
       // PAGES_SHOTS=<folder> saves what was there, for review.
@@ -129,7 +130,7 @@ const load = async () => (await context.request.get(url + "/api")).json(),
               path: `${process.env.PAGES_SHOTS}/visit-${name}.png`,
             })
             .catch(() => {});
-      } // ONLYSTEPS
+      }
       // One that stopped at the size of a phone does not take the next ones with it.
       await page.setViewportSize({ width: 1360, height: 900 });
     }
