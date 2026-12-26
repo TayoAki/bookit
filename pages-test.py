@@ -6,7 +6,7 @@ question before what cannot be undone, what was typed while somebody else saved,
 address an order goes to, the phone's Back button, where the keyboard goes on, and what a
 role is not offered.
 """
-import base64, csv, io, json, re, subprocess, sys
+import base64, csv, io, json, os, re, subprocess, sys
 from pypdf import PdfReader
 from zoneinfo import ZoneInfo
 
@@ -561,6 +561,33 @@ check("the keyboard alone puts a run in another order, Cancel takes it back and 
 check("all of it fits a small phone, with nothing too small for a finger", v.get("small") == [0, []], why("board"))
 v = see("tasks")
 check("a task that an automation wrote down is completed on a phone, and opened again", v == {"before": False, "high": True, "ticked": [True, False]}, why("tasks"))
+v = see("crewNames")
+check("a long name makes no page of the crew wider than its phone, and a large title stays in its bar", v.get("over") == [0, 0] and v["high"] and v["head"] == [True, True], why("crewNames"))
+v = see("lost")
+no_way = "Relay could not be reached. Check your connection, then try again."
+no_page = "Could not load this page. Check your connection and retry."
+check("without a connection, or with a page of the server in between, the office, Business and the sign-in say so in the store's words",
+      {k: [t.split("\n")[0].strip() for t in said] for k, said in v.get("said", {}).items()} == {k: [no_page, no_way, no_way] for k in ("gone", "page502")}, why("lost"))
+check("what goes wrong at the sign-in is red", v.get("wrong") is True, why("lost"))
+v = see("mapped")
+check("the map of the board names the town once, and the name of each crew opens its route", v.get("towns") == ["TAMPA"] and v["links"] == [["Blue van in Google Maps", True], ["Green van in Google Maps", True]], why("mapped"))
+check("what is refused far down the board is said in view", v.get("seen") is True, why("mapped"))
+v = see("storeDay")
+check("the calendar goes by the store's day, wherever the computer is", v and v["here"] != v["store"] and v["today"] == str(int(v["store"][-2:])), why("storeDay"))
+v = see("pages")
+check("the browser's tab has the name of the page and of the business", v.get("titles") == [t + " · Pages Co" for t in ("Orders", "Schedule", "Coupons")], why("pages"))
+check("the Tab key leads past the menu first", v.get("first") == ["Go to the page", "1"] and v["then"] is True, why("pages"))
+check("somebody chooses a business by its name", v.get("named") == ["Pages Co"], why("pages"))
+check("an address that leads nowhere has Relay's name and a way back", "could not be found" in (v.get("lost") or [""])[0] and v["lost"][1:] == ["/", 1], why("pages"))
+v = see("nothing")
+check("an empty calendar says whether nothing fits or nothing is there yet", "No matching" in v.get("found", "") and "Clear filters" in v["found"] and v["none"].startswith("Nothing to show yet.") and "Open Inventory" in v["none"], why("nothing"))
+v = see("addresses")
+check("the form of a new customer has one column, and another address has room between its fields", v.get("columns") == 1 and v["gap"] >= 10, why("addresses"))
+v = see("sameSums")
+check("Reports counts what comes back today as Overview does, with what is back already", v and v[0] == v[1] and re.fullmatch(r"Today, [1-9]\d* done", v[2]), why("sameSums"))
+check("every small line there has a shade of its own", v and v[3] is True, why("sameSums"))
+v = see("business")
+check("Business on a phone shows which of its pages is open, and reads the state of the store as the office does", v == {"shown": ["Support", True], "state": "Store paused"}, why("business"))
 check("nothing failed and no page had an error", not failed and went.get("problems") == [], (failed, went.get("problems"), p.stderr[-300:]))
 
 # The store in Safari's engine, where that is installed. It says so itself where it is not.
@@ -580,6 +607,8 @@ v, failed = went.get("ended") or {}, went.get("failed", {})
 check("when the trial is over every page says so, and offers nothing that would be refused", v.get("seen") == {"Overview": [1, 0], "Orders": [1, 0], "Settings": [1, 0]} and set(v["links"]) == {"/console#Subscription"}, why("ended"))
 check("Business does not call the store live", "Your free trial ended on" in v.get("setup", "") and "live" not in v["setup"], why("ended"))
 check("and visitors read whose store it is and how to reach it", len(v.get("shop", [])) == 2 and all("Pages Co" in t and "not taking bookings here right now" in t and email in t for t in v["shop"]), why("ended"))
+v = went.get("endedField") or {}
+check("then the dispatch board and the crew's app show the stops, and offer nothing that would be refused", v.get("buttons") == 0 and v["stops"] == 4 and v["jobs"] == 0 and "Your free trial ended" in v["told"], why("endedField"))
 v = went.get("stopped") or {}
 line = "“Spring sale” is going out: 3 of about 3 sent. The rest waits for now, and goes out by itself if your store can send offers again by "
 check("an owner reads on every page and under Business what still goes out, also on a phone", all(line in t and "“Summer sale” is planned for " in t and wide <= 0 for t, wide in (v.get("seen", ["", 1]), v.get("business", ["", 1]))), why("stopped"))
@@ -596,4 +625,6 @@ check("and once more without an error on a page", not failed and went.get("probl
 
 passed = sum(results)
 print(f"\n{passed}/{len(results)} page checks passed")
+if os.environ.get("PAGES_ONLY"):
+    sys.exit("PAGES_ONLY left out all other steps, so this was no whole test.")
 sys.exit(0 if passed == len(results) else 1)

@@ -5,6 +5,7 @@
 import { createRequire } from "node:module";
 import { readFile } from "node:fs/promises";
 import desk from "./pages-desk.mjs";
+import field from "./pages-field.mjs";
 // require() also finds a Playwright installed globally (NODE_PATH); import does not.
 const { chromium } = createRequire(import.meta.url)("playwright");
 
@@ -95,17 +96,17 @@ const load = async () => (await context.request.get(url + "/api")).json(),
       const at = document.activeElement;
       return at.tagName + " " + (at.getAttribute("aria-label") || at.innerText);
     }),
+  // PAGES_ONLY=<step>,<step> walks these alone, while somebody works on them. Some build on what
+  // an earlier one left. pages-test.py says then that this was no whole test, and fails.
+  only = process.env.PAGES_ONLY?.split(","),
+  // Walks of their own, once the trial of the store is over and once Relay suspended it.
+  later = {
+    ...{ ended: "over", endedField: "over", stopped: "over" },
+    halted: "halted",
+  },
   // One step that goes wrong does not hide the others.
   step = async (name, work) => {
-    // ONLYSTEPS
-    if (
-      process.env.PAGES_ONLY &&
-      !process.env.PAGES_ONLY.split(",").includes(name)
-    )
-      return;
-    // Walks of their own, once the trial of the store is over and once Relay suspended it.
-    if (ended !== { ended: "over", stopped: "over", halted: "halted" }[name])
-      return;
+    if ((only && !only.includes(name)) || ended !== later[name]) return;
     try {
       if (name in out) throw Error("There are two steps with this name.");
       out[name] = await work();
@@ -113,7 +114,7 @@ const load = async () => (await context.request.get(url + "/api")).json(),
         (await import("node:fs")).writeFileSync(
           `${process.env.PAGES_SHOTS}/out-${name}.json`,
           JSON.stringify(out[name], null, 1),
-        ); // ONLYSTEPS
+        );
     } catch (e) {
       out.failed[name] = e.message.split("\n").slice(0, 3).join(" ");
       // PAGES_SHOTS=<folder> saves what was there, for review.
@@ -129,7 +130,7 @@ const load = async () => (await context.request.get(url + "/api")).json(),
               path: `${process.env.PAGES_SHOTS}/visit-${name}.png`,
             })
             .catch(() => {});
-      } // ONLYSTEPS
+      }
       // One that stopped at the size of a phone does not take the next ones with it.
       await page.setViewportSize({ width: 1360, height: 900 });
     }
@@ -3314,6 +3315,7 @@ await step("updated", async () => {
   return { told, typed, said };
 });
 await desk({ ...given, step, page, context, dialog, open, press, load, save });
+await field({ ...given, step, start, page, dialog, open, blank, load, save });
 // An item that is only delivered: a customer whose page is older than that rule, then one who
 // lives too far away and one on a day without deliveries. Last of all, so that no other step
 // finds it in the store.
