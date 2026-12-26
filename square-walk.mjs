@@ -371,6 +371,8 @@ await step(
     await press(/^Hold /);
     await back();
     await guest.getByText(/held/).first().waitFor();
+    // The page thanks them at once, and what is left to pay comes with the booking.
+    await guest.getByText("Left to pay").first().waitFor();
     return main();
   },
 );
