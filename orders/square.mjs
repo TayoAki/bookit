@@ -10,14 +10,23 @@ export const S = {
   // How the business there is connected: "SHOP", or "test-SHOP" with a key to try things with.
   merchant: "SHOP",
   // What becomes of the next thing that is asked for: "lost" (done, and the answer never comes),
-  // "never" (neither done nor answered), "no", "later" or "pending" (a refund on its way).
+  // "never" (neither done nor answered), "no", "later", or for a refund "pending" (it is on its
+  // way) or "failed".
   next: "",
+  // The ids of Stripe that Square was asked about.
+  strange: [],
   // Square answers nothing at all ("quiet"), or lets nobody in ("key").
   shut: "",
 };
 export const reset = () => {
   for (const map of [S.pages, S.payments, S.refunds]) map.clear();
-  Object.assign(S, { n: 0, merchant: "SHOP", next: "", shut: "" });
+  Object.assign(S, {
+    n: 0,
+    merchant: "SHOP",
+    next: "",
+    strange: [],
+    shut: "",
+  });
 };
 const fault = (kind, statusCode, more) =>
     Object.assign(Error("Square: " + kind), {
@@ -34,6 +43,7 @@ const fault = (kind, statusCode, more) =>
       throw fault("key", 403, { unsent: true, say: "Paste a new key." });
   },
   get = (map, k) => {
+    if (!String(k).startsWith("sq:")) S.strange.push(k);
     if (!map.has(k)) throw fault("gone", 404);
     return map.get(k);
   },
@@ -119,7 +129,7 @@ export const square = {
         if (!made && amount > holds(pi)) throw fault("refused", 400);
         const refund = made || {
           id: id("r"),
-          status: next === "pending" ? "pending" : "succeeded",
+          status: ["pending", "failed"].includes(next) ? next : "succeeded",
           amount,
           payment_intent: pi,
           ask: ask.slice(0, 32),

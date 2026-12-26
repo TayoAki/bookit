@@ -12,7 +12,7 @@ for(const s of [a,b]){
  await pool.query("insert into connections(space,kind,secret) values($1,'boundary','sealed') on conflict do nothing",[s.id])
 }
 const tables=['spaces','products','orders','customers','inventory_movements','payments','media','jobs','support','invoices','clients','membership','visitors','maildetail','messages','booking_lines','contacts','carts','texts','text_consents','core_changes',...['kits','rules','tasks','blocks','groups','coupons','rulesets','documents','templates','holds'].map(k=>'r_'+k)]
-const closed=['quickbooks','quickbooks_bookings','announcements','store_domains','media_trash','senders_gone','stats_gone']
+const closed=['square_pages','quickbooks','quickbooks_bookings','announcements','store_domains','media_trash','senders_gone','stats_gone']
 await tx(async c=>{
 await scope(c,a.id)
 for(const table of tables){

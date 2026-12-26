@@ -8,6 +8,8 @@ export const S = {
   events: 0,
   // What becomes of the next refund, if it does not succeed.
   next: "",
+  // The ids of Square that Stripe was asked about.
+  strange: [],
 };
 const id = (kind) => kind + "_" + ++S.n;
 class StripeError extends Error {
@@ -16,13 +18,18 @@ class StripeError extends Error {
     this.statusCode = code;
   }
 }
-const get = (map, k) => {
+const known = (k) => {
+    if (String(k).startsWith("sq:")) S.strange.push(k);
+    return k;
+  },
+  get = (map, k) => {
+    known(k);
     if (!map.has(k)) throw new StripeError("No such " + k, 404);
     return structuredClone(map.get(k));
   },
   // What is `wanted` of it now, changed by `more`.
   turn = (map, k, wanted, more) => {
-    const v = map.get(k);
+    const v = map.get(known(k));
     if (v.status !== wanted) throw new StripeError("It is " + v.status, 400);
     return structuredClone(Object.assign(v, more));
   },
@@ -79,7 +86,7 @@ export default class Stripe {
   };
   refunds = {
     create: async ({ amount, payment_intent, metadata }) => {
-      if (amount > holds(payment_intent))
+      if (amount > holds(known(payment_intent)))
         throw new StripeError("Refund is more than was paid", 400);
       const v = {
         id: id("re"),
@@ -93,7 +100,7 @@ export default class Stripe {
       return structuredClone(v);
     },
     list: async (b) => ({
-      data: structuredClone(refundsOf(b.payment_intent)),
+      data: structuredClone(refundsOf(known(b.payment_intent))),
     }),
   };
 }

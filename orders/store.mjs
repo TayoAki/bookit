@@ -298,6 +298,21 @@ export const look = async () => read(await route.GET(request("/api"))),
         request("/pay", { space: db.w.id, slug: db.w.slug, ...store(b) }),
       ),
     ),
+  // A page of Square is looked at, as bring() in server/square-pay.mjs does once it knows more.
+  brings = async (id) => {
+    const o = data().orders.find((o) => o.id === id);
+    try {
+      await cards.refresh(db.w, o, "Checked Square payment", "Relay");
+      return { status: 200 };
+    } catch (e) {
+      return { status: e.status || 500, error: e.message };
+    }
+  },
+  // The worker, for one order that a company owes an answer about.
+  asksAgain = async (id) => {
+    await cards.askAgain([{ space: db.w.id, id }]).catch(() => {});
+    return { status: 200 };
+  },
   // The same of Square, as server/square-news.mjs puts it.
   hears = async (news) =>
     read(await cards.heard({ by: "Square", space: db.w.id, ...news })),
