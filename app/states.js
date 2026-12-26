@@ -232,13 +232,17 @@ export function payment(d, o, at = Date.now(), rights = rightsOf(d)) {
       refunds.every((v) => v.unsure) ? "Refund unclear" : "Refund failed",
       "bad",
     );
-  if (doubts.length)
+  if (doubts.length) {
+    const about = (what) => doubts.every((v) => v.about === what);
     add(
-      doubts.every((v) => v.about === "refund")
+      about("refund")
         ? "Refund unclear"
-        : "Payment unclear",
+        : about("hold")
+          ? "Deposit unclear"
+          : "Payment unclear",
       "bad",
     );
+  }
   if (held?.kind === "bad") list.push({ ...held, word: held.text });
   if (o.awaiting) add("Waiting for " + cardsBy(o.awaiting.pi), "warn");
   if (status === "Canceled") {
@@ -559,7 +563,9 @@ export function nextStep(d, o, at = Date.now(), rights = rightsOf(d)) {
   if (rights.money && toLook(o).length)
     return step(
       "Review payment",
-      "Only the store can find out how a card payment ended.",
+      toLook(o).every((v) => v.about === "hold")
+        ? "The security deposit was released here and may still be held."
+        : "Only the store can find out how a card payment ended.",
       { icon: "TriangleAlert", open: orderAt(o, "refund") },
     );
   if (rights.money && failedRefunds(o).some((v) => v.left))

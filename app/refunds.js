@@ -13,7 +13,8 @@ import { fullDay, HOLD_DAYS, total } from "./lib.js";
 //   {at, date, op: "look", about, pi,    only the store can find out how a card page ended (`about`
 //    amount, hold, took}                 is "page", `hold` one for a deposit, `took` what the card
 //                                        paid if that is another sum) or whether a refund arrived
-//                                        ("refund")
+//                                        ("refund"); or a deposit that the store released is still
+//                                        held ("hold"), as Square did not let Relay in then
 //   {at, date, op: "settled", pi, seen}  nothing is to be given back any more, or, without `pi`,
 //                                        nothing of any payment; or nothing is left to look at,
 //                                        which somebody at the store said (`seen`) or Relay knows
@@ -177,6 +178,11 @@ export function inDoubt(v, name, money) {
     return [
       `Did the refund of ${money(v.amount)} arrive?`,
       `${at} had not finished it on ${day}, and does not let Relay look any more. The order counts it as given back. ${look}, and if it failed, give the money back another way.`,
+    ];
+  if (v.about === "hold")
+    return [
+      `The deposit of ${money(v.amount)} may still be held on the card of ${name}.`,
+      `It was released here on ${day}, and ${at} did not let Relay in then. Relay releases it as soon as it can. If the key was replaced at ${at}, paste the new one under Connections, or release the hold in your ${at} dashboard. A hold ends by itself after about ${HOLD_DAYS} days.`,
     ];
   if (v.took != null)
     return [

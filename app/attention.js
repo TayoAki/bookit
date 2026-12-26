@@ -229,9 +229,11 @@ export function attention(
           ? `${cents(v.amount)}refund may have failed on ${on}`
           : v.took != null
             ? `${cents(v.took)}card payment on ${on} is not on the order`
-            : v.hold
-              ? `${cents(v.amount)}deposit may be on hold since ${on}`
-              : `${cents(v.amount)}card payment on ${on} may have gone through`,
+            : v.about === "hold"
+              ? `${cents(v.amount)}deposit was released on ${on} and may still be held`
+              : v.hold
+                ? `${cents(v.amount)}deposit may be on hold since ${on}`
+                : `${cents(v.amount)}card payment on ${on} may have gone through`,
       ),
       ["Urgent", "bad"],
       may("looked") && "Review payment",

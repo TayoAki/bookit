@@ -71,7 +71,7 @@ import { codeGone, codeNote } from "../app/ops.js";
 import { answersOf } from "../app/questions.js";
 import { quoteState, waiting } from "../app/quotes.js";
 import { reach, sentOf } from "../app/sums.js";
-import { askToLook, givenUp, looked, note } from "../app/refunds.js";
+import { askToLook, givenUp, looked, note, toLook } from "../app/refunds.js";
 import { words } from "../app/words.js";
 // The two companies that take cards, with the same methods (stripe.mjs). What happened already is
 // asked of the one it happened at, and only what is new goes to the one the store uses now. They
@@ -119,6 +119,7 @@ async function tell(c, w, o, kind, amount, { reason, again, pi } = {}) {
   const what =
       {
         kept: "Security deposit kept",
+        released: "Security deposit released",
         paid: "Payment received",
         refund: "Refund issued",
       }[kind] +
@@ -867,7 +868,7 @@ async function checkLink(req, b) {
       outcome = await close(w, o, b.op, s.email);
   } catch (e) {
     if (b.op !== "expire" || !shut(e)) throw e;
-    return await giveUp(w, o, b.op, s.email);
+    return await giveUp(w, o, b.op, s.email, e);
   }
   const our = words(w.data.settings),
     by = cardsBy(o.checkout.id);
@@ -889,13 +890,28 @@ const shut = (e) => [403, 404].includes(e.statusCode),
   refusedBy = (name) =>
     `${name} refused this. Look at the payment in your ${name} dashboard.`;
 // Then the owner can still take a payment link or a deposit hold off the order, which nobody
-// could change otherwise.
-async function giveUp(w, o, op, actor) {
+// could change otherwise. A hold at Square is still there then, so the order says so, and the
+// worker lets go of it when a key works (lookAtMoney in square-news.mjs).
+async function giveUp(w, o, op, actor, e) {
   const { checkout, authorization } = o,
-    by = cardsBy(op === "release" ? authorization : checkout.id);
+    by = cardsBy(op === "release" ? authorization : checkout.id),
+    amount = o.heldNow ?? o.deposit,
+    held =
+      op === "release" &&
+      cardsOf(authorization) === "square" &&
+      !isTest(authorization) &&
+      // Square does not know it at all.
+      e.kind !== "gone";
   await change(w.id, o.id, async (c, w, o) => {
-    if (op === "release" && o?.authorization === authorization) letGo(o);
-    else if (op === "expire" && o?.checkout?.id === checkout.id) {
+    if (op === "release" && o?.authorization === authorization) {
+      letGo(o);
+      if (held)
+        askToLook(o, clock(w).today, {
+          about: "hold",
+          pi: authorization,
+          amount,
+        });
+    } else if (op === "expire" && o?.checkout?.id === checkout.id) {
       const { id, amount, hold } = checkout;
       delete o.checkout;
       // Square only refuses this while somebody's try to pay there has no answer.
@@ -910,9 +926,26 @@ async function giveUp(w, o, op, actor) {
     await save(c, w, o, op, actor);
   });
   return Response.json({
-    message: `${by} does not let Relay look at this payment any more. It is off the order now. Look in your ${by} dashboard what became of it.`,
+    message: held
+      ? `Square did not let Relay in, so ${money(w, amount)} is still held on the ${words(w.data.settings).whose("person")} card. ${e.kind === "off" ? e.say : "If the key was replaced at Square, paste the new one under Connections."} Relay releases it as soon as it can.`
+      : `${by} does not let Relay look at this payment any more. It is off the order now. Look in your ${by} dashboard what became of it.`,
   });
 }
+// What became of a hold at Square that giveUp() took off its order. `hold` has ended by now.
+export const holdGone = ({ space, order, hold }) =>
+  change(space, order, async (c, w, o) => {
+    const note = o && toLook(o).find((v) => v.pi === hold.id);
+    if (!note) return;
+    if (hold.status === "succeeded") {
+      // Somebody kept it in Square after that. With another hold on the order they have to say
+      // themselves what it was for.
+      if (o.authorization) return;
+      o.authorization = hold.id;
+      await decided(c, w, o, hold);
+    } else await tell(c, w, o, "released", note.amount);
+    looked(o, clock(w).today, hold.id);
+    await save(c, w, o, "Deposit hold ended", "Square");
+  });
 
 // ---- Refunds and deposits on hold
 // These move money, and the answer can get lost. So before Relay asks, the order says
@@ -1022,7 +1055,9 @@ async function decided(c, w, o, intent, asked) {
     return "kept";
   }
   if (about.some((a) => a.op === "release")) {
+    const amount = o.heldNow ?? o.deposit;
     letGo(o);
+    await tell(c, w, o, "released", amount);
     return "released";
   }
   await lapse(c, w, o);
@@ -1216,7 +1251,7 @@ async function moveMoney(req, b) {
       intent = await answered(companyOf(pi).hold(w, pi));
     } catch (e) {
       if (op !== "release" || !shut(e)) throw e;
-      return await giveUp(w, o, op, s.email);
+      return await giveUp(w, o, op, s.email, e);
     }
     if (["succeeded", "canceled"].includes(intent.status)) {
       const outcome = await record(w, o, null, { intent }, s.email);

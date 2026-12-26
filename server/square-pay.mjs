@@ -653,12 +653,20 @@ const holdDone = (w, pi, ref, amount) =>
             amount_money: { amount, currency },
             version_token: p.version_token,
           },
-        }).catch((e) => {
-          if (refused(e) && !shut(e))
+        }).catch(async (e) => {
+          if (!refused(e) || shut(e)) throw e;
+          // Its card does not allow this, or somebody kept it or let it go in Square a moment ago.
+          const now = await payment(of, id).catch(() => {
+            throw e;
+          });
+          if (settled(intentOf(of.merchant, now))) return now;
+          if (!intentOf(of.merchant, now).partial)
             e.say =
               "Square cannot keep part of this hold. Keep all of it, and refund the rest from the order.";
           throw e;
         });
+      if (settled(intentOf(of.merchant, p)))
+        return { intent: intentOf(of.merchant, p) };
     }
     try {
       p = await (amount
