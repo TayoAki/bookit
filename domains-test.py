@@ -204,7 +204,7 @@ def local_part():
           and found(v) == [("CNAME", "rent", False), ("TXT", "_relay.rent", False)] and [r["value"] for r in v["records"]] == ["stores.example.net", space], v)
     v = browse("domain", a)
     check("the owner reads both records on a phone, each value beside its button", "stopped" not in v and v["problems"] == [] and [r.split(" | ")[:2] for r in v["records"]] == [["CNAME record", "Not found yet"], ["TXT record", "Not found yet"]]
-          and "stores.example.net | Copy" in v["records"][0] and space + " | Copy" in v["records"][1] and v["card"] == [0, []], v)
+          and "stores.example.net | Copy" in v["records"][0] and space + " | Copy" in v["records"][1] and v["card"] == [0, []] and v["across"], v)
     check("one domain at a time", press("add", domain=shop)[0] == 409)
     code, v = press("add", domain=rent)
     check("sending the same one again, as after a lost answer, is no mistake", code == 200 and v["host"] == rent and v["state"] == "waiting" and row("count(*)") == "1", (code, v))
