@@ -91,8 +91,10 @@ const load = async () => (await context.request.get(url + "/api")).json(),
       .getByRole("checkbox", { name: /^All came back/ })
       .first()
       .click(),
+  // The page moves the keyboard with its next frame, just after what it says is there.
   focused = (p) =>
-    p.evaluate(() => {
+    p.evaluate(async () => {
+      for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
       const at = document.activeElement;
       return at.tagName + " " + (at.getAttribute("aria-label") || at.innerText);
     }),
