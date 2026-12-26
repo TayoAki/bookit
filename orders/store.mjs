@@ -3,6 +3,7 @@
 // (stripe.mjs) and a clock that can be moved.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { Socket } from "node:net";
 import "./imports.mjs";
 import * as square from "./square.mjs";
 import * as stripe from "./stripe.mjs";
@@ -15,6 +16,11 @@ Object.assign(process.env, {
   STRIPE_SECRET_KEY: "sk_test_x",
   STRIPE_WEBHOOK_SECRET: "whsec_x",
 });
+
+// Nothing here may ask anybody outside, whatever was loaded before the stand-ins were in place.
+Socket.prototype.connect = () => {
+  throw Error("A test in memory asks nobody. Is a stand-in missing?");
+};
 
 const Real = Date;
 let ahead = 0;

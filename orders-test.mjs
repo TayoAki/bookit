@@ -35,7 +35,8 @@ import {
   visitor,
 } from "./orders/store.mjs";
 import * as stripe from "./orders/stripe.mjs";
-import { fresh } from "./server/emails.mjs";
+// Only now: what stands above is loaded before imports.mjs can put its Stripe and Square in place.
+const { fresh } = await import("./server/emails.mjs");
 
 const LIVES = Number(process.env.LIVES) || 40,
   SEED = Number(process.env.SEED) || 1,
