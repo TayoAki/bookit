@@ -48,6 +48,7 @@ import {
   awaited,
   billRows,
   cover,
+  currencyAmount,
   firstDue,
   fullDay,
   missingCharge,
@@ -57,7 +58,6 @@ import {
   unwaive,
   waive,
 } from "../app/lib.js";
-import { cash } from "../app/areas.js";
 import {
   cardsBy,
   cardsFor,
@@ -1117,7 +1117,7 @@ async function stillHeld(w, o, { op, amount }, { held, partial }) {
   if (op !== "capture") return;
   need(
     amount <= held,
-    `Only ${cash(w.data.settings, held)} of this deposit is still held. You can keep up to that much.`,
+    `Only ${currencyAmount(held, w.data.settings.currency || "USD", true)} of this deposit is still held. You can keep up to that much.`,
     409,
   );
   need(

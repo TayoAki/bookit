@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import "./imports.mjs";
+import * as square from "./square.mjs";
 import * as stripe from "./stripe.mjs";
 
 const origin = "http://127.0.0.1:3188";
@@ -30,12 +31,14 @@ export const clock = {
   add: (days) => (ahead += days * 86400000),
 };
 
-// The store (`w`), the emails that wait or were sent, and the events of Stripe that came.
-export const db = { w: null, jobs: [], events: new Set() };
+// The store (`w`), the emails that wait or were sent, what the owners were told and the events of
+// Stripe that came.
+export const db = { w: null, jobs: [], told: [], events: new Set() };
 const copy = (v) => JSON.parse(JSON.stringify(v)),
   photo = () => ({
     w: copy(db.w),
     jobs: [...db.jobs],
+    told: [...db.told],
     events: new Set(db.events),
   }),
   mail = (row) => (db.jobs.push(row), [{}]);
@@ -142,6 +145,10 @@ const answers = [
         : mail({ id, order, kind, subject, body, due, sent: false }),
   ],
   [
+    /^insert into jobs\(id,space,recipient,subject,body,kind,state/,
+    ([, , , subject, body]) => void db.told.push({ subject, body }),
+  ],
+  [
     /^delete from jobs where id=\(select id from jobs where space=\$1 and booking=\$2 and kind=\$3/,
     ([, order, kind, said]) => {
       const j = db.jobs.findLast(
@@ -215,9 +222,11 @@ export function open(data) {
   for (const map of [stripe.S.sessions, stripe.S.intents, stripe.S.refunds])
     map.clear();
   stripe.S.n = 0;
+  square.reset();
   known.clear();
   Object.assign(db, {
     jobs: [],
+    told: [],
     events: new Set(),
     w: {
       id: randomUUID(),
@@ -245,10 +254,12 @@ export function open(data) {
 // The whole of it as it is now. Call what this returns to come back to it.
 export function keep() {
   const was = photo(),
-    held = structuredClone(stripe.S);
+    held = structuredClone(stripe.S),
+    there = structuredClone(square.S);
   return () => {
     Object.assign(db, structuredClone(was));
     Object.assign(stripe.S, structuredClone(held));
+    Object.assign(square.S, structuredClone(there));
     forget();
   };
 }
@@ -287,5 +298,8 @@ export const look = async () => read(await route.GET(request("/api"))),
         request("/pay", { space: db.w.id, slug: db.w.slug, ...store(b) }),
       ),
     ),
+  // The same of Square, as server/square-news.mjs puts it.
+  hears = async (news) =>
+    read(await cards.heard({ by: "Square", space: db.w.id, ...news })),
   tells = async (event) =>
     read(await cards.webhook(request("/stripe", null, JSON.stringify(event))));
