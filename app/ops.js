@@ -57,7 +57,8 @@ import { limitFull, takeAnyway } from "./limit.js";
 import { cash } from "./areas.js";
 import { paymentsOf, personKey } from "./figures.js";
 import { cleanWords, words } from "./words.js";
-import { failedRefunds, note, stillOwed } from "./refunds.js";
+import { cardsBy } from "./cards.js";
+import { failedRefunds, looked, note, stillOwed } from "./refunds.js";
 // A broken rule, worded for whoever pressed the button: status 400 lets it reach them.
 // `more` goes to the page with it.
 function check(v, msg, more) {
@@ -498,7 +499,7 @@ function spendCredit(d, o, from) {
   );
   check(
     !old.awaiting,
-    "Relay is waiting for Stripe's answer about a refund of this rain check. Try again in a few minutes.",
+    `Relay is waiting for ${cardsBy(old.awaiting?.pi)}'s answer about a refund of this rain check. Try again in a few minutes.`,
   );
   const amount = Math.min(rainCheck(old, today), total(o) - o.paid);
   check(amount > 0, "This booking is already paid.");
@@ -1299,6 +1300,16 @@ export function operate(d, b) {
       "No refund that failed is left to give back on this order.",
     );
     note(o, day(d), { op: "settled", ...(b.pi && { pi: b.pi }) });
+    return true;
+  }
+  // Somebody at the store looked at Square how a card page or a refund ended (toLook in
+  // refunds.js). No money moves, and nobody is told.
+  if (op === "looked") {
+    check(o, "Order missing.");
+    check(
+      looked(o, day(d), b.pi, true),
+      "There is nothing left to look at on this order.",
+    );
     return true;
   }
   // Another day for a payment or a refund that was typed in. No money moves, so nobody is told.

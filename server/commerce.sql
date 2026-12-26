@@ -77,6 +77,27 @@ ALTER TABLE quickbooks_bookings ADD COLUMN IF NOT EXISTS total int;
 CREATE INDEX IF NOT EXISTS quickbooks_due ON quickbooks_bookings(space,due) WHERE status='waiting';
 ALTER TABLE quickbooks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE quickbooks_bookings ENABLE ROW LEVEL SECURITY;
+-- The card pages of stores whose cards Square takes (server/square-pay.mjs). A page is Relay's
+-- own, so this table and not Square says whether it can still be paid. Not for the role of the store pages.
+CREATE TABLE IF NOT EXISTS square_pages(
+ id uuid primary key default gen_random_uuid(),
+ space uuid not null references spaces on delete cascade,
+ booking int not null,
+ key text unique,
+ merchant text not null, location text not null,
+ amount int not null, currency text not null, hold boolean not null default false,
+ name text not null, back text not null,
+ until timestamptz not null,
+ state text not null default 'open',
+ tries int not null default 0,
+ asked timestamptz,
+ closes timestamptz,
+ due timestamptz,
+ sure boolean not null default true,
+ payment text, answer jsonb,
+ created timestamptz not null default now());
+CREATE INDEX IF NOT EXISTS square_pages_due ON square_pages(due) WHERE due IS NOT NULL;
+ALTER TABLE square_pages ENABLE ROW LEVEL SECURITY;
 DO $$ DECLARE t text; BEGIN
  IF NOT EXISTS(SELECT FROM pg_roles WHERE rolname='relay_scoped') THEN CREATE ROLE relay_scoped NOLOGIN;END IF;
  FOREACH t IN ARRAY ARRAY['spaces','products','customers','orders','payments','inventory_movements','support','invoices','media','audit','jobs','contacts','carts','announcements','connections','texts','text_consents','store_domains'] LOOP

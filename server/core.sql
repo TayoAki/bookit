@@ -411,7 +411,7 @@ DO $$ DECLARE t text; BEGIN
  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='relay_runtime') THEN
   CREATE ROLE relay_runtime NOINHERIT NOLOGIN NOSUPERUSER NOBYPASSRLS;
  END IF;
- FOREACH t IN ARRAY ARRAY['spaces','products','customers','orders','payments','inventory_movements','booking_lines','r_kits','r_rules','r_tasks','r_blocks','r_groups','r_coupons','r_rulesets','r_documents','r_templates','r_holds','core_changes','support','invoices','media','audit','jobs','contacts','carts','announcements','connections','texts','text_consents','store_domains','quickbooks','quickbooks_bookings'] LOOP
+ FOREACH t IN ARRAY ARRAY['spaces','products','customers','orders','payments','inventory_movements','booking_lines','r_kits','r_rules','r_tasks','r_blocks','r_groups','r_coupons','r_rulesets','r_documents','r_templates','r_holds','core_changes','support','invoices','media','audit','jobs','contacts','carts','announcements','connections','texts','text_consents','store_domains','quickbooks','quickbooks_bookings','square_pages'] LOOP
   EXECUTE format('DROP POLICY IF EXISTS service ON %I',t);
   EXECUTE format('CREATE POLICY service ON %I TO relay_runtime USING (true) WITH CHECK (true)',t);
   EXECUTE format('GRANT SELECT,INSERT,UPDATE,DELETE ON %I TO relay_runtime',t);

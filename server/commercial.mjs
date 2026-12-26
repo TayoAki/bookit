@@ -128,15 +128,17 @@ export const billing = () => {
     maxNetworkRetries: 1,
   });
 };
-// For what does nothing yet at Stripe, such as making a page to pay on: it can simply be tried
-// again when there is no answer.
+// For what does nothing yet at Stripe or Square (an error of `call` in square.mjs), such as
+// making a page to pay on: it can simply be tried again when there is no answer.
 export const answered = (question) =>
   question.catch((e) => {
-    if (!(e instanceof Stripe.errors.StripeError) || refused(e)) throw e;
-    console.error("Stripe did not answer", e.code || e.type);
-    need(false, "Stripe is not answering. Try again in a minute.", 503);
+    if (!(e.square || e instanceof Stripe.errors.StripeError) || refused(e))
+      throw e;
+    const by = e.square ? "Square" : "Stripe";
+    console.error(by + " did not answer", e.code || e.type || e.kind);
+    need(false, by + " is not answering. Try again in a minute.", 503);
   });
-// Whether Stripe said no, so that nothing happened. After no answer, an error of its own or
+// Whether they said no, so that nothing happened. After no answer, an error of its own or
 // "too many at once" that is not known.
 export const refused = (e) =>
   e.statusCode >= 400 &&

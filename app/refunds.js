@@ -3,10 +3,17 @@
 // the payments of the order each time, so it ends by itself, whoever settles it and wherever.
 //
 // What left no payment there is in o.undone, with how many payments there were at that time:
-//   {at, date, op, pi, amount, unsure}   Stripe did not do what the store asked for (`op` as in
-//                                        server/cards.mjs), or nobody can know (`unsure`)
-//   {at, date, op: "settled", pi}        nothing is to be given back any more, or, without `pi`,
-//                                        nothing of any payment
+//   {at, date, op, pi, amount, unsure}   Stripe or Square did not do what the store asked for (`op`
+//                                        as in server/cards.mjs), or nobody can know (`unsure`)
+//   {…, ask, since}                      that refund left no trace at Square, and may come to light
+//                                        there all the same; `ask` is what it would carry, and
+//                                        `since` when it was asked for
+//   {at, date, op: "look", about, pi,    only the store can find out how a card page ended (`about`
+//    amount, hold}                       is "page", `hold` one for a deposit) or whether a refund
+//                                        arrived ("refund")
+//   {at, date, op: "settled", pi, seen}  nothing is to be given back any more, or, without `pi`,
+//                                        nothing of any payment; or nothing is left to look at,
+//                                        which somebody at the store said (`seen`) or Relay knows
 export const note = (o, date, v) =>
   (o.undone ??= []).push({ at: o.payments?.length || 0, date, ...v });
 const sum = (list) => list.reduce((n, v) => n + v, 0);
@@ -120,9 +127,34 @@ export function takeFromCard(o, cents) {
   return all;
 }
 
-// The deposit on hold with which Stripe did not do what the store asked last, or nothing. It ends
+// The deposit on hold with which nothing was done as the store asked last, or nothing. It ends
 // when the hold is released, kept or runs out.
 export const stuckHold = (o) =>
   o.authorization &&
   !o.awaiting &&
   o.undone?.findLast((v) => v.op !== "refund" && v.pi === o.authorization);
+
+// What only the store can find out, as Relay may not look any more.
+export function toLook(o) {
+  const open = new Map();
+  for (const v of o.undone || [])
+    if (v.op === "look") open.set(v.pi, v);
+    else if (v.op === "settled" && v.pi) open.delete(v.pi);
+  return [...open.values()];
+}
+// Puts that on the order, once: whoever looked at it is not asked again. Returns whether it is new.
+export const askToLook = (o, date, v) =>
+  !o.undone?.some((n) => n.op === "look" && n.pi === v.pi) &&
+  !!note(o, date, { op: "look", ...v });
+// Relay knows it now, or somebody at the store has looked (`seen`). Returns whether it was open.
+export const looked = (o, date, pi, seen) =>
+  toLook(o).some((v) => v.pi === pi) &&
+  !!note(o, date, { op: "settled", pi, ...(seen && { seen }) });
+// The refunds that Relay gave up on without a trace and looks for a month longer, as Square never
+// says that its list is complete: each as `found` in server/stripe.mjs wants it.
+export const givenUp = (o, today) =>
+  (o.undone || [])
+    .filter(
+      (v) => v.ask && Date.parse(today) - Date.parse(v.date) <= 30 * 86400000,
+    )
+    .map((v) => ({ op: "refund", id: v.ask, pi: v.pi, at: v.since }));

@@ -42,6 +42,7 @@ import {
   spanText,
   total,
 } from "../app/lib.js";
+import { cardsOf } from "../app/cards.js";
 import {
   couponText,
   emailKinds,
@@ -403,8 +404,12 @@ export function stale(m, w, o) {
 // nothing when it can go.
 export function waits(m, o) {
   if (m.kind !== "requested" || !o?.checkout?.until || o.checkout.hold) return;
-  const at = afterPaying(o, o.checkout.until + 60000);
-  return at > Date.now() ? at : undefined;
+  const { id, until } = o.checkout,
+    at = afterPaying(o, until + 60000),
+    now = Date.now();
+  if (at > now) return at;
+  // Somebody's try to pay with Square may have no answer yet, and this email asks to pay.
+  if (cardsOf(id) === "square" && now < until + 2 * 3600000) return now + 60000;
 }
 // What waits to ask for a payment that has now come needs to go to nobody. Returns whether the
 // email about the request was among it.

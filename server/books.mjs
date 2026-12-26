@@ -9,6 +9,7 @@
 // never changes, as rows are only ever added. `day` is the row's own and `date` the one it was
 // put on there. Only that day can change later, by staff.
 import { createHash } from "node:crypto";
+import { byCard, isTest } from "../app/cards.js";
 import { validEmail } from "../app/emails.js";
 import { counted, moneyParts, taxParts } from "../app/figures.js";
 import {
@@ -78,7 +79,9 @@ const dayText = (day) =>
 function skipped(list, sent) {
   const out = new Set();
   list.forEach((p, i) => {
-    if (p.reversed || p.note === "Refund failed") return out.add(i);
+    // With a test key of Square no real money moves.
+    if (p.reversed || p.note === "Refund failed" || isTest(p.pi))
+      return out.add(i);
     if (p.amount >= 0 || !typed(p) || sent[i]) return;
     const twin = list.findLastIndex(
       (v, k) =>
@@ -112,7 +115,7 @@ export function tagOf(v) {
   return id ? { id: Number(id), mark } : null;
 }
 const how = (method) =>
-  method === "Stripe" ? "card" : latin(method, 60).toLowerCase();
+  byCard({ method }) ? "card" : latin(method, 60).toLowerCase();
 function memo(o, r, p, date) {
   const [, way, other] = moved.exec(r.method) || [],
     what = other

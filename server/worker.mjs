@@ -16,6 +16,8 @@ import { orderOf } from "./texts.mjs";
 import { keepSites } from "./stats.mjs";
 import { movePhotos, tidy } from "./media.mjs";
 import { sweepQuickbooks } from "./quickbooks.mjs";
+import { keepSquare } from "./square-account.mjs";
+import { lookAtMoney, squareRound } from "./square-news.mjs";
 import {
   checkSenders,
   lastTry,
@@ -81,6 +83,11 @@ async function step(name, ms, fn) {
   await beat(pool, beats.worker);
   return ok;
 }
+// What a part of a round has to tell whoever runs Relay, if anything.
+async function say(part) {
+  const why = await part;
+  if (why) await alert(why, { daily: true });
+}
 // On tables of an earlier version only half of what is due would work: a reminder leaves,
 // and that it left cannot be saved. So nothing starts before the SQL files are applied.
 async function ready() {
@@ -114,9 +121,17 @@ export async function run() {
     await step("stores", 0, stores),
     await step("booking emails", 0, sendEmails),
     await step("texts", 15000, sendTexts),
-    await step("card payments", 15000, (signal) => askAgain(unsure, signal)),
+    await step("card payments", 15000, (signal) =>
+      askAgain(unsure.stripe, signal),
+    ),
+    await step("square payments", 15000, (signal) =>
+      say(squareRound(unsure.square, signal)),
+    ),
     await step("agreements", 15000, sweepAgreements),
     await step("quickbooks", 15000, (signal) => sweepQuickbooks({ signal })),
+    await step("square accounts", 15000, (signal) =>
+      say(keepSquare({ signal, also: lookAtMoney })),
+    ),
     await step("store domains", 10000, (signal) =>
       checkStoreDomains({ signal }),
     ),
@@ -146,11 +161,11 @@ function startBackup() {
     .catch((e) => console.error("Worker error", e.code || e.message))
     .finally(() => (saving = undefined));
 }
-// Orders that Stripe is asked about, as this round found them.
-let unsure = [];
+// Orders that Stripe or Square is asked about, as this round found them.
+let unsure = { stripe: [], square: [] };
 async function stores() {
   let fault;
-  unsure = [];
+  unsure = { stripe: [], square: [] };
   for (const { id } of (await pool.query("select id from spaces")).rows)
     await tx(async (c) => {
       const w = await one(
@@ -159,10 +174,12 @@ async function stores() {
         id,
       );
       if (!w) return;
-      for (const o of w.data.orders)
-        if (unsettled(o))
+      for (const o of w.data.orders) {
+        const by = unsettled(o);
+        if (by)
           // Money that waits for an answer goes first.
-          unsure[o.awaiting ? "unshift" : "push"]({ space: id, id: o.id });
+          unsure[by][o.awaiting ? "unshift" : "push"]({ space: id, id: o.id });
+      }
       await sweep(c, w);
       await remind(c, w);
       await tellStanding(c, w);

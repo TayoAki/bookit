@@ -86,6 +86,7 @@ import {
   unitOf,
 } from "../../server/places.mjs";
 import { cartView, emailSetup, offersText, signupView } from "../emails";
+import { cardsBy, cardsFor, cardsNow } from "../cards";
 
 import { verify, site, delivery, writes } from "./delivery";
 import {
@@ -1584,13 +1585,14 @@ async function handle(req) {
         const all = total(o),
           now = o.upfront || 0;
         owes = { now, all, until: o.until };
-        if (w.prefs.ready && now >= 50) {
+        if (cardsNow(w.prefs) && now >= 50) {
           o.cardKey = o.tabKey;
           card = {
             ...mine,
             amount: now,
             // Whether an email comes for sure after they paid.
             mails: emailSetup(store, "paid").on && writes(),
+            ...cardsFor(w.prefs),
           };
           if (now < all) card.full = all;
         }
@@ -2276,7 +2278,7 @@ async function handle(req) {
         );
         need(
           !o?.awaiting,
-          "Relay is waiting for Stripe's answer about this order. Try again in a few minutes.",
+          `Relay is waiting for ${cardsBy(o?.awaiting?.pi)}'s answer about this order. Try again in a few minutes.`,
           409,
         );
         // Things come and go while the customer has a card page open, and a crew cannot close
@@ -2782,7 +2784,12 @@ async function handle(req) {
               // Customers' names went to QuickBooks: said before one is anonymized.
               ...(inBooks ? { quickbooks: true } : {}),
               slug: w.slug,
-              connected: !!w.prefs.ready,
+              connected: !!cardsNow(w.prefs),
+              ...cardsFor(w.prefs),
+              // The owner collects payments without cards.
+              ...(staffUser.kind === "Owner" && {
+                offline: !!w.config.offline,
+              }),
               signing: signing(),
               agreements: !!w.prefs.agreements,
               // Which of these emails go out, for the questions before they do.
@@ -2917,7 +2924,8 @@ async function handle(req) {
               // How a request here goes on, for what the page says before and after it.
               requests: {
                 hours: w.prefs.hours || 24,
-                cards: !!w.prefs.ready,
+                cards: !!cardsNow(w.prefs),
+                ...cardsFor(w.prefs),
                 sign: !!w.prefs.agreements && signing(),
               },
               hold: portal.user

@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { PrintedFields } from "./Fields";
 import { fullDay, spanText } from "./lib";
 import { place } from "./areas";
+import { byCard } from "./cards";
 import { paymentsOf } from "./figures";
 import { useWords } from "./useWords";
 export const Printed = ({ children }) =>
@@ -76,8 +77,7 @@ export function CustomerPaper(props) {
               <div key={i}>
                 <dt>
                   {p.amount < 0 ? "Paid back" : "Paid"} on {fullDay(p.date)}
-                  {p.method &&
-                    " · " + (p.method === "Stripe" ? "Card" : p.method)}
+                  {p.method && " · " + (byCard(p) ? "Card" : p.method)}
                 </dt>
                 <dd>{money(Math.abs(p.amount))}</dd>
               </div>

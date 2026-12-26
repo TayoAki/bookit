@@ -11,6 +11,7 @@ import {
   settleBack,
   total,
 } from "../app/lib.js";
+import { methodOf } from "../app/cards.js";
 import { noLinks } from "../app/emails.js";
 import { papers } from "../app/papers.js";
 import {
@@ -23,20 +24,20 @@ import {
   send,
   takesCards,
 } from "./letters.mjs";
-// Every Stripe money movement on an order goes through this ledger, on the store's own date.
+// Every movement of card money on an order goes through this ledger, on the store's own date.
 export function ledger(w, o, entry) {
   o.paid += entry.amount;
   o.cardPaid = (o.cardPaid || 0) + entry.amount;
   (o.payments ??= []).push({
     date: clock(w).today,
-    method: "Stripe",
+    method: methodOf(entry.pi),
     ...entry,
   });
   // A request that was paid once does not run out by itself any more.
   delete o.until;
 }
-// A refund counts on the order as soon as Stripe has taken it on. Until Stripe is done with
-// it the row is `pending`: that money is on its way out, so it can be neither promised nor
+// A refund counts on the order as soon as Stripe or Square has taken it on. Until they are done
+// with it the row is `pending`: that money is on its way out, so it can be neither promised nor
 // spent again. `deposit` is for one taken from a kept security deposit.
 export function refundRow(w, o, { id, pi, amount, deposit, pending }) {
   settleBack(o);

@@ -14,6 +14,7 @@ import {
   spanText,
   total,
 } from "../app/lib.js";
+import { cardsNow } from "../app/cards.js";
 import { place } from "../app/areas.js";
 import { answersOf } from "../app/questions.js";
 import { quoteState } from "../app/quotes.js";
@@ -172,7 +173,7 @@ export const payTo = (w, o, label) => {
 };
 // Whether customers can pay by card right now. The page of a pay link takes no money once
 // the store's trial or plan is over, so no email may send anybody there for it.
-export const takesCards = (w) => !!w.prefs.ready && valid(w);
+export const takesCards = (w) => !!cardsNow(w.prefs) && valid(w);
 export const payButton = (w, o) =>
   takesCards(w) && asks(o) && total(o) - o.paid >= 50 && payTo(w, o, PAY);
 // The rental agreement can still be signed from a link: nobody has started one, or it is

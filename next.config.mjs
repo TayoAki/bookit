@@ -1,3 +1,16 @@
+const cardPolicy = [
+  "base-uri 'self'",
+  "object-src 'none'",
+  "frame-ancestors 'none'",
+  "default-src 'self'",
+  "img-src 'self' data: https:",
+  "script-src 'self' 'unsafe-inline' https://web.squarecdn.com https://sandbox.web.squarecdn.com",
+  "style-src 'self' 'unsafe-inline' https://web.squarecdn.com https://sandbox.web.squarecdn.com",
+  "frame-src https:",
+  "form-action 'self' https:",
+  "connect-src 'self' https://web.squarecdn.com https://sandbox.web.squarecdn.com https://pci-connect.squareup.com https://pci-connect.squareupsandbox.com https://o160250.ingest.sentry.io",
+  "font-src 'self' https://square-fonts-production-f.squarecdn.com https://d1g145x70srn7h.cloudfront.net",
+].join("; ");
 export default {
   devIndicators: false,
   agentRules: false,
@@ -36,6 +49,16 @@ export default {
       {
         source: "/:area(console|recover|balance|unsubscribe)/:path*",
         headers: [{ key: "X-Frame-Options", value: "DENY" }],
+      },
+      {
+        // The page with Square's card field (app/pay/card). The bank's own question to whoever pays
+        // comes in a frame from an address of that bank, which nobody can list. Both of Square's
+        // sides stand here, because this is fixed when Relay is built.
+        source: "/pay/card",
+        headers: [
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Content-Security-Policy", value: cardPolicy },
+        ],
       },
     ];
   },

@@ -5,15 +5,16 @@
 // SignuDoc's webhooks, "Check status" asks SignuDoc directly, and the worker re-checks
 // open ones, voids those on canceled bookings and sends accepted quotes' payment links.
 //
-// Calls to SignuDoc and Stripe never run while the business row is locked: an operation
+// Calls to SignuDoc, Stripe and Square never run while the business row is locked: an operation
 // reads the order, makes the call, then locks the row and applies the result only if the
 // agreement is still the one it started from.
 import { valid } from "./commercial.mjs";
 import { active, firstDue, spanText, total } from "../app/lib.js";
+import { cardsBroken, cardsNow } from "../app/cards.js";
 import { noLinks } from "../app/emails.js";
 import { QUOTE_DAYS } from "../app/quotes.js";
 import { words } from "../app/words.js";
-import { checkoutSession, offerLink } from "./cards.mjs";
+import { offerLink, openPage } from "./cards.mjs";
 import {
   need,
   needStaff,
@@ -169,11 +170,12 @@ function replace(o, next) {
 }
 
 // What an accepted quote's payment link should ask for: the booking deposit the store
-// takes to hold a date, or the balance once something is paid. 0 when none is due.
+// takes to hold a date, or the balance once something is paid. 0 when none is due. While Square
+// cannot take cards the link waits, as after a try that failed (quotePayment).
 function payable(w, o) {
   const due = firstDue(w.data.settings, o);
   return valid(w) &&
-    w.prefs.ready &&
+    (cardsNow(w.prefs) || cardsBroken(w.prefs)) &&
     !o.checkout &&
     !o.awaiting &&
     !["Draft", "Canceled"].includes(o.status) &&
@@ -570,8 +572,8 @@ export async function agreement(req) {
     return failure(e);
   }
 }
-// Emails the customer of an accepted quote a Stripe payment link for what is due. Only the
-// worker runs this, after the acceptance is saved, so a Stripe problem can neither lose the
+// Emails the customer of an accepted quote a payment link for what is due. Only the worker
+// runs this, after the acceptance is saved, so a problem with it can neither lose the
 // acceptance nor hold up SignuDoc's webhook. Each attempt (payAt) has its own idempotency
 // key and expiry, so running one twice gives the same link and a retry is a fresh request.
 export async function quotePayment(id, oid) {
@@ -581,25 +583,22 @@ export async function quotePayment(id, oid) {
   };
   const { w, o } = await tx((c) => load(c)),
     a = o?.agreement;
-  // What Stripe did not answer about yet comes first: until then nobody knows what is due.
+  // Money that nobody answered about yet comes first: until then nobody knows what is due.
   if (a?.payment !== "pending" || a.payAt > Date.now() || o.awaiting) return;
   const due = payable(w, o);
   let session;
   if (due)
     try {
-      session = await checkoutSession(
-        w,
-        o,
-        due,
-        false,
-        Math.floor(a.payAt / 1000) + LINK_SECONDS,
-        {
-          stripeAccount: w.prefs.account,
-          idempotencyKey: hash(
-            ["quote-payment", w.id, o.id, a.envelope, due, a.payAt].join("/"),
-          ),
-        },
-      );
+      session = await openPage(w, o, {
+        amount: due,
+        hold: false,
+        ends: Math.floor(a.payAt / 1000) + LINK_SECONDS,
+        key: hash(
+          ["quote-payment", w.id, o.id, a.envelope, due, a.payAt].join("/"),
+        ),
+        page: "/",
+        base: process.env.RELAY_ORIGIN,
+      });
     } catch (e) {
       console.error("Quote payment link failed", id, oid, e.code || e.message);
     }
@@ -646,7 +645,7 @@ export async function quotePayment(id, oid) {
           "Payment link not sent · booking #" + o.id,
           `The ${our.person} accepted the quote for booking #` +
             o.id +
-            ", but Relay could not create a Stripe payment link. Create one under Payment on the order.",
+            ", but Relay could not create a payment link. Create one under Payment on the order.",
         );
       }
     }

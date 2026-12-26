@@ -24,7 +24,7 @@ export function settingFaults(env = process.env) {
     !/^[0-9a-f]{64}$/i.test(env.RELAY_MFA_KEY || "")
   )
     list.push(
-      "RELAY_MFA_KEY must be 64 hexadecimal characters. Until then authenticators, texts and QuickBooks cannot be set up or used.",
+      "RELAY_MFA_KEY must be 64 hexadecimal characters. Until then authenticators, texts, QuickBooks and Square cannot be set up or used.",
     );
   if (env.RELAY_DOMAIN_TARGET && !target(env))
     list.push(

@@ -1,3 +1,4 @@
+import { byCard } from "./cards.js";
 export function date(n = 0, base) {
   let d = base ? new Date(base + "T12:00:00") : new Date();
   d.setDate(d.getDate() + n);
@@ -75,6 +76,7 @@ const OWNERS = ["settings", "access", "invite", "cancelInvite"],
     "extend",
     "waive",
     "noRefund",
+    "looked",
     "paidOn",
     "assign",
     "sequence",
@@ -519,7 +521,7 @@ export const typed = (p) =>
   !p.pi &&
   !p.refund &&
   !p.deposit &&
-  p.method !== "Stripe" &&
+  !byCard(p) &&
   p.note !== "Refund failed" &&
   !moved.test(p.method);
 // The first day that such a row can have. A booking is often typed in long after it was paid,

@@ -1,6 +1,7 @@
 // What happened to an order, for "Activity & documents" and its history: rows of {key, icon,
 // title, line, at}, the newest first. `at` is a day or a day with its time, at the store. An
 // order only keeps some moments, so nothing is said of the others.
+import { byCard } from "./cards.js";
 import { currencyAmount } from "./lib.js";
 import { stampAt } from "./states.js";
 import { words } from "./words.js";
@@ -65,7 +66,7 @@ export function happened(d, o) {
       p.amount < 0 ? "Undo2" : "Banknote",
       p.amount < 0 ? "Refund recorded" : "Payment recorded",
       money(Math.abs(p.amount)),
-      p.method === "Stripe" ? "Card" : p.method,
+      byCard(p) ? "Card" : p.method,
       p.note,
     );
   add(o.holdAsked, "ShieldCheck", "Security deposit asked for");

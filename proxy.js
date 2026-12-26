@@ -23,5 +23,5 @@ export function proxy(req) {
 // Next keeps only 10 MB of what is sent to an address that is asked about.
 export const config = {
   matcher:
-    "/((?!(?:store|policies|balance|unsubscribe|api|pay|list|agreement|files|visit|domain-check|domain-ask|health|hooks|mail-hook|sign-hook|plans-hook|text-hook|_next)(?:/|$)|.*\\.[a-z0-9]+$).*)",
+    "/((?!(?:store|policies|balance|unsubscribe|api|pay|list|agreement|files|visit|domain-check|domain-ask|health|hooks|square-hook|mail-hook|sign-hook|plans-hook|text-hook|_next)(?:/|$)|.*\\.[a-z0-9]+$).*)",
 };

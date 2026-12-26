@@ -11,9 +11,9 @@ const parts = {
     app/Dates.jsx app/Home.jsx app/Menu.jsx app/Rentals.jsx app/Tabs.jsx app/days.js app/screens.js
     app/KeepCart.jsx app/Modal.jsx app/Account.jsx app/MyBookings.jsx app/mine.js app/Questions.jsx app/Answer.jsx app/due.js app/Shelf.jsx
     app/Short.jsx app/Sign.jsx app/Signup.jsx app/shop.js
-    app/balance/page.jsx app/cart.js app/here.js app/layout.jsx app/lib.js app/limit.js app/look.js
+    app/balance/page.jsx app/cards.js app/cart.js app/here.js app/layout.jsx app/lib.js app/limit.js app/look.js
     app/phone.js app/policies/Choice.jsx app/policies/page.jsx app/pricing.js
-    app/questions.js app/quotes.js app/store/lookup.js app/not-found.jsx app/Beside.jsx
+    app/pay/card/page.jsx app/questions.js app/quotes.js app/store/lookup.js app/not-found.jsx app/Beside.jsx
     app/store/icon/route.js app/store/manifest/route.js app/store/page.jsx app/steps.js app/sums.js app/tab.js app/track.js app/unsubscribe/page.jsx app/useDistance.js app/useStep.js
     app/useWords.js app/words.js`,
   staff: `
@@ -33,7 +33,7 @@ const parts = {
     app/Paper.jsx app/Portal.jsx app/Standing.jsx app/Stock.jsx app/TextHistory.jsx app/Unmoved.jsx app/Unsaved.jsx app/Visitors.jsx app/waits.js app/Words.jsx
     app/attention.js app/icons.js app/seek.js app/states.js app/FirstSteps.jsx app/Live.jsx app/Stats.jsx
     app/Workspace.jsx app/api/crew.js app/api/delivery.js app/areas.js app/business/route.js
-    app/connections/domain.jsx app/connections/quickbooks.jsx app/connections/route.js
+    app/connections/cards.jsx app/connections/domain.jsx app/connections/quickbooks.jsx app/connections/route.js
     app/connections/texts.jsx app/connections/visitors.jsx app/console/page.jsx app/csv.js
     app/domain-ask/route.js app/domain-check/route.js app/editor.jsx app/currencies.js app/figures.js app/papers.js
     app/files/route.js app/health/route.js app/ops.js app/plans-hook/route.js
@@ -43,19 +43,19 @@ const parts = {
     server/connections.mjs server/db.mjs server/domains.mjs server/hooks.mjs server/host.mjs
     server/icon.mjs server/import.mjs server/intuit.mjs server/lists.mjs server/media.mjs server/migrate-secrets.mjs
     server/object.mjs server/places.mjs server/quickbooks-page.mjs server/quickbooks.mjs
-    server/recovery.mjs server/secrets.mjs server/sending.mjs server/shelf.mjs server/standing.mjs server/stats.mjs
+    server/recovery.mjs server/secrets.mjs server/sending.mjs server/shelf.mjs server/square-account.mjs server/square-card.mjs server/square.mjs server/standing.mjs server/stats.mjs
     server/text-account.mjs server/text-card.mjs server/umami.mjs`,
   mail: `
     app/agreement/route.js app/api/accounts.js app/api/book.js app/api/mine.js app/api/route.js app/api/settings.js
     app/contract.js app/contract/route.js app/emails.js app/emails/route.js
-    app/hooks/route.js app/list/route.js app/mail-hook/route.js app/pay/route.js
+    app/hooks/route.js app/list/route.js app/mail-hook/route.js app/pay/card/take/route.js app/pay/route.js app/square-hook/[store]/route.js
     app/sign-hook/route.js app/templates.js app/text-hook/route.js app/texts.js
     app/texts/route.js server/agreement-pdf.mjs server/agreements.mjs
-    server/announcements.mjs server/booking.mjs server/books.mjs server/cards.mjs
+    server/announcements.mjs server/booking.mjs server/books.mjs server/card-page.mjs server/cards.mjs
     server/carts.mjs server/contacts.mjs server/contract-pdf.mjs server/contracts.mjs
     server/email-pages.mjs server/emails.mjs server/jobs.mjs server/letters.mjs
     server/mail-hook.mjs server/pdf-writer.mjs server/results.mjs server/sign.mjs
-    server/signed.mjs server/text-pages.mjs server/text-send.mjs server/texts.mjs
+    server/signed.mjs server/square-news.mjs server/square-pay.mjs server/stripe.mjs server/text-pages.mjs server/text-send.mjs server/texts.mjs
     server/twilio.mjs server/worker.mjs`,
 };
 export const names = Object.keys(parts);

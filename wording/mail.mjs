@@ -12,6 +12,7 @@ const rents = "Nobody rents an event: “rent” is the word of some stores only
 const pricedThen =
   "An order keeps the prices it was booked with, and whoever edits it chooses.";
 const dated = "A date is written with the month as a word everywhere.";
+const twoNow = "The company that takes the card can be Square now.";
 // Lines of emails that are new or say more now.
 export const added = [
   {
@@ -48,8 +49,10 @@ const together =
 export const changed = [
   {
     was: "The customer accepted the quote for booking #[…], but Relay could not create a Stripe payment link. Create one from the order's Stripe payments panel.",
-    now: "The customer accepted the quote for booking #[…], but Relay could not create a Stripe payment link. Create one under Payment on the order.",
-    why: "The order is a page now, and what is done with a card stands in its card “Payment”.",
+    now: "The customer accepted the quote for booking #[…], but Relay could not create a payment link. Create one under Payment on the order.",
+    why:
+      "The order is a page now, and what is done with a card stands in its card “Payment”. " +
+      twoNow,
   },
   {
     was: "When a customer books in your store",
@@ -81,9 +84,18 @@ export const changed = [
     "The […] for booking #[…] ([…] – […]) was […]. The booking is now reserved. Relay is emailing the customer a payment link. The booking could not be reserved: […] Open the order in Relay for details.",
     "The […] for booking #[…] ([…] – […]) was […]. The booking is now reserved. Relay is emailing the customer a payment link. […] Open the order in Relay for details.",
     "The […] for booking #[…] ([…] – […]) was […]. The booking is now reserved. Relay is emailing the customer a payment link. Open the order in Relay for details.",
-    "Stripe released the […] security-deposit hold for booking #[…] ([…] – […]). The customer's card is no longer held. Authorize the deposit again from the order if you still need it.",
     "The customer paid […] for booking #[…] ([…] – […]), but Relay could not reserve it: […] Open the order to confirm it or refund the payment.",
   ].map((was) => ({ was, now: was.replace("[…] – […]", "[…]"), why: dated })),
+  {
+    was: "Stripe released the […] security-deposit hold for booking #[…] ([…] – […]). The customer's card is no longer held. Authorize the deposit again from the order if you still need it.",
+    now: "[…] released the […] security-deposit hold for booking #[…] ([…]). The customer's card is no longer held. Authorize the deposit again from the order if you still need it.",
+    why: dated + " " + twoNow,
+  },
+  {
+    was: "Stripe has not finished this refund yet. It counts on the order already. Relay emails the customer when it goes through, and you if it fails.",
+    now: "[…] has not finished this refund yet. It counts on the order already. Relay emails the customer when it goes through, and you if it fails.",
+    why: twoNow,
+  },
   {
     was: "We have refunded you. Card refunds usually take a few business days to arrive.",
     now: "We have refunded you.",
@@ -299,8 +311,10 @@ export const changed = [
   },
   {
     was: "Stripe could not refund […] for booking #[…]. The customer has not been refunded; the amount is back on the order and can be refunded again.",
-    now: "Stripe could not refund […] for booking #[…]. The customer has not been refunded; the amount is back on the order and can be refunded again. Until that is settled the order stands under “Needs attention” on Overview.",
-    why: "A card refund that failed is listed on Overview until it is settled, and the email says where to look.",
+    now: "[…] could not refund […] for booking #[…]. The customer has not been refunded; the amount is back on the order and can be refunded again. Until that is settled the order stands under “Needs attention” on Overview.",
+    why:
+      "A card refund that failed is listed on Overview until it is settled, and the email says where to look. " +
+      twoNow,
   },
 ];
 

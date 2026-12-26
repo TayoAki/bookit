@@ -17,6 +17,7 @@ import {
   markedLate,
   total,
 } from "../app/lib.js";
+import { cardsNow } from "../app/cards.js";
 import { firstName } from "../app/emails.js";
 import { atHome, e164, knownCountry, startsOf } from "../app/phone.js";
 import {
@@ -259,7 +260,7 @@ function textValues(w, r, { o, person, leg }) {
     // Each link is a new key on the order, so it is made only for words that have one.
     get pay() {
       const link =
-        w.prefs.ready && owes >= 50
+        cardsNow(w.prefs) && owes >= 50
           ? "Pay here: " + payLink(w, o, { short: true })
           : "";
       Object.defineProperty(this, "pay", { value: link });

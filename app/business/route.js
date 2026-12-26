@@ -1,6 +1,7 @@
 import { reviewCase } from "../../server/recovery.mjs";
 import { seal } from "../../server/secrets.mjs";
 import { discard, storage } from "../../server/media.mjs";
+import { cardsFor, cardsNow } from "../cards.js";
 import { percent } from "../lib.js";
 import { currencies } from "../currencies.js";
 import { endless } from "../pricing.js";
@@ -41,6 +42,8 @@ import { forget, letGo } from "../../server/sending.mjs";
 import { forgetVisits } from "../../server/stats.mjs";
 import { leave } from "../../server/quickbooks.mjs";
 import { leaveTexts } from "../../server/text-card.mjs";
+import { leaveSquare } from "../../server/square-account.mjs";
+import { stripeReady } from "../../server/stripe.mjs";
 import QRCode from "qrcode";
 const clean = (v, n = 300) =>
   String(v || "")
@@ -265,8 +268,8 @@ async function handle(req) {
             pages = await subscribe(c, w, s, b);
           } else if (op === "offline") {
             need(
-              !w.prefs.ready,
-              "Manage your connected payment account first.",
+              !cardsNow(w.prefs),
+              "Cards are on. Turn them off under Connections first.",
               409,
             );
             config.offline = b.enabled === true;
@@ -383,7 +386,7 @@ async function handle(req) {
             if (!w.data.settings.week?.length) missing.push("Operating days");
             if (!w.data.products.some((p) => p.visible))
               missing.push("Listed product");
-            if (!w.prefs.ready && !config.offline)
+            if (!cardsNow(w.prefs) && !config.offline)
               missing.push("Payment method");
             if (!config.draft) missing.push("Storefront draft");
             if (!config.test) missing.push("Test booking");
@@ -462,6 +465,7 @@ async function handle(req) {
             for (const goodbye of [
               await leave(c, w.id),
               await leaveTexts(c, w.id),
+              await leaveSquare(c, w.id),
             ])
               if (goodbye) after.push(goodbye);
             const team = await rows(
@@ -516,7 +520,10 @@ async function handle(req) {
           config: owner ? config : {},
           settings: owner ? w.data.settings : { name: w.data.settings.name },
           zone: w.prefs.zone,
-          connected: !!w.prefs.ready,
+          connected: !!cardsNow(w.prefs),
+          ...cardsFor(w.prefs),
+          // Who can take a store's cards on this server. Square needs nothing set up here.
+          offers: ["square", ...(stripeReady() ? ["stripe"] : [])],
           owner,
           platform: admin(s.email) && !!u.otp,
           mfa: !!u.otp,
