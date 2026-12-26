@@ -301,7 +301,8 @@
 .app.app:has(.signupBar) {
   padding-bottom: calc(var(--bar) + 84px + var(--foot));
 }
-.shop:has(.cartBar, .tabIcon em, :is(input, select, textarea):focus) .signupBar,
+.shop:has(.cartBar, .storeTabs .filled, :is(input, select, textarea):focus)
+  .signupBar,
 body:has(dialog[open]) .signupBar {
   display: none;
 }

@@ -1146,7 +1146,11 @@ await step("settings", async () => {
       submit(),
     ])
   )[1];
-  await page.waitForTimeout(500);
+  // The page has the answer once nothing is marked any more, on a busy computer a little later.
+  await both
+    .first()
+    .waitFor({ state: "detached" })
+    .catch(() => {});
   beside.push(
     await field("message").inputValue(),
     (await load()).settings.headline,
@@ -2783,7 +2787,7 @@ await step("rentals", async () => {
       await place("Bench 2"),
     ];
   // Every screen keeps its place, by the bar and by Back.
-  await shop.evaluate(() => scrollTo(0, 900));
+  await shop.evaluate(() => scrollTo(0, 800));
   await rested(shop);
   await turn(shop, "Menu");
   const menu = await at();
@@ -2992,6 +2996,78 @@ await step("itemPage", async () => {
     ...{ gone: [gone, address], wide, desk },
   };
 });
+// Little room: a small phone, and one that shows everything twice as large, with a long
+// amount, an item that says what one of them is, and a word that is wider than a screen. And a
+// large photo, which is never wider than the screen.
+await step("tight", async () => {
+  const { shop } = await visit({ sort: "", tax: 8 }, null, (d) => {
+      stocked(d);
+      const [, bench, seat] = d.products;
+      Object.assign(seat, { unit: "folding chair", stock: 12 });
+      Object.assign(bench, {
+        ...{ name: "Donaudampfschifffahrt", rate: 1234500, stock: 1 },
+        photo:
+          "data:image/svg+xml," +
+          encodeURIComponent(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1200"><rect width="2400" height="1200" fill="teal"/></svg>',
+          ),
+      });
+    }),
+    seen = {};
+  await turn(shop, "Rentals");
+  for (const name of ["Bench 2", "Donaudampfschifffahrt"])
+    await shop
+      .getByRole("button", { name: "Add " + name, exact: true })
+      .click();
+  for (const width of [195, 320, 390]) {
+    await shop.setViewportSize({ width, height: 664 });
+    await shop.waitForTimeout(100);
+    seen[width] = await shop.evaluate(() => {
+      const box = (e) => e.getBoundingClientRect(),
+        bar = document.querySelector(".cartBar"),
+        amount = document.createRange(),
+        go = box(bar.querySelector(".primary")),
+        steps = [...document.querySelectorAll(".shelf .step")];
+      amount.selectNodeContents(bar.querySelector("strong"));
+      const sum = amount.getClientRects();
+      return {
+        // The amount in one line and not under the button, which is whole.
+        bar:
+          sum.length === 1 &&
+          (sum[0].right <= go.left || sum[0].bottom <= go.top) &&
+          go.right <= innerWidth,
+        // The counter stays in its card.
+        steps: steps.map((e) => {
+          const card = box(e.closest("article"));
+          return box(e).left >= card.left && box(e).right <= card.right;
+        }),
+      };
+    });
+  }
+  await shop.setViewportSize({ width: 195, height: 664 });
+  await shop
+    .getByRole("button", { name: "Donaudampfschifffahrt", exact: true })
+    .click();
+  await rested(shop);
+  // The name of the screen is there to its end.
+  const whole = await shop
+      .locator(".screenHead b")
+      .evaluate((e) => e.scrollWidth <= e.clientWidth && e.offsetHeight),
+    title = await shop.title(),
+    photo = {};
+  await shop.locator(".itemPage .which").click();
+  const large = shop.getByRole("dialog").locator(".strip");
+  await large.waitFor();
+  for (const width of [320, 390, 430, 768, 1360]) {
+    await shop.setViewportSize({ width, height: 844 });
+    await shop.waitForTimeout(100);
+    photo[width] = await large.evaluate((e) => {
+      const box = e.closest("dialog");
+      return [box.scrollWidth - box.clientWidth, e.offsetWidth <= innerWidth];
+    });
+  }
+  return { ...{ seen, whole, title, photo } };
+});
 // A small window of another website has the store as one page: what its top says of the dates,
 // and the bar once something is in the cart. It is no app there.
 await step("dated", async () => {
@@ -3116,7 +3192,28 @@ await step("calendar", async () => {
     head = [
       await cart.locator("thead th").first().getAttribute("abbr"),
       await cart.locator(".legend").innerText(),
+      // A screen reader has the whole name of a day over its column.
+      await cart.getByRole("columnheader", { name: "Monday" }).count(),
     ],
+    // The time as the days beside it are written, over the phone's own field.
+    clock = await cart
+      .locator(".dayBoxes label")
+      .evaluateAll((all) => all.map((e) => e.innerText.split(/\s*\n\s*/))),
+    // What a finger reaches above and below the middle of the two ways to get it, and where
+    // the first of them starts beside its heading.
+    ways = await cart.locator(".bring").evaluate(async (e) => {
+      e.scrollIntoView({ block: "center" });
+      const { left } = e.querySelector("h4").getBoundingClientRect();
+      return [...e.querySelectorAll(".chip")].map((chip, i) => {
+        const at = chip.getBoundingClientRect(),
+          hit = (y) =>
+            document.elementFromPoint(
+              at.left + at.width / 2,
+              at.top + at.height / 2 + y,
+            ) === chip;
+        return [hit(-21), hit(21), i ? 0 : Math.round(at.left - left)];
+      });
+    }),
     days = [
       await state("05-06"),
       await state("05-07"),
@@ -3126,7 +3223,40 @@ await step("calendar", async () => {
   // What cannot be had says why, and changes nothing. Then it offers what can be had.
   await day("05-10").click({ force: true });
   const closed = [await say(), await on()],
-    quick = await soonest();
+    quick = await soonest(),
+    onward = cart.getByRole("button", { name: "See available rentals" });
+  // The answer is in view above the button on every phone, wherever the calendar is scrolled
+  // to, and so is the day. The button does not lead on with a day that nobody chose.
+  const near = {};
+  for (const [width, height] of [
+    [390, 664],
+    [375, 553],
+    [320, 568],
+    [195, 332],
+  ]) {
+    await shop.setViewportSize({ width, height });
+    await day("05-20").click({ force: true });
+    await day("05-10").scrollIntoViewIfNeeded();
+    await day("05-10").click({ force: true });
+    await shop.waitForTimeout(150);
+    near[width] = await cart.evaluate((e) => {
+      const at = (what) => e.querySelector(what).getBoundingClientRect(),
+        note = at(".works"),
+        words = at(".works [role=status]"),
+        pressed = at("[data-day='2027-05-10']"),
+        head = at(".screenHead"),
+        bar = at(".bottomBar"),
+        // On a low screen the bar and the head move with the page.
+        still = innerHeight > 520;
+      return [
+        words.top >= (still ? head.bottom : 0) &&
+          words.bottom <= (still ? bar.top : innerHeight),
+        !still || (pressed.top >= head.bottom && pressed.bottom <= note.top),
+      ];
+    });
+  }
+  await shop.setViewportSize({ width: 390, height: 844 });
+  closed.push(await onward.isDisabled());
   await day("05-20").click({ force: true });
   const taken = [await say(), await on()];
   await day("05-06").click({ force: true });
@@ -3134,7 +3264,8 @@ await step("calendar", async () => {
   await day("05-15").click();
   const one = [await say(), await on()];
   await day("05-17").click({ force: true });
-  const over = [await say(), await on()];
+  // Now there are days of their own to go on with.
+  const over = [await say(), await on(), await onward.isDisabled()];
   await day("05-15").click();
   await day("05-16").click();
   const two = [await say(), await on()];
@@ -3210,6 +3341,7 @@ await step("calendar", async () => {
   const changed = [await when(), await cart.count(), await checkout.count()];
   return {
     ...{ box, head, quick, first, days, closed, taken, soon, one, over, two },
+    ...{ clock, ways, near },
     ...{ moved, keys, late, wide, way, list, home, kept, changed },
   };
 });
@@ -3246,13 +3378,17 @@ await step("tabs", async () => {
   ];
   await shop.goBack();
   await box.waitFor({ state: "detached" });
+  const said = shop.locator(".inCart"),
+    before = [await said.count(), await said.innerText()];
   await add();
-  const full = await tabs();
+  const full = await tabs(),
+    told = [...before, await said.innerText(), await shop.title()];
   await many.focus();
   const typing = await bar.isVisible();
   await many.blur();
   const after = await bar.isVisible();
   await turn(shop, "Menu");
+  told.push(await shop.title());
   const menu = await shop.locator(".menu").innerText(),
     links = await shop
       .locator(".menu a")
@@ -3270,6 +3406,7 @@ await step("tabs", async () => {
   const again = await shop.getByRole("heading", { level: 1 }).innerText();
   return {
     ...{ empty, none, full, typing, after, menu, links, at, account, again },
+    told,
   };
 });
 // What a visitor waits for. The page asks for the store's data once, before its script is
