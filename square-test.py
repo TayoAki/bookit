@@ -414,6 +414,24 @@ for bad in ("https://evil.example", "http://" + host):
     r = requests.post(url + "/pay/card/take", json={"op": "look", "page": page}, headers={"Origin": bad, "Host": host})
     check(f"another website ({bad.split(':')[0]}) cannot ask about it", r.status_code == 403, r.text)
 
+# A link to a page of this store, sent out with the address of another one.
+other_host = f"other.{prefix}.example.com"
+other_space = sql(f"with v as (insert into spaces(slug,data) select 'other-{prefix}',data from spaces where id='{space}' returning id) select id from v")
+sql(f"insert into store_domains(space,host,zone,proof,state) values('{other_space}','{other_host}','{prefix}.example.org',now(),'on')")
+away = {"Origin": "https://" + other_host, "Host": other_host}
+c = book()
+page = page_of(online(c, s=there)[1].get("url", "/pay/card#"))
+n = len(sent())
+foreign = [requests.post(url + "/pay/card/take", json=dict(b, page=page), headers=away) for b in (dict(op="look"), dict(op="pay", token=OK))]
+link = dict(key_of(c["asks"]), slug=prefix, amount=10000, link=True, name="A", space=other_space)
+foreign += [requests.post(url + "/pay", json=dict(link, op=o), headers=away) for o in ("balance", "online", "accept")]
+check("a link to pay with works on its own address", there.post(url + "/pay", json=dict(link, op="balance")).status_code == 200)
+check("nobody pays this store on the address of another one, and nothing of it is told there", [r.status_code for r in foreign] == [404] * 5 and len(sent()) == n, [(r.status_code, r.text[:200]) for r in foreign])
+check("on its own address the same page still works", call(there, "pay", "/pay/card/take", page=page, token=OK)[1].get("state") == "done")
+sql(f"delete from spaces where id='{other_space}'")
+r = requests.post(f"{url}/square-hook/{space}", data=b"x" * 40_000_000)
+check("news of 40 MB are given up on like any with a wrong signature", (r.status_code, r.text) == (400, "Invalid signature"), (r.status_code, r.text[:200]))
+
 # ------------------------------------------------------------------ What people are told
 configure(upfront="Full amount", autoReserve=True, balanceDays=60)
 c = book("once@example.com")

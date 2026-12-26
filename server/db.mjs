@@ -231,6 +231,24 @@ export async function originOk(req) {
     ? origin
     : null;
 }
+// Whether a store's page to pay on may answer here: on Relay's own address, and on that store's
+// own. On the address of another store it would pass for that one, and somebody types their card.
+export async function atHome(req, { space, slug }) {
+  const at = await spaceAt(req.headers.get("host"));
+  return (
+    !at ||
+    at === space ||
+    !!(
+      slug &&
+      (await one(
+        pool,
+        "select id from spaces where id=$1 and slug=$2",
+        at,
+        String(slug),
+      ))
+    )
+  );
+}
 let told;
 // `shop`: a request from a store's own pages, which may also be on the store's domain.
 export async function guard(req, b, { shop = false } = {}) {

@@ -11,6 +11,7 @@ import {
   hash,
   token,
   pool,
+  atHome,
 } from "./db.mjs";
 import {
   balanceEmail,
@@ -415,13 +416,10 @@ function payOptions(w, o) {
   if (["Draft", "Canceled"].includes(o.status) || balance < 50) return [];
   return [...new Set([first, balance])].filter((v) => v >= 50 && v <= balance);
 }
+const NO_LINK = "This payment link is not valid. Ask the store for a new one.";
 const linkedOrder = (w, b) => {
   const o = w?.data.orders.find((v) => v.id === Number(b.id));
-  need(
-    o?.payKeys?.includes(hash(String(b.key))),
-    "This payment link is not valid. Ask the store for a new one.",
-    404,
-  );
+  need(o?.payKeys?.includes(hash(String(b.key))), NO_LINK, 404);
   return o;
 };
 // An item of an order as the page of a link shows it, with the first of its photos.
@@ -1426,9 +1424,9 @@ export async function pay(req) {
   let b;
   try {
     b = await req.json();
-    await guard(req, b, {
-      shop: ["balance", "online", "accept", "waiting"].includes(b.op),
-    });
+    const shop = ["balance", "online", "accept", "waiting"].includes(b.op);
+    await guard(req, b, { shop });
+    need(!shop || (await atHome(req, { slug: b.slug })), NO_LINK, 404);
     if (b.op === "accept") return await acceptQuote(req, b);
     if (["balance", "waiting"].includes(b.op))
       return Response.json(await askedFor(b));

@@ -3,6 +3,7 @@
 import { asksTooMuch, change } from "./cards.mjs";
 import { brand, refused } from "./commercial.mjs";
 import {
+  atHome,
   brief,
   failure,
   guard,
@@ -118,7 +119,7 @@ async function paid(req, b, signal) {
   const { token } = b;
   need(typeof token === "string" && token && token.length <= 1000, once, 400);
   const found = await pageOf(b.page);
-  need(found, NOT_VALID, 404);
+  need(found && (await atHome(req, found)), NOT_VALID, 404);
   const ip = visitorIp(req),
     declined = ip && hash("card-declined/" + ip);
   need(
@@ -179,7 +180,7 @@ export async function cardPage(req) {
     if (b.op === "pay") return await paid(req, b, signal);
     need(b.op === "look");
     const row = await pageOf(b.page);
-    need(row, NOT_VALID, 404);
+    need(row && (await atHome(req, row)), NOT_VALID, 404);
     return Response.json(await shown(row));
   } catch (e) {
     return failure(e);
