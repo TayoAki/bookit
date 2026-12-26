@@ -17,14 +17,9 @@
   background: var(--page);
 }
 dialog.contracts > .contractList {
-  width: min(94vw, 720px);
-  margin: 6vh auto;
+  width: min(94%, 760px);
+  margin: 26px auto;
   padding: 0;
-}
-/* On a phone the way out stays beside the name. */
-.contractList > .pageHead {
-  flex-wrap: nowrap;
-  align-items: start;
 }
 .contractList .listRow {
   flex-wrap: wrap;
@@ -459,6 +454,10 @@ dialog.contracts > .contractWriter {
   }
   .contractTools > * {
     flex: none !important;
+  }
+  .contractTools > span button {
+    min-width: 44px;
+    min-height: 44px;
   }
   .contractTools > div {
     flex-wrap: nowrap;

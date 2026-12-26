@@ -6,20 +6,17 @@
 import * as I from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import Art from "../Art";
-import { Act, Agreement, Headline, Notice, rowsOf } from "../Answer";
+import { Act, Agreement, Headline, Notice, rowsOf, Top } from "../Answer";
 import { comesAndGoes, datesOf, linesOf, linkPage } from "../due";
 import { colorsOf } from "../look";
 import Modal from "../Modal";
 import {
   BottomBar,
   CardHead,
-  CartIcon,
   Field,
-  Mark,
   MoneyRows,
   Note,
   Pill,
-  ScreenHead,
   Written,
 } from "../parts";
 import { Secure } from "../Sign";
@@ -43,39 +40,6 @@ const ask = async (b) => {
   if (!r.ok) throw Error(v.error || "Could not reach the store. Try again.");
   return v;
 };
-// The top of the page, with the way back to the store. A store that takes no bookings now has no
-// page to go to. A computer has the store's name there, and what the page is below it.
-function Top({ d, title }) {
-  const { shop, look, store } = d,
-    logo = look?.logo ? "/files?id=" + look.logo : "",
-    cart = shop && (
-      <a
-        className="iconButton"
-        href={shop + (shop.includes("?") ? "&" : "?") + "view=cart"}
-        aria-label="Cart"
-      >
-        <CartIcon />
-      </a>
-    );
-  return (
-    <>
-      <div className="linkHead">
-        <ScreenHead
-          back={shop && (() => location.assign(shop))}
-          mark={logo || undefined}
-          title={title}
-        >
-          {cart}
-        </ScreenHead>
-      </div>
-      <header className="linkTop">
-        {logo && <Mark src={logo} />}
-        <b className="grow">{shop ? <a href={shop}>{store}</a> : store}</b>
-        {cart}
-      </header>
-    </>
-  );
-}
 // The days, the items with their photos, and all else that is in the price.
 function Booked({ d, v, children }) {
   const { items, rest } = linesOf(d),
@@ -208,7 +172,7 @@ export default function Balance() {
   useEffect(() => {
     const q = new URLSearchParams(location.search),
       slug = q.get("store") || "",
-      // Stripe returns without the key, so this browser tab remembers it.
+      // The card page returns without the key, so this browser tab remembers it.
       code =
         location.hash.slice(1) || sessionStorage.getItem("pay-" + slug) || "",
       [id, key = ""] = code.split("."),
@@ -223,7 +187,7 @@ export default function Balance() {
     keep(b);
     ask({ op: "balance", ...b }).then(set, (e) => tell(e.message));
   }, []);
-  // Stripe tells the store about a payment a moment after it sent the customer back.
+  // The store may hear of a payment a moment after the card page sent the customer back.
   useEffect(() => {
     if (back !== "received" || !link) return;
     let tries = 0,
@@ -236,7 +200,7 @@ export default function Balance() {
     }, 3000);
     return () => clearInterval(timer);
   }, [back, link]);
-  // Back from Stripe with the phone's own Back: Safari shows this page as it was left, with
+  // Back from the card page with the phone's own Back: Safari shows this page as it was left, with
   // its buttons off and what was still to pay then.
   useEffect(() => {
     const again = (e) => e.persisted && location.reload();
@@ -431,7 +395,7 @@ function Page({ d, v, link, busy, pay, accept, said, top, back }) {
                 primary={!open && !main}
               />
             )}
-            {acts.length > 0 && <Secure store={d.store} />}
+            {acts.length > 0 && <Secure store={d.store} by={d.by} />}
             {(open || acts.length > 0) && (
               <p className="ask">
                 {open ? "Want a change?" : "Questions?"}{" "}

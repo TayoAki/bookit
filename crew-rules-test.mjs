@@ -2,6 +2,7 @@
 // in what the server sends to it. No server needed; runs with the core suite (verify.sh).
 import assert from "node:assert/strict";
 import { crewView } from "./app/api/crew.js";
+import { streetIn } from "./app/areas.js";
 import {
   countLine,
   countSum,
@@ -28,6 +29,19 @@ const day = new Date().toISOString().slice(0, 10),
   chair = { id: 1, qty: 10, name: "White chair", unit: "chair" },
   table = { id: 2, qty: 1, name: "Table" },
   garland = { id: 3, qty: 20, name: "Garland", unit: "foot" };
+
+// ---- The way to a stop in one line
+for (const [address, short] of [
+  ["124 Sample Lane, Atlanta, GA 30306", "124 Sample Lane, Atlanta"],
+  ["28 Example Road\nAtlanta GA 30310", "28 Example Road, Atlanta"],
+  ["4 Elm St, Clearwater, 33755", "4 Elm St, Clearwater"],
+  ["4 Elm St, Clearwater, FL, 33755", "4 Elm St, Clearwater"],
+  // Nothing that somebody needs at the door is left out.
+  ["9 Pine St, Tampa, FL 33602, Gate 4", "9 Pine St, Tampa, FL 33602, Gate 4"],
+  ["12 Oak St", "12 Oak St"],
+  ["", ""],
+])
+  assert.equal(streetIn(address), short);
 
 // ---- One stop in a few words
 {

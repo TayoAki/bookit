@@ -9,7 +9,7 @@ const cardPolicy = [
   "frame-src https:",
   "form-action 'self' https:",
   "connect-src 'self' https://web.squarecdn.com https://sandbox.web.squarecdn.com https://pci-connect.squareup.com https://pci-connect.squareupsandbox.com https://o160250.ingest.sentry.io",
-  "font-src 'self' https://square-fonts-production-f.squarecdn.com https://d1g145x70srn7h.cloudfront.net",
+  "font-src 'self' https://cash-f.squarecdn.com https://square-fonts-production-f.squarecdn.com https://d1g145x70srn7h.cloudfront.net",
 ].join("; ");
 export default {
   devIndicators: false,
@@ -53,9 +53,12 @@ export default {
       {
         // The page with Square's card field (app/pay/card). The bank's own question to whoever pays
         // comes in a frame from an address of that bank, which nobody can list. Both of Square's
-        // sides stand here, because this is fixed when Relay is built.
+        // sides stand here, because this is fixed when Relay is built. Without a referrer a browser
+        // calls the sender of a form "null", which a bank may refuse, so this page says its origin.
+        // Which payment it is stands behind the # of its address and is never sent.
         source: "/pay/card",
         headers: [
+          { key: "Referrer-Policy", value: "strict-origin" },
           { key: "X-Frame-Options", value: "DENY" },
           { key: "Content-Security-Policy", value: cardPolicy },
         ],

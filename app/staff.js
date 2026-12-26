@@ -11,4 +11,4 @@ import "./settings.css";
 export { default as Office } from "./Office";
 export { default as Crew } from "./Crew";
 export { moduleForm } from "./Modules";
-export { SignIn } from "./Workspace";
+export { Elsewhere, SignIn } from "./Workspace";

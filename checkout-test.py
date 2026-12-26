@@ -730,17 +730,17 @@ check("and can take it anyway", code == 200 and order(third)["over"] is True)
 code, body = edit(third, note="Gate code 4")
 check("a note on an order of a full day is no new job", code == 200 and order(third)["over"] is True, body.get("error"))
 other = book({"Chair": 1}, first=51)[1]["orders"][0]["id"]
-refused("moving another one onto it is", " is full: 3 of 2 jobs.", edit(other, start=day(50), end=day(51)))
+refused("moving another one onto it is", " is full: 3 jobs, and you take 2.", edit(other, start=day(50), end=day(51)))
 check("an order that did not need the tick has none", not order(other).get("over"))
 seen = shop()
 check("the store page knows which day is full and not how many there are", day(50) in seen["limit"]["full"] and "limit" not in seen["settings"] and not set(seen["limit"]) - {"counts", "back", "pickup", "full", "closed", "busy"}, seen["limit"])
 draft = book({"Chair": 1}, first=50, draft=True)[1]["orders"][0]["id"]
-refused("a draft is reserved only past the limit", " is full: 3 of 2 jobs. Edit the order and tick “Take it anyway” to add one more.", call(a, "status", id=draft, status="Reserved"))
+refused("a draft is reserved only past the limit", " is full: 3 jobs, and you take 2. Edit the order and tick “Take it anyway” to add one more.", call(a, "status", id=draft, status="Reserved"))
 edit(draft, draft=True, over=True)
 check("with the tick on the draft it is", call(a, "status", id=draft, status="Reserved")[0] == 200)
 oid, link = quote({"Chair": 1}, first=50)
 body = accept(link)[1]
-check("a quote accepted for a full day waits for the store", body["quote"]["state"] == "accepted" and " is full: 4 of 2 jobs." in order(oid)["quote"]["problem"] and mails("accepted", oid) == 1, order(oid)["quote"])
+check("a quote accepted for a full day waits for the store", body["quote"]["state"] == "accepted" and " is full: 4 jobs, and you take 2." in order(oid)["quote"]["problem"] and mails("accepted", oid) == 1, order(oid)["quote"])
 for v in (first, second, third):
     owner("status", id=v, status="Canceled")
 check("canceling opens the day again", ask({"Chair": 1}, first=50)[0] == 200)

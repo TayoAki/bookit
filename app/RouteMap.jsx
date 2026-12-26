@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import * as I from "lucide-react";
+import { place, townIn } from "./areas";
 import { codeOf, crewLook, crewRoute, dayRuns, drawRoute } from "./placing";
 import "./routemap.css";
 const dashes = [undefined, "20 9", "1 10", "14 9 1 9"];
@@ -35,11 +36,16 @@ function Shape({ shape, x, y, r, ...more }) {
 }
 const path = (points) =>
   "M" + points.map((p) => p.x.toFixed(1) + " " + p.y.toFixed(1)).join("L");
-const orderIn = (v) =>
-  v.kind.toLowerCase() +
-  " order #" +
-  v.o.id +
-  (codeOf(v.o) ? " in " + codeOf(v.o) : "");
+const orderIn = (v) => {
+  const code = codeOf(v.o),
+    town = townIn(place(v.o));
+  return (
+    v.kind.toLowerCase() +
+    " order #" +
+    v.o.id +
+    (code || town ? " in " + [town, code].filter(Boolean).join(" ") : "")
+  );
+};
 // Where the day's stops are: a quiet drawing by postal codes, without a map service, so that
 // no address leaves Relay. The card is not there when fewer than two places are known.
 // `runs` is what dayRuns gives, or a part of it when only one crew is shown, or with an order
@@ -73,7 +79,10 @@ export default function RouteMap({ d, day, runs: given }) {
     links = runs
       .filter((v) => v.id || runs.length === 1)
       .map((v) => ({ ...v, link: crewRoute(d, day, v.run.stops, most) }))
-      .filter((v) => v.link.count);
+      .filter((v) => v.link.count),
+    // Google Maps takes only so many stops, fewer on a phone.
+    part = ({ count, all }) =>
+      count < all && ", next " + count + (count === 1 ? " stop" : " stops");
   return (
     <article className="routeMap">
       <div className="routeHead">
@@ -121,6 +130,17 @@ export default function RouteMap({ d, day, runs: given }) {
                 </text>
               ),
           )}
+          {drawing.towns.map((v) => (
+            <text
+              key={v.text}
+              className="town"
+              x={v.x}
+              y={v.y}
+              textAnchor="middle"
+            >
+              {v.text}
+            </text>
+          ))}
           {start && (
             <g>
               <title>Where the crews start</title>
@@ -156,37 +176,57 @@ export default function RouteMap({ d, day, runs: given }) {
       </div>
       {runs.some((v) => v.name) && (
         <ul>
-          {runs.map((v) => (
-            <li
-              key={v.id || "none"}
-              className="routePill"
-              data-crew={paint(v.id)}
-            >
-              <svg width="24" height="12" aria-hidden="true">
-                {look(v.id) ? (
-                  <>
-                    <path
-                      className="ink"
-                      d="M1.5 6h21"
-                      style={{ strokeWidth: 2.5 }}
-                      strokeLinecap="round"
-                    />
-                    <Shape
-                      className="mark"
-                      shape={look(v.id).shape}
-                      x={12}
-                      y={6}
-                      r={4.5}
-                      style={{ strokeWidth: 0 }}
-                    />
-                  </>
+          {runs.map((v) => {
+            const key = (
+                <svg width="24" height="12" aria-hidden="true">
+                  {look(v.id) ? (
+                    <>
+                      <path
+                        className="ink"
+                        d="M1.5 6h21"
+                        style={{ strokeWidth: 2.5 }}
+                        strokeLinecap="round"
+                      />
+                      <Shape
+                        className="mark"
+                        shape={look(v.id).shape}
+                        x={12}
+                        y={6}
+                        r={4.5}
+                        style={{ strokeWidth: 0 }}
+                      />
+                    </>
+                  ) : (
+                    <circle className="open" cx="12" cy="6" r="4.5" />
+                  )}
+                </svg>
+              ),
+              { link } = links.find((l) => l.id === v.id) || {};
+            return (
+              <li key={v.id || "none"} data-crew={paint(v.id)}>
+                {link ? (
+                  <a
+                    className="routePill"
+                    href={link.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    title="Open in Google Maps"
+                  >
+                    {key}
+                    {v.name}
+                    {part(link)}
+                    <span className="offscreen"> in Google Maps</span>
+                    <I.ArrowUpRight size={13} aria-hidden="true" />
+                  </a>
                 ) : (
-                  <circle className="open" cx="12" cy="6" r="4.5" />
+                  <span className="routePill">
+                    {key}
+                    {v.name}
+                  </span>
                 )}
-              </svg>
-              {v.name}
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
       )}
       <div className="routeText">
@@ -213,38 +253,19 @@ export default function RouteMap({ d, day, runs: given }) {
               : `${lost.length} stops are not on the map, as we do not know their postal codes.`}
           </p>
         )}
-        {links.length > 0 && (
-          <div className="routeLinks">
-            {links.length > 1 && <p>Open in Google Maps:</p>}
-            <ul>
-              {links.map(({ id, name, link }) => {
-                const part =
-                  link.count < link.all &&
-                  link.count + (link.count === 1 ? " stop" : " stops");
-                return (
-                  <li key={id || "all"}>
-                    <a href={link.url} target="_blank" rel="noreferrer">
-                      {links.length > 1 ? (
-                        <>
-                          {name}
-                          {part && ", next " + part}
-                          <span className="offscreen"> in Google Maps</span>
-                        </>
-                      ) : (
-                        <>
-                          <I.Route size={16} aria-hidden="true" />
-                          {part
-                            ? `Next ${part} in Google Maps`
-                            : "Open route in Google Maps"}
-                        </>
-                      )}
-                    </a>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        )}
+        {/* With names above, each of them opens its own route. */}
+        {!runs.some((v) => v.name) &&
+          links.map(({ link }) => (
+            <a key="all" href={link.url} target="_blank" rel="noreferrer">
+              <I.Route size={16} aria-hidden="true" />
+              {link.count < link.all
+                ? "Next " +
+                  link.count +
+                  (link.count === 1 ? " stop" : " stops") +
+                  " in Google Maps"
+                : "Open route in Google Maps"}
+            </a>
+          ))}
       </div>
     </article>
   );

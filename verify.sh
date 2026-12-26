@@ -39,6 +39,7 @@ node board-test.mjs
 node life-rules-test.mjs
 node orders-test.mjs
 node square-rules-test.mjs
+node card-page-test.mjs
 node figures-test.mjs
 node desk-rules-test.mjs
 node office-rules-test.mjs

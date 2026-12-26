@@ -2,7 +2,7 @@
 // out: no browser, so that placing-test.mjs can check it. The places are the middles of the
 // postal codes the run sheet has anyway (routeFacts in server/places.mjs), which only sends
 // those of the orders somebody may see.
-import { place, postalIn } from "./areas.js";
+import { place, postalIn, townIn } from "./areas.js";
 import { date } from "./lib.js";
 import { crewsOf, dayStops, mapsRoute, planRun } from "./stops.js";
 // Who drives what on a day, each run in its order: what the run sheet shows, for all crews at
@@ -170,6 +170,62 @@ const crossed = (lines, box) =>
     }
     return false;
   }).length;
+// The town of the addresses, written once over its stops, where it covers nothing: as near to
+// their middle as there is room. A town without such a place is left out.
+function townsOf(marks, { width, height, busy, taken, pieces, r, box }) {
+  const towns = new Map();
+  for (const m of marks) {
+    const text = townIn(place(m.v.o)).toUpperCase();
+    if (!text || text.length > 24) continue;
+    if (!towns.has(text)) towns.set(text, []);
+    towns.get(text).push(m);
+  }
+  const mid = (list, k) => list.reduce((n, m) => n + m[k], 0) / list.length,
+    put = [];
+  for (const [text, own] of [...towns].sort(
+    (a, b) => b[1].length - a[1].length,
+  )) {
+    const w = text.length * 9 + 4,
+      h = 13,
+      at = { x: mid(own, "x"), y: mid(own, "y") },
+      free = [];
+    for (let y = 4; y + h < height - 26; y += 6)
+      for (let x = 4; x + w < width - 4; x += 8) {
+        const b = { x, y, w, h },
+          far = Math.hypot(x + w / 2 - at.x, y + h / 2 - at.y);
+        if (
+          // Far from its stops it would name another place.
+          far > Math.max(90, (box.right - box.left) / 3) ||
+          busy.some(
+            (m) =>
+              Math.hypot(
+                m.x - Math.min(x + w, Math.max(x, m.x)),
+                m.y - Math.min(y + h, Math.max(y, m.y)),
+              ) <
+              r + 4,
+          ) ||
+          [...taken, ...put].some(
+            (t) =>
+              x < t.x + t.w + 6 &&
+              t.x < x + w + 6 &&
+              y < t.y + t.h + 4 &&
+              t.y < y + h + 4,
+          )
+        )
+          continue;
+        free.push([crossed(pieces, b), far, b]);
+      }
+    free.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    if (free.length) put.push({ ...free[0][2], text });
+  }
+  return put.map(({ x, y, w, h, text }) => ({
+    text,
+    x: x + w / 2,
+    y: y + h - 2,
+    w,
+    h,
+  }));
+}
 // Whether there are two places at all: with fewer there is nothing to compare, and no drawing.
 export function drawn(runs, start) {
   const known = runs
@@ -327,6 +383,10 @@ export function drawRoute({ runs, start, width, unit = "mi" }) {
     marks,
     lines,
     spots,
+    towns: townsOf(marks, {
+      ...{ width, height, busy, taken, pieces, r },
+      box,
+    }),
     scale: scaleOf(perMile, unit),
     lost: stops.filter((m) => !m.v.at),
   };

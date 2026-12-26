@@ -40,6 +40,8 @@ const paymentText = worded((our) => ({
   sent: `A payment link was emailed to the ${our.person}.`,
   failed:
     "The payment link could not be created. Create one under Payment on this order.",
+  // The store takes no cards now, so nobody can.
+  off: "The payment link could not be created.",
 }));
 // The order's rental agreement, or on a draft its quote: status, and sending, checking
 // or canceling it.
@@ -120,7 +122,15 @@ export function Agreement({ d, o, reload }) {
         <p role="alert">{a.problem}</p>
       )}
       {a?.payment && paymentText(our)[a.payment] && (
-        <p>{paymentText(our)[a.payment]}</p>
+        <p>
+          {
+            paymentText(our)[
+              a.payment === "failed" && !d.workspace.connected
+                ? "off"
+                : a.payment
+            ]
+          }
+        </p>
       )}
       {a?.outdated && !unbooked && (
         <p role="alert">

@@ -1,5 +1,21 @@
 import { byCard } from "./cards.js";
+
+// The staff's pages go by the clock of the store they are open for: whoever looks after it from
+// another time zone sees the same today as the store has. For the browser only: on the server
+// one module serves every store at once, and the day comes with the data there (d.today).
+let clockZone = "",
+  known = {};
+export const standIn = (zone) => {
+  clockZone = zone || "";
+};
+function storeNow() {
+  const minute = Math.floor(Date.now() / 60000);
+  if (known.zone !== clockZone || known.minute !== minute)
+    known = { zone: clockZone, minute, now: nowIn(clockZone) };
+  return known.now;
+}
 export function date(n = 0, base) {
+  if (!base && clockZone) base = storeNow().slice(0, 10);
   let d = base ? new Date(base + "T12:00:00") : new Date();
   d.setDate(d.getDate() + n);
   return [
@@ -95,7 +111,9 @@ export const nowStamp = (at) =>
     ? new Date(at).toLocaleDateString("sv-SE") +
       "T" +
       new Date(at).toTimeString().slice(0, 5)
-    : date() + "T" + new Date().toTimeString().slice(0, 5);
+    : clockZone
+      ? storeNow()
+      : date() + "T" + new Date().toTimeString().slice(0, 5);
 // Whether the time of an order is over: from the minute it was due or, without a time, from
 // the day after. `now` is the store's clock.
 export const ended = (o, now = nowStamp()) =>
@@ -735,7 +753,7 @@ export const adjustment = (o) =>
   o.adjust ? sales(o) - subtotal(o) + (o.discount || 0) - spared(o) : 0;
 // What a rain check would be worth: what is paid, without a security deposit the store kept.
 export const savable = (o) => Math.max(0, o.paid - (o.kept || 0));
-// What the store asked Stripe to do with the money of an order while there is no answer yet
+// What the store asked Stripe or Square to do with the money of an order while there is no answer yet
 // (server/cards.mjs), or nothing.
 export const awaited = ({ awaiting: a }, money) =>
   a &&

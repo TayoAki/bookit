@@ -224,6 +224,42 @@ assert.equal(draw(d).spots.find((s) => s.own.length === 2).text, "30312");
 d = world(around(20, 5));
 assert.deepEqual(draw(d), draw(d));
 
+// The name of a town stands once over its stops, near them and on nothing else: no stop, no
+// line where there is room beside it, no postal code. An address without a town has none.
+d = world(
+  [...Array(9)].map((_, i) => [33.6 + i * 0.04, -84.5 + ((i * 7) % 9) / 28]),
+);
+assert.deepEqual(draw(d).towns, []);
+for (const o of d.orders)
+  o.address += o.id < 7 ? ", Atlanta, GA" : ", East Point, GA";
+for (const width of [340, 485, 900]) {
+  v = draw(d, width);
+  assert.deepEqual(v.towns.map((t) => t.text).sort(), [
+    "ATLANTA",
+    "EAST POINT",
+  ]);
+  for (const t of v.towns) {
+    const box = { x: t.x - t.w / 2, y: t.y - t.h + 2, w: t.w, h: t.h };
+    assert.ok(box.x > 0 && box.x + box.w < v.width && box.y > 0, "inside");
+    for (const m of [v.start, ...v.marks])
+      assert.ok(
+        Math.hypot(
+          m.x - Math.min(box.x + box.w, Math.max(box.x, m.x)),
+          m.y - Math.min(box.y + box.h, Math.max(box.y, m.y)),
+        ) >= v.r,
+        t.text + " lies on a stop",
+      );
+    for (const { label } of v.spots.filter((s) => s.label))
+      assert.ok(
+        box.x >= label.x + label.w ||
+          label.x >= box.x + box.w ||
+          box.y >= label.y + label.h ||
+          label.y >= box.y + box.h,
+        t.text + " lies on a postal code",
+      );
+  }
+}
+
 // Twelve crews differ without color, eight by color, and a color belongs to its crew.
 const { settings } = world([], { crews: 12 }),
   looks = settings.crews.map((c) => crewLook(settings, c.id));

@@ -78,7 +78,13 @@ export const JobRules = ({ s, products }) => (
   <Part
     icon={ClipboardList}
     title="Jobs per day"
-    now={s.limit?.day ? "At most " + s.limit.day + " a day" : "No limit"}
+    now={
+      s.limit?.day
+        ? "At most " + s.limit.day + " a day"
+        : s.limit?.dates?.length
+          ? "On special days"
+          : "No limit"
+    }
   >
     <LimitSettings s={s} asks={asksTimes({ settings: s, products })} />
   </Part>

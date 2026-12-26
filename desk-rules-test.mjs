@@ -4,6 +4,7 @@
 // server or database.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
+import { attention } from "./app/attention.js";
 import {
   everybody,
   findDocuments,
@@ -22,10 +23,13 @@ import {
 } from "./app/same.js";
 import { operate, setStatus } from "./app/ops.js";
 import { failedRefunds } from "./app/refunds.js";
-import { requests, todo } from "./app/waits.js";
+import { requests } from "./app/waits.js";
 import { words } from "./app/words.js";
 import { wholeForm } from "./app/api/settings.js";
-const our = words({});
+const our = words({}),
+  // What a row of "Needs attention" says: what it is, and the line below that.
+  told = (rows) =>
+    rows.map((r) => (r.title + " | " + r.line).replaceAll("\u00a0", " "));
 
 // ---- A store with four people, two items and three orders
 const chair = { id: 1, name: "Chair", rate: 500, stock: 20, deposit: 0 },
@@ -698,7 +702,7 @@ for (const [row, says] of [
         ...d,
         orders,
         settings: { ...d.settings, ...settings },
-        workspace: { connected: true },
+        workspace: { kind: "Owner", connected: true },
         ...more,
       };
     },
@@ -788,8 +792,7 @@ for (const [row, says] of [
   );
 
   // The rows: what each says, and how urgent it is.
-  const plain = (rows) => rows.map((r) => r.text.replaceAll("\u00a0", " ")),
-    says = (d) => plain(todo(d, { now, short: [], trouble: [] }));
+  const says = (d) => told(attention(d, now, undefined, { short: [] }));
   assert.deepEqual(
     says(
       shop([
@@ -800,10 +803,10 @@ for (const [row, says] of [
       ]),
     ),
     [
-      "Booking request #40 · José Muñoz · May 1 · paid $120",
-      "Booking request #41 · José Muñoz · May 1 · runs out 4:30 PM",
-      "Booking request #42 · José Muñoz · May 1 · runs out tomorrow",
-      "Booking request #43 · José Muñoz · May 1",
+      "#40 · Booking request | José Muñoz · May 1–2 · paid $120",
+      "#41 · Booking request | José Muñoz · May 1–2 · $20 due · runs out 4:30 PM",
+      "#42 · Booking request | José Muñoz · May 1–2 · $20 due · runs out tomorrow",
+      "#43 · Booking request | José Muñoz · May 1–2 · $20 due",
     ],
   );
   assert.deepEqual(says(shop([ask(1)], itself)), [], "a payment settles it");
@@ -825,27 +828,26 @@ for (const [row, says] of [
       { expiring: [{ order: 5, expires: "2027-05-01" }] },
     );
   all.workspace.priceless = "Look at it.";
-  const list = todo(all, {
-    now,
+  const list = attention(all, now, undefined, {
     trouble: ["QuickBooks", "Texts"],
-    short: [{ o: all.orders[4] }, { o: all.orders[4] }, { o: late }],
+    short: [all.orders[4], all.orders[4], late].map((o) => ({ o, have: 0 })),
   });
-  assert.deepEqual(plain(list), [
-    "QuickBooks needs attention. Open Connections.",
-    "Texts need attention. Open Connections.",
-    "Customers get no delivery price. Look at it.",
-    "Quote #6 accepted, not reserved · Derek Nolan · May 1",
-    "Order #5 is short of stock · Derek Nolan · May 1",
-    "Booking request #3 · José Muñoz · May 1 · paid $1",
-    "Booking request #4 · José Muñoz · May 1 · runs out tomorrow",
-    "Quote request #7 · Derek Nolan · May 1",
-    "Quote request #8 · Derek Nolan · May 1",
-    "Order #9 was never marked as picked up · Derek Nolan · Apr 18",
-    "Certificate for #5 runs out May 1, before the rental ends. Add a new one.",
+  assert.deepEqual(told(list), [
+    "QuickBooks needs attention | Connections says what is wrong and what to do",
+    "Texts need attention | Connections says what is wrong and what to do",
+    "Customers get no delivery price | Look at it.",
+    "#6 · Quote accepted | Derek Nolan · May 1–2 · not reserved yet",
+    "#5 · Short of stock | Derek Nolan · May 1–2",
+    "#3 · Booking request | José Muñoz · May 1–2 · paid $1",
+    "#4 · Booking request | José Muñoz · May 1–2 · $20 due · runs out tomorrow",
+    "#7 · Quote request | Derek Nolan · May 1–2",
+    "#8 · Quote request | Derek Nolan · May 1–2",
+    "#9 · Hand-over not marked | Derek Nolan · Pickup was Apr 18",
+    "#5 · Certificate runs out | Derek Nolan · May 1, before the rental ends",
   ]);
   // What each opens.
   assert.deepEqual(
-    list.map((r) => r.tab || r.o.id),
+    list.map((r) => r.open.tab || r.o.id),
     ["Connections", "Connections", "Settings", 6, 5, 3, 4, 7, 8, 9, 5],
   );
   // However many requests there are, what is more urgent stands above them.
@@ -854,7 +856,7 @@ for (const [row, says] of [
     ...all.orders,
   ]);
   assert.deepEqual(
-    todo(many, { now, trouble: [], short: [{ o: all.orders[4] }] })
+    attention(many, now, undefined, { short: [{ o: all.orders[4], have: 0 }] })
       .slice(0, 4)
       .map((r) => r.o.id),
     [6, 5, 3, 4],
@@ -904,17 +906,22 @@ for (const [row, says] of [
         cardPaid: payments.reduce((n, p) => n + (p.pi ? p.amount : 0), 0),
         ...more,
       }),
-    shop = (...orders) => ({ ...store(), workspace: {}, rules: [], orders }),
+    shop = (...orders) => ({
+      ...store(),
+      ...{ workspace: { kind: "Owner" }, rules: [], orders },
+    }),
     says = (d) =>
-      todo(d, { now, short: [], trouble: [] }).map((r) =>
-        r.text.replaceAll("\u00a0", " "),
+      told(
+        attention(d, now, undefined, { short: [] }).filter((r) =>
+          ["refund", "deposit"].includes(r.kind),
+        ),
       ),
     // What Overview says of an order with these payments.
     row = (payments, more) => says(shop(held(payments, more))).join(),
     whole = (sum, day = "Apr 5") =>
-      `Refund of ${sum} to José Muñoz failed on ${day} · order #12`,
+      `#12 · Refund needs review | José Muñoz · ${sum} card refund failed on ${day}`,
     part = (sum, day = "Apr 5") =>
-      `${sum} left to give back to José Muñoz, a refund failed on ${day} · order #12`,
+      `#12 · Refund needs review | José Muñoz · ${sum} left to give back, a card refund failed on ${day}`,
     once = [came(10000), lost(5000), failed(5000)];
   for (const [name, payments, text, more] of [
     ["it went through", [came(10000), went(5000)], ""],
@@ -1078,7 +1085,7 @@ for (const [row, says] of [
     [
       "nobody will ever know",
       [came(10000)],
-      "Refund of $50 to José Muñoz may have failed on Apr 4 · order #12",
+      "#12 · Refund needs review | José Muñoz · $50 card refund may have failed on Apr 4",
       undone(1, { unsure: true }),
     ],
     [
@@ -1149,9 +1156,10 @@ for (const [row, says] of [
     quote = order(6, 2, { status: "Draft", quote: { status: "accepted" } }),
     all = shop(ask, quote, held(once), late);
   assert.deepEqual(
-    todo(all, { now, trouble: ["Stripe"], short: [{ o: ask }] }).map(
-      (r) => r.tab || r.o.id,
-    ),
+    attention(all, now, undefined, {
+      trouble: ["Stripe"],
+      short: [{ o: ask, have: 0 }],
+    }).map((r) => r.open.tab || r.o.id),
     ["Connections", 7, 12, 6, 4, 4],
   );
   // It is no request: the number beside Orders and the bell stay as they are.
@@ -1162,11 +1170,14 @@ for (const [row, says] of [
   // Somebody whose name was erased still waits.
   const erased = shop(held(once));
   erased.people[0] = { id: 1, name: "Removed customer 1", email: "" };
-  assert.match(says(erased)[0], /^Refund of \$50 to Removed customer 1 failed/);
+  assert.match(
+    says(erased)[0],
+    / \| Removed customer 1 · \$50 card refund failed/,
+  );
   // Other money, in its own sign.
   const pounds = shop(held(once));
   pounds.settings.currency = "GBP";
-  assert.match(says(pounds)[0], /^Refund of £50 /);
+  assert.match(says(pounds)[0], / · £50 card refund /);
 
   // ---- Nothing is to be given back any more: the store says so, and nothing else changes
   const done = shop(held(once)),
@@ -1215,11 +1226,11 @@ for (const [row, says] of [
   for (const [o, text] of [
     [
       hold("release"),
-      "Deposit of $50 was not released on Apr 4 · José Muñoz · order #12",
+      "#12 · Deposit needs review | José Muñoz · $50 deposit was not released on Apr 4",
     ],
     [
       hold("capture"),
-      "Deposit of $50 was not kept on Apr 4 · José Muñoz · order #12",
+      "#12 · Deposit needs review | José Muñoz · $50 deposit was not kept on Apr 4",
     ],
     // The last thing they tried.
     [
@@ -1231,7 +1242,7 @@ for (const [row, says] of [
           pi: "pi_h",
         })),
       }),
-      "Deposit of $50 was not kept on Apr 4 · José Muñoz · order #12",
+      "#12 · Deposit needs review | José Muñoz · $50 deposit was not kept on Apr 4",
     ],
     [hold("release", { awaiting: { op: "release", pi: "pi_h" } }), ""],
     // Released, kept or run out since, or it is another hold.
@@ -1246,7 +1257,7 @@ for (const [row, says] of [
       held(i % 10 ? [came(1), came(2), came(3)] : once, { id: i + 1 }),
     ),
   );
-  todo(big, { now, short: [], trouble: [] });
+  attention(big, now, undefined, { short: [] });
   const began = performance.now();
   assert.equal(says(big).length, 500);
   assert.ok(performance.now() - began < 250, "Overview of a large store");

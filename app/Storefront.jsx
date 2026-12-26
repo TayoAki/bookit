@@ -129,7 +129,7 @@ export default function Storefront(props) {
       guessed,
       slug,
     } = work;
-  // Where Stripe sends a customer back to: received, held (a deposit) or canceled.
+  // How a customer comes back from the card page: received, held (a deposit) or canceled.
   const returned = new URLSearchParams(location.search).get("card") || "",
     // Paying took them away from the button to sign with.
     toSign = returned === "received" && unsigned(storeSlug());

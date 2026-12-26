@@ -130,7 +130,9 @@ export default function Schedule(props) {
               <div
                 className="track"
                 key={p.id}
-                style={{ height: lanes.length ? top(lanes.length) + 22 : 56 }}
+                style={{
+                  minHeight: lanes.length ? top(lanes.length) + 22 : 56,
+                }}
               >
                 <button className="asset" onClick={() => item(p)}>
                   <Art p={p} />
@@ -205,9 +207,14 @@ export default function Schedule(props) {
           })}
         </div>
       </div>
-      {!shown.length && (
-        <Empty action={() => search("")}>No matching {our.things}.</Empty>
-      )}
+      {!shown.length &&
+        (q ? (
+          <Empty action={() => search("")}>No matching {our.things}.</Empty>
+        ) : (
+          <Empty action={() => go("Inventory")} text="Open Inventory">
+            Nothing to show yet. What you add under Inventory gets a line here.
+          </Empty>
+        ))}
       <div className="row between legend">
         <div className="row">
           {["Reserved", "Out", "Requested"].map((n) => (
