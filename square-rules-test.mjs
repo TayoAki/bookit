@@ -30,8 +30,9 @@ import {
 } from "./orders/store.mjs";
 import * as stripe from "./orders/stripe.mjs";
 import { hash } from "./server/db.mjs";
-import { waits } from "./server/emails.mjs";
-const cards = await import("./server/cards.mjs");
+// Only now: what stands above is loaded before imports.mjs can put its Square in place.
+const { waits } = await import("./server/emails.mjs"),
+  cards = await import("./server/cards.mjs");
 const say = console.log,
   { S } = square;
 console.error = () => {};
