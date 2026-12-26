@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as I from "lucide-react";
 import Modal from "./Modal";
-import { billDays, closedOn, date, dayText, duration } from "./lib";
+import { clockText, closedOn, date, dayText, duration } from "./lib";
 import { workday } from "./cart";
 import {
   firstDay,
@@ -39,13 +39,14 @@ const at = (day, opt) =>
     soon: ", not available",
   };
 
-// `cart` holds the dates so far. `rules` are {s, now, problem, day}: the settings, the store's
+// `cart` holds the dates so far, and `guessed` says that Relay filled them in. `rules` are {s, now, problem, day}: the settings, the store's
 // date and time, what is wrong with a rental, and what the store's limits say of a day. `times`
 // is whether the store works by times. `way` is {text, only} where a customer chooses between
 // pickup and delivery: `only` says why it has to be delivered. `done(dates)` hears the choice,
 // `label` is what its button leads to, and `basket` the button beside the title.
 export default function Dates(props) {
-  const { cart, rules, times, way, label, done, close, basket } = props,
+  const { cart, guessed, rules, times, way, label, done, close, basket } =
+      props,
     our = useWords(),
     { s, now } = rules,
     today = now.slice(0, 10),
@@ -56,7 +57,9 @@ export default function Dates(props) {
     // What the next day that is pressed is for: "start" or "end" where they said so, "end"
     // also after a first day, and "" for new dates.
     [turn, wait] = useState(""),
-    [said, say] = useState(""),
+    [said, tell] = useState(""),
+    // Whether these are the days somebody pressed, not those that Relay filled in.
+    [theirs, choose] = useState(!guessed),
     [month, turnTo] = useState(() =>
       (r.start > today ? r.start : today).slice(0, 7),
     ),
@@ -64,6 +67,21 @@ export default function Dates(props) {
     // The keyboard went to a day of another month, which is there after the next render.
     going = useRef(false),
     grid = useRef(),
+    answer = useRef(),
+    // The answer to a day that cannot be had stands on the bar at the bottom, wherever the page
+    // is scrolled to, and the day stays in view above it (home.css). Where that bar scrolls with
+    // the page, on a low screen, the page goes to the answer.
+    say = (text, day) => {
+      tell(text);
+      if (!text) return;
+      requestAnimationFrame(() => {
+        const box = answer.current;
+        (box && getComputedStyle(box).position === "sticky"
+          ? grid.current.querySelector(`[data-day="${day}"]`)
+          : box
+        )?.scrollIntoView({ block: "nearest" });
+      });
+    },
     c = { s, now, r, problem: rules.problem },
     first = firstDay(c),
     least = Math.max(0, (s.minimum || 1) - (r.timed ? 1 : 0)),
@@ -94,11 +112,13 @@ export default function Dates(props) {
       if (to && !to.why) {
         say("");
         wait("");
+        choose(true);
         return set(to);
       }
       const { why, ...next } = rentalFrom(day, c);
-      if (why && stateOf(day)) return say(why);
+      if (why && stateOf(day)) return say(why, day);
       say("");
+      choose(true);
       // They came to change the day they get it, and the day it goes back can stay.
       const kept = { ...r, start: day };
       if (turn === "start" && day < r.end && !rules.problem(kept)) {
@@ -155,26 +175,25 @@ export default function Dates(props) {
     focus(next);
   };
   const box = (k, i) => {
-      const name = names[i],
-        its = i ? "end" : "start";
-      return (
-        <button
-          type="button"
-          key={k}
-          className={"dayBox" + (turn === its ? " on" : "")}
-          aria-pressed={turn === its}
-          onClick={() => {
-            say("");
-            wait(its);
-            focus(r[k]);
-            turnTo(r[k].slice(0, 7));
-          }}
-        >
-          <span>{name}</span> <b>{r[k] ? dayText(r[k]) : "Choose a day"}</b>
-        </button>
-      );
-    },
-    days = duration(r) > 0 ? billDays(r) : 0;
+    const name = names[i],
+      its = i ? "end" : "start";
+    return (
+      <button
+        type="button"
+        key={k}
+        className={"dayBox" + (turn === its ? " on" : "")}
+        aria-pressed={turn === its}
+        onClick={() => {
+          say("");
+          wait(its);
+          focus(r[k]);
+          turnTo(r[k].slice(0, 7));
+        }}
+      >
+        <span>{name}</span> <b>{r[k] ? dayText(r[k]) : "Choose a day"}</b>
+      </button>
+    );
+  };
   return (
     <Modal
       title="Availability"
@@ -227,6 +246,7 @@ export default function Dates(props) {
                 {WEEKDAYS.map((name) => (
                   <th key={name} scope="col" abbr={name}>
                     <span aria-hidden="true">{name[0]}</span>
+                    <span className="offscreen">{name}</span>
                   </th>
                 ))}
               </tr>
@@ -281,6 +301,11 @@ export default function Dates(props) {
             ["fromTime", "toTime"].map((k, i) => (
               <label key={k} className="box">
                 Time
+                {/* As the days beside it are written. The field itself comes up in its
+                    place while somebody changes it (home.css). */}
+                <b aria-hidden="true">
+                  {r[k] ? clockText(r[k]) : "Choose a time"}
+                </b>
                 <input
                   type="time"
                   required
@@ -332,7 +357,10 @@ export default function Dates(props) {
             </div>
           </section>
         )}
-        <div className={"note works " + (said || wrong ? "warn" : "tint")}>
+        <div
+          ref={answer}
+          className={"note works " + (said || wrong ? "warn" : "tint")}
+        >
           {said || wrong ? (
             <I.CircleAlert aria-hidden="true" />
           ) : (
@@ -348,9 +376,6 @@ export default function Dates(props) {
                   : "Stock and prices update for these dates.")}
             </div>
           </div>
-          {!said && !wrong && days > 0 && (
-            <small>{days + (days === 1 ? " day" : " days")}</small>
-          )}
           {quick.length > 0 && (
             <div className="quick chips" role="group" aria-label="Soon">
               {quick.map(({ title, note, r: v }) => (
@@ -361,6 +386,7 @@ export default function Dates(props) {
                   onClick={() => {
                     say("");
                     wait("");
+                    choose(true);
                     focus(v.start);
                     turnTo(v.start.slice(0, 7));
                     set((old) => ({ ...old, ...v }));
@@ -377,7 +403,8 @@ export default function Dates(props) {
         <button
           type="button"
           className="primary"
-          disabled={!!wrong}
+          // The day they pressed cannot be had, and nobody asked for the one that Relay chose.
+          disabled={!!wrong || (!!said && !theirs)}
           onClick={() => {
             const { delivery, ...dates } = r;
             done(way && !way.only ? r : dates);
