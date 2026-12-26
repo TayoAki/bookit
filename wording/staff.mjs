@@ -193,6 +193,12 @@ export const changed = [
     now: "[…] texts its customers about their own booking: confirmation, a reminder the day before, on our way, a late return, and a balance due. No marketing.",
     why: "“Event clients” does not read well.",
   },
+  {
+    file: "app/Run.jsx",
+    was: "Arrive by the time shown to be ready for every customer, using the setup and travel times in Settings.",
+    now: "Arrive by […]",
+    why: "The board says it at each stop, with the time (app/board.js).",
+  },
 ];
 
 // Usual words that stay for every store: {file, text, why}, without `text` for a whole file.

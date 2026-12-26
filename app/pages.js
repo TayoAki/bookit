@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 // The staff's pages, in the order of the menu. The first group is what a day is made of; what
 // belongs to the store and its connections follows in a group of its own.
 export const daily = [
@@ -27,6 +28,10 @@ export const pageIn = (hash) =>
 // The small line above the name of a page, and the sentence below it. The other pages write a
 // head of their own.
 export const intro = (our) => ({
+  Schedule: [
+    "Calendar",
+    "What is out, what is booked and what is free, day by day.",
+  ],
   Settings: ["Workspace", "How your business books, charges and delivers."],
   Emails: [
     "Store and tools",
@@ -41,3 +46,14 @@ export const intro = (our) => ({
     "Services outside Relay that your store can use.",
   ],
 });
+// The name of the page and of the business in the browser's tab and its history, where Relay's
+// own name would stand for all of them.
+export function useTitle(page, name) {
+  useEffect(() => {
+    const was = document.title;
+    document.title = page + " · " + name;
+    return () => {
+      document.title = was;
+    };
+  }, [page, name]);
+}

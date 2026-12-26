@@ -49,7 +49,7 @@ export function AddressBook({
         const change = (delta) =>
           update(list.map((x, j) => (i === j ? { ...a, ...delta } : x)));
         return (
-          <article key={i}>
+          <article key={i} className="fields">
             <label>
               Type of address
               <input

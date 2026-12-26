@@ -28,6 +28,22 @@ aside {
 aside > * {
   flex: none;
 }
+/* Past the menu, for whoever goes by the Tab key: there once it has the focus. */
+.skip {
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  z-index: 100;
+  min-height: 44px;
+  box-shadow: var(--lift);
+}
+.skip:not(:focus) {
+  opacity: 0;
+  pointer-events: none;
+}
+.body:focus {
+  outline: none;
+}
 aside > .row {
   padding: 0 9px;
 }

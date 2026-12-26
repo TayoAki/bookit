@@ -425,9 +425,6 @@
   padding: 10px 0 0;
   list-style: none;
 }
-.fold > summary::-webkit-details-marker {
-  display: none;
-}
 .fold > summary > svg {
   flex: none;
   width: 18px;

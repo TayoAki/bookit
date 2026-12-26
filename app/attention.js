@@ -328,7 +328,7 @@ export function attention(
               gone.reduce((n, l) => n + l.qty, 0),
               "thing",
             )
-          : gone.map(lineText).join(", ")) + " missing or broken",
+          : gone.map(pieces).join(", ")) + " missing or broken",
         crew ? crew + " collected" : nameOf(d, o),
       ),
       ["Review", "warn"],
@@ -386,9 +386,17 @@ export function attention(
 }
 export const urgent = (rows) => rows.filter((r) => r.urgent).length;
 
+// "2 × White folding chair": the name says already what is counted.
+const pieces = (l) =>
+  lineText(
+    l.unit && l.name?.toLowerCase().includes(l.unit.toLowerCase())
+      ? { ...l, unit: "" }
+      : l,
+  );
+
 // ---- The figures
 // What went out and comes back on this day of the store.
-const goesOut = (o, today) =>
+export const goesOut = (o, today) =>
     o.start === today && ["Reserved", "Out", "Returned"].includes(o.status),
   comesIn = (o, { now, today }) =>
     returnable(o) &&

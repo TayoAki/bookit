@@ -152,107 +152,106 @@ export default function ContractEditor({ d, close }) {
           }
         />
       ) : (
-        <div className="contractList">
-          <PageHead
-            eyebrow="Paperwork"
-            title="Contracts"
-            as="h2"
-            action={
-              <button className="iconButton" aria-label="Close" onClick={shut}>
-                <I.X />
-              </button>
-            }
-          >
-            Contracts print after the booking details in the agreements and
-            quotes your {our.people} sign, in place of your {our.booking} terms.
-            If more than one is in use, they print in this order.
-          </PageHead>
-          {error && (
-            <p role="alert">
-              {error} <button onClick={load}>Try again</button>
-            </p>
-          )}
-          {!list && !error && <p role="status">Loading…</p>}
-          {list?.length > 0 && (
-            <article className="card">
-              {list.map((c, i) => (
-                <ListRow
-                  key={c.id}
-                  icon={I.FileText}
-                  title={c.name}
-                  note={usedIn(c, our)}
-                >
-                  <span className="contractDo">
-                    <button
-                      className="small"
-                      onClick={() => edit({ ...c, key: c.id })}
-                    >
-                      Edit
-                    </button>
-                    <button
-                      className="small"
-                      onClick={() =>
-                        start(
-                          (c.name + " copy").slice(0, CONTRACT_LIMITS.name),
-                          c.body,
-                        )
-                      }
-                    >
-                      Duplicate
-                    </button>
-                    {i > 0 && (
+        <>
+          {/* The same bar as over a contract, with the way back at the same place. */}
+          <div className="contractHead">
+            <button className="contractBack" onClick={shut}>
+              <I.ArrowLeft /> <span>Settings</span>
+            </button>
+          </div>
+          <div className="contractList">
+            <PageHead eyebrow="Paperwork" title="Contracts">
+              Contracts print after the booking details in the agreements and
+              quotes your {our.people} sign, in place of your {our.booking}{" "}
+              terms. If more than one is in use, they print in this order.
+            </PageHead>
+            {error && (
+              <p role="alert">
+                {error} <button onClick={load}>Try again</button>
+              </p>
+            )}
+            {!list && !error && <p role="status">Loading…</p>}
+            {list?.length > 0 && (
+              <article className="card">
+                {list.map((c, i) => (
+                  <ListRow
+                    key={c.id}
+                    icon={I.FileText}
+                    title={c.name}
+                    note={usedIn(c, our)}
+                  >
+                    <span className="contractDo">
                       <button
                         className="small"
-                        disabled={busy}
-                        aria-label={"Print " + c.name + " earlier"}
-                        title="Print earlier"
-                        onClick={() => change(c, "earlier")}
+                        onClick={() => edit({ ...c, key: c.id })}
                       >
-                        <I.ArrowUp />
+                        Edit
                       </button>
-                    )}
+                      <button
+                        className="small"
+                        onClick={() =>
+                          start(
+                            (c.name + " copy").slice(0, CONTRACT_LIMITS.name),
+                            c.body,
+                          )
+                        }
+                      >
+                        Duplicate
+                      </button>
+                      {i > 0 && (
+                        <button
+                          className="small"
+                          disabled={busy}
+                          aria-label={"Print " + c.name + " earlier"}
+                          title="Print earlier"
+                          onClick={() => change(c, "earlier")}
+                        >
+                          <I.ArrowUp />
+                        </button>
+                      )}
+                      <button
+                        className="small danger"
+                        disabled={busy}
+                        onClick={() =>
+                          confirm(
+                            `Delete “${c.name}”? Documents already sent keep their text.`,
+                          ) && change(c, "remove")
+                        }
+                      >
+                        Delete
+                      </button>
+                    </span>
+                  </ListRow>
+                ))}
+              </article>
+            )}
+            {list && (
+              <article className="card">
+                <CardHead
+                  title="Start a contract"
+                  note={`The ready-made contracts are examples, not legal advice. Have a lawyer check yours before ${our.people} sign it.`}
+                />
+                <div className="contractStarts">
+                  {Object.entries(startersFor(our)).map(([k, v]) => (
+                    <button key={k} onClick={() => start(v.name, v.body)}>
+                      {v.name}
+                    </button>
+                  ))}
+                  {terms && (
                     <button
-                      className="small danger"
-                      disabled={busy}
                       onClick={() =>
-                        confirm(
-                          `Delete “${c.name}”? Documents already sent keep their text.`,
-                        ) && change(c, "remove")
+                        start(`${our.Booking} terms`, termsContract(terms))
                       }
                     >
-                      Delete
+                      From your {our.booking} terms
                     </button>
-                  </span>
-                </ListRow>
-              ))}
-            </article>
-          )}
-          {list && (
-            <article className="card">
-              <CardHead
-                title="Start a contract"
-                note={`The ready-made contracts are examples, not legal advice. Have a lawyer check yours before ${our.people} sign it.`}
-              />
-              <div className="contractStarts">
-                {Object.entries(startersFor(our)).map(([k, v]) => (
-                  <button key={k} onClick={() => start(v.name, v.body)}>
-                    {v.name}
-                  </button>
-                ))}
-                {terms && (
-                  <button
-                    onClick={() =>
-                      start(`${our.Booking} terms`, termsContract(terms))
-                    }
-                  >
-                    From your {our.booking} terms
-                  </button>
-                )}
-                <button onClick={() => start("", null)}>Blank</button>
-              </div>
-            </article>
-          )}
-        </div>
+                  )}
+                  <button onClick={() => start("", null)}>Blank</button>
+                </div>
+              </article>
+            )}
+          </div>
+        </>
       )}
     </dialog>
   );

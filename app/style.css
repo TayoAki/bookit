@@ -366,6 +366,13 @@ details {
   border: 1px solid var(--line);
   border-radius: var(--card-r);
 }
+/* Closed, a part that folds is one line, and all of it can be pressed. */
+details {
+  padding-block: 0;
+}
+details:where([open]) {
+  padding-bottom: 16px;
+}
 fieldset {
   max-height: 230px;
   overflow: auto;
@@ -382,15 +389,34 @@ legend {
   font-weight: 600;
 }
 summary {
+  position: relative;
+  display: block;
+  align-content: center;
+  min-height: 46px;
+  padding-right: 28px;
   color: var(--ink);
   font-weight: 600;
+  list-style: none;
   cursor: pointer;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+/* What folds has the same arrow everywhere, at the end of its line. Some draw it themselves, as
+   the last thing in the line. */
+summary:not(:has(> svg:last-child))::after {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 20px;
+  content: "";
+  background: var(--arrow) no-repeat center / 20px;
+  transition: rotate 0.14s;
+}
+details[open] > summary:not(:has(> svg:last-child))::after {
+  rotate: 180deg;
 }
 summary:hover {
   color: var(--link);
-}
-details[open] > summary {
-  margin-bottom: 14px;
 }
 details[open] > * + *:not(summary) {
   margin-top: 14px;
@@ -651,6 +677,23 @@ select {
 select:disabled {
   opacity: 0.7;
 }
+/* A field that proposes what was used before has the arrow of a list, not the browser's own,
+   which is still there to be pressed. */
+input[list] {
+  background: var(--arrow) no-repeat right 14px center / 18px;
+}
+.box > input[list],
+.boxes label > input[list] {
+  background-position-x: right;
+}
+input[list]::-webkit-calendar-picker-indicator {
+  width: 24px;
+  height: 24px;
+  opacity: 0 !important;
+}
+input[list]::-webkit-list-button {
+  display: none;
+}
 .check {
   display: flex;
   align-items: center;
@@ -821,6 +864,8 @@ i {
   color: var(--face-ink);
   background: var(--face);
   font-weight: 700;
+  /* The two letters of a name stay on one line, also in larger letters. */
+  white-space: nowrap;
 }
 .gear {
   flex-shrink: 0;
@@ -870,6 +915,7 @@ kbd {
 .stats > div {
   position: relative;
   overflow: hidden;
+  container-type: inline-size;
   padding: 16px 14px;
 }
 .stats span {
@@ -884,7 +930,8 @@ kbd {
 .stats strong {
   display: block;
   margin: 8px 0 2px;
-  font-size: 30px;
+  /* "$123,456.78" on one line, however narrow the card is. */
+  font-size: min(30px, 16cqi);
   font-weight: 750;
   line-height: 1.15;
   letter-spacing: -0.03em;
@@ -1047,7 +1094,13 @@ td .link small {
   padding: 0;
   border: 0;
 }
+/* A line of the sums: its amount stands where the arrow would be. */
+.sum details > summary::after {
+  display: none;
+}
 .sum summary {
+  min-height: 0;
+  padding-right: 0;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -1065,7 +1118,7 @@ td .link small {
 }
 /* The button that was refused can be far down a long day, so its reason is always in view. */
 .crew > main > [role="alert"],
-.body:has(.run) > [role="alert"] {
+.body:has(.board) > [role="alert"] {
   position: fixed;
   z-index: 100;
   bottom: 28px;
@@ -1817,6 +1870,25 @@ a.onward {
   height: auto;
   margin-bottom: 20px;
 }
+/* An address that leads nowhere (not-found.jsx). */
+.nowhere article {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+.nowhere .button {
+  margin-top: 10px;
+}
+.nowhereMark {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 6px;
+  color: var(--second);
+  background: var(--tint-icon);
+  border-radius: var(--r);
+}
 :where(.tenant) button,
 :where(.tenant) a.button {
   border-radius: var(--r);
@@ -2291,20 +2363,20 @@ article > .files {
   }
   .link,
   td :is(.link, .asset),
-  summary,
   .check {
     min-height: 44px;
   }
   .link {
     display: inline-flex;
   }
-  :is(.entry, .storeInfo, .stops, .biz, .policies) a:not(.button) {
+  :is(.entry, .storeInfo, .biz, .policies) a:not(.button, .pill) {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
   }
-  summary {
-    align-content: center;
+  summary,
+  .sum summary {
+    min-height: 44px;
   }
   .step button,
   .controls button {
@@ -2425,7 +2497,7 @@ article > .files {
   .status i {
     flex: none;
   }
-  .body:has(.run) > [role="alert"] {
+  .body:has(.board) > [role="alert"] {
     bottom: calc(76px + env(safe-area-inset-bottom));
   }
 
@@ -2547,12 +2619,6 @@ article > .files {
   html:has(dialog[open]) {
     overflow: visible;
   }
-  /* Each crew's page has the day in its own title. */
-  .sheet:has(.run > h3) > .row,
-  .byHand button,
-  .body:has(.sheet) > .row button,
-  .sheet select,
-  .crewPick,
   .crew > header,
   .layout > aside,
   .layout > main,

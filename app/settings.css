@@ -61,9 +61,6 @@ article > h2:has(+ .setPart) {
   white-space: normal;
   list-style: none;
 }
-.setPart > summary::-webkit-details-marker {
-  display: none;
-}
 .setPart > summary > :is(.iconBox, svg) {
   grid-row: 1 / span 2;
 }
@@ -112,7 +109,7 @@ details.setPart[open] > .setBody {
   padding: 16px;
 }
 .setBody details:not(.setPart) {
-  padding: 12px 14px;
+  padding-inline: 14px;
 }
 .setGo {
   border: 0;
@@ -169,6 +166,19 @@ details.setPart[open] > .setBody {
   border: 1px solid var(--field);
   border-radius: var(--round);
   cursor: pointer;
+}
+/* All seven days in one line, also in a form on a phone. */
+@media (max-width: 720px) {
+  .week {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .week label {
+    min-width: 0;
+    padding: 0;
+    font-size: 13px;
+  }
 }
 .week label:has(:checked) {
   color: var(--on-accent);
@@ -437,7 +447,6 @@ input[role="switch"]:is([type="checkbox"]):checked::before {
   border-radius: 0;
 }
 .connection > details > summary {
-  padding-top: 14px;
   color: var(--link);
 }
 
