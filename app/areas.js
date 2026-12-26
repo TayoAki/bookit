@@ -38,13 +38,30 @@ export const townIn = (address) => {
           code.test(v.replace(/^(suite|unit|apt|floor)\b.*/i, ""))),
     ),
     beside = (parts[at] || "").replace(code, "").trim(),
-    before = parts[at - 1] || "",
+    // A code on its own can have the state before it, and the town before that.
+    before =
+      parts[at - (!beside && /^[A-Z]{2,3}$/.test(parts[at - 1]) ? 2 : 1)] || "",
     // "Springfield, Illinois 62701" and "Atlanta 30318" differ by what stands before.
     town =
-      /^\d/.test(parts[at] || "") || (beside.length > 3 && /\d/.test(before))
-        ? beside
+      (beside && /^\d/.test(parts[at] || "")) ||
+      (beside.length > 3 && /\d/.test(before))
+        ? beside.replace(/(?<=\w{3,}) [A-Z]{2}$/, "")
         : before;
   return /^[^\d]{2,40}$/.test(town) ? town : "";
+};
+// The street and the town, where the state and the code would only take a second line: "124
+// Sample Lane, Atlanta" of "124 Sample Lane, Atlanta, GA 30306". All of it when that is not
+// clear, or when more than that follows.
+export const streetIn = (address) => {
+  const all = String(address || "")
+      .trim()
+      .replace(/,?\s*\n\s*/g, ", "),
+    town = townIn(all),
+    at = town ? all.lastIndexOf(town) : 0,
+    rest = all.slice(at + town.length);
+  return at > 0 && /^[\s,]*([A-Z]{2,3}[\s,]*)?\d{4,5}(-\d{4})?$/.test(rest)
+    ? all.slice(0, at + town.length)
+    : all;
 };
 // The postal code of a customer's address: the one in it or, as the store asks for the two
 // apart, the one their latest order to that address had.
