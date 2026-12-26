@@ -167,6 +167,8 @@ export function bookOf(
     // day there and nothing else, neither what a refund took back nor the invoice.
     all = moneyParts({
       ...o,
+      // Test money of Square is in there too, and would come back as an earlier payment.
+      paid: (o.paid || 0) - add([...out], (i) => list[i].amount),
       payments: list.map(({ entered, ...p }, i) =>
         out.has(i) ? { ...p, amount: 0 } : p,
       ),

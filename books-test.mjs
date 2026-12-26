@@ -150,6 +150,31 @@ assert.deepEqual(
     refunds: [[4000, 296, "2026-05-21"]],
   },
 );
+// A card is a card, whichever company took it. With a test key of Square no money moved, so nothing
+// of that reaches the books.
+{
+  const rows = (book) => [
+      ...book.payments.map((p) => [p.cents, p.memo]),
+      ...book.refunds.map((r) => [r.cents, r.memo]),
+    ],
+    by = (method, mark) =>
+      rows(
+        look(
+          order(
+            paid(
+              ["2026-05-02", 5000, method, { pi: mark + "a" }],
+              ["2026-05-03", -2000, method, { pi: mark + "a", refund: "r" }],
+              ["2026-05-04", 700],
+            ),
+          ),
+        ),
+      );
+  assert.deepEqual(by("Square", "sq:SHOP/"), by("Stripe", "pi_"));
+  assert.deepEqual(
+    by("Square test", "sq:test-SHOP/").map(([cents]) => cents),
+    [700],
+  );
+}
 // Paid again after that: the customer had owed the $40.00, so it is on the invoice.
 assert.deepEqual(
   short(

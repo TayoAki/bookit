@@ -24,6 +24,7 @@ const { bookOf, centsOf, customerNames, emailOf, products, todo } =
 const { lookAgain, sealed, survey, sweepQuickbooks, turnOf } =
   await import("./server/quickbooks.mjs");
 const { born, compare, dice, happen } = await import("./books-life.mjs");
+const { byCard } = await import("./app/cards.js");
 const { date, typed } = await import("./app/lib.js");
 const STAND = "http://127.0.0.1:3201",
   LIVES = Number(process.env.LIVES) || 120,
@@ -756,7 +757,7 @@ for (let n = FROM; n < FROM + LIVES; n++) {
         // Money that is not in the backup is typed in again, on the day of then or of now.
         else if (d.chance() < 0.4)
           for (const [i, p] of o.payments.entries())
-            if (!row?.docs[i] && !row?.flight && p.method !== "Stripe") {
+            if (!row?.docs[i] && !row?.flight && !byCard(p)) {
               p.date = date(20, p.date);
               said.push("typed" + o.id + "." + i);
               count("typed");
