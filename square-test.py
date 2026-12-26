@@ -409,7 +409,7 @@ check("the page answers there", code == 200 and v["state"] == "open" and v["back
 code, v = call(there, "pay", "/pay/card/take", page=page, token=OK)
 check("and leads back there once it is paid", v.get("state") == "done" and v["to"].startswith(f"https://{host}/") and v["to"].endswith("card=received"), (code, v))
 r = there.get(url + "/pay/card")
-check("the page itself is there, and nobody may show it in a frame", r.status_code == 200 and r.headers["X-Frame-Options"] == "DENY" and "frame-ancestors 'none'" in r.headers["Content-Security-Policy"], (r.status_code, dict(r.headers)))
+check("the page itself is there, and nobody may show it in a frame", r.status_code == 200 and r.headers.get("X-Frame-Options") == "DENY" and "frame-ancestors 'none'" in r.headers.get("Content-Security-Policy", ""), (r.status_code, dict(r.headers)))
 for bad in ("https://evil.example", "http://" + host):
     r = requests.post(url + "/pay/card/take", json={"op": "look", "page": page}, headers={"Origin": bad, "Host": host})
     check(f"another website ({bad.split(':')[0]}) cannot ask about it", r.status_code == 403, r.text)
