@@ -463,8 +463,10 @@ export default function Dispatch(props) {
     [orders, arrange] = useState({}),
     [opened, turn] = useState(() => new Set()),
     crews = crewsOf(d.settings),
-    { kind } = d.workspace,
-    office = ["Owner", "Manager", "Clerk"].includes(kind),
+    { kind, standing } = d.workspace,
+    // Once the plan is over nobody can change anything.
+    viewer = kind === "Viewer" || !!standing?.over,
+    office = !viewer && ["Owner", "Manager", "Clerk"].includes(kind),
     board = useMemo(() => boardOf(d, day), [d, day]),
     { list, free } = board,
     ids = [...crews.map((c) => c.id), "none"],
@@ -496,7 +498,7 @@ export default function Dispatch(props) {
   const act = {
     ...props,
     office,
-    viewer: kind === "Viewer",
+    viewer,
     opened,
     turn: (key) =>
       turn((was) => {
