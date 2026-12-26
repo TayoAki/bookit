@@ -130,8 +130,14 @@ function faults() {
       found.push(name(e) + " is outside of the page");
   for (const e of fields) {
     // With its label inside the box, all of the box leads into the field, and the one of an
-    // amount has the line around it and its two buttons.
-    if (size(e.closest("label.box, .boxes label, .step") || e).height < 43.5)
+    // amount has the line around it and its two buttons. In the cart that line is drawn lower
+    // than the field reaches.
+    if (
+      Math.max(
+        size(e).height,
+        size(e.closest("label.box, .boxes label, .step") || e).height,
+      ) < 43.5
+    )
       found.push(name(e) + " is too low for a finger");
     if (
       style(e).position !== "absolute" &&
