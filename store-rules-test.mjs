@@ -23,6 +23,7 @@ import {
   shortName,
   themes,
 } from "./app/look.js";
+import { lowest, softly } from "./app/shop.js";
 let last = 0;
 const item = (name, category, more) => ({
     id: ++last,
@@ -394,6 +395,39 @@ assert.deepEqual(
 );
 assert.ok(files.every((v) => v.length < 40_000));
 assert.match(readFileSync("public/titan-one-license.txt", "utf8"), /SIL OPEN/);
+
+// ---- What a tile of the first screen says: "From $5"
+{
+  const at = (rate, unit = "", more = {}) =>
+    item("Thing", "Things", { rate, unit, stock: 3, ...more });
+  // A chair is a thing somebody can have for its price, and a foot of garland is not.
+  assert.equal(lowest([at(500, "chair"), at(900)]), 500);
+  assert.equal(lowest([at(100, "foot"), at(6500)]), 6500);
+  assert.equal(lowest([at(100, "sq ft"), at(6500, "garland")]), 6500);
+  assert.equal(lowest([at(100, "foot"), at(300, "yard")]), 100);
+  // Nor is what is gone, free or not there.
+  assert.equal(lowest([at(500, "", { stock: 0 }), at(0), at(900)]), 900);
+  assert.equal(lowest([at(700, "", { stock: 0, service: true })]), 700);
+  assert.equal(lowest([]), 0);
+}
+
+// ---- A very long word may break between two syllables, and no other word is touched
+{
+  const shown = (name) => softly(name).replaceAll("\u00ad", "|");
+  assert.equal(shown("Hüpfburgenverleih"), "Hüpf|bur|gen|ver|leih");
+  assert.equal(
+    shown("Donaudampfschifffahrt XL"),
+    "Donau|dampf|schiff|fahrt XL",
+  );
+  assert.equal(shown("Wasserrutschenverleih"), "Was|ser|rut|schen|ver|leih");
+  for (const name of ["Classic bounce house", "Congratulations", "", undefined])
+    assert.equal(softly(name), name || "");
+  // What somebody reads is the same name.
+  assert.equal(
+    softly("Kindergeburtstagsparty").replaceAll("\u00ad", ""),
+    "Kindergeburtstagsparty",
+  );
+}
 
 // ---- On a phone's home screen
 for (const [name, short] of [

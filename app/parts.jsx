@@ -35,6 +35,28 @@ export function Empty({ children, action, text = "Clear filters" }) {
     </div>
   );
 }
+// The cart and the house of the store, drawn plainer than those of the other icons: they stand
+// small in its head and in its bar at the bottom.
+const drawn = {
+  ...{ viewBox: "0 0 24 24", width: 24, height: 24, fill: "none" },
+  ...{ stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round" },
+  ...{ strokeLinejoin: "round", "aria-hidden": true },
+};
+export const CartIcon = () => (
+  <svg {...drawn}>
+    <path d="M2.4 3h3l1.7 13h12L21.1 6H5.8" />
+    <g fill="currentColor" stroke="none">
+      <circle cx="8" cy="20" r="2" />
+      <circle cx="17.5" cy="20" r="2" />
+    </g>
+  </svg>
+);
+export const HouseIcon = () => (
+  <svg {...drawn}>
+    <path d="M4 10.2 12 3.6l8 6.6v10.2H4z" />
+    <path d="M9 20.4v-6h6v6" />
+  </svg>
+);
 // The line at the top of a phone's screen: the way back or the store's mark, the name of the
 // screen, and what stands at the right, such as the cart.
 export function ScreenHead({ back, mark, title, children }) {
@@ -110,7 +132,7 @@ export function Field({ label, hint, fault, children }) {
   );
 }
 // A line of a card that somebody can change: the dates, or where it goes.
-export function DateLine({ icon: Icon = I.CalendarDays, title, note, edit }) {
+export function DateLine({ icon: Icon = I.Calendar, title, note, edit }) {
   return (
     <div className="dateLine">
       <Icon aria-hidden="true" />
