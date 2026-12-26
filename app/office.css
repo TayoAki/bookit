@@ -530,10 +530,12 @@ button.figure:hover {
 .todaysStops .listRow {
   padding-block: 15px;
 }
-.todaysStops > .link {
-  min-height: 44px;
-  border-top: 1px solid var(--line);
-  border-radius: 0;
+/* The figure above leads here, and the keyboard with it. */
+.todo {
+  scroll-margin-top: 90px;
+}
+.todo:focus {
+  outline: none;
 }
 .calm {
   padding: 22px 0 14px;

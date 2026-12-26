@@ -7,7 +7,6 @@ import {
   firstDue,
   isLate,
   lapse,
-  lineText,
   notHanded,
   returnable,
   stillLines,
@@ -18,6 +17,7 @@ import { counted } from "./figures.js";
 import { shortages } from "./ops.js";
 import { quoteText, waiting } from "./quotes.js";
 import { failedRefunds, stuckHold } from "./refunds.js";
+import { shortLine } from "./sums.js";
 import {
   clockOf,
   datesOf,
@@ -268,7 +268,7 @@ export function attention(
           nameOf(d, o),
           dates(o),
           list[0].line &&
-            `needs ${lineText(list[0].line)}, ${list[0].have} left` +
+            `needs ${shortLine(list[0].line)}, ${list[0].have} left` +
               (list.length > 1 ? `, and ${list.length - 1} more` : ""),
         ),
         ["Short", "bad"],
@@ -328,7 +328,7 @@ export function attention(
               gone.reduce((n, l) => n + l.qty, 0),
               "thing",
             )
-          : gone.map(lineText).join(", ")) + " missing or broken",
+          : gone.map(shortLine).join(", ")) + " missing or broken",
         crew ? crew + " collected" : nameOf(d, o),
       ),
       ["Review", "warn"],
@@ -388,13 +388,14 @@ export const urgent = (rows) => rows.filter((r) => r.urgent).length;
 
 // ---- The figures
 // What went out and comes back on this day of the store.
-const goesOut = (o, today) =>
-    o.start === today && ["Reserved", "Out", "Returned"].includes(o.status),
+const past = ["Returned", "Archived"],
+  goesOut = (o, today) =>
+    o.start === today && ["Reserved", "Out", ...past].includes(o.status),
   comesIn = (o, { now, today }) =>
     returnable(o) &&
     // Also what goes out and comes back on one day, before it is out.
     ((o.end === today &&
-      (goesOut(o, today) || ["Out", "Returned"].includes(o.status))) ||
+      (goesOut(o, today) || ["Out", ...past].includes(o.status))) ||
       isLate(o, now));
 // What is owed on firm bookings: {cents, orders}. What went back and nobody asks for again is
 // not owed.
@@ -448,19 +449,21 @@ export function figures(
           ? "Nothing urgent"
           : "Nothing is waiting",
       alert: rows.length > 0,
-      open: { tab: "Orders", view: "attention" },
+      // The card on the same page has every row. In the list of orders one with two of them
+      // stands once, and what is about no order does not stand at all.
+      open: { card: "attention" },
     },
     {
       key: "out",
       label: brings ? "Deliveries today" : "Pickups today",
       value: String(first.length),
       line: line(
-        first.length > 0 && of(first, ["Out", "Returned"]),
+        first.length > 0 && of(first, ["Out", ...past]),
         picked > 0 && picked + (picked === 1 ? " pickup" : " pickups"),
         !out.length && "Nothing goes out",
       ),
       alert: false,
-      open: brings ? { tab: "Delivery run" } : { tab: "Orders", view: "today" },
+      open: brings ? { tab: "Delivery run" } : { tab: "Orders", view: "out" },
     },
     {
       key: "back",
@@ -469,10 +472,10 @@ export function figures(
       line: late
         ? late + " past due"
         : back.length
-          ? of(back, ["Returned"])
+          ? of(back, past)
           : "Nothing comes back",
       alert: late > 0,
-      open: { tab: "Orders", view: "today" },
+      open: { tab: "Orders", view: "back" },
     },
     owed
       ? {
@@ -523,8 +526,8 @@ export function orderFigures(d, at = Date.now()) {
     open: { tab: "Orders", status },
   }));
 }
-// The chips above the table of orders: [{key, label, count, has}]. `has` is the test for the
-// list. What figures() opens beside them is "unpaid".
+// The chips above the table of orders: [{key, label, count, has, only}]. `has` is the test for the
+// list. Those with `only` are what a figure on Overview opens, and show while they are open.
 export function orderViews(
   d,
   at = Date.now(),
@@ -532,7 +535,8 @@ export function orderViews(
   rows = attention(d, at, rights),
 ) {
   const clock = clockOf(d, at),
-    waits = new Set(rows.map((r) => r.o).filter(Boolean));
+    waits = new Set(rows.map((r) => r.o).filter(Boolean)),
+    s = d.settings;
   return [
     ["all", "All orders", () => true],
     ["attention", "Needs attention", (o) => waits.has(o)],
@@ -545,19 +549,28 @@ export function orderViews(
         (o.status === "Requested" && o.start === clock.today),
     ],
     ["archived", "Archived", (o) => o.status === "Archived"],
+    ["out", "Pickups today", (o) => goesOut(o, clock.today), true],
+    [
+      "back",
+      (s.deliveryOnly ? "Collections" : "Returns") + " today",
+      (o) => comesIn(o, clock),
+      true,
+    ],
     ...(rights.money
       ? [
           [
             "unpaid",
             "Not paid",
             (o) => counted(o) && total(o) > o.paid && asks(o),
+            true,
           ],
         ]
       : []),
-  ].map(([key, label, has]) => ({
+  ].map(([key, label, has, only = false]) => ({
     key,
     label,
     has,
+    only,
     count: d.orders.filter(has).length,
   }));
 }
@@ -593,8 +606,9 @@ const longDay = new Intl.DateTimeFormat("en-US", {
 
 // ---- Today
 // The card "Today's stops": {line, rows}, what is late first, then by the hour. A row is
-//   {key, id, o, leg, time, clock, title, line, pill, done, words, open}
-// with `time` as "09:00" and `clock` as "9:00 AM", or "" without one. The first one that a crew can do is "Next".
+//   {key, id, o, leg, time, clock, title, line, pill, done, late, loose, words, open}
+// with `time` as "09:00" and `clock` as "9:00 AM", or "" without one. The first one that a crew can
+// do is "Next", and one that none has is `loose`.
 export function todaysStops(d, at = Date.now(), rights = rightsOf(d)) {
   const { now, today } = clockOf(d, at),
     stops = dayStops({ ...d, today, now }, today),
@@ -613,6 +627,7 @@ export function todaysStops(d, at = Date.now(), rights = rightsOf(d)) {
           a.o.id - b.o.id,
       );
   let next = false;
+  const several = crewsOf(d.settings).length > 0;
   const rows = list.map((v) => {
     const { o, leg, done } = v,
       state = fulfillment(d, o, at);
@@ -640,12 +655,13 @@ export function todaysStops(d, at = Date.now(), rights = rightsOf(d)) {
       clock: clockText(v.time),
       title: line(
         v.overdue && !done ? "Late" : v.time || "Any time",
-        crewName(d, o, leg) ||
-          (crewsOf(d.settings).length ? "No crew yet" : "#" + o.id),
+        crewName(d, o, leg) || (several ? "No crew yet" : "#" + o.id),
       ),
       line: line(leg === "out" ? "Drop-off" : "Collect", nameOf(d, o)),
       pill,
       done,
+      late: pill.kind === "bad",
+      loose: several && !v.crew,
       words: "View",
       open: orderAt(o),
     };
@@ -658,6 +674,21 @@ export function todaysStops(d, at = Date.now(), rights = rightsOf(d)) {
     ),
     rows,
   };
+}
+// So many of the stops as the card has room for, still in the order of the day: what is late, what
+// no crew has yet and what comes next before what is done. The others are on the delivery run.
+export function firstStops(rows, most) {
+  const need = (r) => (r.done ? 3 : r.late ? 0 : r.loose ? 1 : 2),
+    chosen = new Set(
+      rows
+        .map((r, i) => ({ r, i }))
+        .sort(
+          (a, b) => need(a.r) - need(b.r) || (a.r.done ? b.i - a.i : a.i - b.i),
+        )
+        .slice(0, most)
+        .map((v) => v.r),
+    );
+  return rows.filter((r) => chosen.has(r));
 }
 // The table "To do today": what still has to go out or come back, what is late first. Each is
 //   {key, id, o, time, name, action, pill, delivery, open}
