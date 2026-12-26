@@ -514,7 +514,12 @@ async function handle(req) {
                 )
               : null,
           config: owner ? config : {},
-          settings: owner ? w.data.settings : { name: w.data.settings.name },
+          // What the state of the store in the head of the page goes by (stateOf in Live.jsx)
+          // is for everybody.
+          privateStore: w.config.published === false,
+          settings: owner
+            ? w.data.settings
+            : { name: w.data.settings.name, open: w.data.settings.open },
           zone: w.prefs.zone,
           connected: !!w.prefs.ready,
           owner,

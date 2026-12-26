@@ -8,6 +8,7 @@ import {
   mayDo,
   nowIn,
   onlyDelivered,
+  standIn,
   terms,
   total,
 } from "./lib";
@@ -293,14 +294,19 @@ export default function App({ shop: own }) {
     // The form of the dialog, and what its fields held at first.
     typing = useRef({});
   const unread = (e) =>
-    error(
-      e.message || "Could not load this page. Check your connection and retry.",
-    );
+      error(
+        e.message ||
+          "Could not load this page. Check your connection and retry.",
+      ),
+    // The browser's own words for this are not for people.
+    offline = () => {
+      throw Error();
+    };
   async function load(pub = shop) {
     try {
       error("");
       const [res] = await Promise.all([
-        takeEarly(endpoint(pub)),
+        takeEarly(endpoint(pub)).catch(offline),
         pub || bring(),
       ]);
       if (res.status === 401) {
@@ -314,7 +320,7 @@ export default function App({ shop: own }) {
         set(null);
         return;
       }
-      const data = await res.json();
+      const data = await res.json().catch(offline);
       if (data.closed) return shut(data.closed);
       halt(data.halted || null);
       if (data.halted && !opened.current) return;
@@ -407,6 +413,7 @@ export default function App({ shop: own }) {
         if (p?.family) pick((old) => ({ [p.family]: p.id, ...old }));
         if (!p) screens.go({ view: "home" }, { way: "", instead: true });
       }
+      if (!pub) standIn(data.workspace?.zone);
       set(data);
       lock(false);
       if (pub) track(data.visits, "visit");
@@ -1087,7 +1094,11 @@ export default function App({ shop: own }) {
   );
   if (!shop && d.workspace.kind === "Crew")
     return inWords(
-      <staff.Crew {...{ d, send, busy, money, warning, notice, form }} />,
+      // What is open belongs to one business: another one has orders with the same numbers.
+      <staff.Crew
+        key={d.workspace.space}
+        {...{ d, send, busy, money, warning, notice, form }}
+      />,
     );
   // What every screen of the store and of the staff works with.
   const core = {
@@ -1171,5 +1182,9 @@ export default function App({ shop: own }) {
     orderForm,
     typedIn,
   };
-  return inWords(<staff.Office {...core} {...office} />);
+  // Someone with several businesses may switch in another tab: what was narrowed down and opened
+  // on a page belongs to the one it was for.
+  return inWords(
+    <staff.Office key={d.workspace.space} {...core} {...office} />,
+  );
 }

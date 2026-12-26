@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import "../field.css";
 import "../settings.css";
 import "../console/console.css";
+import { reach } from "../ask";
 import { Logo } from "../parts";
 const flows = {
   request: ["Recover access", "Request verification", "recover"],
@@ -32,14 +33,12 @@ export default function Recover() {
     setErr("");
     const fields = Object.fromEntries(new FormData(e.currentTarget));
     try {
-      const res = await fetch("/recovery", {
+      const { r, result: value } = await reach("/recovery", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...fields, op: flows[step][2], key: data.key }),
       });
-      const value = await res.json();
-      if (value.error || !res.ok)
-        throw Error(value.error || "Please try again.");
+      if (value.error || !r.ok) throw Error(value.error || "Please try again.");
       setData(value);
       setStep(value.qr ? "setup" : "done");
     } catch (e) {
