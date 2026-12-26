@@ -78,8 +78,7 @@ function shortOf(d, at) {
 // The rows, the most urgent first:
 //   {key, kind, icon, title, line, pill: {text, kind}, urgent, words, open, o}
 // `icon` is a name of lucide-react, `words` stand on the button and `open` is where it leads,
-// {tab} or the order as in states.js. All that todo() in waits.js knows is here, and besides
-// what is late, what a crew counted and what is to be paid by now.
+// {tab} or the order as in states.js.
 export function attention(
   d,
   at = Date.now(),
@@ -469,8 +468,13 @@ export function figures(
       key: "back",
       label: s.deliveryOnly ? "Collections today" : "Returns today",
       value: String(back.length),
+      // The number has what is back already, Reports only what is still to come.
       line: late
-        ? late + " past due"
+        ? line(
+            late + " past due",
+            done(back, past).length > 0 &&
+              done(back, past).length + " completed",
+          )
         : back.length
           ? of(back, past)
           : "Nothing comes back",
