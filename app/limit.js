@@ -218,7 +218,7 @@ export function limitProblem(view, r, items, had = []) {
   }
   return "";
 }
-const jobs = (n) => n + (n === 1 ? " job" : " jobs");
+export const jobs = (n) => n + (n === 1 ? " job" : " jobs");
 // The same for the store's own people, with the numbers: "Sat, Jun 6 is full: 8 of 8 jobs.",
 // or "". `omit` is the order itself and `had` the places it may keep.
 export function limitFull(
@@ -238,9 +238,10 @@ export function limitFull(
       return (
         dayText(day) +
         " is full: " +
-        days[day] +
-        " of " +
-        jobs(mostOn(limit, day)) +
+        // More than that, once somebody took one anyway or the limit came down.
+        (days[day] > mostOn(limit, day)
+          ? jobs(days[day]) + ", and you take " + mostOn(limit, day)
+          : days[day] + " of " + jobs(mostOn(limit, day))) +
         "."
       );
     if (isBusy(view, day, time))

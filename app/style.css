@@ -519,6 +519,14 @@ p.danger {
 button.danger {
   border-color: var(--bad-line);
 }
+/* The button that nobody can take back. */
+.primary.last {
+  background: var(--bad);
+  border-color: var(--bad);
+}
+.primary.last:hover {
+  background: color-mix(in srgb, var(--bad) 88%, var(--ink));
+}
 button.danger:hover {
   background: color-mix(in srgb, var(--bad) 14%, var(--card));
 }
@@ -1123,6 +1131,14 @@ dialog::backdrop {
 dialog article {
   padding: 16px;
   box-shadow: none;
+}
+/* A part of a form that can be there more than once. */
+.part {
+  display: grid;
+  gap: 13px;
+}
+.part > button {
+  justify-self: start;
 }
 /* What goes with the rental: one button under the other, not edge to edge. */
 dialog article > .result {
