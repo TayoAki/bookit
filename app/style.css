@@ -1558,8 +1558,7 @@ label.box,
 }
 /* Safari shows today in an empty date, paler than a date somebody chose: it goes by the ground
    of the field itself, and without one both look the same. The label above keeps its place. */
-.boxes
-  label:not(.check, .chip)
+:is(label.box, .boxes label:not(.check, .chip))
   > input:is([type="date"], [type="time"], [type="datetime-local"]) {
   background-color: inherit;
   background-clip: content-box;
