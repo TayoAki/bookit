@@ -1,7 +1,8 @@
 """The card "Card payments" on the Connections page, against a stand-in for Square (square-stand-in.py, port
 3203) and a few lines that answer for Stripe (port 3190): one pasted key and it works, what each wrong paste
 is told, how the connection stands afterwards, and what an owner can change. No real key and no real service.
-Runs in square-qa.sh, or beside the servers of the core suite."""
+Then an owner walks through it on a phone, in a browser. Runs in square-qa.sh, or beside the servers of the
+core suite; the walk needs Playwright with Chromium."""
 import atexit, http.server, json, re, socket, subprocess, sys, threading, time
 
 exec(open("publishing.py").read().split("if __name__")[0])
@@ -144,7 +145,7 @@ check("a wrong paste changes nothing about a connection that works", code == 400
 since = v and v["square"]["since"] or card()["square"]["since"]
 now = square("step", key=REAL, do="replace")["key"]
 code, said, v = op("connect", key=now)
-check("a new key of the same business goes on where the old one was", (code, said) == (200, "The new key works.") or said == "Customers can pay by card now.", (code, said))
+check("a new key of the same business goes on where the old one was", (code, said) == (200, "The new key works."), (code, said))
 check("connected since the same day, with the new last four", v["square"]["since"] == since and v["square"]["last4"] == now[-4:], v["square"])
 check("and Square still has this store's address once", len(square("state")["subscriptions"]) == 1, square("state")["subscriptions"])
 
@@ -174,7 +175,7 @@ check("while cards are on, the store does not say that it collects payments itse
 merchant = row("data->>'merchant'")
 order(authorization=f"sq:{merchant}/HOLD1", heldNow=200, heldAt="2026-12-26")
 v = card()
-check("a deposit on hold is listed with its order and until when", [(o["id"], o["what"], o["amount"], o["until"]) for o in v["square"]["open"]] == [(1, "hold", 200, "2027-01-01")] or v["square"]["open"][0]["until"], v["square"]["open"])
+check("a deposit on hold is listed with its order and until when", [(o["id"], o["what"], o["amount"], o["until"]) for o in v["square"]["open"]] == [(1, "hold", 200, "2027-01-02")], v["square"]["open"])
 code, said, _ = op("disconnect")
 check("Square stays connected while it holds a deposit", code == 409 and said.startswith("Square is still needed.") and row("secret"), (code, said))
 other = shop(business="Lakeside Rentals")
@@ -258,6 +259,28 @@ check("disconnecting Square leaves Stripe as it is", v["by"] == "stripe" and v["
 op("connect", key=REAL, use=True)
 sql(f"update spaces set prefs=prefs-'ready'-'account'-'cards'-'square' where id='{space}'")
 
+# ------------------------------------------------------------------ The same on a phone (connections-walk.mjs)
+square("set", mode="ok")
+two = shop(business="Sunny Side Rentals", locations=[{"name": "Main Street"}, {"name": "Lake Road"}])
+sql("delete from limits where bucket like 'connections:%'")
+sql(f"update spaces set config=config||'{{\"published\":false,\"offline\":false}}' where id='{space}'")
+v = browse("cards", a, square=dict(at="http://127.0.0.1:3203", key=two["key"], wrong="sq0idp-" + "x" * 22))
+sql(f"update spaces set config=config||'{{\"published\":true}}' where id='{space}'")
+check("the walk of the owner gets to its end, without an error on a page", "stopped" not in v and v["problems"] == [], v)
+check("a new store is asked how its customers pay", "Choose how customers pay | Set up payments" in v.get("step", ""), v.get("step"))
+check("Use Square: the steps are read first, and the key is not shown while it is pasted", v.get("focus") == "Connect your Square account" and v.get("hidden") == "password", (v.get("focus"), v.get("hidden")))
+check("a wrong paste stays, and its sentence stands beside the button, where they look", v.get("wrong", "").startswith("That is the Application ID.") and v.get("stays") and v.get("seen"), v)
+check("the right one, one press: customers can pay by card, and that was all", v.get("on") == "Square takes your cards: Sunny Side Rentals, Main Street." and v.get("first", "").startswith("That was all | "), v)
+check("another location only once another one is chosen", v.get("same") and v.get("moved") == "Square takes your cards: Sunny Side Rentals, Lake Road.", v)
+check("a look says when everything works, and also when nothing has changed", v.get("well") and v.get("again") == "Asked just now. Nothing has changed.", v)
+check("when the key has ended, Overview leads to the card, and the form for the new one is open", v.get("ended") == "Square no longer accepts the key. Paste a new one." and v.get("renewed") == v.get("moved"), v)
+check("stop and go on, with the same key", v.get("paused") == "Customers cannot pay by card." and v.get("back") == v.get("moved"), v)
+check("the settings lead there and say who takes the cards", v.get("settings") == "Card payments | Square takes your cards", v)
+check("they are asked before cards stop and before Square is disconnected, and nothing else asks", [q.split("?")[0] for q in v.get("asked", [])] == ["Stop taking cards", "Disconnect Square"] and "Nothing was paid with it." in v["asked"][1], v.get("asked"))
+check("disconnected: all is as before", v.get("off") == "Customers can pay the booking deposit, the balance or the full amount by card." and row("coalesce(secret,'none')") == "none", v)
+check("nothing sticks out on a phone, also on the smallest", v.get("wide") == [], v.get("wide"))
+check("the page never has the key in it", v.get("leaks") == 0, v.get("leaks"))
+
 # ------------------------------------------------------------------ Who may do it
 helper = new()
 post(a, "invite", email="helper" + email, space=space, role="Manager")
@@ -271,7 +294,7 @@ code, said, _ = op("connect", who=new(), key=REAL, use=True)
 check("and nobody who is not signed in", code == 401, (code, said))
 
 # ------------------------------------------------------------------ The key is nowhere
-keys = [REAL, "relay_square_fixture_test", now, newer, other["key"], many["key"], early["key"], wait["key"], ends, less, canada, shut]
+keys = [REAL, "relay_square_fixture_test", now, newer, two["key"], other["key"], many["key"], early["key"], wait["key"], ends, less, canada, shut]
 said = "\n".join(answers) + a.get(url + "/api").text + a.get(url + "/business").text + a.get(url + "/api?audit").text
 check("no answer has a key in it", len(answers) > 60 and not [k for k in keys if k in said], len(answers))
 check("nor what Square itself says", "square-own-words" not in said)
