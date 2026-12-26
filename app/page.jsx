@@ -971,6 +971,8 @@ export default function App({ shop: own }) {
         </div>
       ),
     warning = warn(() => {
+      // Whoever presses this has read what was refused.
+      refusal.current = "";
       // An update of Relay may have taken them off the server: a new page has the new ones.
       if (!shop && !staff) return location.reload();
       if (!shop && typedIn) return renew();
