@@ -37,7 +37,6 @@ import {
   rightsOf,
   steps,
 } from "./app/states.js";
-import { todo } from "./app/waits.js";
 
 // ---- A store in New York on December 25, 2026, 9:12 AM, wherever this test runs
 const at = Date.parse("2026-12-25T14:12:00Z"),
@@ -884,22 +883,27 @@ for (const [o, text] of [
       assert.ok(icons[name], file + " " + name);
     assert.ok(!/\bI\[/.test(text), file + " takes an icon by a name");
   }
-  // All that the rows before this knew is here, for the same orders and as urgent. Those go by
-  // the clock of the computer, so for them this one is in New York.
-  const zone = process.env.TZ;
-  process.env.TZ = "America/New_York";
-  const before = todo(d, {
-      now: at,
-      trouble: ["Texts"],
-      short: rows.filter((r) => r.kind === "short"),
-    }),
-    same = (r) => r.tab || r.open?.tab || r.o.id,
-    kinds = ["late", "count", "balance"];
-  if (zone === undefined) delete process.env.TZ;
-  else process.env.TZ = zone;
+  // What each opens.
   assert.deepEqual(
-    before.map(same),
-    rows.filter((r) => !kinds.includes(r.kind)).map(same),
+    rows.map((r) => r.open.tab || r.o.id),
+    [
+      "Connections",
+      "Settings",
+      1038,
+      1029,
+      1031,
+      1027,
+      1025,
+      1040,
+      1041,
+      1042,
+      1028,
+      1036,
+      1026,
+      1039,
+      1030,
+      1025,
+    ],
   );
   // Somebody who can only look, somebody without the money at Stripe, and a crew.
   assert.ok(
@@ -1006,6 +1010,19 @@ for (const [o, text] of [
       "Deliveries today: 3, 2 of 3 completed · 3 pickups",
       "Returns today: 4, 2 of 4 completed",
     ],
+  );
+  // With one that is late as well, how many are back already is still said.
+  assert.equal(
+    said([
+      ...list,
+      order(8, {
+        ...ends,
+        start: "2026-12-22",
+        end: "2026-12-23",
+        status: "Out",
+      }),
+    ])[2],
+    "Returns today: 4, 1 past due · 1 completed",
   );
   assert.match(said([], { deliveryOnly: true })[2], /^Collections today/);
   assert.deepEqual(
@@ -1238,13 +1255,14 @@ assert.equal(greeting(shop([]), at).title, "Good morning.");
       return d;
     },
     took = (name, fn, most = 50) => {
-      // The best of five: other programs run on the same computer.
+      // The best of five, and the time this program worked: others run on the same computer.
       const ms = Math.min(
         ...[1, 2, 3, 4, 5].map(() => {
           const d = make(),
-            began = performance.now();
+            began = process.cpuUsage();
           fn(d);
-          return performance.now() - began;
+          const { user, system } = process.cpuUsage(began);
+          return (user + system) / 1000;
         }),
       );
       if (process.argv[2]) console.log(name, ms.toFixed(1) + " ms");
