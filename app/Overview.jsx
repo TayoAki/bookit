@@ -3,8 +3,14 @@
 // from attention.js, each with the button of its next step.
 import * as I from "lucide-react";
 import { icons } from "./icons";
-import { useMemo, useState } from "react";
-import { figures, greeting, toDoToday, todaysStops } from "./attention";
+import { useMemo, useRef, useState } from "react";
+import {
+  figures,
+  firstStops,
+  greeting,
+  toDoToday,
+  todaysStops,
+} from "./attention";
 import { moneyByDay } from "./figures";
 import { date } from "./lib";
 import { fmt } from "./written";
@@ -40,16 +46,16 @@ const Row = ({ r, icon, visit }) => (
       type="button"
       className="small"
       aria-label={r.words + ": " + r.title}
+      data-order={r.id ?? r.o?.id}
       onClick={() => visit(r.open)}
     >
       {r.words}
     </button>
   </ListRow>
 );
-function Attention({ rows, visit }) {
-  const [all, show] = useState(false);
+function Attention({ rows, visit, all, show, box }) {
   return (
-    <article className="card todo">
+    <article className="card todo" ref={box} tabIndex={-1}>
       <CardHead
         title={
           <>
@@ -75,26 +81,22 @@ function Attention({ rows, visit }) {
 }
 function Stops({ day, visit }) {
   const run = () => visit({ tab: "Delivery run" });
-  // On a full day what is done makes room for what is still to come.
-  let shown = day.rows;
-  while (shown.length > fewStops && shown[0].done) shown = shown.slice(1);
-  shown = shown.slice(0, fewStops);
-  const more = day.rows.length - shown.length;
+  const shown = firstStops(day.rows, fewStops);
   return (
     <article className="card todaysStops">
       <CardHead
         title="Today’s stops"
-        note={day.line}
+        note={
+          day.line +
+          (shown.length < day.rows.length
+            ? ` · ${shown.length} of ${day.rows.length} stops`
+            : "")
+        }
         action={<Onward onClick={run}>Delivery run</Onward>}
       />
       {shown.map((r) => (
         <Row key={r.key} r={r} icon={I.Truck} visit={visit} />
       ))}
-      {more > 0 && (
-        <button type="button" className="link" onClick={run}>
-          {more} more {more === 1 ? "stop" : "stops"} today
-        </button>
-      )}
       {!shown.length && (
         <p className="calm">Nothing is delivered or collected today.</p>
       )}
@@ -127,7 +129,7 @@ function ToDo({ rows, stops, our, visit }) {
                 <td>{r.time}</td>
                 <td>
                   {/* For the keyboard. A press anywhere in the row does the same. */}
-                  <button type="button" className="name">
+                  <button type="button" className="name" data-order={r.id}>
                     #{r.id}
                   </button>
                 </td>
@@ -196,6 +198,15 @@ export default function Overview(props) {
     list = useMemo(() => figures(d, Date.now(), rights, rows), [d, rows]),
     stops = useMemo(() => todaysStops(d, Date.now(), rights), [d]),
     todo = useMemo(() => toDoToday(d), [d]),
+    [all, showAll] = useState(false),
+    box = useRef(),
+    // A figure whose card stands on this page opens all of it.
+    see = (open) => {
+      if (!open.card) return visit(open);
+      showAll(true);
+      box.current.scrollIntoView({ block: "start" });
+      box.current.focus({ preventScroll: true });
+    },
     drives = !!s.delivery || !!s.deliveryOnly || stops.rows.length > 0;
   return (
     <>
@@ -222,10 +233,10 @@ export default function Overview(props) {
       >
         {line}
       </PageHead>
-      <Figures list={list} visit={visit} />
+      <Figures list={list} visit={see} />
       <FirstSteps {...props} />
       <div className={"now" + (drives ? "" : " one")}>
-        <Attention rows={rows} visit={visit} />
+        <Attention {...{ rows, visit, all, box }} show={showAll} />
         {drives && <Stops day={stops} visit={visit} />}
       </div>
       <ToDo

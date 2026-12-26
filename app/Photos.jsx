@@ -269,9 +269,10 @@ export function Gallery({ p, eager, large, opened }) {
           <button
             type="button"
             className="which"
+            // Whoever speaks to their phone says what they see, so its name has that in it.
             aria-label={
               several
-                ? `Photo ${at + 1} of ${list.length} of ${p.name}. Show it larger`
+                ? `Photo ${at + 1} / ${list.length} of ${p.name}. Show it larger`
                 : `Show the photo of ${p.name} larger`
             }
             onClick={show}

@@ -1,6 +1,6 @@
 // The four figures above the reports: what came in, what is out and what moves today, each with
 // its last two weeks as a line.
-import { comesIn, goesOut } from "./attention";
+import { comesIn, goesOut, past } from "./attention";
 import { counted, moneyByDay } from "./figures";
 import * as I from "lucide-react";
 import { useId } from "react";
@@ -55,8 +55,8 @@ function figures(props) {
     clock = clockOf(d),
     // The same bookings as in the figures of the overview: what is done stays on the day.
     queue = [
-      [(o) => goesOut(o, clock.today), ["Out", "Returned"]],
-      [(o) => comesIn(o, clock), ["Returned"]],
+      [(o) => goesOut(o, clock.today), ["Out", ...past]],
+      [(o) => comesIn(o, clock), past],
     ].map(([on, done]) => {
       const all = d.orders.filter(on);
       return [

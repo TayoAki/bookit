@@ -11,7 +11,8 @@ import {
 } from "./lib";
 import { cartFull } from "./Limit.jsx";
 import { answerLines, questionsOf, readAnswers, answerRows } from "./questions";
-import { Entry, isMeasured } from "./Item.jsx";
+import { Entry } from "./Item.jsx";
+import { isMeasured } from "./shop";
 
 export function listWork(props) {
   const { d, s, our, money, m, show, cart, basket, picks, pick } = props,

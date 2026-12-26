@@ -315,17 +315,17 @@ input[type="file"]::file-selector-button {
 .parts > div > details.formPart[open] {
   padding-bottom: 16px;
 }
-.formPart article.fields {
+.formPart article.part {
   display: grid;
   gap: 13px;
   padding: 14px;
   background: var(--sunken);
 }
-.formPart article.fields section {
+.formPart article.part section {
   display: grid;
   gap: 10px;
 }
-.formPart article.fields section + section {
+.formPart article.part section + section {
   padding-top: 14px;
   border-top: 1px solid var(--line);
 }

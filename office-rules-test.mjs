@@ -7,6 +7,7 @@ import * as all from "lucide-react";
 import {
   attention,
   figures,
+  firstStops,
   greeting,
   orderFigures,
   orderViews,
@@ -18,6 +19,8 @@ import {
 import { icons } from "./app/icons.js";
 import { mayDo, total } from "./app/lib.js";
 import { operate, setStatus } from "./app/ops.js";
+import { searchOrders } from "./app/find.js";
+import { toCard } from "./app/refunds.js";
 import { find } from "./app/seek.js";
 import {
   clockOf,
@@ -521,6 +524,11 @@ for (const [o, text] of [
   [{ deposit: 10000, checkout: { hold: true } }, "Card page open"],
   [{ deposit: 10000, kept: 2500, status: "Returned" }, "Kept $25"],
   [{ deposit: 10000, status: "Returned" }, "Not held"],
+  [{ deposit: 10000, holdLapsed: "2026-12-24" }, "Hold ran out"],
+  [
+    { deposit: 10000, holdLapsed: "2026-12-24", status: "Returned" },
+    "Hold ran out",
+  ],
   [{ deposit: 10000, status: "Canceled" }, undefined],
   [{ deposit: 10000, start: "2026-12-25" }, "Deposit due"],
 ])
@@ -679,7 +687,63 @@ for (const [o, text] of [
   };
   assert.equal(ends({}), "Archive");
   assert.equal(ends({ paid: 0 }), "Add payment");
-  assert.equal(ends({ paid: 16000 }), "Refund");
+  assert.equal(ends({ paid: 16000 }), "Record a refund");
+  // What came by card goes back to the card, which only the owner can do. Nobody is told that
+  // nothing is left to do.
+  {
+    const byCard = {
+      paid: 16000,
+      cardPaid: 16000,
+      payments: [{ pi: "pi_7", amount: 16000, remaining: 16000 }],
+    };
+    const v = card({ status: "Returned", ...byCard });
+    assert.deepEqual(
+      [v.words, v.open.at, v.text],
+      ["Refund to the card", "card", "The customer paid $10 too much."],
+    );
+    assert.equal(
+      ends(byCard, "Manager"),
+      "The customer paid $10 too much. The owner can refund it to the card.",
+    );
+    // It begins with that sum, or with what failed before.
+    assert.deepEqual(
+      [byCard, { paid: 15000, payments: failed }, { ...byCard, paid: 15000 }]
+        .map((o) => toCard(order(1, o)))
+        .map((v) => [v.pi, v.start, v.max]),
+      [
+        ["pi_7", 1000, 16000],
+        ["pi_1", 2500, 12500],
+        ["pi_7", 16000, 16000],
+      ],
+    );
+  }
+  // A card let go of the deposit by itself: that is still to decide.
+  {
+    const ran = { deposit: 10000, holdLapsed: "2026-12-24" };
+    assert.equal(
+      card({ status: "Returned", paid: 15000, ...ran }).text,
+      "The card let go of the security deposit on Dec 24. Take it again if you still need it, or file this order away.",
+    );
+    assert.match(card(out({ paid: 15000, ...ran })).text, /on Dec 24\.$/);
+  }
+  // All that is left at the hand-over, also where the store asks for it on another day.
+  assert.match(
+    card({ paid: 5000, start: "2026-12-26", end: "2026-12-27" }).text,
+    /\$100 is still to pay\.$/,
+  );
+  assert.match(card({ paid: 5000 }).text, /\$100 is still to pay\.$/);
+  // A plan that ended says so. It is nobody's role that is in the way.
+  {
+    const x = order(1),
+      over = { over: true, title: "Your plan ended", text: "Choose one." };
+    assert.deepEqual(
+      [nextStep(shop([x], {}, { standing: over }), x, at)].map((v) => [
+        v.words,
+        v.text,
+      ]),
+      [["", "Your plan ended. Choose one."]],
+    );
+  }
   assert.equal(ends({ payments: failed }), "Review refund");
   assert.equal(ends({ deposit: 100, held: true }), "Release deposit");
   assert.match(ends({ deposit: 100, held: true }, "Clerk"), /^The owner or a/);
@@ -883,9 +947,19 @@ for (const [o, text] of [
       "Needs attention 13",
       "Today 2",
       "Archived 1",
+      "Pickups today 1",
+      "Returns today 1",
       "Not paid 5",
     ],
   );
+  // Each figure opens a list with as many orders as it says, or the card on the same page.
+  for (const f of figures(d, at).filter((f) => f.open.view))
+    assert.equal(
+      f.key === "owed" ? f.line.match(/\d+/)[0] : f.value,
+      String(orderViews(d, at).find((v) => v.key === f.open.view).count),
+      f.label,
+    );
+  assert.deepEqual(figures(d, at)[0].open, { card: "attention" });
   // What the chips count is what the rows are about.
   const waits = orderViews(d, at)[1];
   assert.deepEqual(
@@ -921,6 +995,18 @@ for (const [o, text] of [
     "Deliveries today: 2, 1 of 2 completed · 3 pickups",
     "Returns today: 3, 1 of 3 completed",
   ]);
+  // Filed away on the same day, both still count: they were done today.
+  assert.deepEqual(
+    said([
+      ...list,
+      order(8, { ...today, delivery: true, status: "Archived" }),
+      order(9, { ...ends, status: "Archived" }),
+    ]).slice(1, 3),
+    [
+      "Deliveries today: 3, 2 of 3 completed · 3 pickups",
+      "Returns today: 4, 2 of 4 completed",
+    ],
+  );
   assert.match(said([], { deliveryOnly: true })[2], /^Collections today/);
   assert.deepEqual(
     said(list.slice(2), {
@@ -1002,6 +1088,12 @@ assert.equal(greeting(shop([]), at).title, "Good morning.");
       "Any time | #9 | Maria Delgado | Return equipment | Checked out | false",
     ],
   );
+  // The card has room for four: what is late, what no crew has and what comes next.
+  assert.deepEqual(
+    firstStops(rows, 4).map((r) => r.id),
+    [5, 3, 2, 6],
+  );
+  assert.equal(firstStops(rows, 9).length, rows.length);
   // At midnight there everything of that day is late, and nothing goes out any more.
   assert.ok(
     todaysStops(d, night + 60000).rows.every(
@@ -1072,6 +1164,17 @@ assert.equal(greeting(shop([]), at).title, "Good morning.");
   ])
     assert.deepEqual(says(q), found, q);
   assert.equal(find(d, "zzz", undefined, at).none, true);
+  // "All … orders" says how many the list has that it opens, which also looks at streets.
+  {
+    const street = shop([
+      ...d.orders,
+      order(9, { delivery: true, address: "45 Chen Rd" }),
+    ]);
+    for (const q of ["45", "chen", "oliver chen"]) {
+      const [g] = find(street, q, undefined, at).groups;
+      assert.equal(g.count, searchOrders(street, street.orders, q).length, q);
+    }
+  }
   const [first] = find(d, "45", undefined, at).groups[0].rows;
   assert.equal(first.line, "Jan 9–10 · Delivery");
   assert.deepEqual(

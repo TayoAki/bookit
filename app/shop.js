@@ -178,14 +178,36 @@ export function screenUrl(href, { view, category, item }) {
   if (category) url.searchParams.set("category", category);
   return url.pathname + url.search;
 }
-// The lowest price among these items that somebody can book, or 0. The price of a foot of
-// garland is no price of a garland: it only counts where nothing has a price of its own.
+// An amount of these is typed, and one of them is nothing anybody wants: 1 foot of garland.
+const measured =
+  /^(foot|feet|ft|yards?|yd|inch(es)?|in|met(er|re)s?|m|cm|miles?|mi|km|(square|sq|linear)\b.*)$/i;
+export const isMeasured = (p) => measured.test(p.unit || "");
+// The lowest price among these items that somebody can book, or 0. A chair for $5 a piece is
+// one of them. The price of a foot of garland is no price of a garland: it only counts where
+// nothing has a price of its own.
 export function lowest(items) {
   const known = items.filter((p) => p.rate > 0 && (p.stock > 0 || p.service)),
-    whole = known.filter((p) => !p.unit),
+    whole = known.filter((p) => !isMeasured(p)),
     all = whole.length ? whole : known;
   return all.length ? Math.min(...all.map((p) => p.rate)) : 0;
 }
+// The same name with places where a very long word may break, each with a hyphen, for a column
+// of a phone: "Hüpfburgenverleih". A browser breaks only words of a language it knows, and the
+// names of an owner can be in any. The places are before the consonant that begins a syllable,
+// never between letters that are one sound, and nobody sees them where the word fits.
+const vowel = "[aeiouyäöüàáâãåæèéêëìíîïòóôõøœùúûýąęůě]",
+  consonant = vowel.replace("[", "[^"),
+  syllable = new RegExp(
+    `(${vowel}${consonant}*?)((?:sch|ch|ck|ph|sh|th|${consonant})(?=${vowel}\\p{L}))`,
+    "giu",
+  );
+export const softly = (name) =>
+  String(name || "").replace(/\p{L}{16,}/gu, (word) =>
+    word.replace(syllable, (all, end, start, at) =>
+      // Fewer than three letters do not stand alone.
+      at + end.length < 3 ? all : end + "\u00ad" + start,
+    ),
+  );
 // Every place the store delivers to and what that costs, for a list to look yours up in:
 // [{place, price, note}]. `note` is the smallest order, or how it is worked out.
 export function placesOf(s, money) {

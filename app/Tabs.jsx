@@ -1,14 +1,16 @@
 // The bar at the bottom of a store on a phone: Home, the list, the cart and the menu. The one
-// that is open has a tinted pill behind its icon, and the cart the number of what is in it. It
-// is out of the way while a dialog is open or somebody types (home.css).
+// that is open has a tinted pill behind its icon. How much is in the cart stands on the cart in
+// the head and in the bar above this one, and here it is said to a screen reader. The bar is
+// out of the way while a dialog is open or somebody types (home.css).
 import * as I from "lucide-react";
+import { CartIcon, HouseIcon } from "./parts";
 import { useWords } from "./useWords";
 
 // `tabs` are those this store has. `cart` is {n, sum, note, open}: "$425" and "before tax".
 export default function Tabs({ at, tabs, href, go, cart }) {
   const our = useWords(),
     all = [
-      { view: "home", name: "Home", icon: I.House },
+      { view: "home", name: "Home", icon: HouseIcon },
       { view: "rentals", name: our.Goods, icon: I.LayoutGrid },
       { view: "cart" },
       { view: "menu", name: "Menu", icon: I.Menu },
@@ -25,7 +27,7 @@ export default function Tabs({ at, tabs, href, go, cart }) {
           <button
             key={view}
             type="button"
-            aria-haspopup="dialog"
+            className={cart.n ? "filled" : undefined}
             aria-label={
               `Cart (${cart.n})` +
               (cart.n ? `, ${cart.sum}${cart.note && " " + cart.note}` : "")
@@ -33,8 +35,7 @@ export default function Tabs({ at, tabs, href, go, cart }) {
             onClick={cart.open}
           >
             <span className="tabIcon">
-              <I.ShoppingCart />
-              {cart.n > 0 && <em>{cart.n}</em>}
+              <CartIcon />
             </span>
             <span className="word">Cart</span>
           </button>

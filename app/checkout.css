@@ -16,7 +16,7 @@
   justify-content: center;
 }
 /* A question is seen above its choices. */
-.answer input {
+.choices input {
   scroll-margin-top: 50px;
 }
 .balance {
@@ -75,17 +75,18 @@
 
 /* ---------------------------------------------------------------- Checkout */
 /* One question with choices, all of them in sight. */
-fieldset.answer {
+fieldset.choices {
+  margin-inline: 0;
   max-height: none;
 }
-fieldset.answer legend {
+fieldset.choices legend {
   font-weight: 600;
 }
-.answer > label {
+.choices > label {
   margin-block: 0;
   min-height: 44px;
 }
-.answer > .link {
+.choices > .link {
   min-height: 44px;
 }
 .staffAnswers,

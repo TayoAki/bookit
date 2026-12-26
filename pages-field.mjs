@@ -286,7 +286,7 @@ export default async function field(tools) {
       );
     await dialog.getByRole("button", { name: "Add address" }).click();
     const gaps = await dialog
-      .locator("article.fields")
+      .locator("article.part")
       .first()
       .evaluate((e) =>
         [...e.children]

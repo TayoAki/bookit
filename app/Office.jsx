@@ -3,6 +3,7 @@
 // what is worked out here.
 import * as I from "lucide-react";
 import { shortages } from "./ops";
+import { Sheet } from "./icons";
 import { OrderFiles } from "./Photos.jsx";
 import { active, asksTimes, date } from "./lib";
 import { useEffect, useMemo, useState } from "react";
@@ -56,15 +57,15 @@ import { mayLeave } from "./Unsaved";
 
 const icons = {
   Overview: I.House,
-  Orders: I.ReceiptText,
+  Orders: Sheet,
   Schedule: I.Calendar,
   "Delivery run": I.Truck,
-  Inventory: I.Package,
+  Inventory: I.Box,
   Customers: I.UserRound,
   Reports: I.ChartColumn,
-  Documents: I.FileText,
+  Documents: Sheet,
   Automations: I.Clock,
-  Settings: I.Settings,
+  Settings: I.Sun,
   Storefront: I.Store,
   Emails: I.Mail,
   Coupons: I.TicketPercent,

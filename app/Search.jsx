@@ -3,6 +3,7 @@
 import * as I from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { find } from "./seek";
+import { Sheet } from "./icons";
 import { Empty, Pill } from "./parts";
 
 const field = "findAnything";
@@ -16,7 +17,7 @@ export function askFind(open) {
   el.select();
 }
 const mac = () => /Mac|iPhone|iPad/.test(navigator.platform);
-const icons = { orders: I.FileText, people: I.User, items: I.Package };
+const icons = { orders: Sheet, people: I.User, items: I.Box };
 // `page` is the one that fills a phone.
 export default function Search({ d, our, rights, visit, go, page }) {
   const [text, type] = useState(""),
