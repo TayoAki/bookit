@@ -298,10 +298,10 @@ async function settle(c, w, o, session, state, intent) {
   return "held";
 }
 // Asks what became of the order's payment link, and applies it.
-export async function refresh(w, o, action, actor) {
+export async function refresh(w, o, action, actor, signal) {
   const { id, hold } = o.checkout,
     { state, session, intent } = await answered(
-      companyOf(id).look(w, id, hold),
+      companyOf(id).look(w, id, hold, signal),
     );
   if (state === "open") return "open";
   return change(w.id, o.id, async (c, w, o) => {
@@ -1289,18 +1289,19 @@ export async function askAgain(list, signal) {
       by = cardsBy(asked ? asked.pi : o?.checkout?.id);
       if (o && !asked && unsettled(o))
         // If this never works, somebody can still press "Check payment status".
-        await refresh(w, o, `Checked ${by} payment`, "Relay").catch((e) =>
-          console.error(
-            "How a card page ended is not known yet",
-            space,
-            id,
-            e.code || e.type || e.message,
-          ),
+        await refresh(w, o, `Checked ${by} payment`, "Relay", signal).catch(
+          (e) =>
+            console.error(
+              "How a card page ended is not known yet",
+              space,
+              id,
+              e.code || e.type || e.message,
+            ),
         );
       if (!(age > 60000)) continue;
       const company = companyOf(asked.pi);
       let unknown = false;
-      const v = await company.found(w, asked).catch((e) => {
+      const v = await company.found(w, asked, signal).catch((e) => {
         if (!shut(e) || age < 3600000) throw e;
         unknown = true;
       });
@@ -1519,6 +1520,15 @@ export async function webhook(req) {
 export const lateMoney = ({ space, order, page, pi, amount, second }) =>
   change(space, order, async (c, w, o) => {
     if (w.data.orders.some((v) => v.payments?.some((p) => p.pi === pi))) return;
+    // Square tells of one payment more than once, and not all of them end on an order.
+    if (
+      !(await one(
+        c,
+        "insert into events(id) values($1) on conflict do nothing returning id",
+        pi,
+      ))
+    )
+      return;
     const paid = money(w, amount) + " was paid by card",
       // What somebody at the store has looked at and settled is not counted once more.
       settled = o?.undone?.some(
@@ -1553,6 +1563,8 @@ export const lateMoney = ({ space, order, page, pi, amount, second }) =>
               ];
     await notifyOwners(c, w, `${subject} · booking #${order}`, text);
   });
+const UNTIL_THEN =
+  " Until that is settled the order stands under “Needs attention” on Overview.";
 // Nobody can tell how a card page ended, so it comes off the order. `why` is "access" when Square
 // does not let Relay look, and "sum" when it took another amount (`took`) than the page asked for.
 // The owners hear of it once, and only for real money (`test` says that it was none).
@@ -1588,7 +1600,25 @@ export const pageLost = ({
         (why === "sum"
           ? `Square took ${money(w, took)} for booking #${order}, and the card page asked for ${money(w, amount)}. Relay did not put it on the order. Look at it in your Square dashboard, and record it on the order or refund it there.`
           : `Somebody tried to ${hold ? "authorize the deposit of " + money(w, amount) : "pay " + money(w, amount)} for booking #${order}${hold ? "" : " by card"}, and Square did not answer then. Now it does not let Relay look any more, so Relay does not know whether that worked. Paste a new key under Connections and Relay finds out by itself, or look in your Square dashboard.`) +
-          " Until that is settled the order stands under “Needs attention” on Overview.",
+          UNTIL_THEN,
       );
     await save(c, w, o, "Square did not say how a card page ended", "Square");
+  });
+// The same of a refund that was on its way when Square stopped to let Relay look. It goes on
+// counting as given back.
+export const refundLost = ({ space, order, refund, amount }) =>
+  change(space, order, async (c, w, o) => {
+    if (
+      !o ||
+      !askToLook(o, clock(w).today, { about: "refund", pi: refund, amount })
+    )
+      return;
+    await notifyOwners(
+      c,
+      w,
+      "Look at a payment in Square · booking #" + order,
+      `Square had not finished the refund of ${money(w, amount)} for booking #${order}, and now it does not let Relay look any more. Paste a new key under Connections and Relay finds out by itself, or look in your Square dashboard.` +
+        UNTIL_THEN,
+    );
+    await save(c, w, o, "Square did not say how a refund ended", "Square");
   });

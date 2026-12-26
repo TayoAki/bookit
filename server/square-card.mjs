@@ -520,7 +520,8 @@ const ops = {
 export const cardPayments = {
   name: "Card payments",
   shown: () => true,
-  row: rowOf,
+  // Only looked up when it is needed: square-account.mjs and this file import each other.
+  row: (c, space) => rowOf(c, space),
   view,
   ops,
 };

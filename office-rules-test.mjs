@@ -20,7 +20,7 @@ import { icons } from "./app/icons.js";
 import { mayDo, total } from "./app/lib.js";
 import { operate, setStatus } from "./app/ops.js";
 import { searchOrders } from "./app/find.js";
-import { toCard } from "./app/refunds.js";
+import { inDoubt, toCard, toLook } from "./app/refunds.js";
 import { find } from "./app/seek.js";
 import {
   clockOf,
@@ -128,6 +128,15 @@ const at = Date.parse("2026-12-25T14:12:00Z"),
     ...more,
   }),
   // A card refund of $25 that came back.
+  // What Square did not let Relay find out: how somebody left a card page, or as in `more`.
+  doubt = (more) => ({
+    undone: [
+      {
+        ...{ at: 0, date: "2026-12-24", op: "look", about: "page" },
+        ...{ pi: "sq:p1", amount: 12000, ...more },
+      },
+    ],
+  }),
   failed = [
     {
       date: "2026-12-20",
@@ -382,6 +391,33 @@ for (const [name, o, pills, settings] of [
     ["Reserved violet", "Waiting for Stripe warn"],
   ],
   [
+    "Square has not answered",
+    { awaiting: { op: "refund", pi: "sq:M/1", amount: 100 }, paid: 15000 },
+    ["Reserved violet", "Waiting for Square warn"],
+  ],
+  // Square does not let Relay look any more, so only the store can.
+  [
+    "somebody may have paid",
+    doubt(),
+    ["Reserved violet", "Payment unclear bad"],
+  ],
+  [
+    "a refund may have failed",
+    { status: "Returned", paid: 15000, ...doubt({ about: "refund" }) },
+    ["Returned good", "Refund unclear bad"],
+  ],
+  [
+    "somebody at the store looked",
+    {
+      paid: 15000,
+      undone: [
+        ...doubt().undone,
+        { at: 0, date: "2026-12-25", op: "settled", pi: "sq:p1", seen: true },
+      ],
+    },
+    ["Reserved violet", "Paid good"],
+  ],
+  [
     "a gift: nobody asks for it again",
     { paid: 10000, payments: [{ amount: 15000 }, { amount: -5000 }] },
     ["Reserved violet", "Partly refunded quiet"],
@@ -576,6 +612,9 @@ for (const [o, words, title = "Order #1", kind] of [
   [{ status: "Returned", paid: 15000, payments: failed }, "Review refund"],
   [{ status: "Archived" }, "View"],
   [{ status: "Archived", paid: 15000, payments: failed }, "Review refund"],
+  [doubt(), "Review payment"],
+  [{ status: "Archived", paid: 15000, ...doubt() }, "Review payment"],
+  [{ paid: 15000, payments: failed, ...doubt() }, "Review payment"],
   [{ status: "Canceled" }, "View"],
 ]) {
   assert.equal(next(o), words + " > " + title);
@@ -606,6 +645,41 @@ assert.equal(next(stuck, "Manager"), "Open order > Order #1");
   );
   const d = shop([order(1, o)], { autoReserve: true });
   assert.equal(forOffice(d, d.orders[0], at), false);
+}
+
+// ---- What the page of an order says of what only the store can find out
+for (const [more, question, ...parts] of [
+  [
+    {},
+    "Did Maria pay $120 by card?",
+    "On Dec 24, 2026 somebody tried to, and Square did not let Relay look",
+    "Look in your Square dashboard.",
+    "paste a new key under Connections",
+    "record it with “Add payment”",
+  ],
+  [
+    { hold: true },
+    "Did Maria allow the hold of $120?",
+    "paste a new key under Connections",
+    "A hold ends by itself after about 7 days.",
+  ],
+  [
+    { about: "refund" },
+    "Did the refund of $120 arrive?",
+    "The order counts it as given back.",
+    "if it failed, give the money back another way",
+  ],
+  [
+    { took: 11000 },
+    "Square took $110, and the card page asked for $120.",
+    "Relay did not put it on the order",
+    "refund it there",
+  ],
+]) {
+  const [v] = toLook(order(1, doubt(more))),
+    [title, text] = inDoubt(v, "Maria", (n) => "$" + n / 100);
+  assert.equal(title, question);
+  for (const part of parts) assert.ok(text.includes(part), text);
 }
 
 // ---- The five steps
@@ -744,6 +818,7 @@ for (const [o, text] of [
     );
   }
   assert.equal(ends({ payments: failed }), "Review refund");
+  assert.equal(ends({ payments: failed, ...doubt() }), "Review payment");
   assert.equal(ends({ deposit: 100, held: true }), "Release deposit");
   assert.match(ends({ deposit: 100, held: true }, "Clerk"), /^The owner or a/);
   assert.equal(
