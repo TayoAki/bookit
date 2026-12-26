@@ -27,6 +27,17 @@ const text = (x) =>
     .slice(0, 150);
 const DEAD = "Link expired or already used.",
   WRONG = "Wrong email or password.";
+// Which browser asked for a new account. The password that was typed there counts only when the
+// link in the email is opened there too. Otherwise somebody could sign up with the email of
+// somebody else and a password of their own, and get into the business once its link is opened.
+const newCookie = (key) =>
+  "relay_new=" +
+  key +
+  "; HttpOnly; Path=/team; SameSite=Lax; Max-Age=3600" +
+  (local() ? "" : "; Secure");
+const sameBrowser = (req, t) =>
+  !!t.details?.by &&
+  t.details.by === hash(req.cookies.get("relay_new")?.value || "");
 // The first address like this one that no store has.
 async function freeSlug(c, slug) {
   const has = new Set(
@@ -47,15 +58,15 @@ async function handle(req) {
       origin = process.env.RELAY_ORIGIN;
     const bucket = await guard(req, b);
     return await tx(async (c) => {
-      const reply = (body = {}, key) =>
+      const reply = (
+        body = {},
+        key,
+        cookie = key !== undefined && staffCookie(key),
+      ) =>
         Response.json(body, {
           headers: {
             "Cache-Control": "no-store",
-            ...(key !== undefined
-              ? {
-                  "Set-Cookie": staffCookie(key),
-                }
-              : {}),
+            ...(cookie && { "Set-Cookie": cookie }),
           },
         });
       if (["signup", "reset", "invite"].includes(op))
@@ -178,6 +189,8 @@ async function handle(req) {
         const name = text(b.name),
           // Whoever typed no address of their own gets one like the name of the business.
           slug = text(b.slug) || slugFor(name);
+        // Everybody gets the cookie, also who has an account: it says nothing of that.
+        const by = token();
         let digest;
         if (op === "signup") {
           typed();
@@ -205,7 +218,7 @@ async function handle(req) {
           await ticket("signup", null, null, {
             name,
             slug,
-            ...(digest && { digest }),
+            ...(digest && { digest, by: hash(by) }),
           });
         // The page says the same to everybody, and the email says how it is. One an hour.
         const subject = "You already have a Relay account";
@@ -227,13 +240,17 @@ async function handle(req) {
             `Somebody, most likely you, wanted to open a new business on Relay with this email. It has an account already, so nothing was changed.\n\nSign in, or choose a new password if you forgot yours: ${origin}\n\nTo add another business, sign in and open Settings, Workspace and staff, "Add a business". If this was not you, ignore this email.`,
           );
         if (op === "reset" && found) await ticket("reset");
-        return reply({
-          message:
-            (op === "signup"
-              ? `We sent an email to ${email}. Open the link in it within one hour.`
-              : `If ${email} has an account, a link to choose a new password is on its way. It works for one hour.`) +
-            (local() ? " Use npm run inbox on the local server." : ""),
-        });
+        return reply(
+          {
+            message:
+              (op === "signup"
+                ? `We sent an email to ${email}. Open the link in it within one hour.`
+                : `If ${email} has an account, a link to choose a new password is on its way. It works for one hour.`) +
+              (local() ? " Use npm run inbox on the local server." : ""),
+          },
+          undefined,
+          op === "signup" && newCookie(by),
+        );
       }
       // What a link from an email is for, so that the page can say it. It stays good.
       if (op === "link") {
@@ -248,8 +265,9 @@ async function handle(req) {
           ...{ purpose, role, known },
           email: t.email,
           name: t.store || t.details?.name || "",
-          // They chose their password before the link was sent.
-          ready: !known && !!t.details?.digest,
+          // They chose their password before the link was sent, here or in another browser.
+          ready: !known && sameBrowser(req, t),
+          chosen: !known && !!t.details?.digest,
         });
       }
       if (op === "login" || op === "accept") {
@@ -304,7 +322,8 @@ async function handle(req) {
             c,
             "insert into staff(email,digest) values($1,$2) returning id",
             address,
-            t.details?.digest || (await password(b.password)),
+            (sameBrowser(req, t) && t.details.digest) ||
+              (await password(b.password)),
           );
         }
         if (t?.purpose === "signup") return create(u.id, address, t.details);

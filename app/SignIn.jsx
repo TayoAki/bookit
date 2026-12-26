@@ -198,7 +198,9 @@ const linkSays = (v) =>
             ? `Open ${v.name} as ${v.email}.`
             : v.known
               ? `Sign in with the Relay password of ${v.email}.`
-              : `Choose a password for ${v.email}.`,
+              : v.chosen
+                ? `You started in another browser. To keep your account safe, choose your password for ${v.email} here once more.`
+                : `Choose a password for ${v.email}.`,
           go: "Open my business",
         };
 // The things to rent that stand beside the form, each with a photo in public/rent.

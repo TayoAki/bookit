@@ -306,7 +306,6 @@ export default async function desk(tools) {
     v.read = await p.evaluate(() => document.activeElement.innerText);
     v.over.push(await over(p));
     v.phone = photos.length;
-    await small.close();
     const wide = await browser.newContext({
         viewport: { width: 1360, height: 900 },
       }),
@@ -320,13 +319,21 @@ export default async function desk(tools) {
         { encoding: "utf8" },
       ).trim();
     await q.goto(at + "/#key=" + key);
-    await heading(q, "Welcome to Relay").waitFor();
+    await heading(q, "Open Lake & Lawn Rentals").waitFor();
     v.link = await fields(q);
+    // Where they started, the link asks for nothing more.
+    await p.goto(at + "/#key=" + key);
+    await p.reload();
+    await heading(p, "Welcome to Relay").waitFor();
+    v.same = await fields(p);
+    v.over.push(await over(p));
+    await small.close();
     await q.waitForLoadState("networkidle");
     v.photos = await q
       .locator(".entryRents img")
       .evaluateAll((all) => all.filter((i) => i.naturalWidth > 0).length);
     v.over.push(await over(q));
+    await q.getByLabel("Password").fill("typed-on-a-computer");
     await q.getByRole("button", { name: "Open my business" }).click();
     await q.waitForURL(/console#Setup/);
     await wide.clearCookies();
@@ -338,10 +345,10 @@ export default async function desk(tools) {
       .getByRole("link", { name: "Sign in" })
       .click();
     await q.getByLabel("Email address").fill(who);
-    await q.getByLabel("Password").fill("typed-on-a-computer");
+    await q.getByLabel("Password").fill("typed-on-a-phone");
     await q.getByRole("button", { name: "Sign in" }).click();
     v.wrong = await q.getByRole("alert").innerText();
-    await q.getByLabel("Password").fill("typed-on-a-phone");
+    await q.getByLabel("Password").fill("typed-on-a-computer");
     await q.getByRole("button", { name: "Sign in" }).click();
     await q.getByRole("heading", { name: "Overview", level: 1 }).waitFor();
     await wide.close();

@@ -21,7 +21,7 @@ This is the way to try Relay on a Mac. It needs Node 24+ and Homebrew's PostgreS
 
 1. Run `./launch.command` in this folder. The first time it makes a database, installs the packages and builds the app. Then it starts the worker and the web service. Leave the window open; Control-C stops both.
 2. Open http://127.0.0.1:3177 and press "Start free trial". Type your email, a password of at least 12 characters and the name of your business.
-3. No email leaves the computer. To see the link that Relay would have sent, open a second window in this folder and run `source local.sh`, then `npm run inbox`. Open the link within an hour. Setup opens.
+3. No email leaves the computer. To see the link that Relay would have sent, open a second window in this folder and run `source local.sh`, then `npm run inbox`. Open the link within an hour, in the same browser. Setup opens. In another browser Relay asks for a password once more, so that nobody can start a business with your email and a password that only they know.
 
 A new business starts empty, private and with a 30-day trial of Growth. "Business" in the menu leads back to Setup, the subscription and the security settings.
 

@@ -38,8 +38,10 @@ check("an email, a password and a name are all it takes", code == 200 and first[
 check("the password is nowhere to be read, only what it is checked with", pw not in ticket(email) and '"digest"' in ticket(email) and pw not in sql(f"select string_agg(body,' ') from jobs where recipient='{email}'"), ticket(email))
 check("nothing is there before the link is opened", sql(f"select count(*) from staff where email='{email}'") + sql(f"select count(*) from spaces where slug='{slug}'") == "00" and team(new(), "login", email=email, password=pw)[0] == 401)
 link = key(email)
-seen = [team(new(), "link", key=link) for _ in range(2)]
-check("the page can ask what a link is for, as often as it likes", seen == [(200, {"purpose": "signup", "role": None, "known": False, "email": email, "name": name, "ready": True})] * 2, seen)
+seen = [team(s, "link", key=link) for _ in range(2)]
+check("the page can ask what a link is for, as often as it likes", seen == [(200, {"purpose": "signup", "role": None, "known": False, "email": email, "name": name, "ready": True, "chosen": True})] * 2, seen)
+v = team(new(), "link", key=link)[1]
+check("in another browser it asks for the password", (v["ready"], v["chosen"]) == (False, True) and team(new(), "accept", key=link) == (400, {"error": "Use 12–128 characters."}), (v, team(new(), "accept", key=link)))
 code, v = team(s, "accept", key=link)
 me = get(s)
 check("the link opens the business, and nothing is typed again", code == 200 and v == {"onboard": True} and (me["slug"], me["email"], me["kind"]) == (slug, email, "Owner"), (code, v, me.get("slug")))
@@ -70,14 +72,14 @@ for what, more, status, says in (
 
 # ------------------------------------------------------------------ The same name twice
 twins = [f"twin{n}{email}" for n in range(3)]
-for who in twins:
-    team(new(), "signup", email=who, password=pw, name=name)
 owners = [new() for _ in twins]
+for o, who in zip(owners, twins):
+    team(o, "signup", email=who, password=pw, name=name)
 codes = [team(o, "accept", key=key(who))[0] for o, who in zip(owners, twins)]
 check("businesses of one name get an address each, also when they signed up at the same time", codes == [200] * 3 and [get(o)["slug"] for o in owners] == [slug + "-2", slug + "-3", slug + "-4"], (codes, [get(o).get("slug") for o in owners]))
 own = f"own-{prefix}"
-team(new(), "signup", email=other, password=pw, name="店", slug=own)
 s2 = new()
+team(s2, "signup", email=other, password=pw, name="店", slug=own)
 team(s2, "accept", key=key(other))
 check("whoever types an address gets that one", get(s2)["slug"] == own, get(s2)["slug"])
 third = "third" + email
@@ -91,20 +93,30 @@ code, v = team(new(), "link", key=key(fourth))
 check("a link without a password asks for one", v["ready"] is False and v["known"] is False, v)
 check("and does not open without it", team(new(), "accept", key=key(fourth))[0] == 400 and team(new(), "accept", key=key(fourth), password=pw)[0] == 200)
 
+# ------------------------------------------------------------------ Somebody signs up with the email of somebody else
+theirs, thief, victim = "victim" + email, new(), new()
+team(thief, "signup", email=theirs, password="the-thief-knows-it", name="Not yours")
+link = key(theirs)
+v = team(victim, "link", key=link)[1]
+check("whose email it is chooses the password", (v["ready"], v["known"]) == (False, False) and team(victim, "accept", key=link)[0] == 400 and team(victim, "accept", key=link, password=pw)[0] == 200, v)
+check("and whoever typed one before does not get in with it", team(thief, "login", email=theirs, password="the-thief-knows-it")[0] == 401 and team(new(), "login", email=theirs, password=pw)[0] == 200)
+a, b = (new().post(url + "/team", json=dict(op="signup", email=who, password=pw, name="Same")).headers.get("set-cookie", "") for who in (theirs, "nobody2" + email))
+check("the cookie comes with every sign-up, so it does not say who has an account", a[:10] == b[:10] == "relay_new=" and len(a) == len(b) and a.split(";", 1)[1] == b.split(";", 1)[1] and "HttpOnly" in a, (a, b))
+
 # ------------------------------------------------------------------ An invitation
 helper = "helper" + email
 code, v = team(s, "invite", email=helper, space=me["space"], role="Clerk")
 invited = key(helper)
 seen = team(new(), "link", key=invited)
-check("an invitation names the business and the role", seen == (200, {"purpose": "invite", "role": "Clerk", "known": False, "email": helper, "name": name, "ready": False}), seen)
-team(new(), "signup", email=helper, password="their-own-password", name="Helper Rentals")
-own_link = key(helper)
-check("a business of their own can wait beside it", team(new(), "link", key=own_link)[1]["ready"] is True)
-check("the invitation does not take the password that was typed there", team(new(), "accept", key=invited)[0] == 400 and team(new(), "accept", key=invited, password=pw)[0] == 200)
-v = team(new(), "link", key=own_link)[1]
-check("now they have an account, so their own business asks for its password", (v["known"], v["ready"]) == (True, False), v)
-check("the one typed at the sign-up does not count any more", [team(new(), "accept", key=own_link, **more)[0] for more in ({}, dict(password="their-own-password"))] == [400, 401])
+check("an invitation names the business and the role", seen == (200, {"purpose": "invite", "role": "Clerk", "known": False, "email": helper, "name": name, "ready": False, "chosen": False}), seen)
 h = new()
+team(h, "signup", email=helper, password="their-own-password", name="Helper Rentals")
+own_link = key(helper)
+check("a business of their own can wait beside it", team(h, "link", key=own_link)[1]["ready"] is True)
+check("the invitation does not take the password that was typed there", team(new(), "accept", key=invited)[0] == 400 and team(new(), "accept", key=invited, password=pw)[0] == 200)
+v = team(h, "link", key=own_link)[1]
+check("now they have an account, so their own business asks for its password", (v["known"], v["ready"]) == (True, False), v)
+check("the one typed at the sign-up does not count any more", [team(h, "accept", key=own_link, **more)[0] for more in ({}, dict(password="their-own-password"))] == [400, 401])
 check("the one of the account opens it", team(h, "accept", key=own_link, password=pw)[0] == 200 and get(h)["slug"] == "helper-rentals" or get(h)["slug"].startswith("helper-rentals-"), get(h)["slug"])
 check("and only that one signs in", team(new(), "login", email=helper, password=pw)[0] == 200 and team(new(), "login", email=helper, password="their-own-password")[0] == 401)
 
