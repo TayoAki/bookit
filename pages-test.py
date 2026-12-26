@@ -553,7 +553,7 @@ v = see("entry")
 check("signing in asks for an email and a password, and starting for the name of the company too", [v.get("login"), v.get("signup"), v.get("same"), v.get("link")] == [["Email address", "Password"], ["Email address", "Password", "Company name"], [], ["Password"]], why("entry"))
 check("the address of the store follows from the name, and can be changed", v.get("address") == "The link to your store will end in lake-and-lawn-rentals." and v["own"] == "lake-and-lawn-rentals" and v["shown"] == "text", why("entry"))
 check("the forms fit the narrowest phone and are high enough for a thumb, and only a computer loads the photos", v.get("over") == [0] * 5 and v["low"] == [] and v["phone"] == 0 and v["photos"] == 12, why("entry"))
-check("what stands there now is read out, and a link that was used says so", v.get("read") == "Check your email" and v["wrong"] == "Wrong email or password.", why("entry"))
+check("what stands there now is read out, and a link that was used says so", v.get("read") == "Check your email" and v["wrong"] == "Wrong email or password." and v["menu"] > 0, why("entry"))
 
 
 def first(text):

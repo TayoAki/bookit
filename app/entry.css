@@ -160,7 +160,7 @@
   background: none;
   border: 0;
 }
-.entryForm .primary {
+.entryForm :is(button, a.button).primary {
   justify-content: center;
   width: 100%;
   min-height: 54px;

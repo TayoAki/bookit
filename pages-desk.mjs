@@ -252,7 +252,7 @@ export default async function desk(tools) {
 
   // Somebody new, on a phone and then on a computer: from the first page to their own business.
   await step("entry", async () => {
-    const at = new URL(page.url()).origin,
+    const at = tools.url,
       fields = (p) =>
         p
           .locator("main label:visible")
@@ -303,6 +303,7 @@ export default async function desk(tools) {
     await p.getByLabel("Store address").fill("lake-" + Date.now());
     await p.getByRole("button", { name: "Start free trial" }).click();
     await heading(p, "Check your email").waitFor();
+    await p.waitForFunction(() => document.activeElement.matches("h1"));
     v.read = await p.evaluate(() => document.activeElement.innerText);
     v.over.push(await over(p));
     v.phone = photos.length;
@@ -347,10 +348,15 @@ export default async function desk(tools) {
     await q.getByLabel("Email address").fill(who);
     await q.getByLabel("Password").fill("typed-on-a-phone");
     await q.getByRole("button", { name: "Sign in" }).click();
-    v.wrong = await q.getByRole("alert").innerText();
+    v.wrong = await q.locator("main [role=alert]").innerText();
     await q.getByLabel("Password").fill("typed-on-a-computer");
     await q.getByRole("button", { name: "Sign in" }).click();
-    await q.getByRole("heading", { name: "Overview", level: 1 }).waitFor();
+    await q.locator("main.entry").waitFor({ state: "detached" });
+    v.menu = await q
+      .getByRole("navigation")
+      .first()
+      .getByText("Inventory")
+      .count();
     await wide.close();
     return v;
   });
