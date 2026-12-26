@@ -202,18 +202,18 @@
 .orderWhen b {
   display: flex;
   flex-wrap: wrap;
-  margin-left: -1em;
-  clip-path: inset(0 0 0 1em);
+  margin-left: -0.8em;
+  clip-path: inset(0 0 0 0.8em);
 }
 .orderWhen b > span {
   white-space: nowrap;
 }
 .orderWhen b > :first-child {
-  padding-left: 1em;
+  padding-left: 0.8em;
 }
 .orderWhen .dot {
   display: inline-block;
-  width: 1em;
+  width: 0.8em;
   text-align: center;
 }
 .orderCard .orderSecond {
@@ -602,10 +602,6 @@
   }
   .orderCard .orderSecond {
     font-size: 16.5px;
-  }
-  .orderCard .onward svg {
-    width: 13px;
-    height: 13px;
   }
   .orderWhen small,
   .orderItems thead th {
