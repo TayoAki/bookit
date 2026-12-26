@@ -19,6 +19,7 @@ import {
   Note,
   Pill,
   ScreenHead,
+  Written,
 } from "../parts";
 import { Secure } from "../Sign";
 import { listAmount } from "../sums";
@@ -188,7 +189,7 @@ function Accept({ q, accept }) {
       </form>
       {terms && (
         <Modal title={`${our.Booking} terms`} close={() => read(false)}>
-          <p className="quoteTerms">{q.terms}</p>
+          <Written text={q.terms} />
         </Modal>
       )}
     </section>
@@ -426,7 +427,7 @@ function Page({ d, v, link, busy, pay, accept, said, top, back }) {
                       : `One thing is left: your ${our.booking} agreement.`,
                 }}
                 sign={{ slug: link.slug, id: link.id, key: link.key }}
-                primary={!acts.length}
+                primary={!open && !main}
               />
             )}
             {acts.length > 0 && <Secure store={d.store} />}
