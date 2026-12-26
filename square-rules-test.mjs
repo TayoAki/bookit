@@ -1,4 +1,5 @@
-// The rules of cards that Square takes, beside Stripe: whose is what (app/cards.js), and what
+// The rules of cards that Square takes, beside Stripe: whose is what (app/cards.js), what an answer
+// of Square means and whether news is from it (server/square.mjs), and what
 // server/cards.mjs does with the answers of Square, with a store, Stripe and Square in memory
 // (orders/store.mjs, stripe.mjs and square.mjs).
 import assert from "node:assert/strict";
@@ -32,7 +33,8 @@ import * as stripe from "./orders/stripe.mjs";
 import { hash } from "./server/db.mjs";
 // Only now: what stands above is loaded before imports.mjs can put its Square in place.
 const { waits } = await import("./server/emails.mjs"),
-  cards = await import("./server/cards.mjs");
+  cards = await import("./server/cards.mjs"),
+  { genuine, meaning } = await import("./server/square.mjs");
 const say = console.log,
   { S } = square;
 console.error = () => {};
@@ -118,6 +120,124 @@ for (const [id, company, method] of [
   assert.ok(byCard({ method }) && !typed({ method }));
 }
 assert.ok(!byCard({ method: "Cash" }) && typed({ method: "Cash" }));
+
+// ---- News that Square signed: the example is the one in Square's own documentation
+{
+  const [raw, url, key, header] = [
+      '{"hello":"world"}',
+      "https://example.com/webhook",
+      "asdf1234",
+      "2kRE5qRU2tR+tBGlDwMEw2avJ7QM4ikPYD/PJ3bd9Og=",
+    ],
+    ok = (more = {}) => {
+      const v = { raw, header, url, hooks: [key], ...more };
+      return genuine(v.raw, v.header, v.url, v.hooks);
+    };
+  assert.ok(ok());
+  // Square can change its key, and news signed with the older one is still on its way.
+  assert.ok(ok({ hooks: ["newer", key] }) && ok({ hooks: [key, "older"] }));
+  for (const more of [
+    { hooks: ["another"] },
+    { hooks: [] },
+    { hooks: undefined },
+    { raw: raw + " " },
+    { url: url + "/" },
+    { header: header.toLowerCase() },
+    { header: header.slice(0, -1) },
+    { header: "" },
+    { header: null },
+  ])
+    assert.equal(ok(more), false, JSON.stringify(more));
+}
+
+// ---- What an answer of Square means. Only what surely was not done may be called that.
+{
+  const PAY = ["POST", "/v2/payments"],
+    REFUND = ["POST", "/v2/refunds"],
+    LOOK = ["GET", "/v2/payments/p1"],
+    LIST = ["GET", "/v2/refunds"],
+    errors = (code, category) => ({ errors: [{ code, category }] }),
+    INVALID = "INVALID_REQUEST_ERROR",
+    CARD = "PAYMENT_METHOD_ERROR",
+    BACK = "REFUND_ERROR",
+    payment = (status, code) => ({
+      payment: { id: "p1", status },
+      ...(code && errors(code, CARD)),
+    });
+  for (const [ask, status, body, kind, more] of [
+    // Good ones.
+    [PAY, 200, payment("COMPLETED"), null],
+    [PAY, 200, payment("APPROVED"), null],
+    [LIST, 200, {}, null],
+    [["DELETE", "/v2/webhooks/subscriptions/s1"], 200, {}, null],
+    [["POST", "/v2/payments/cancel"], 200, {}, null],
+    // Nobody knows.
+    [PAY, 0, null, "quiet"],
+    [PAY, 200, null, "quiet"],
+    [PAY, 200, {}, "quiet"],
+    [LOOK, 200, {}, "quiet"],
+    [REFUND, 200, { payment: { id: "p1" } }, "quiet"],
+    [PAY, 500, errors("INTERNAL_SERVER_ERROR", "API_ERROR"), "quiet"],
+    [PAY, 503, null, "quiet"],
+    [PAY, 408, errors("REQUEST_TIMEOUT", INVALID), "quiet"],
+    [PAY, 409, errors("CONFLICT", INVALID), "quiet"],
+    [PAY, 400, errors("TEMPORARY_ERROR", CARD), "quiet"],
+    [PAY, 400, errors("IDEMPOTENCY_KEY_REUSED", INVALID), "quiet"],
+    [["PUT", "/v2/payments/p1"], 400, errors("VERSION_MISMATCH"), "quiet"],
+    [PAY, 200, payment("COMPLETED", "GENERIC_DECLINE"), "quiet"],
+    [PAY, 200, payment("APPROVED", "GENERIC_DECLINE"), "quiet"],
+    // The card.
+    [PAY, 402, errors("GENERIC_DECLINE", CARD), "card", { statusCode: 402 }],
+    [PAY, 402, payment("FAILED", "CVV_FAILURE"), "card"],
+    [PAY, 200, payment("CANCELED"), "card"],
+    // The store's account at Square, whatever stands beside it.
+    [PAY, 400, errors("INVALID_LOCATION", INVALID), "account"],
+    [PAY, 400, errors("PAYMENT_LIMIT_EXCEEDED", CARD), "account"],
+    [PAY, 402, payment("FAILED", "CARD_PROCESSING_NOT_ENABLED"), "account"],
+    // The key: nothing was done.
+    [
+      PAY,
+      401,
+      errors("UNAUTHORIZED", "AUTHENTICATION_ERROR"),
+      "key",
+      { unsent: true, statusCode: 403 },
+    ],
+    [LOOK, 403, errors("INSUFFICIENT_SCOPES", "AUTHENTICATION_ERROR"), "out"],
+    [LOOK, 404, errors("NOT_FOUND", INVALID), "gone"],
+    [
+      PAY,
+      429,
+      errors("RATE_LIMITED", "RATE_LIMIT_ERROR"),
+      "busy",
+      { statusCode: 429 },
+    ],
+    // A refund: these numbers are about it, and not about the key.
+    [REFUND, 403, errors("REFUND_DECLINED", BACK), "refused"],
+    [REFUND, 404, errors("PAYMENT_NOT_REFUNDABLE", BACK), "refused"],
+    [
+      REFUND,
+      400,
+      errors("REFUND_ALREADY_PENDING", BACK),
+      "refused",
+      { later: true },
+    ],
+    // A word that Square gets later.
+    [
+      REFUND,
+      422,
+      errors("SOMETHING_NEW", INVALID),
+      "refused",
+      { statusCode: 400 },
+    ],
+  ]) {
+    const e = meaning(...ask, status, body),
+      what = [...ask, status, JSON.stringify(body)].join(" ");
+    assert.equal(e?.kind ?? null, kind, what);
+    assert.equal(!!e?.unsent, !!more?.unsent, what);
+    for (const [k, v] of Object.entries(more || {}))
+      assert.equal(e[k], v, what);
+  }
+}
 
 // ---- Orders of a store with Square
 const order = () => data().orders[0],
@@ -538,5 +658,5 @@ await shop();
   assert.equal(waits(email, page("sq:1", 130)), undefined);
 }
 say(
-  "Square: who takes the cards, whose is what, and what an order makes of it",
+  "Square: who takes the cards, whose is what, what an answer means, and what an order makes of it",
 );

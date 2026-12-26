@@ -1328,6 +1328,13 @@ dialog article > .result {
 .mark.own {
   background: var(--card);
 }
+/* The first letter of a store without a logo. */
+.mark.letter {
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--on-accent);
+  background: var(--accent);
+}
 .mark svg {
   width: 19px;
   height: 19px;

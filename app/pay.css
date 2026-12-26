@@ -29,10 +29,6 @@
 .cardField.ready > div {
   opacity: 1;
 }
-.answer.cardPage .bottomBar > [role="alert"] {
-  margin: 0 0 8px;
-  text-align: left;
-}
 .cardPage [role="alert"] button {
   margin-top: 12px;
 }

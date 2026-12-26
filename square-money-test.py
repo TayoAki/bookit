@@ -161,6 +161,17 @@ for _ in range(10):
     code, v = pay(page, DECLINED)
 check("after ten cards that did not work the page ends", v["state"] == "ended" and pay(page)[1]["state"] == "ended" and not [p for p in at_square(page) if p["status"] != "FAILED"], (code, v))
 
+# Whoever tries out cards is stopped where they sit, and nobody else.
+from_ = new()
+from_.headers["X-Forwarded-For"] = "198.18.%d.%d" % tuple(os.urandom(2))
+said = []
+while len(said) < 25:
+    if len(said) % 9 == 0:
+        page = link(book(), 1000)
+    said.append(pay(page, DECLINED, from_))
+check("after twenty declined cards from one address it has to wait", [c for c, v in said] == [402] * 21 + [429] * 4 and said[-1][1]["error"] == "Try again in five minutes.", [c for c, v in said])
+check("and everybody else goes on", pay(page)[1]["state"] == "done")
+
 # ------------------------------------------------------------------ Without an answer
 two = book()
 page, before = link(two, 1000), len(sent())
@@ -209,6 +220,55 @@ check("a payment that Square's list does not show yet", v["state"] == "ended" an
 square("set", mode="ok", **quiet)
 worker(pages=1)
 check("is found later, and nobody has to do anything", order(two)["paid"] == 1000 and row(page) == "noted", (order(two), row(page)))
+
+# Square answers after 20 seconds, and everybody asks meanwhile.
+two = book()
+page, before = link(two, 1000), len(sent())
+square("set", mode="slow", seconds=20, only=PAY, **quiet)
+with ThreadPoolExecutor(4) as many:
+    press = many.submit(pay, page, OK, new())
+    others = []
+    for _ in range(4):
+        time.sleep(4)
+        others.append(many.submit(look, page))
+        others.append(many.submit(worker))
+    said = [f.result()[1]["state"] if type(f.result()) is tuple else "" for f in others]
+square("set", mode="ok", **quiet)
+check("one press is one sender, however long Square takes", press.result()[1] == {"state": "asking"} and set(said) == {"asking", ""} and len(sent()) == before + 2 and len(at_square(page)) == 1, (press.result(), said, len(sent()) - before))
+worker(pages=1)
+check("and one payment", order(two)["paid"] == 1000 and len(at_square(page)) == 1, order(two)["paid"])
+
+# It only gets there after Relay has stopped it, looked twice and let the page go.
+two = book()
+page = link(two, 1000)
+square("set", mode="late", seconds=26, only=PAY, **quiet)
+code, v = pay(page)
+square("set", mode="ok", **quiet)
+for _ in range(2):
+    sql(f"update square_pages set due=now(),closes=case when closes is null then null else now() end where id='{page}'")
+    look(page)
+check("nothing came of it, as it seems", v == {"state": "asking"} and row(page) == "ended" and not at_square(page), (v, row(page)))
+check("then it did", until(lambda: at_square(page), 30))
+time.sleep(1)
+worker(pages=1)
+check("late money goes on the order, and the owner hears of it once", order(two)["paid"] == 1000 and len(at_square(page)) == 1 and mails(f"Late card payment · booking #{two}") == 1 and row(page) == "noted", (order(two)["paid"], row(page)))
+
+# The key is gone for more than an hour, so the store has to look, and it did before Relay could.
+two = book()
+page = link(two, 1000)
+square("set", mode="lost", only=PAY, **quiet)
+pay(page)
+sql(f"update square_pages set asked=now()-interval '2 hours' where id='{page}'")
+square("set", mode=403, only="payments", **quiet)
+worker(pages=1)
+seen = [w for w in attention(a, None) if w[0] == two]
+check("without access for more than an hour the order does not wait any longer: somebody is to look", not order(two).get("checkout") and seen and mails("Look at a payment in Square · booking #%d" % two) == 1 and row(page) == "asking", (seen, order(two).get("checkout"), row(page)))
+write(a, "looked", id=two, pi="sq:" + page)
+square("set", mode="ok", hooks="auto")
+p = at_square(page)[0]["id"]
+square("hook", type="payment.updated", id=p, times=3)
+check("what somebody has looked at is not counted once more, and one email says so", not order(two).get("paid") and mails(f"Late card payment · booking #{two}") == 1 and row(page) == "noted", (order(two).get("paid"), mails(f"Late card payment · booking #{two}"), row(page)))
+square("set", mode="ok", **quiet)
 
 two = book()
 page = link(two, 1000)
@@ -284,7 +344,7 @@ sql(f"update square_pages set amount=1100 where id='{page}'")
 p = at_square(page)[0]
 square("hook", type="payment.updated", id=p["id"])
 v = look(page)[1]
-check("another amount does not go on the order: somebody looks at it", v["state"] == "ended" and v["error"].startswith("Your card was charged another amount") and not order(two).get("paid") and mails("Look at a payment in Square") == 1 and any(w[0] == two for w in attention(a, None)), (v, attention(a, None)))
+check("another amount does not go on the order: somebody looks at it", v["state"] == "ended" and v["error"].startswith("Your card was charged another amount") and not order(two).get("paid") and mails(f"Look at a payment in Square · booking #{two}") == 1 and any(w[0] == two for w in attention(a, None)), (v, attention(a, None)))
 
 # ------------------------------------------------------------------ News
 two = book()
@@ -329,6 +389,20 @@ check("a part of it is kept, and the rest is let go", code == 200 and o["kept"] 
 three, pi = held()
 code, v = owner("release", three)
 check("a hold is released", code == 200 and not order(three).get("authorization") and next(p for p in state()["payments"] if p["id"] == plain(pi))["status"] == "CANCELED", (code, v))
+three, pi = held()
+page = sql(f"select id from square_pages where booking={three} and space='{space}'")
+square("set", mode="ok", hooks="auto")
+step(payment=plain(pi), do="twin")
+check("a second hold for the same page is let go, and the first one stays", until(lambda: sorted(p["status"] for p in at_square(page)) == ["APPROVED", "CANCELED"]) and next(p for p in at_square(page) if p["id"] == plain(pi))["status"] == "APPROVED" and order(three)["authorization"] == pi, at_square(page))
+square("set", mode="ok", **quiet)
+three = book()
+page = link(three, 1000, "hold")
+square("set", mode="lost", only=PAY, **quiet)
+pay(page)
+square("set", mode="ok", **quiet)
+sql(f"update orders set record=record-'checkout' where space='{space}' and id={three}")
+worker(pages=1)
+check("nor is one kept that no order asks for any more", [p["status"] for p in at_square(page)] == ["CANCELED"] and row(page) == "noted" and not order(three).get("authorization"), (at_square(page), row(page)))
 three, pi = held(token="cnon:card-edit-not-allowed")
 code, v = owner("capture", three, amount=400, reason="A scratch")
 check("a card that does not let the hold be lowered", code == 409 and "Keep all of it" in v["error"] and order(three)["authorization"] == pi, (code, v))
@@ -398,8 +472,10 @@ code, v = owner("refund", four, amount=400, pi=pi)
 square("set", mode="ok", **quiet)
 check("a refund without an answer waits", code == 503 and order(four).get("awaiting") and order(four)["paid"] == 1000, (code, v))
 sql(f"update orders set record=jsonb_set(record,'{{awaiting,at}}','{int(time.time() * 1000) - 120000}') where space='{space}' and id={four}")
+square("set", mode="ok", lag=3600, **quiet)
 worker()
-check("the worker finds it by its mark", order(four)["paid"] == 600 and not order(four).get("awaiting") and len(back(pi)) == 1, order(four))
+square("set", mode="ok", **quiet)
+check("the worker finds it by its mark, also while Square's list does not have it", order(four)["paid"] == 600 and not order(four).get("awaiting") and len(back(pi)) == 1, order(four))
 
 four, pi = paid()
 square("set", mode="dead", only=r"^POST /v2/refunds$", **quiet)

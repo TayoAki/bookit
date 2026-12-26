@@ -486,7 +486,7 @@ function intentOf(merchant, p) {
 }
 const settled = ({ status }) => ["succeeded", "canceled"].includes(status);
 // Square keeps the 32 letters of a refund's reason for good, and lists have them too.
-const REASON = /^Relay booking #(\d+) \(ref ([0-9a-f]{32})\)$/,
+const REASON = /^Relay booking #(\d{1,9}) \(ref ([0-9a-f]{32})\)$/,
   refundOf = (merchant, r) => ({
     id: marked(merchant, r.id),
     // A word that is new to Relay is no end either.
@@ -662,6 +662,11 @@ export const square = {
   },
   async look(w, id, hold, signal) {
     let row = await pageOf(id);
+    // Somebody asks how it stands, and it is time to find out how the last try to pay ended.
+    if (row?.state === "asking" && row.due <= new Date()) {
+      await settleUnknown(row.id, signal || AbortSignal.timeout(15000));
+      row = await pageOf(id);
+    }
     if (row?.state === "open" && row.until <= new Date()) {
       // Nobody can pay any more. A restored backup may not know that somebody did.
       const found = await search(row, signal).catch((e) => {
