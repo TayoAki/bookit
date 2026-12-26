@@ -52,6 +52,31 @@ const Open = ({ list, money }) => (
     ))}
   </ul>
 );
+// What has to happen with these before the store can leave Square. Only a deposit waits for the
+// owner. `by` is who takes the cards now.
+function Settle({ list, by, money }) {
+  const holds = list.filter((v) => v.what === "hold").length;
+  return (
+    <>
+      <Open {...{ list, money }} />
+      <p>
+        {[
+          holds === 1 && "Release or keep the deposit on its order first.",
+          holds > 1 && "Release or keep the deposits on their orders first.",
+          list.length > holds &&
+            (holds
+              ? "The rest settles by itself."
+              : "You have nothing to do for this. It settles by itself."),
+          list.some((v) => v.what === "refund") &&
+            "A refund can take up to 14 business days.",
+          by === "square" && "You can stop taking cards meanwhile.",
+        ]
+          .filter(Boolean)
+          .join(" ")}
+      </p>
+    </>
+  );
+}
 // What stays with a company that no longer takes the cards. Nothing if nothing is open.
 function Stays({ by, list }) {
   const pages = list.filter((v) => v.what === "page"),
@@ -80,10 +105,12 @@ function Stays({ by, list }) {
 }
 // Three steps at Square, one field and one button. `fresh` is a new key for a connection that is
 // there already, `real` the one that takes the place of a test key.
-function Key({ v, act, busy, fresh, real, back }) {
+function Key({ v, act, busy, fresh, real, back, money }) {
   const our = useWords(),
     [key, type] = useState(""),
+    // The sentence of a refusal, and whether open money is why.
     [wrong, tell] = useState(""),
+    [held, holds] = useState(false),
     trouble = useRef(),
     top = useRef();
   // On a phone the button that opened this may have stood far below.
@@ -95,7 +122,34 @@ function Key({ v, act, busy, fresh, real, back }) {
   useEffect(() => {
     if (wrong) trouble.current?.scrollIntoView({ block: "center" });
   }, [wrong]);
-  const instead = v.by === "stripe" && !fresh;
+  const instead = v.by === "stripe" && !fresh,
+    title = real
+      ? "Paste your real key"
+      : fresh
+        ? "Paste a new key from Square"
+        : "Connect your Square account",
+    away = back && (
+      <button type="button" className="link" disabled={busy} onClick={back}>
+        Not now
+      </button>
+    );
+  // Said before anybody goes and gets a key.
+  if (v.unready)
+    return (
+      <div className="fields">
+        <h3 ref={top} tabIndex={-1}>
+          {title}
+        </h3>
+        <Note
+          kind="warn"
+          icon={I.CircleAlert}
+          title="Relay cannot take a key yet"
+        >
+          <p>{v.unready}</p>
+        </Note>
+        {away && <div className="row actions">{away}</div>}
+      </div>
+    );
   return (
     <form
       className="fields"
@@ -105,18 +159,17 @@ function Key({ v, act, busy, fresh, real, back }) {
         const r = await act(
           "connect",
           { key, use: !fresh || real === true },
-          tell,
+          (text, e) => {
+            tell(text);
+            holds(!!e?.open);
+          },
         );
         // What was typed is gone as soon as it works.
         if (r) type("");
       }}
     >
       <h3 ref={top} tabIndex={-1}>
-        {real
-          ? "Paste your real key"
-          : fresh
-            ? "Paste a new key from Square"
-            : "Connect your Square account"}
+        {title}
       </h3>
       <ol className="steps">
         <li>
@@ -162,6 +215,9 @@ function Key({ v, act, busy, fresh, real, back }) {
           {wrong}
         </p>
       )}
+      {wrong && held && v.square.open.length > 0 && (
+        <Settle list={v.square.open} by={v.by} money={money} />
+      )}
       <div className="row actions">
         <button className="primary" disabled={busy}>
           {busy
@@ -170,11 +226,7 @@ function Key({ v, act, busy, fresh, real, back }) {
               ? "Use this key"
               : "Turn on card payments"}
         </button>
-        {back && (
-          <button type="button" className="link" disabled={busy} onClick={back}>
-            Not now
-          </button>
-        )}
+        {away}
       </div>
       <small>
         This key opens your whole Square account. Relay only uses it for
@@ -252,7 +304,19 @@ export default function CardPayments({ v, act, busy, d, money, came, load }) {
     [looked, see] = useState(""),
     // Just turned on: the next thing to do is to look at it.
     [works, celebrate] = useState(false),
+    // How often a key was taken. How the card stands now is at its top, and the button that was
+    // pressed stood far below, where a phone would only show the end of it.
+    [taken, take] = useState(0),
+    whole = useRef(),
+    needed = useRef(),
     trouble = useRef();
+  useEffect(() => {
+    if (taken)
+      whole.current?.closest("article").scrollIntoView({ block: "start" });
+  }, [taken]);
+  useEffect(() => {
+    if (open === "needed") needed.current?.focus();
+  }, [open]);
   useEffect(() => {
     if (more) trouble.current?.scrollIntoView({ block: "center" });
   }, [more]);
@@ -272,6 +336,7 @@ export default function CardPayments({ v, act, busy, d, money, came, load }) {
         show("");
         // Not for a key that only took the place of another one.
         celebrate(!linked && r.card.by === "square" && !r.card.test);
+        take((n) => n + 1);
       }
     }
     return r;
@@ -333,7 +398,10 @@ export default function CardPayments({ v, act, busy, d, money, came, load }) {
         `Stop taking cards? ${our.People} then ask you how to pay. Refunds and deposits on hold still work.`,
       ) && press("stop"),
     leave = () => {
-      if (square.open.length && !square.test) return show("needed");
+      if (square.open.length && !square.test) {
+        needed.current?.focus();
+        return show("needed");
+      }
       if (
         confirm(
           (by === "square"
@@ -371,7 +439,7 @@ export default function CardPayments({ v, act, busy, d, money, came, load }) {
       </Note>
     );
   const pasting = (fresh, real, back = () => show("")) => (
-      <Key {...{ v, busy, fresh, real, back }} act={press} />
+      <Key {...{ v, busy, fresh, real, back, money }} act={press} />
     ),
     fault = more && (
       <p role="alert" ref={trouble}>
@@ -405,7 +473,7 @@ export default function CardPayments({ v, act, busy, d, money, came, load }) {
   // Nothing yet: the two companies, each with the one button that starts it.
   if (state === "off")
     return (
-      <div className="fields payWith">
+      <div className="fields payWith" ref={whole}>
         <div>
           <ListRow
             icon={I.CreditCard}
@@ -496,7 +564,7 @@ export default function CardPayments({ v, act, busy, d, money, came, load }) {
       </div>
     );
   return (
-    <div className="fields payWith">
+    <div className="fields payWith" ref={whole}>
       {works && by === "square" && (
         <Note
           kind="good"
@@ -544,8 +612,9 @@ export default function CardPayments({ v, act, busy, d, money, came, load }) {
         >
           <p>
             It often asks for a bank account or a proof of who you are. Relay
-            looks again by itself
-            {by === "stripe" && ", and until then Stripe takes your cards"}.
+            looks again by itself and emails you once it does.
+            {by === "stripe" &&
+              " Stripe goes on taking your cards until you change it here."}
           </p>
           <Onward href={square.dashboard} target="_blank" rel="noreferrer">
             Open Square
@@ -664,20 +733,17 @@ export default function CardPayments({ v, act, busy, d, money, came, load }) {
       )}
       {square.former.length > 0 && <Former list={square.former} />}
       {open === "needed" && (
-        <Note kind="warn" icon={I.CircleAlert} title="Square is still needed">
-          {/* Without a key nothing can be settled, and the list stands on top already. */}
-          {square.fault === "key" ? (
-            <p>Paste a new key, then settle the money that is still open.</p>
-          ) : (
-            <>
-              <Open list={square.open} money={money} />
-              <p>
-                Settle these first.
-                {by === "square" && " You can stop taking cards meanwhile."}
-              </p>
-            </>
-          )}
-        </Note>
+        // Below the button that was pressed, and so out of sight for some.
+        <div ref={needed} tabIndex={-1}>
+          <Note kind="warn" icon={I.CircleAlert} title="Square is still needed">
+            {/* Without a key nothing can be settled, and the list stands on top already. */}
+            {square.fault === "key" ? (
+              <p>Paste a new key, then settle the money that is still open.</p>
+            ) : (
+              <Settle list={square.open} by={by} money={money} />
+            )}
+          </Note>
+        </div>
       )}
       <div className="row actions">
         {(by || square.early || (linked && square.fault)) && (
@@ -693,7 +759,7 @@ export default function CardPayments({ v, act, busy, d, money, came, load }) {
             {busy ? "Asking…" : "Check again"}
           </button>
         )}
-        {by === "stripe" &&
+        {(by === "stripe" || stripeWaits) &&
           (linked && !square.fault ? (
             <button
               type="button"
@@ -713,11 +779,6 @@ export default function CardPayments({ v, act, busy, d, money, came, load }) {
               </button>
             )
           ))}
-        {stripeWaits && !linked && (
-          <button type="button" disabled={off} onClick={() => show("key")}>
-            Use Square instead
-          </button>
-        )}
         {chosen === "square" && offersStripe && (
           <button type="button" disabled={off} onClick={change}>
             {going ? "Opening Stripe…" : "Use Stripe instead"}

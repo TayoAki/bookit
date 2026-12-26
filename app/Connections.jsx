@@ -57,7 +57,8 @@ async function ask(space, body) {
   if (!r.ok)
     throw Object.assign(
       Error(result.error || "Something went wrong. Try again."),
-      { status: r.status },
+      // `open`: money is still open where it is refused for that.
+      { status: r.status, open: result.open },
     );
   if (!body && result.space !== space)
     throw Error("You switched to another business. Refresh the page.");
@@ -114,7 +115,7 @@ function Card(props) {
           (r) => r.cards[id] && change(r.cards[id]),
           () => {},
         );
-      say(e.message);
+      say(e.message, e);
     } finally {
       wait(false);
     }

@@ -12,6 +12,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { put, trouble } from "./connections.mjs";
 import { audit, brief, one, pool, tx } from "./db.mjs";
+import { notifyOwners } from "./jobs.mjs";
 import { reveal, seal } from "./secrets.mjs";
 import {
   fault as refusal,
@@ -150,8 +151,9 @@ export const problemOf = (fault, v, w) =>
   );
 // Writes down what is the matter with the connection, or that nothing is, and turns the store's
 // cards at Square off or on. Nothing is ever deleted. The owners get one email, if customers cannot
-// pay because of it or money is still open there. `change` is new data of the row.
-export async function learn(c, w, r, change, fault) {
+// pay because of it or money is still open there, and one when Square lets them take cards at last,
+// if nobody is looking (`alone`). `change` is new data of the row.
+export async function learn(c, w, r, change, fault, alone) {
   const { data } = r,
     before = cardsNow(w.prefs),
     needed =
@@ -189,7 +191,26 @@ export async function learn(c, w, r, change, fault) {
   });
   if (needed && !first)
     await trouble(c, w, KIND, problemOf(fault, { ...data, ...change }, w));
+  if (alone && !fault && early(r))
+    await allowed(c, w, change.business || data.business);
   return await rowOf(c, w.id);
+}
+// Whether Square does not let them take cards yet, and nobody misses it so far.
+export const early = (r) => r.data.fault === "cards" && r.state === "waiting";
+// The card says that Relay writes to them then, and nobody looks at the card all day.
+async function allowed(c, w, business) {
+  const on = cardsNow(w.prefs) === "square",
+    { people } = words(w.data.settings);
+  await notifyOwners(
+    c,
+    w,
+    on ? "Card payments are on" : "Square is ready",
+    `Square lets ${business} take cards now` +
+      (on
+        ? `, so ${people} can pay by card.`
+        : `. Press “${cardsChosen(w.prefs) === "stripe" ? "Use Square instead" : "Take cards with Square"}” on the card “Card payments” when you want to change over.`) +
+      `\n\nOpen Connections in Relay: ${process.env.RELAY_ORIGIN}/#Connections`,
+  );
 }
 // A fault is only one for "Needs attention" while somebody needs the connection. For an owner who
 // just chose another way.
@@ -202,8 +223,9 @@ export async function rest(c, w, r) {
     await put(c, w.id, KIND, { state: "waiting", problem: null });
 }
 // Looks how the store stands at Square, and turns its cards off or on again. Returns the row as it
-// is then. If Square does not answer, nothing changes and its error goes on.
-export async function standing(space, signal) {
+// is then. If Square does not answer, nothing changes and its error goes on. `alone`: the worker
+// looks, and not somebody who sees what came of it.
+export async function standing(space, signal, alone) {
   const r = await rowOf(pool, space);
   if (!r?.secret) return;
   const at = opened(r);
@@ -240,7 +262,7 @@ export async function standing(space, signal) {
           : v.currency !== currencyOf(w)
             ? "currency"
             : "";
-    return learn(c, w, now, list ? placed(v, list) : {}, fault);
+    return learn(c, w, now, list ? placed(v, list) : {}, fault, alone);
   });
 }
 
@@ -396,7 +418,7 @@ export async function keepSquare({ signal, also }) {
     try {
       let r;
       try {
-        r = await standing(space, signal);
+        r = await standing(space, signal, true);
       } finally {
         // Money is looked after by whatever still works.
         if (also && !signal?.aborted) await also(space, signal);
