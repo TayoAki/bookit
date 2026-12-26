@@ -312,7 +312,9 @@ const ops = {
         await endAll(c, w.id);
       }
       const ready = usable(v, currency),
-        at = new Date();
+        at = new Date(),
+        // Nobody was kept from paying: only the key is another one.
+        went = same && cardsNow(w.prefs) === "square";
       setCards(w.prefs, {
         // While Square does not let them take cards yet, Stripe goes on.
         choice:
@@ -348,7 +350,12 @@ const ops = {
           began: ready ? null : at.toISOString(),
         },
       });
-      return { ready, by: cardsNow(w.prefs), our: words(w.data.settings) };
+      return {
+        ready,
+        went,
+        by: cardsNow(w.prefs),
+        our: words(w.data.settings),
+      };
     });
     // Both are only a help, and nobody waits for them longer than this.
     const soon = AbortSignal.timeout(8000);
@@ -359,7 +366,7 @@ const ops = {
     return {
       message: !done.ready
         ? `Connected to ${v.business}`
-        : done.by !== "square"
+        : done.by !== "square" || done.went
           ? "The new key works."
           : who.test
             ? "Test mode is on. No real money moves."
