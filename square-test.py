@@ -541,11 +541,9 @@ page = opened(c)
 fine(mode="lost", only=PAY, hooks="off")
 pay(page)
 fine(hooks="off")
-# Not yet, so that the owner is the first who asks.
-sql(f"update square_pages set due=now()+interval '1 hour' where id='{page}'")
 later = step(key=now, do="replace")["key"]
-hour_later()
-worker()
+# The owner is the first who hears of it.
+sql(f"update square_pages set due=now() where id='{page}'")
 code, v = owner("expire", c["id"])
 o = order(c["id"])
 check("without a key nobody can tell how a page ended: it comes off the order, and somebody is to look", code == 200 and not o.get("checkout") and listed(c["id"]) and "Square" in json.dumps(v), (code, v, listed(c["id"])))

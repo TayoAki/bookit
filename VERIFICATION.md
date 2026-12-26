@@ -138,7 +138,7 @@ square-qa.sh runs four parts against square-stand-in.py, a stand-in for Square w
 
 In verify.sh: square-rules-test.mjs has the signature with Square's own example, what each answer of Square means and what a pasted text is. orders-test.mjs lives through each of its random stores three times: with Stripe, with Square, and with a store that changes from one to the other. books-test.mjs and the crash test of quickbooks-qa.sh pay every second booking at Square: a card is a card there, and test money never gets into the books. upgrade-test.sh checks that a store that took cards with Stripe before still does after the upgrade.
 
-Eight rules were taken out of the app one at a time in the same build, and square-test.py and square-pages-test.py failed for each of them, and only there: a suspended store takes no payment, the limit for cards that do not work, no email that asks for money while nobody knows, news that is asked for again, the store's own day, a page that ends when a refund fails, nothing about the customer in what the page is told, and that the page cannot be framed.
+Eight rules were taken out of the app, all in one build. square-test.py failed for each of them and nowhere else, and square-pages-test.py for the last one: a suspended store takes no payment, the limit for cards that do not work, no email that asks for money while nobody knows, news that is asked for again, the store's own day, a page that ends when a refund fails, nothing about the customer in what the page is told, and that the page cannot be framed.
 
 One fault came to light in a new check: test money of Square was left out of QuickBooks row by row, but was still in what counts as paid there, and would have been sent as an earlier payment. That is fixed.
 

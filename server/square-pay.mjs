@@ -721,9 +721,18 @@ export const square = {
       row = await pageOf(id);
     if (["taken", "noted"].includes(row?.state)) throw fault("refused");
     if (row?.state !== "asking") return;
-    // Without access nobody can find out, and then the store may take it off the order.
-    if (error && shut(error)) throw error;
-    await use(w.id, async () => {}, { merchant: row.merchant });
+    // Without access nobody can find out, and then the store may take it off the order. Whoever
+    // asked a moment ago may have heard so already, and that does not count here.
+    const why = error || (await byReference(row).catch((e) => e));
+    if (why.square && shut(why)) {
+      if (!row.merchant.startsWith("test-")) throw why;
+      // No real money moved, so nobody has to look for it later.
+      await pool.query(
+        "update square_pages set state='ended' where id=$1 and state='asking'",
+        [row.id],
+      );
+      return;
+    }
     need(
       false,
       "It is not known yet whether this card page was paid. Try again in a few minutes.",
