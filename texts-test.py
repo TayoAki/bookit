@@ -660,6 +660,8 @@ check("a store without a logo has its letter on the last screen too", v.get("hea
 check("on a phone the owner sees every detail that can go into a text", v.get("details") == ["First name", "Store name", "Booking number", "Start", "End", "Your phone number"] and v["card"] == [0, []] and v.get("put", "").count("{store_name}") == 2, v)
 check("the crew says with one press that it is on the way, and reads when it did", re.fullmatch(r"Texted 1?\d:\d\d [AP]M", v.get("told", "")) and v.get("van") == [0, []] and "we are on our way to set up your rental." in out(vw[1])[-1]["body"], (v.get("told"), v.get("van"), out(vw[1])[-1:]))
 check("the office reads on the order what was sent", v.get("history", "").startswith("On our way") and "Sunny's Party: we are on our way to set up your rental." in v["history"] and v.get("order") == [0, []], (v.get("history"), v.get("order")))
+# A store sends 50 first texts a day, and the checks below need all that are left.
+sql(f"update texts set created=created-interval '2 days' where space='{space}' and kind='hello' and phone in ('{vw[1]}','{walker[1]}')")
 # ---- With the store's own words
 write(a, "words", words={"booking": "event", "bookings": "events"})
 v = card()

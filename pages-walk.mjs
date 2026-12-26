@@ -2867,6 +2867,13 @@ await step("fingers", async () => {
         chair = d.products.find((p) => p.name === "Chair");
       Object.assign(chair, { related: [id], stock: 9000, rate: 123456 });
       d.settings.crossSell = true;
+      d.settings.questions = ["Is there power?", "What ground is it?"].map(
+        (ask, i) => ({
+          ...{ id: "q" + i, ask, kind: "Choose one", required: false },
+          ...{ when: "Always", items: [], charge: null },
+          options: ["Yes", "Grass"].map((label) => ({ id: label, label })),
+        }),
+      );
     },
     settings = { terms: "Keep it clean.", quotes: "Beside", delivery: true },
     // What a press 20 px beside the middle does not reach, by its name.
@@ -2906,14 +2913,23 @@ await step("fingers", async () => {
         await shop.setViewportSize({ width, height: 844 });
         (seen.wide[width] ||= []).push(await sideways(shop));
         // The amount and the button are whole, one below the other where both do not fit.
-        seen.cut ||= await shop.locator(".bottomBar").evaluate((bar) =>
-          [...bar.querySelectorAll("strong, button")].some((e) => {
-            const r = document.createRange();
+        seen.cut ||= await shop.locator(".bottomBar").evaluate((bar) => {
+          const [sum, press] = ["strong", ".primary"].map((all) => {
+            const e = bar.querySelector(all),
+              r = document.createRange();
+            if (!e) return;
             r.selectNodeContents(e);
-            const { left, right } = r.getBoundingClientRect();
-            return left < 0 || right > innerWidth;
-          }),
-        );
+            return [r.getBoundingClientRect(), e.getBoundingClientRect()];
+          });
+          return (
+            [sum, press].some(
+              (v) => v && (v[0].left < 0 || v[0].right > innerWidth),
+            ) ||
+            (!!sum &&
+              sum[0].right > press[1].left &&
+              sum[0].bottom > press[1].top)
+          );
+        });
       }
       await shop.setViewportSize({ width: 390, height: 844 });
       seen.small.push(...(await small(shop, controls)).map((v) => name + v));
