@@ -163,8 +163,16 @@
   scroll-margin-top: 72px;
 }
 .policies p {
+  max-width: 68ch;
   line-height: 1.6;
-  white-space: pre-wrap;
+}
+.termsBox {
+  max-height: 260px;
+  padding: 12px 14px;
+  overflow: auto;
+  font-size: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--field-r);
 }
 .closedStore {
   display: grid;
@@ -270,16 +278,11 @@
 .shop > .signupBar {
   margin: 0;
 }
-.signupBar > b,
-.signupBar > .primary {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* Where both do not fit, the button is cut off before the offer. */
+/* Where both do not fit in a line, their words break. */
 .signupBar > b {
-  flex: 1 0 auto;
-  max-width: 50%;
+  flex: 1 1 0;
+  min-width: min-content;
+  line-height: 1.3;
 }
 .signupBar > button {
   flex: none;
@@ -290,7 +293,9 @@
   display: block;
   flex: 0 1 auto;
   margin-left: auto;
-  padding-inline: 14px;
+  padding: 6px 14px;
+  line-height: 1.25;
+  white-space: normal;
 }
 .signupBar > .primary + button {
   justify-content: center;
