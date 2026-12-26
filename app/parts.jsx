@@ -8,10 +8,20 @@ export const initials = (n) =>
     .map((w) => w[0])
     .slice(0, 2)
     .join("");
-// Relay's own mark, or the picture a store has as its logo.
-export const Mark = ({ src }) => (
-  <span className={"mark" + (src ? " own" : "")} aria-hidden="true">
-    {src ? <img alt="" src={src} /> : <I.ArrowUpRight />}
+// Relay's own mark, or the picture a store has as its logo. `of` is the name of a store: one
+// without a logo has its first letter.
+export const Mark = ({ src, of }) => (
+  <span
+    className={"mark" + (src ? " own" : of ? " letter" : "")}
+    aria-hidden="true"
+  >
+    {src ? (
+      <img alt="" src={src} />
+    ) : of ? (
+      [...of.trim()][0]
+    ) : (
+      <I.ArrowUpRight />
+    )}
   </span>
 );
 // `tag` says which side of Relay this is: "office" for the staff, "crew" for a crew.
@@ -50,9 +60,9 @@ export function Empty({ children, action, text = "Clear filters" }) {
     </div>
   );
 }
-// The line at the top of a phone's screen: the way back or the store's mark, the name of the
-// screen, and what stands at the right, such as the cart.
-export function ScreenHead({ back, mark, title, children }) {
+// The line at the top of a phone's screen: the way back or the store's mark (its logo as `mark`,
+// its name as `of`), the name of the screen, and what stands at the right, such as the cart.
+export function ScreenHead({ back, mark, of, title, children }) {
   return (
     <header className="screenHead">
       {back && (
@@ -60,7 +70,7 @@ export function ScreenHead({ back, mark, title, children }) {
           <I.ChevronLeft />
         </button>
       )}
-      {!back && mark !== undefined && <Mark src={mark} />}
+      {!back && mark !== undefined && <Mark src={mark} of={of} />}
       <b className="grow">{title}</b>
       {children}
     </header>
@@ -233,11 +243,11 @@ export function ListRow({ icon: Icon, image, title, note, children }) {
   );
 }
 // Cards with one large figure each, side by side: <div className="figures">. `urgent` colors a
-// figure that asks for somebody.
-export const Figure = ({ label, value, note, urgent }) => (
+// figure that asks for somebody, `words` is for a value that is no number.
+export const Figure = ({ label, value, note, urgent, words }) => (
   <div className={"figure" + (urgent ? " urgent" : "")}>
     <span>{label}</span>
-    <strong>{value}</strong>
+    <strong className={words ? "few" : undefined}>{value}</strong>
     {note && <small>{note}</small>}
   </div>
 );

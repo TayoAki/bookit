@@ -416,14 +416,17 @@
   border-top: 1px solid var(--line);
   border-radius: 0;
 }
-.orderCard > .fold > summary {
+.fold > summary {
   display: flex;
   align-items: center;
   gap: 12px;
+  /* Its arrow stands at the right, also outside of an order. */
+  list-style: none;
+}
+.orderCard > .fold > summary {
   min-height: 44px;
   margin: 0;
   padding: 10px 0 0;
-  list-style: none;
 }
 .fold > summary > svg {
   flex: none;
