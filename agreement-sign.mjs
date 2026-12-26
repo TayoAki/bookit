@@ -77,7 +77,8 @@ try {
     await signIn(
       page.frameLocator('iframe[title="Sign the rental agreement"]'),
     );
-    const status = page.getByRole("status");
+    // The store has another one, which is empty until something goes into the cart.
+    const status = page.getByRole("status").filter({ hasText: /./ });
     await status.waitFor({ timeout: 30000 });
     out.message = (await status.textContent()).trim();
     if (process.env.AGREEMENT_SHOTS)
