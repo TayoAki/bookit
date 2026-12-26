@@ -347,6 +347,8 @@ What Relay does with the key:
 
 Customers pay on a page of the store, `/pay/card`, with the store's colors and logo. The fields for the card are Square's own and come from its address, so the number of the card never reaches Relay. If the bank wants to know whether it is the customer, its question opens there too.
 
+What Square's API can and cannot do, with the pages that say so, is in docs/research/square.md. What of it was not tried with a real account is in VERIFICATION.md.
+
 ### Stripe Connect
 
 Do every step in a Stripe sandbox first, then repeat it in live mode: keys and webhook signing secrets differ between the two. The cited background is in docs/research/payments-email.md, and that of Square in docs/research/square.md.
