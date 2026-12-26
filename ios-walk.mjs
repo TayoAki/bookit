@@ -125,6 +125,8 @@ function faults() {
     );
   if (document.documentElement.scrollWidth > wide)
     found.push("the page moves sideways");
+  if (top.scrollWidth > top.clientWidth && top !== document.body)
+    found.push("the dialog moves sideways");
   for (const e of things)
     if (!moves(e) && (size(e).left < -1 || size(e).right > wide + 1))
       found.push(name(e) + " is outside of the page");
@@ -214,6 +216,23 @@ try {
     // The calendar, and the list for the first day in it that can be had.
     await click(".askDates");
     await dialog(true);
+    // The answer to a day that cannot be had stands above the button. Early in a month there may
+    // be none.
+    const no = "[data-day][aria-disabled=true]";
+    if (await page((v) => !!document.querySelector(v), no)) {
+      await click(no);
+      await look("a day that cannot be had");
+      const [answer, bar] = await page(() => [
+        document.querySelector(".datesPage .works").getBoundingClientRect()
+          .bottom,
+        document.querySelector(".datesPage .bottomBar").getBoundingClientRect()
+          .top,
+      ]);
+      if (answer > bar + 1)
+        wrong.push(
+          `${width}: the answer ends at ${answer}, the bar is at ${bar}`,
+        );
+    }
     await click("[data-day]:not([aria-disabled=true])");
     await look("days and times");
     await click(".datesPage .primary");
@@ -231,6 +250,14 @@ try {
     await click(".shelf article .itemName");
     await there(".itemPage h1", "the item");
     await look("item");
+    // Its photo in large, where it has one.
+    if (await page(() => !!document.querySelector(".itemPage .which"))) {
+      await click(".itemPage .which");
+      await dialog(true);
+      await look("photo");
+      await page(() => document.querySelector("dialog[open]").close());
+      await dialog(false);
+    }
     await click(".itemBar .primary");
     await look("item in the cart");
     // The same button leads to the cart now, but not for a finger that tapped twice.

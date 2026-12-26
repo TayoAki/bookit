@@ -753,6 +753,7 @@ body:has(dialog[open]) .storeTabs {
   white-space: pre-wrap;
 }
 .menuGroup p a {
+  position: relative;
   padding-block: 13px;
 }
 .menuGroup :is(ul, ol) {
