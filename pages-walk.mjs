@@ -2799,7 +2799,7 @@ await step("fingers", async () => {
 // What goes with a cart says what its price is for, and that it was added. A coupon that does
 // not hold says so above the bar. Where the store cannot be reached, it is the page that speaks
 // and not the browser.
-await step("told", async () => {
+await step("inWords", async () => {
   const seen = {},
     low = await visit({ crossSell: true }, undefined, (d) => {
       const ladder = d.products.find((p) => p.name === "Ladder");

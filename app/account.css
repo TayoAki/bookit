@@ -114,7 +114,19 @@
 
 /* ---- The pages beside a store */
 .beside {
+  /* As wide as a line that is easy to read. The head begins where the page does. */
+  --page: 680px;
+  --side: max(0px, (100% - var(--page)) / 2);
   min-height: 100dvh;
+}
+.beside:has(> .small) {
+  --page: 520px;
+}
+.beside > .screenHead {
+  padding-left: calc(var(--side) + 18px);
+}
+.beside > .screenHead:has(> .iconButton:first-child) {
+  padding-left: calc(var(--side) + 6px);
 }
 .beside .screenHead > a {
   display: grid;
@@ -124,12 +136,9 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 13px;
-  width: min(100%, 800px);
+  width: min(100%, var(--page));
   margin: 0 auto;
   padding: 20px 18px 56px;
-}
-.besideBody.small {
-  width: min(100%, 520px);
 }
 .beside h1 {
   font-size: 27px;

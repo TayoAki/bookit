@@ -398,7 +398,7 @@ sent = [ask({"Chair": 1}, first=23, accepted=True, once=ONCE, **{**AN, "charges"
 twin = order(sent[0][1].get("receipt"))
 check("a request that is sent twice is one booking, with one email to each", [c for c, _ in sent] == [200, 200] and sent[0][1]["receipt"] == sent[1][1]["receipt"] and len(staff()["orders"]) == many + 1 and mails("requested", twin["id"]) == 1 and told(f"New booking request #{twin['id']}") == 1,
       (sent[1][1].get("error"), len(staff()["orders"]) - many, mails("requested", twin["id"])))
-check("the second answer has all that the first one had, and new keys", all(set(sent[1][1]) >= {k} for k in ("mailed", "mine", "card", "owes", "sign", "sent")) and sent[1][1]["mine"]["key"] != sent[0][1]["mine"]["key"] and "older" not in sent[1][1], sorted(sent[1][1]))
+check("the second answer has all that the first one had, and new keys", set(sent[1][1]) == set(sent[0][1]) >= {"mailed", "mine", "card", "owes", "sent"} and all(sent[1][1][k]["key"] != sent[0][1][k]["key"] for k in ("mine", "card")) and "older" not in sent[1][1], (sorted(sent[0][1]), sorted(sent[1][1]), sent[1][1].get("card")))
 code, body = ask({"Chair": 2}, first=23, accepted=True, once=ONCE, **{**AN, "charges": 1000})
 check("one that was changed in between says that the first one stands", code == 200 and body["older"] is True and body["receipt"] == twin["id"] and order(twin["id"])["lines"][0]["qty"] == 1, (code, body.get("error")))
 code, body = call(guest, "request", where=path, asks=True, once=ONCE)
