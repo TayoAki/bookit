@@ -70,8 +70,15 @@ for what, more, status, says in (
     code, v = team(new(), "signup", **{**dict(email=other, name="Other"), **more})
     check(f"{what} is refused, and nothing is sent", (code, v) == (status, {"error": says}) and not ticket(other) and not mails(other), (code, v))
 
-odd = [team(new(), "signup", email=who, password=pw, name="Half \0 name \ud83d") for who in (email, "odd" + email)]
-check("a name with letters that no database keeps is answered alike too", [c for c, _ in odd] == [200, 200], odd)
+odd = [team(new(), "signup", email=who, password=pw, name=n)[0] for n in ("Half \0 name \ud83d", "n" * 149 + "🎈") for who in (email, "odd" + email)]
+check("a name with letters that no database keeps is answered alike too", odd == [200] * 4, odd)
+# Twelve tries for each email and each link, however it is written.
+near = [email[:n] + "\0" + email[n:] for n in (0, 1, 5, len(email))] + [email + "\ud83d", "\u200b" + email]
+check("an email that is not quite the same is another one, so nobody gets more tries with it", [team(new(), "login", email=e, password=pw)[0] for e in near] == [401] * 6)
+sql("delete from limits")
+tried = [team(new(), "login", email=e, password="wrong-password-1")[0] for e in (email, email.upper(), " " + email, email + "  ") for _ in range(4)]
+check("and after twelve wrong ones it is over", tried == [401] * 12 + [429] * 4, tried)
+sql("delete from limits")
 
 # ------------------------------------------------------------------ The same name twice
 twins = [f"twin{n}{email}" for n in range(3)]
@@ -130,6 +137,7 @@ known, nobody = team(new(), "reset", email=email), team(new(), "reset", email="n
 check("a new password is promised to everybody in the same words", known[0] == nobody[0] == 200 and known[1]["message"].replace(email, "X") == nobody[1]["message"].replace("nobody" + email, "X") and not mails("nobody" + email), (known, nobody))
 link = key(email)
 seen = team(new(), "link", key=link)[1]
+check("a link that is not quite the same is none", [team(new(), "link", key=k)[0] for k in (link + "\0", "\0" + link, link[:9] + "\0" + link[9:])] == [400] * 3)
 check("its link says so", (seen["purpose"], seen["known"], seen["ready"], seen["email"]) == ("reset", True, False, email), seen)
 
 check("signing out says whether a new account can be confirmed, for the page that comes then", team(h, "logout") == (200, {"signups": True}))

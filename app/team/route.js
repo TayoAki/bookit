@@ -24,11 +24,12 @@ import {
 } from "../../server/db.mjs";
 const text = (x) =>
   String(x || "")
-    // What a database cannot keep.
-    .toWellFormed()
-    .replaceAll("\0", "")
+    // What a database cannot keep. Something else stands there then, and it is not just gone:
+    // guard() counts the tries for what was sent, so two that differ there are never one here.
+    .replaceAll("\0", "\ufffd")
     .trim()
-    .slice(0, 150);
+    .slice(0, 150)
+    .toWellFormed();
 const DEAD = "Link expired or already used.",
   WRONG = "Wrong email or password.";
 // Which browser asked for a new account. The password that was typed there counts only when the
