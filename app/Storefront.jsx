@@ -57,7 +57,14 @@ import {
   townIn,
   waysText,
 } from "./shop";
-import { BottomBar, CartIcon, DateLine, Empty, ScreenHead } from "./parts";
+import {
+  BottomBar,
+  CartIcon,
+  DateLine,
+  Empty,
+  Mark,
+  ScreenHead,
+} from "./parts";
 import DateBoxes from "./DateBoxes";
 import { cartWork } from "./cartwork";
 import { useStep } from "./useStep";
@@ -438,10 +445,7 @@ export default function Storefront(props) {
           {s.siteDesign?.logo ? (
             <img alt="" src={"/files?id=" + s.siteDesign.logo} />
           ) : (
-            // A store without a logo has its first letter.
-            <span className="mark letter" aria-hidden="true">
-              {[...s.name.trim()][0]}
-            </span>
+            <Mark of={s.name} />
           )}
           <b className="grow storeName">{s.name}</b>
           {/* On a phone the number and the account are in its menu. In a small window of another

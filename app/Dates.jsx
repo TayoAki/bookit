@@ -39,9 +39,9 @@ const at = (day, opt) =>
     soon: ", not available",
   };
 
-// `cart` holds the dates so far, and `guessed` says that Relay filled them in. `rules` are {s, now, problem, day}: the settings, the store's
-// date and time, what is wrong with a rental, and what the store's limits say of a day. `times`
-// is whether the store works by times. `way` is {text, only} where a customer chooses between
+// `cart` holds the dates so far, and `guessed` says that Relay filled them in. `rules` are
+// {s, now, problem, day}: the settings, the store's date and time, what is wrong with a rental,
+// and what the store's limits say of a day. `times` is whether the store works by times. `way` is {text, only} where a customer chooses between
 // pickup and delivery: `only` says why it has to be delivered. `done(dates)` hears the choice,
 // `label` is what its button leads to, and `basket` the button beside the title.
 export default function Dates(props) {

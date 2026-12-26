@@ -298,7 +298,13 @@ export default function Visitors({ d }) {
                       : count(r.booked) + " of " + people(r.visitors),
                   ],
                 ].map(([title, value, more]) => (
-                  <Figure key={title} label={title} value={value} note={more} />
+                  <Figure
+                    key={title}
+                    label={title}
+                    value={value}
+                    note={more}
+                    words={/^T/.test(value)}
+                  />
                 ))}
               </section>
               <Days {...{ r, word }} />
