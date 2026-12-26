@@ -443,16 +443,16 @@ fieldset.choices legend {
 }
 
 /* The fields, as low and as wide apart as the pictures have them. A note grows with what is
-   written. */
+   written. The lines are 14px and 22px high, and higher for whoever has large letters. */
 :is(.checkout, .answer) .box {
   --side: 10px;
   padding: 6px var(--side) 5px;
   font-size: 11px;
-  line-height: 14px;
+  line-height: calc(14 / 11);
 }
 :is(.checkout, .answer) label.box > :is(input, select, textarea) {
   min-height: 22px;
-  line-height: 22px;
+  line-height: calc(22 / 16);
 }
 .checkout
   label.box
