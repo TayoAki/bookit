@@ -403,6 +403,33 @@ input[type="file"]::file-selector-button {
   margin-left: auto;
 }
 
+/* Beside the menu of a small computer, or on a tablet, a long name takes two lines, so that the
+   last column stays in sight. */
+@media (min-width: 721px) and (max-width: 1320px) {
+  .listing :is(th, td) {
+    padding-inline: 8px;
+  }
+  .listing td:first-child .faced {
+    min-width: 0;
+  }
+  .listing td:first-child .twoLines {
+    grid-template-columns: minmax(min-content, 1fr);
+  }
+  .listing td:first-child :is(.link, small) {
+    overflow-wrap: break-word;
+    white-space: normal;
+  }
+  .listing .pill {
+    overflow-wrap: break-word;
+    white-space: normal;
+  }
+}
+@media (min-width: 721px) and (max-width: 1180px) {
+  /* The whole row opens the customer, and so does the name. */
+  .people :is(th, td):last-child {
+    display: none;
+  }
+}
 @media (max-width: 960px) {
   .parts {
     grid-template-columns: minmax(0, 1fr);

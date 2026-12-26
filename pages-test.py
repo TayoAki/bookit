@@ -271,6 +271,8 @@ check("leaving with something typed asks first, also with the Back button", v.ge
 v = see("over")
 check("the refundable deposit stands on an order that is out, and no longer on one that is over, nor on its invoice",
       v.get("out") == 1 and (v["done"], v["invoice"]) == (0, 0), why("over"))
+check("one that the card let go of by itself can be taken again then, as the email about it says",
+      v.get("lapsed") == [["The deposit hold expired on May 4, 2026. Authorize it again if you still need it."], ["Record deposit", "Authorize deposit"]], v.get("lapsed"))
 check("the schedule shows an item with an order until it is counted back in", v.get("days") == {"Rope": 0, "Flag": 1}, why("over"))
 # $51.65 without tax came in for the stage and its cleaning, which cost $51 and $10 before.
 check("Item performance has what was charged, and not the prices before discounts and a price that stayed", v.get("charged") == ["Stage", "1", "36", "$43.18"], why("over"))
@@ -307,6 +309,7 @@ check("the form of a customer says which of their records has the account, and o
                                                                                                "name": "Moe First", "discount": "10", "after": 0}, why("twoRecords"))
 v = see("fits")
 check("the last column of the orders is in sight from 1024 pixels on, and the amounts of documents stand under their title", v.get("over") == [0, 0, 0, 0] and v["sides"] == ["right", "right"], why("fits"))
+check("the lists of items, customers and coupons fit beside the menu too, and break no word of a name or a code", v.get("lists") == {n: [[0, 0]] * 4 for n in ("Inventory", "Customers", "Coupons")}, v.get("lists") or why("fits"))
 check("on a phone an order is a card with everything inside it and a button as wide", v.get("cards") == [[0, True]] * 3, why("fits"))
 v = see("files")
 table = lambda text: list(csv.DictReader(io.StringIO(text.lstrip("\ufeff"))))
@@ -415,7 +418,7 @@ check("of many categories it shows four, and all of them are one press away", v.
 check("a computer has a tile of each and the dates in the photo, and a tile opens the list with its category", v.get("desk") == [7, 1, "Tents", 2], why("home"))
 v = see("calendar")
 FREE_THEN, LONGER = ["Dates available", "Stock and prices update for these dates."], ["Dates available", "Press a later day to keep it longer."]
-check("the calendar fills a phone, begins its weeks on Monday and says what its colors mean", (v.get("box") or {}).get("width") == 390 and v["box"]["height"] > 840 and v["head"] == ["Monday", "Available\nClosed\nFull\nSelected", 1], why("calendar"))
+check("the calendar fills a phone, begins its weeks on Monday and says what its colors mean", (v.get("box") or {}).get("width") == 390 and v["box"]["height"] > 840 and abs(v["box"]["y"]) < 1 and v["head"] == ["Monday", "Available\nClosed\nFull\nSelected", 1], why("calendar"))
 check("the times are written as the days beside them", v.get("clock") == [["TIME", "10:00 AM"], ["TIME", "4:00 PM"]], why("calendar"))
 check("pickup and delivery stand under their question, and a finger has 44 pixels for each", v.get("ways") == [[True, True, 0], [True, True, 0]], why("calendar"))
 check("the answer to a day that cannot be had is in view above the button on every phone, and so is the day", v.get("near") == {w: [True, True] for w in ("390", "375", "320", "195")}, why("calendar"))

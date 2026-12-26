@@ -1295,8 +1295,47 @@ await step("fits", async () => {
       }),
     );
   }
+  // The other lists beside the menu, with names as long as a school or a tent has.
+  const lists = {},
+    long = {
+      Inventory: ["Wedding tent with lights, 40 × 60 ft", "Tents and lights"],
+      Customers: [
+        "Old Palm Homeowners Association",
+        "susan.keller@example.com",
+      ],
+      Coupons: ["WELCOME10"],
+    };
+  for (const [name, words] of Object.entries(long)) {
+    await page.setViewportSize({ width: 1360, height: 900 });
+    await open(name);
+    const rows = page.locator(".scroll table").first();
+    await rows.waitFor();
+    lists[name] = [];
+    for (const width of [1280, 1181, 1024, 768]) {
+      await page.setViewportSize({ width, height: 900 });
+      lists[name].push(
+        await rows.evaluate((e, words) => {
+          const [cell, phone] = e.tBodies[0].rows[0].cells,
+            link = cell.querySelector(".link"),
+            box = e.parentElement;
+          [link, cell.querySelector("small")].forEach(
+            (v, i) => v && words[i] && (v.textContent = words[i]),
+          );
+          if (words[1]?.includes("@")) phone.textContent = "(770) 555-0133";
+          // A word on two lines has two boxes.
+          const broken = [...link.textContent.matchAll(/\S+/g)].filter((w) => {
+            const at = document.createRange();
+            at.setStart(link.firstChild, w.index);
+            at.setEnd(link.firstChild, w.index + w[0].length);
+            return at.getClientRects().length > 1;
+          });
+          return [box.scrollWidth - box.clientWidth, broken.length];
+        }, words),
+      );
+    }
+  }
   await page.setViewportSize({ width: 1360, height: 900 });
-  return { sides, over, cards };
+  return { sides, over, cards, lists };
 });
 await step("over", async () => {
   const deposit = () => dialog.getByText("Plus a refundable deposit").count(),
@@ -1308,6 +1347,21 @@ await step("over", async () => {
   await closed();
   await order(orders.done);
   const done = await held();
+  // Unless the card let go of it by itself: the email about that sends its owner here.
+  await page.route(url + "/api", async (route) => {
+    const response = await route.fetch(),
+      d = await response.json();
+    d.orders.find((o) => o.id === orders.done).holdLapsed = "2026-05-04";
+    await route.fulfill({ response, json: d });
+  });
+  await order(orders.done);
+  const box = sheet.locator("#order-deposit"),
+    lapsed = [
+      await box.getByRole("alert").allInnerTexts(),
+      await box.getByRole("button").allInnerTexts(),
+    ];
+  await page.unroute(url + "/api");
+  await order(orders.done);
   await unfold("Documents");
   await tap("Create invoice");
   await page.getByText("Invoice created").first().waitFor();
@@ -1335,7 +1389,7 @@ await step("over", async () => {
     .locator("main tr", { hasText: "Stage" })
     .locator("td")
     .allInnerTexts();
-  return { out, done, invoice, days, charged };
+  return { out, done, lapsed, invoice, days, charged };
 });
 await step("sums", async () => {
   // Each line of the bill, as [what, cents], and the total below them.
@@ -3022,6 +3076,13 @@ await step("calendar", async () => {
     on = () => cart.locator("[aria-selected=true] button").allInnerTexts(),
     open = () => shop.getByRole("button", { name: /^Check avail/ }).click();
   await open();
+  // It slides up, and a press before it stands still would meet the day of another week.
+  await shop
+    .waitForFunction(() => {
+      const e = document.querySelector("dialog[open]");
+      return e && Math.abs(e.getBoundingClientRect().top) < 1;
+    })
+    .catch(() => {});
   const box = await cart.boundingBox(),
     soonest = () =>
       cart
