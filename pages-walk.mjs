@@ -371,6 +371,42 @@ await step("bookingRequests", async () => {
     waits,
   };
 });
+// What is left of a phone that shows everything twice as large: how much wider than that a page
+// is, and the words that break into their letters.
+await step("twice", async () => {
+  const seen = {};
+  await page.setViewportSize({ width: 195, height: 422 });
+  for (const [name, show] of [
+    ["Overview", () => open("Overview")],
+    ["Orders", () => open("Orders")],
+    ["order", () => order(orders.failed)],
+  ]) {
+    await show();
+    seen[name] = await page.evaluate(() => {
+      const broken = [],
+        texts = document.createTreeWalker(
+          document.querySelector("main .body"),
+          NodeFilter.SHOW_TEXT,
+        ),
+        at = document.createRange();
+      while (texts.nextNode()) {
+        const { data, parentElement: on } = texts.currentNode;
+        // An address has no other place to break.
+        if (!on.checkVisibility() || data.includes("@")) continue;
+        for (const word of data.matchAll(/[\p{L}$][\p{L}\d.,’]*/gu)) {
+          at.setStart(texts.currentNode, word.index);
+          at.setEnd(texts.currentNode, word.index + word[0].length);
+          const lines = [...at.getClientRects()].map((v) => Math.round(v.top));
+          if (new Set(lines).size > 1) broken.push(word[0]);
+        }
+      }
+      return [document.documentElement.scrollWidth - innerWidth, broken];
+    });
+  }
+  await page.setViewportSize({ width: 1360, height: 900 });
+  await open("Overview");
+  return seen;
+});
 await step("refundFailed", async () => {
   // A refund to the card failed long before anybody looks: from Overview to the order, a part
   // given back in cash, and then the store says that it is settled.

@@ -179,6 +179,8 @@ check("one with money on it says how much and goes first, and the list of orders
 check("reserved from there, its row goes and the numbers go down", are(v.get("reserved", [[]])[0], far_paid) and v["reserved"][1:] == ["Reserved", [base + 1] * 3], why("bookingRequests"))
 check("where a payment reserves a request by itself, one that is not paid is no work for the store: it is not counted, and the list asks nobody to review it",
       v.get("waits", [0])[:2] == [[], [base] * 3] and v["waits"][2][0] == f"#{ids['itself']} · Ida Itself" and "Requested" in v["waits"][2] and v["waits"][2][-1] == "Open order", why("bookingRequests"))
+v = see("twice")
+check("on a phone that shows everything twice as large Overview, Orders and an order stay inside it, and no word breaks into its letters", v == {n: [0, []] for n in ("Overview", "Orders", "order")}, v if v.get("Overview") else why("twice"))
 v = see("refundFailed")
 day_ = f"{long_ago:%b %-d}" + ("" if long_ago.year == today.year else f", {long_ago.year}")
 refund = lambda what: [f"#{orders['failed']} · Refund needs review", f"Ann · {what} failed on {day_}"]
