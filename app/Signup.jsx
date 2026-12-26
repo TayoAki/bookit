@@ -88,6 +88,7 @@ export function SignupForm({ v, slug, source, demo, joined, titled }) {
 export function SignupPopup({ v, slug, busy }) {
   const [open, show] = useState(""), // "card", or on a phone "bar" and from there "form"
     [ready, due] = useState(false),
+    [below, pass] = useState(false), // whether the form at the foot of the page is in view
     key = "relay-signup-" + slug;
   useEffect(() => {
     if (quietUntil(key) > Date.now()) return;
@@ -114,6 +115,17 @@ export function SignupPopup({ v, slug, busy }) {
       for (const k of ["scroll", "resize"]) window.removeEventListener(k, look);
     };
   }, [ready, busy, open]);
+  // The bar offers what that form has, and would cover it.
+  useEffect(() => {
+    const foot = open === "bar" && document.querySelector(".signupFoot");
+    if (!foot) return;
+    const see = new IntersectionObserver(([v]) => pass(v.isIntersecting));
+    see.observe(foot);
+    return () => {
+      see.disconnect();
+      pass(false);
+    };
+  }, [open]);
   const shut = () => {
     quiet(key, MONTH);
     show("");
@@ -135,7 +147,7 @@ export function SignupPopup({ v, slug, busy }) {
       </Modal>
     );
   if (open === "bar")
-    return (
+    return below ? null : (
       <section className="signupBar" aria-label="Join our email list">
         <b>{promise(v)}</b>
         <button className="primary" onClick={() => show("form")}>

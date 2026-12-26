@@ -10,6 +10,7 @@ import {
   faultAt,
   handover,
   openStep,
+  otherWay,
   promise,
   stepAfter,
   stepBefore,
@@ -406,7 +407,8 @@ for (const [answer, ...said] of [
   [{ at: "times" }, "review", "times", true, false],
   [{ coupon: true }, "review", "coupon", false, false],
   [{ at: "coupon" }, "review", "coupon", false, false],
-  [{ at: "account" }, "details", "account", false, false],
+  // Their sign-in ended, which the page does not know before it loads again.
+  [{ at: "account" }, "details", "account", true, false],
   [{ at: "name" }, "details", "name", false, false],
   [{ at: "email" }, "details", "email", false, false],
   [{ at: "phone" }, "details", "phone", true, false],
@@ -561,7 +563,10 @@ const both = store({ quotes: "Beside" });
 assert.deepEqual(
   [both, both, store({ quotes: "Instead" })].map((d, i) => {
     const last = stepsOf(d, { ...c, quote: i === 1 })[2];
-    return [last.button, last.other];
+    return [
+      last.button,
+      otherWay("confirm", d, { ...c, quote: i === 1 }, form, { now: NOW }),
+    ];
   }),
   [
     ["Request booking", "Ask for a quote instead"],
@@ -569,11 +574,53 @@ assert.deepEqual(
     ["Send quote request", ""],
   ],
 );
+// Whoever cannot book what they have in the cart asks for a quote in the step that says so: they
+// never get to the last one. Where asking would not help either, it is not offered.
+{
+  const ASK = "Ask for a quote instead",
+    way = (step, change, settings, more, limit) => {
+      const d = store({ quotes: "Beside", ...settings }, limit && { limit });
+      return otherWay(
+        step,
+        d,
+        { ...cart(d), ...change },
+        { ...form, ...more?.form },
+        { now: NOW, ...more },
+      );
+    },
+    many = { lines: lined(both, [1, 11], [2, 1]) },
+    areas = {
+      areas: [{ name: "Near", codes: ["303"], fee: 1500 }],
+      areasOnly: true,
+    },
+    brought = { delivery: true, zip: "99501" },
+    full = {
+      ...{ counts: "Bookings", back: false, pickup: true },
+      ...{ full: [day(7)], closed: [], busy: {} },
+    };
+  assert.equal(way("review", {}), "");
+  assert.equal(way("details", {}), "");
+  assert.equal(way("review", many), ASK);
+  assert.equal(way("review", many, { quotes: "Off" }), "");
+  assert.equal(way("review", many, { quotes: "Instead" }), "");
+  // The counter stops at what there is, and says so.
+  assert.equal(way("review", {}, {}, { short: true }), ASK);
+  assert.equal(way("details", brought, areas), ASK);
+  assert.equal(way("details", { ...brought, zip: "30303" }, areas), "");
+  // A name that is missing keeps nobody from asking, and asking does not bring it.
+  assert.equal(way("details", {}, {}, { form: { name: "" } }), "");
+  assert.equal(way("review", { end: day(6) }), "");
+  assert.equal(way("review", many, { lead: 10 }), "");
+  assert.equal(way("review", { end: day(6) }, {}, { short: true }), "");
+  assert.equal(way("review", {}, {}, {}, full), ASK);
+  assert.equal(way("review", { quote: true }), "Book instead");
+  assert.equal(way("confirm", { lines: [] }), "");
+}
 assert.deepEqual(promise(both, { ...c, quote: true }), {
   title: "Quote request, not a booking",
   text: "Nothing is booked or charged. Sunny Rentals checks your dates and sends you a price to accept.",
 });
-assert.deepEqual(promise(d, c), {
+assert.deepEqual(promise(d, c, { at: Date.UTC(2027, 0, 2, 14) }), {
   title: "Request, not a confirmed booking",
   text: "Your items are held for 24 hours, unless confirmed or paid sooner.",
 });
@@ -585,7 +632,17 @@ assert.equal(
   promise(paying, c).title,
   "Your card payment confirms the booking",
 );
-assert.match(promise(paying, c).text, /held for 3 days/);
+const LONG = Date.UTC(2027, 0, 2, 14);
+assert.match(promise(paying, c, { at: LONG }).text, /held for 3 days/);
+// A hold that would last longer than until the rental starts holds nothing after that.
+assert.equal(
+  promise(d, { ...c, start: day(1) }, { at: LONG + 3 * 3600000 }).text,
+  "Your items are held until your rental starts, unless confirmed or paid sooner.",
+);
+assert.match(
+  promise(d, { ...c, start: day(1), timed: false }, { at: LONG }).text,
+  /held for 24 hours/,
+);
 // Where nothing is due first, no card can confirm it.
 assert.equal(
   promise(
@@ -603,7 +660,7 @@ assert.deepEqual([1, 24, 36, 48, 720].map(holdText), [
 ]);
 assert.deepEqual(handover(d, c), {
   title: "Pickup at Sunny Rentals",
-  text: "Sat, Jan 9 · 10:00 AM",
+  text: "Jan 9 · 10:00 AM",
 });
 // The store's own words, and none of the usual ones.
 {
@@ -690,6 +747,35 @@ assert.deepEqual(shown(quarter, c, { at: "confirm" }), [
   ["Remaining balance", "$150.00"],
   ["Refundable security deposit", "$100.00"],
 ]);
+// More items than fit in one line stand below each other, each with its price.
+{
+  const d = store(
+      {},
+      {
+        products: [1, 2, 3, 4].map((n) =>
+          item(n, { name: "Tent " + n, rate: n * 1000 }),
+        ),
+      },
+    ),
+    some = (n) =>
+      sums(
+        d,
+        {
+          ...c,
+          lines: lined(d, ...[1, 2, 3, 4].slice(0, n).map((v) => [v, v])),
+        },
+        { at: "confirm" },
+      ).rows.map((r) => [r.label, r.text]);
+  assert.deepEqual(some(4), [
+    ["1 × Tent 1", "$10.00"],
+    ["2 × Tent 2", "$40.00"],
+    ["3 × Tent 3", "$90.00"],
+    ["4 × Tent 4", "$160.00"],
+  ]);
+  assert.deepEqual(some(3), [
+    ["1 × Tent 1, 2 × Tent 2, 3 × Tent 3", "$140.00"],
+  ]);
+}
 assert.equal(sums(d, c).first.label, "Due to hold your date");
 assert.equal(
   sums(store({ upfront: "Nothing" }), c).first.note,
@@ -921,7 +1007,7 @@ const UNTIL = Date.UTC(2027, 0, 8, 14, 41),
   BEFORE = UNTIL - 3600000;
 function sent(more) {
   return {
-    ...{ id: 1042, status: "Requested", asked: false },
+    ...{ id: 1042, status: "Requested", asked: false, accepted: false },
     ...{ start: day(7), end: day(8), timed: true },
     ...{ fromTime: "10:00", toTime: "16:00", delivery: false },
     ...{ total: 20000, now: 5000, paid: 0, deposit: 10000 },
@@ -1120,6 +1206,61 @@ assert.deepEqual(
     },
   );
   assert.deepEqual([late.kind, late.main.does], ["changed", "email"]);
+  // They accepted the quote on its own page, and this one was still open.
+  const reserved = { status: "Reserved", accepted: true, until: null },
+    taken = got(both, { asked: true }, reserved, { waiting: false });
+  assert.deepEqual(
+    [taken.kind, taken.head, taken.title, taken.pill.text, taken.hold],
+    [
+      "reserved",
+      "Booking confirmed",
+      "Your date is reserved!",
+      "Reserved",
+      null,
+    ],
+  );
+  assert.deepEqual(
+    taken.steps.map((s) => [s.state, s.title]),
+    [
+      ["done", "Quote accepted"],
+      ["done", "Reservation confirmed"],
+      ["now", "Pay $50 deposit"],
+    ],
+  );
+  assert.equal(taken.steps[2].text, "Contact the store to pay it.");
+  assert.equal(taken.main.does, "email");
+  assert.ok(!JSON.stringify(taken).includes("Nothing is booked"));
+  const paid = got(cards, { asked: true }, { ...reserved, paid: 5000 });
+  assert.deepEqual(
+    [paid.kind, states(paid), paid.steps[1].title, paid.main.does],
+    ["reserved", "done,done,done", "$50 paid", "continue"],
+  );
+  // The store reserved a request that nobody paid yet.
+  const kept = got(cards, { card }, { status: "Reserved", until: null });
+  assert.equal(
+    kept.steps[2].text,
+    "Use the link in our email, or contact the store.",
+  );
+  assert.equal(
+    got(cards, {}, { ...reserved, now: 0 }).steps[1].title,
+    "Nothing to pay now",
+  );
+}
+// A rental that starts before its hold ends: nobody can count on the time after that.
+{
+  const soon = { start: "2027-01-08", fromTime: "09:00", end: day(8) };
+  assert.deepEqual(got(d, {}, soon).hold, {
+    title: "Hold expires Jan 8 at 9:00 AM",
+    text: "Contact the store before your rental starts.",
+  });
+  assert.equal(
+    got(cards, { card }, soon).hold.text,
+    "Pay before your rental starts to keep your items.",
+  );
+  assert.equal(
+    got(d, {}, { ...soon, start: "2027-01-07", timed: false }).hold.title,
+    "Hold expires Jan 7",
+  );
 }
 // A tab that was open while Relay was updated has a receipt without `sent`.
 {

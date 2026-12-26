@@ -64,7 +64,7 @@ export default function Received(props) {
           )}
           <div className="answerSide">
             {v.sign && (
-              <Agreement v={v.sign} sign={receipt.sign} primary={!pays} />
+              <Agreement v={v.sign} sign={receipt.sign} primary={false} />
             )}
             {v.sums && (
               <section className="card">

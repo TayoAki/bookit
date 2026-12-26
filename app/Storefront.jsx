@@ -143,9 +143,9 @@ export default function Storefront(props) {
       !!wrong &&
       (/\btimes?\b/.test(wrong) || !(duration(cart) > 0));
   // Whether there is a store to look through: not before a sign-in it asks for, and not
-  // while it is paused. A phone shows it beside the request that was just sent.
+  // while it is paused. It stays beside the request that was just sent.
   const barred = s.accounts === "Browse" && !d.profile,
-    live = !barred && !!s.open && (!receipt || app),
+    live = !barred && !!s.open,
     // The cart and the way to book it have the page to themselves (Cart.jsx).
     { step, moved: sentBack } = useStep({
       ...all,
@@ -228,6 +228,8 @@ export default function Storefront(props) {
           ? screens.view
           : "home"),
     onHome = app && view === "home",
+    // The request that was just sent has the place of Home. The other screens are as ever.
+    answered = !!receipt && view === "home",
     // A screen of a phone that the bar at the bottom leads to. An item, the steps of a booking
     // and the answer to it have a head of their own with a way back.
     tabbed = !step && view !== "item" && !(onHome && receipt),
@@ -391,7 +393,7 @@ export default function Storefront(props) {
         " " +
         (s.siteDesign?.layout || "") +
         (app ? " app" : "") +
-        (app && receipt && view === "home" ? " answered" : "")
+        (app && answered ? " answered" : "")
       }
       style={{
         ...colorsOf(s.siteDesign?.accent || s.brand),
@@ -443,7 +445,7 @@ export default function Storefront(props) {
               () => show("Your rental"),
               "Your " + our.booking + ", " + our.count(picked, "thing"),
             )}
-          {!app && !receipt && !barred && (
+          {!app && !answered && !barred && (
             <button
               disabled={!s.open}
               aria-current={step === "review" ? "page" : undefined}
@@ -461,7 +463,7 @@ export default function Storefront(props) {
           )}
         </header>
       )}
-      {(app ? onHome : view === "home") && !receipt && (
+      {view === "home" && !receipt && (
         <>
           {news}
           <Cover
@@ -504,7 +506,7 @@ export default function Storefront(props) {
                 }));
                 confirm(null);
               }
-              await load(true);
+              await load(true, out);
             }}
             again={(o) => {
               confirm(null);
@@ -704,7 +706,7 @@ export default function Storefront(props) {
       )}
       {picked > 0 &&
         live &&
-        !receipt &&
+        !answered &&
         (view === "rentals" || (view === "home" && !(app && grouped))) && (
           <div className="cartBar">
             <BottomBar
@@ -717,7 +719,7 @@ export default function Storefront(props) {
             </BottomBar>
           </div>
         )}
-      {d.signup?.footer && !receipt && (!app || onHome) && (
+      {d.signup?.footer && !answered && (!app || onHome) && (
         <section className="signupFoot">
           <SignupForm v={d.signup} slug={slug} source="Sign-up form" />
         </section>
