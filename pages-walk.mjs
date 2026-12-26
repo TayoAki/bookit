@@ -4,6 +4,7 @@
 // what was there after every step (pages-test.py says what it should be).
 import { createRequire } from "node:module";
 import { readFile } from "node:fs/promises";
+import { cartHash } from "./app/cart.js";
 import desk from "./pages-desk.mjs";
 import field from "./pages-field.mjs";
 // require() also finds a Playwright installed globally (NODE_PATH); import does not.
@@ -2466,61 +2467,6 @@ await step("advised", async () => {
   );
   return second.y - first.y - first.height;
 });
-await step("account", async () => {
-  const v = await visit({ terms: "1. Keep it clean.\n2. Bring it back." }),
-    who = "new-" + email,
-    terms = () => v.cart.locator("p", { hasText: "Keep it" }).innerText(),
-    typed = (name) => v.cart.getByLabel(name, { exact: true }).inputValue();
-  await v.add();
-  await v.review();
-  await v.details();
-  await v.field("Full name").fill(mine.name);
-  await v.field("Email").fill(who);
-  // The terms open where they are agreed to, and reading them ticks nothing.
-  await v.last();
-  await v.go("rental terms");
-  const rules = [await terms()];
-  await v.cart.getByRole("button", { name: "Back to your rental" }).click();
-  await v.cart.waitFor({ state: "detached" });
-  const agreed = await v.box.getByLabel(/I accept/).isChecked();
-  await v.go("Back");
-  await v.go("Sign in");
-  await v.cart.getByRole("button", { name: "Create account" }).click();
-  const known = [await typed("Full name"), await typed("Email")];
-  rules.push(await terms());
-  await v.cart.getByLabel(/I accept/).check();
-  await v.cart
-    .locator("form")
-    .getByRole("button", { name: "Create account" })
-    .click();
-  await v.cart.getByLabel("One-time code").waitFor();
-  const { body } = (await load()).outbox.find((m) => m.email === who),
-    link = body.match(/\/\?store=\S+/)[0];
-  // The mail app opens it somewhere else.
-  const { page: tab } = await start({ viewport: { width: 390, height: 844 } });
-  await tab.goto(url + link, { waitUntil: "networkidle" });
-  const box = tab.getByRole("dialog"),
-    text = await box.innerText(),
-    fields = await box.locator("input:visible").count(),
-    buttons = await box.getByRole("button").allInnerTexts();
-  await box.getByLabel("Choose a password").fill("long-enough-pw");
-  await box.getByRole("button", { name: "Confirm my account" }).click();
-  const page = tab.locator(".checkout");
-  await page.getByRole("heading", { name: "Your rental" }).waitFor();
-  const cart = [await page.getByLabel("How many Chair").inputValue()];
-  await page.getByRole("button", { name: "Continue to details" }).click();
-  cart.push(await page.getByLabel("Full name").inputValue());
-  // Where they were before, everything is still there.
-  await v.shop.reload({ waitUntil: "networkidle" });
-  return {
-    ...{ known, rules, agreed },
-    text,
-    fields,
-    buttons: buttons.filter(Boolean),
-    cart,
-    here: await inCart(v.shop),
-  };
-});
 // A store with 25 items under three headings, one of them with 16.
 const stocked = (d) => {
     const chair = d.products.find((p) => p.name === "Chair"),
@@ -2580,6 +2526,516 @@ const stocked = (d) => {
         all.map((e) => e.scrollHeight <= e.clientHeight + 1),
       ),
   ];
+// A store with both ways: what keeps somebody from booking keeps nobody from asking, on a phone
+// and on a computer. More than there is, days that are full, and a place without a price.
+await step("otherWay", async () => {
+  const seen = {};
+  for (const wide of [390, 1360]) {
+    const v = await visit({ quotes: "Beside" }, undefined, undefined, { wide }),
+      { box } = v,
+      ask = box.getByRole("button", { name: "Ask for a quote instead" }),
+      many = v.field("How many Chair");
+    await v.add();
+    await v.review();
+    await many.waitFor();
+    const before = await ask.count();
+    await many.fill("500");
+    await many.blur();
+    const kept = await many.inputValue();
+    await ask.click();
+    await box.locator(".coWay .note").waitFor();
+    const at = [
+      Number(kept) < 500,
+      await many.inputValue(),
+      await box.locator(".coWay .note b").innerText(),
+      await box.getByRole("alert").count(),
+      await sideways(v.shop),
+    ];
+    await v.details();
+    const on = await v.shop.getByRole("heading", { level: 1 }).innerText();
+    await v.context.close();
+    // Where the store does not go, asking is offered in the second step.
+    const far = await visit(
+        {
+          ...{ quotes: "Beside", delivery: true, areasOnly: true },
+          areas: [{ id: "a", name: "Near", codes: ["303"], fee: 1500 }],
+        },
+        undefined,
+        undefined,
+        { wide },
+      ),
+      way = far.box.getByRole("button", { name: "Ask for a quote instead" });
+    await far.add();
+    await far.review();
+    await far.details();
+    await far.field("Full name").fill(mine.name);
+    await far.field("Email").fill("far-" + email);
+    await far.box.locator(".chip", { hasText: "Delivery · " }).click();
+    await far.field("Delivery address").fill("1 Far St, Miami, FL 33101");
+    await far.field("Postal code").fill("33101");
+    await far.go("Review & confirm");
+    // It is said once, at the field.
+    const said = await far.box.locator(".fault").allInnerTexts(),
+      stays = await far.shop.getByRole("heading", { level: 1 }).innerText();
+    await way.click();
+    await far.last();
+    const sends = await far.box
+      .getByRole("button", { name: "Send quote request" })
+      .count();
+    await far.context.close();
+    seen[wide] = { before, at, on, said, stays, sends };
+  }
+  return seen;
+});
+// Their sign-in ends while they book: what the page showed of them is still in the form.
+await step("signedOut", async () => {
+  const profile = {
+      ...{ id: 1, name: "Gwen Hale", email: "gwen-" + email },
+      ...{ phone: mine.phone, address: mine.address, orders: [] },
+    },
+    seen = {};
+  for (const accounts of ["Optional", "Checkout"]) {
+    let signedIn = true;
+    const v = await visit({ accounts }, undefined, (d) => {
+        if (signedIn) d.profile = profile;
+      }),
+      note = v.box.getByRole("alert").filter({ hasText: "sign-in has ended" });
+    await v.add();
+    await v.review();
+    await v.details();
+    const known = await v.field("Full name").inputValue();
+    signedIn = false;
+    await v.go("Review & confirm");
+    if (accounts === "Checkout") {
+      await v.box.locator(".coGate").waitFor();
+      seen[accounts] = [
+        known,
+        await note.innerText(),
+        await v.box.locator(".coGate button").innerText(),
+      ];
+    } else {
+      await v.box.locator(".coUnder").waitFor();
+      const told = await note.innerText();
+      await v.go("Back");
+      const fields = await Promise.all(
+        ["Full name", "Email", "Phone"].map((n) => v.field(n).inputValue()),
+      );
+      await v.last();
+      await v.go("Request booking");
+      const title = v.shop.getByRole("heading", { name: /received/ });
+      await title.waitFor();
+      const id = Number((await title.textContent()).match(/#(\d+)/)[1]),
+        d = await load(),
+        o = d.orders.find((o) => o.id === id),
+        who = d.people.find((p) => p.id === o.c);
+      seen[accounts] = [known, told, fields, [who.name, who.email]];
+    }
+    await v.context.close();
+  }
+  return seen;
+});
+// The store stops taking bookings while somebody fills in the form: they read it there.
+await step("closedMid", async () => {
+  let closed = false;
+  const v = await visit(),
+    { shop } = v;
+  await v.add();
+  await v.review();
+  await v.details();
+  await v.field("Full name").fill(mine.name);
+  await v.field("Email").fill("mid-" + email);
+  await shop.route(url + "/api?shop*", (route) =>
+    route.fulfill({
+      status: 403,
+      json: {
+        error: "This store does not take bookings now.",
+        closed: { name: "Pages Co" },
+      },
+    }),
+  );
+  await v.go("Review & confirm");
+  const alert = v.box.getByRole("alert").filter({ hasText: /./ });
+  await alert.waitFor();
+  return {
+    said: await alert.innerText(),
+    name: await v.field("Full name").inputValue(),
+    title: await shop.getByRole("heading", { level: 1 }).innerText(),
+  };
+});
+// A link from an email to a cart opens the cart, at its own address.
+await step("cartLink", async () => {
+  const { page: p, context } = await start({
+      viewport: { width: 390, height: 844 },
+    }),
+    day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10),
+    chair = (await load()).products.find((p) => p.name === "Chair").id,
+    title = p.getByRole("heading", { name: "Your rental", level: 1 }),
+    many = p.getByLabel("How many Chair"),
+    at = () => p.evaluate(() => location.search + location.hash);
+  await p.goto(
+    store +
+      cartHash({
+        ...{ lines: [{ id: chair, qty: 3 }] },
+        ...{ start: day(20), end: day(21) },
+      }),
+    { waitUntil: "networkidle" },
+  );
+  await title.waitFor();
+  // Next.js writes an address of its own a moment later.
+  await p.waitForTimeout(1200);
+  const address = await at();
+  await p.reload({ waitUntil: "networkidle" });
+  await title.waitFor();
+  const again = await many.inputValue();
+  await p.goBack();
+  await title.waitFor({ state: "detached" });
+  const back = [await at(), await p.locator(".storeTabs").count()];
+  await context.close();
+  return { address, again, back };
+});
+// The connection is gone just when the request arrived: sending it again, or opening the page
+// anew, finds the one booking that was made.
+await step("onceOnly", async () => {
+  const seen = {},
+    booked = async (mail) => {
+      const { orders, people } = await load(),
+        who = people.find((p) => p.email === mail);
+      return orders.filter((o) => who && o.c === who.id).map((o) => o.id);
+    },
+    cut = async (route) => {
+      const b = route.request().postDataJSON();
+      if (b?.op !== "request" || b.asks) return route.fallback();
+      await route.fetch();
+      await route.abort();
+    };
+  for (const way of ["sent again", "reloaded", "changed"]) {
+    const v = await visit(),
+      { shop } = v,
+      who = way.replace(" ", "") + "-" + email,
+      title = shop.getByRole("heading", { name: /received/ });
+    await v.add();
+    await v.review();
+    await shop.route(url + "/api?shop*", cut);
+    await v.book(mine.name, who);
+    const alert = v.box.getByRole("alert").filter({ hasText: "interrupted" });
+    await alert.waitFor();
+    const said = await alert.innerText();
+    await shop.unroute(url + "/api?shop*", cut);
+    if (way === "reloaded") await shop.reload({ waitUntil: "networkidle" });
+    else {
+      if (way === "changed") {
+        await v.go("Edit");
+        await v.many(2);
+        await v.details();
+        await v.last();
+      }
+      await v.go("Request booking");
+    }
+    await title.waitFor();
+    seen[way] = {
+      said,
+      same:
+        (await title.textContent()).includes("#" + (await booked(who))[0]) &&
+        (await booked(who)).length,
+      note: (await shop.locator(".received .note").allInnerTexts()).filter(
+        (t) => t.includes("already"),
+      ).length,
+      pays: await shop
+        .getByRole("button", { name: /^Pay .* by card$/ })
+        .count(),
+    };
+    await v.context.close();
+  }
+  return seen;
+});
+// After a request was sent: the other screens are as ever, and the cart is empty and leads back
+// to it. A quote that the store took or somebody accepted meanwhile is a booking like any other.
+await step("afterwards", async () => {
+  const seen = {};
+  for (const wide of [390, 1360]) {
+    const v = await visit({}, undefined, stocked, { wide }),
+      { shop } = v,
+      title = shop.getByRole("heading", { name: /received/ });
+    await shop.goto(store + "&view=rentals", { waitUntil: "networkidle" });
+    await v.add();
+    await v.review();
+    await v.book(mine.name, "then" + wide + "-" + email);
+    await title.waitFor();
+    await shop.goto(store + "&view=rentals", { waitUntil: "networkidle" });
+    const list = [
+      await title.count(),
+      await shop
+        .getByRole("button", { name: "Add Chair", exact: true })
+        .count(),
+    ];
+    await shop.goto(store + "&view=cart", { waitUntil: "networkidle" });
+    const empty = await shop.getByRole("heading", { level: 1 }).innerText();
+    await v.box.getByRole("button", { name: /^See request #/ }).click();
+    await title.waitFor();
+    seen[wide] = { list, empty };
+    await v.context.close();
+  }
+  await save({ op: "settings", only: true, quotes: "Beside" });
+  const v = await visit(),
+    { shop } = v;
+  await v.add();
+  await v.review();
+  await v.details();
+  await v.field("Full name").fill(mine.name);
+  await v.field("Email").fill("asks-later-" + email);
+  await v.last();
+  await v.go("Ask for a quote instead");
+  await v.go("Send quote request");
+  const sent = shop.getByRole("heading", { name: /^Quote request/ });
+  await sent.waitFor();
+  const id = Number((await sent.textContent()).match(/#(\d+)/)[1]);
+  await save({ op: "settings", only: true, quotes: "Off" });
+  await save({ op: "status", id, status: "Reserved" });
+  await shop.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await shop
+    .getByRole("heading", { name: `Booking #${id} confirmed` })
+    .waitFor();
+  seen.quote = [
+    await sent.count(),
+    await shop.locator(".stands li").first().innerText(),
+  ];
+  await v.context.close();
+  return seen;
+});
+// A finger needs 44 by 44, also where the drawing is smaller, and no step moves sideways.
+await step("fingers", async () => {
+  const long = (d) => {
+      const { id } = d.products.find((p) => p.name === "Ladder"),
+        chair = d.products.find((p) => p.name === "Chair");
+      Object.assign(chair, { related: [id], stock: 9000, rate: 123456 });
+      d.settings.crossSell = true;
+    },
+    settings = { terms: "Keep it clean.", quotes: "Beside", delivery: true },
+    // What a press 20 px beside the middle does not reach, by its name.
+    small = (shop, all) =>
+      shop
+        .locator(all)
+        .locator("visible=true")
+        .evaluateAll((all) =>
+          all.flatMap((el) => {
+            el.scrollIntoView({ block: "center" });
+            const at = (el.closest("label") || el).getBoundingClientRect(),
+              own = el.closest("label") || el,
+              x = el.matches("input")
+                ? el.getBoundingClientRect().left +
+                  el.getBoundingClientRect().width / 2
+                : at.left + at.width / 2,
+              y = at.top + at.height / 2,
+              meets = (dx, dy) => {
+                const hit = document.elementFromPoint(x + dx, y + dy);
+                return !!hit && (own.contains(hit) || hit.contains(own));
+              };
+            return meets(0, -20) && meets(0, 20)
+              ? []
+              : [
+                  (el.innerText || el.getAttribute("aria-label") || el.name) +
+                    "",
+                ];
+          }),
+        ),
+    v = await visit(settings, undefined, long),
+    { shop } = v,
+    controls =
+      ".checkout :is(button, .chip input, .check input, .box :is(input, select, textarea))",
+    seen = { small: [], wide: {} },
+    across = async (name) => {
+      for (const width of [195, 320, 390]) {
+        await shop.setViewportSize({ width, height: 844 });
+        (seen.wide[width] ||= []).push(await sideways(shop));
+        // The amount and the button are whole, one below the other where both do not fit.
+        seen.cut ||= await shop.locator(".bottomBar").evaluate((bar) =>
+          [...bar.querySelectorAll("strong, button")].some((e) => {
+            const r = document.createRange();
+            r.selectNodeContents(e);
+            const { left, right } = r.getBoundingClientRect();
+            return left < 0 || right > innerWidth;
+          }),
+        );
+      }
+      await shop.setViewportSize({ width: 390, height: 844 });
+      seen.small.push(...(await small(shop, controls)).map((v) => name + v));
+    };
+  await v.add();
+  await v.review();
+  await v.many(250);
+  await across("1 ");
+  await v.details();
+  await v.field("Full name").fill(mine.name);
+  await v.field("Email").fill("big-" + email);
+  await across("2 ");
+  await v.last();
+  await across("3 ");
+  // Whoever goes through the fields with the keyboard finds none of them under the bar.
+  await v.go("Back");
+  await shop.setViewportSize({ width: 390, height: 640 });
+  await v.field("Full name").focus();
+  seen.under = [];
+  for (let i = 0; i < 12; i++) {
+    await shop.keyboard.press("Tab");
+    const name = await shop.evaluate(() => {
+      const e = document.activeElement,
+        bar = document.querySelector(".bottomBar");
+      return e.closest(".coMain") &&
+        e.getBoundingClientRect().bottom > bar.getBoundingClientRect().top
+        ? e.name || e.innerText
+        : "";
+    });
+    if (name) seen.under.push(name);
+  }
+  await v.context.close();
+  return seen;
+});
+// What goes with a cart says what its price is for, and that it was added. A coupon that does
+// not hold says so above the bar. Where the store cannot be reached, it is the page that speaks
+// and not the browser.
+await step("inWords", async () => {
+  const seen = {},
+    low = await visit({ crossSell: true }, undefined, (d) => {
+      const ladder = d.products.find((p) => p.name === "Ladder");
+      Object.assign(ladder, { unit: "foot", rate: 125, stock: 500 });
+      d.products.find((p) => p.name === "Chair").related = [ladder.id];
+    }),
+    offer = low.box.locator(".card", { hasText: "Complete your setup" });
+  await low.shop.setViewportSize({ width: 390, height: 664 });
+  await low.add();
+  await low.review();
+  seen.offer = await offer.locator("li small").innerText();
+  await low.go("Add Ladder");
+  await low.box
+    .getByRole("status")
+    .filter({ hasText: "Ladder is in your cart." })
+    .waitFor({ state: "attached" });
+  await low.go("Add a coupon code");
+  await low.field("Coupon code").fill("NOPE");
+  await low.field("Coupon code").press("Enter");
+  await low.box.locator("#coupon-said.fault").waitFor();
+  await low.shop.waitForTimeout(400);
+  seen.above = await low.shop.evaluate(
+    () =>
+      document.querySelector("#coupon-said").getBoundingClientRect().bottom <=
+      document.querySelector(".bottomBar").getBoundingClientRect().top,
+  );
+  await low.go("Remove the code");
+  await low.details();
+  await low.field("Full name").fill(mine.name);
+  await low.field("Email").fill("told-" + email);
+  const alert = low.box.getByRole("alert").filter({ hasText: /./ });
+  seen.words = [];
+  for (const answer of [
+    (route) => route.abort(),
+    (route) => route.fulfill({ status: 502, body: "<html>Bad gateway" }),
+  ]) {
+    await low.shop.route(url + "/api?shop*", answer);
+    await low.go("Review & confirm");
+    await alert.waitFor();
+    seen.words.push(await alert.innerText());
+    await low.shop.unroute(url + "/api?shop*", answer);
+  }
+  await low.last();
+  await low.context.close();
+  return seen;
+});
+// The form at the foot of the page is what the bar offers: the bar does not stand on it.
+await step("signupForm", async () => {
+  const { shop } = await visit({}, undefined, (d) => {
+      stocked(d);
+      d.signup = {
+        ...{ popup: true, footer: true, delay: 1, offer: "10% off" },
+        ...{ title: "Join us", text: "Deals now and then." },
+        ...{ button: "Send me the code", consent: "Unsubscribe any time." },
+      };
+    }),
+    bar = shop.locator(".signupBar");
+  // Low enough that the form is not in view yet where the bar comes.
+  await shop.setViewportSize({ width: 320, height: 300 });
+  await shop.waitForTimeout(1500);
+  await shop.evaluate(() => scrollTo(0, innerHeight + 5));
+  await bar.waitFor();
+  const words = await bar
+    .locator("b, .primary")
+    .evaluateAll((all) =>
+      all.map((e) => [e.innerText, e.scrollWidth <= e.clientWidth]),
+    );
+  await shop.locator(".signupFoot").scrollIntoViewIfNeeded();
+  await shop.waitForTimeout(300);
+  const over = await bar.count();
+  await shop.evaluate(() => scrollTo(0, innerHeight + 5));
+  await bar.waitFor();
+  return { words, over };
+});
+await step("account", async () => {
+  const v = await visit({ terms: "1. Keep it clean.\n2. Bring it back." }),
+    who = "new-" + email,
+    // One paragraph for each line of them.
+    terms = async () =>
+      (await v.cart.locator(".written p").allInnerTexts()).join("\n"),
+    typed = (name) => v.cart.getByLabel(name, { exact: true }).inputValue();
+  await v.add();
+  await v.review();
+  await v.details();
+  await v.field("Full name").fill(mine.name);
+  await v.field("Email").fill(who);
+  // The terms open where they are agreed to, and reading them ticks nothing.
+  await v.last();
+  await v.go("rental terms");
+  const rules = [await terms()];
+  await v.cart.getByRole("button", { name: "Back to your rental" }).click();
+  await v.cart.waitFor({ state: "detached" });
+  const agreed = await v.box.getByLabel(/I accept/).isChecked();
+  await v.go("Back");
+  await v.go("Sign in");
+  await v.cart.getByRole("button", { name: "Create account" }).click();
+  const known = [await typed("Full name"), await typed("Email")];
+  rules.push(await terms());
+  await v.cart.getByLabel(/I accept/).check();
+  await v.cart
+    .locator("form")
+    .getByRole("button", { name: "Create account" })
+    .click();
+  await v.cart.getByLabel("One-time code").waitFor();
+  const { body } = (await load()).outbox.find((m) => m.email === who),
+    link = body.match(/\/\?store=\S+/)[0];
+  // The mail app opens it somewhere else, on a slow phone: another screen comes in a moment
+  // later, and a step back in the browser takes longer than that.
+  const { page: tab } = await start({ viewport: { width: 390, height: 844 } });
+  await tab.addInitScript(() => {
+    const draw = document.startViewTransition,
+      { go } = History.prototype,
+      wait = (ms) => new Promise((done) => setTimeout(done, ms));
+    document.startViewTransition = (change) =>
+      draw.call(document, () => wait(60).then(change));
+    History.prototype.go = function (n) {
+      wait(300).then(() => go.call(this, n));
+    };
+  });
+  await tab.goto(url + link, { waitUntil: "networkidle" });
+  const box = tab.getByRole("dialog"),
+    text = await box.innerText(),
+    fields = await box.locator("input:visible").count(),
+    buttons = await box.getByRole("button").allInnerTexts();
+  await box.getByLabel("Choose a password").fill("long-enough-pw");
+  await box.getByRole("button", { name: "Confirm my account" }).click();
+  const page = tab.locator(".checkout");
+  await page.getByRole("heading", { name: "Your rental" }).waitFor();
+  const cart = [await page.getByLabel("How many Chair").inputValue()];
+  await page.getByRole("button", { name: "Continue to details" }).click();
+  cart.push(await page.getByLabel("Full name").inputValue());
+  // Where they were before, everything is still there.
+  await v.shop.reload({ waitUntil: "networkidle" });
+  return {
+    ...{ known, rules, agreed },
+    text,
+    fields,
+    buttons: buttons.filter(Boolean),
+    cart,
+    here: await inCart(v.shop),
+  };
+});
 // On a computer: the tiles and the strip lead to the headings of one long list.
 await step("shelf", async () => {
   const { shop } = await visit(

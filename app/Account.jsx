@@ -6,7 +6,7 @@ import { AddressBook } from "./Customer";
 import { offersText } from "./emails";
 import { endpoint, storeSlug } from "./here";
 import MyBookings from "./MyBookings";
-import { BottomBar, CardHead, Chip, Note, PageHead } from "./parts";
+import { BottomBar, CardHead, Chip, Note, PageHead, Written } from "./parts";
 import { useWords } from "./useWords";
 import "./account.css";
 
@@ -327,7 +327,15 @@ export default function Account(props) {
                       "Registration",
                     ].includes(kind))) && (
                   <>
-                    <p className="asTyped">{s.terms}</p>
+                    {/* Long ones scroll in a box of their own, above the tick. */}
+                    <div
+                      className="termsBox"
+                      tabIndex={0}
+                      role="region"
+                      aria-label={our.Booking + " terms"}
+                    >
+                      <Written text={s.terms} />
+                    </div>
                     <label className="check">
                       <input required type="checkbox" name="consent" />
                       {`I accept the ${our.booking} terms`}

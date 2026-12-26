@@ -87,7 +87,7 @@ import {
 } from "../../server/places.mjs";
 import { cartView, emailSetup, offersText, signupView } from "../emails";
 
-import { verify, site, delivery } from "./delivery";
+import { verify, site, delivery, writes } from "./delivery";
 import {
   assignRules,
   sharedRules,
@@ -197,6 +197,18 @@ import { standing } from "../../server/standing.mjs";
 export const dynamic = "force-dynamic";
 // More quote requests than this in a day, and the owners get one email about all the rest.
 const MANY_QUOTES = 50;
+// The name a page gives to a request, the same one each time it sends it.
+const isOnce = (v) => typeof v === "string" && /^[\w-]{20,60}$/.test(v);
+// Whether a request asks for what an order has: the days, the way and the items.
+const sameJob = (b, o) => {
+  const job = (r) => [
+    ...[r.start, r.end, !!r.timed, !!r.delivery],
+    ...(r.timed ? [r.fromTime, r.toTime] : []),
+    str(r.address, 400),
+    ...r.lines.map((l) => l.id + ":" + l.qty).sort(),
+  ];
+  return JSON.stringify(job(b)) === JSON.stringify(job(o));
+};
 // What a count found missing, to see whether another one found anything else.
 const lacking = (o) =>
   (o.missing || [])
@@ -1348,6 +1360,7 @@ function unnamed(o) {
     tags: "",
     cardKey: null,
     tabKey: null,
+    once: null,
     cartId: null,
     signKey: null,
     // Links they were sent stop working.
@@ -1562,6 +1575,36 @@ async function handle(req) {
       const texts = await row(c, w.id, "texts"),
         visits = shop && counting(w, await row(c, w.id, "visitors"));
       let card, sign, owes, mailed, quoteLink, mine;
+      // What the tab a request was sent from goes on with: the key it asks with how the request
+      // stands, and those to pay it and to sign the rental agreement. Only their hashes stay.
+      function handOver(store, o) {
+        mine = { key: token(), slug: w.slug, id: o.id };
+        o.tabKey = hash(mine.key);
+        // A request for a quote holds nothing and has nothing to pay or sign yet.
+        if (o.status !== "Requested" || o.paid) return;
+        const all = total(o),
+          now = o.upfront || 0;
+        owes = { now, all, until: o.until };
+        if (w.prefs.ready && now >= 50) {
+          o.cardKey = o.tabKey;
+          card = {
+            ...mine,
+            amount: now,
+            // Whether an email comes for sure after they paid.
+            mails: emailSetup(store, "paid").on && writes(),
+          };
+          if (now < all) card.full = all;
+        }
+        if (
+          w.prefs.agreements &&
+          signing() &&
+          o.agreement?.status !== "signed"
+        ) {
+          const key = token();
+          o.signKey = hash(key);
+          sign = { key, slug: w.slug, id: o.id };
+        }
+      }
       // What people said about getting offers, kept in contacts rather than on the customer.
       async function offers(d, portal) {
         const store = { ...w, data: d };
@@ -1681,13 +1724,8 @@ async function handle(req) {
             "declineQuote",
           ].includes(b.op)
         ) {
-          // A request for a quote holds nothing and has nothing to pay or sign yet.
           const books = b.op === "request" && !b.quote;
-          // What the tab they are in asks with whether its receipt is still true.
-          if (b.op === "request") {
-            mine = { key: token(), slug: w.slug, id: order.id };
-            order.tabKey = hash(mine.key);
-          }
+          if (b.op === "request" && isOnce(b.once)) order.once = hash(b.once);
           if (books) order.until = Date.now() + (w.prefs.hours || 24) * 3600000;
           // A request that was paid once does not run out by itself any more. One that is
           // canceled keeps it: nobody paid, and the store did not take it (isAsked).
@@ -1747,28 +1785,8 @@ async function handle(req) {
             lines.push(...pieces());
             button = payButton(store, order);
           }
-          if (books) {
-            const all = total(order),
-              now = dueNow(d.settings, order);
-            order.upfront = now;
-            owes = { now, all, until: order.until };
-            if (w.prefs.ready && now >= 50) {
-              order.cardKey = order.tabKey;
-              card = {
-                ...mine,
-                amount: now,
-                // Whether an email comes for sure after they paid.
-                mails: emailSetup(store, "paid").on,
-              };
-              if (now < all) card.full = all;
-            }
-          }
-          // The guest signs the rental agreement in the store with this one-time key.
-          if (books && w.prefs.agreements && signing()) {
-            const key = token();
-            order.signKey = hash(key);
-            sign = { key, slug: w.slug, id: order.id };
-          }
+          if (books) order.upfront = dueNow(d.settings, order);
+          if (b.op === "request") handOver(store, order);
           let told = false; // whether an email about this goes out
           const tell = async (kind, update, more) => {
               const sent = await send(c, store, kind, {
@@ -1868,7 +1886,7 @@ async function handle(req) {
                     ],
                   })));
             // The page may only say so when an email really goes out.
-            mailed = sent ? str(b.email) : "";
+            mailed = sent && writes() ? str(b.email) : "";
             await onRequested(c, w, d, order, { b, req });
           } else if (b.op === "credit")
             await tell("credit", "", {
@@ -2309,6 +2327,23 @@ async function handle(req) {
       });
       init(d);
       const portal = await accounts(c, d, req, w.slug);
+      // The same request once more, because the answer to it got lost on its way (Cart.jsx).
+      // It stays one, and they get that answer now. `asks` only wants to know.
+      const again =
+        shop &&
+        b.op === "request" &&
+        isOnce(b.once) &&
+        d.orders.find((o) => o.once === hash(b.once));
+      need(again || !b.asks, "We do not have this request.", 404);
+      if (again) {
+        const store = { ...w, data: d };
+        handOver(store, again);
+        if (
+          writes() &&
+          emailSetup(store, again.asked ? "asked" : "requested").on
+        )
+          mailed = d.people.find((p) => p.id === again.c)?.email || "";
+      }
       if (shop && actions.includes(b.op)) {
         // From the list of their bookings to the page where they accept, sign and pay.
         if (b.op === "payPage") {
@@ -2344,7 +2379,7 @@ async function handle(req) {
         return reply({ message: result.message }, 200, result.cookie);
       }
       const blocked = shop && d.settings.accounts === "Browse" && !portal.user;
-      if (shop && post) {
+      if (shop && post && !again) {
         check(
           !blocked &&
             !(
@@ -2363,6 +2398,7 @@ async function handle(req) {
       if (
         shop &&
         post &&
+        !again &&
         portal.user &&
         ["cartHold", "dropHold", "request"].includes(b.op)
       ) {
@@ -2435,7 +2471,8 @@ async function handle(req) {
         await save(d, portal);
         return reply({});
       }
-      let id, clash;
+      let id = again?.id,
+        clash;
       if (b.op === "estimate") {
         check(!d.settings.noCodes, "Store coupons are disabled.");
         const r = {
@@ -2473,7 +2510,10 @@ async function handle(req) {
               ? distance(land, b.from, b.zip)
               : d.geo.far(b.zip),
         });
-      if (post) {
+      if (again) {
+        d.rev++;
+        await saveStore(c, w, d);
+      } else if (post) {
         // These say what a job is, whatever else changed meanwhile, so that two crews and
         // the office can work at the same time. A crew sends what it saw of the order.
         const alone =
@@ -2774,7 +2814,7 @@ async function handle(req) {
             },
           };
 
-      await save(d, portal);
+      if (!again) await save(d, portal);
       // After saving: what they just ticked counts.
       if (profile) {
         const phone = texts && numberOf(w, profile.phone),
@@ -2912,9 +2952,15 @@ async function handle(req) {
               receipt: id,
               // What the page may show of it, in the figures it was saved with (sums.js).
               sent:
-                post && b.op === "request" ? sentOf(d.orders[0]) : undefined,
+                post && b.op === "request"
+                  ? sentOf(again || d.orders[0])
+                  : undefined,
+              // Whether they changed something since they sent it the first time.
+              older: (again && !b.asks && !sameJob(b, again)) || undefined,
               // A request for a quote, and the address its email went to.
-              asked: (post && !!b.quote) || undefined,
+              asked:
+                (post && !!(again || b)[again ? "asked" : "quote"]) ||
+                undefined,
               mailed,
               mine,
               card,

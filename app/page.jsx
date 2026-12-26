@@ -23,6 +23,7 @@ import {
   here,
   keepStep,
   onStep,
+  renameStep,
   reveal,
   storeSlug,
   takeEarly,
@@ -41,7 +42,7 @@ import {
   workday,
 } from "./cart";
 import { noCoupon, useCoupon } from "./Coupon";
-import { fromTab, toTab } from "./tab";
+import { fromTab, newName, toTab } from "./tab";
 import { useKeptCart } from "./KeepCart";
 import { words, worded } from "./words";
 import { Waiting } from "./Home";
@@ -318,7 +319,46 @@ export default function App({ shop: own }) {
     offline = () => {
       throw Error();
     };
-  async function load(pub = shop) {
+  // The store has the request, and the page shows how it stands from here on.
+  function sentIn(data) {
+    const { receipt: id, asked, older, mailed, mine, card, owes, sign } = data;
+    confirm({
+      ...{ id, asked, older, mailed, mine, card, owes, sign },
+      sent: data.sent,
+      delivery: cart.delivery,
+    });
+    typed.current = {};
+    // Instead of the last step: Back does not lead to a form that was sent.
+    screens.go({ view: "received" }, { way: "", instead: true });
+    basket({
+      start: cart.start,
+      end: cart.end,
+      timed: cart.timed,
+      fromTime: cart.fromTime,
+      toTime: cart.toTime,
+      delivery: ownDelivery(cart),
+      lines: [],
+    });
+  }
+  // The answer to a request got lost, and then the page was opened anew: whether the store has
+  // it. Their own booking may be why an item in the cart is gone.
+  useEffect(() => {
+    if (!shop || !d || !typed.current.lost) return;
+    fetch(endpoint(true), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...{ op: "request", asks: true, once: typed.current.once },
+      }),
+    })
+      .then(async (r) => {
+        if (r.ok) sentIn(await r.json());
+        else if (r.status === 404) remember({ lost: false });
+      })
+      .catch(() => {});
+  }, [shop, !d]);
+  // `left` is somebody who pressed "Sign out", and not a sign-in that ended by itself.
+  async function load(pub = shop, left) {
     try {
       const said = refusal.current;
       error((text) => (text && text === said ? text : ""));
@@ -338,7 +378,8 @@ export default function App({ shop: own }) {
         return;
       }
       const data = await res.json().catch(offline);
-      if (data.closed) return shut(data.closed);
+      // Whoever has the store open already reads at the button why it goes no further.
+      if (data.closed) return d ? error(data.error) : shut(data.closed);
       // An order that is open, and what somebody types, never lands in another business.
       const from = !pub && shown.current?.workspace,
         to = data.workspace || data.halted;
@@ -365,6 +406,19 @@ export default function App({ shop: own }) {
           ...prev,
           lines: renewed(prev.lines, data.products),
         }));
+      // Their sign-in ended meanwhile. What the checkout showed of them counts as typed, so
+      // that they can go on without one.
+      if (pub && d?.profile && !data.profile && !left) {
+        const { name, email, phone, address } = d.profile,
+          was = typed.current;
+        typed.current = {
+          ...{ ...was, name },
+          phone: was.phone ?? phone,
+          address: was.address ?? address,
+        };
+        inCart({ email });
+        patch({ ended: true });
+      }
       if (pub && data.hold) {
         const { start, end, timed, fromTime, toTime, lines } = data.hold,
           { delivery, chose } = data.hold;
@@ -411,7 +465,7 @@ export default function App({ shop: own }) {
               : { ...prev, chose: undefined, ...left.cart },
           );
         show("Store account", { link, back: !!left });
-        history.replaceState(null, "", location.pathname + location.search);
+        renameStep(location.pathname + location.search);
       }
       // A cart from an email. Before a sign-in that hides the store, the link stays for the
       // page after it.
@@ -421,8 +475,9 @@ export default function App({ shop: own }) {
         (data.settings.accounts !== "Browse" || data.profile)
       ) {
         const link = cartFrom(location.hash, data, now);
-        // Before the cart has a step of its own, or Back would find the link again.
-        history.replaceState(null, "", location.pathname + location.search);
+        // Before the cart has a step of its own, or Back would find the link again. Next.js
+        // would write this address once more over that step, a moment later (here.js).
+        renameStep(location.pathname + location.search);
         if (data.settings.open) {
           if (link) inCart({ chose: undefined, ...link.cart });
           show("Your rental", { hint: cartHint(link, words(data.settings)) });
@@ -453,7 +508,12 @@ export default function App({ shop: own }) {
     error((refusal.current = ""));
     // What the save before this one said.
     tell("");
-    if (shop && b.op === "request") track(d.visits, "checkout_started");
+    if (shop && b.op === "request") {
+      track(d.visits, "checkout_started");
+      // The same name each time it is sent, so that the store makes one booking of it.
+      remember({ once: typed.current.once || newName() });
+      b = { ...b, once: typed.current.once };
+    }
     let made;
     try {
       const { res, data, now } = await post(
@@ -515,24 +575,7 @@ export default function App({ shop: own }) {
         set(data);
         if (data.receipt) {
           track(d.visits, data.asked ? "quote_requested" : "booking_requested");
-          const { receipt: id, asked, mailed, mine, card, owes, sign } = data;
-          confirm({
-            ...{ id, asked, mailed, mine, card, owes, sign },
-            sent: data.sent,
-            delivery: cart.delivery,
-          });
-          typed.current = {};
-          // Instead of the last step: Back does not lead to a form that was sent.
-          screens.go({ view: "received" }, { way: "", instead: true });
-          basket({
-            start: cart.start,
-            end: cart.end,
-            timed: cart.timed,
-            fromTime: cart.fromTime,
-            toTime: cart.toTime,
-            delivery: ownDelivery(cart),
-            lines: [],
-          });
+          sentIn(data);
         }
       }
       lost.current = null;
@@ -545,9 +588,10 @@ export default function App({ shop: own }) {
     } catch {
       lost.current = { b, was: d };
       if (m.endsWith(" order")) keep();
+      if (b.op === "request") remember({ lost: true });
       error(
         b.op === "request"
-          ? "Connection interrupted. We may have your request already. Our email about it can take 15 minutes: look for it before you send it again."
+          ? "Connection interrupted. We may have your request already. Send it again: it counts only once."
           : "Connection interrupted. Refresh to check whether your change was saved.",
       );
     } finally {
@@ -562,9 +606,12 @@ export default function App({ shop: own }) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ op: "online", key, slug, id, amount }),
+      }).catch(() => {
+        throw Error("No connection. Check your internet and try again.");
       });
-      const result = await r.json();
-      if (!r.ok) throw Error(result.error);
+      const result = await r.json().catch(() => ({}));
+      if (!r.ok)
+        throw Error(result.error || "Could not reach the store. Try again.");
       // Stripe refuses to load inside a frame, and an owner's own website may show the store
       // in one, so the whole tab goes to Stripe.
       if (result.url) window.top.location.href = result.url;

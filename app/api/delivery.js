@@ -1,3 +1,4 @@
+import { local } from "../../server/db.mjs";
 export const site = () =>
   (process.env.RELAY_CAPTCHA_SECRET && process.env.RELAY_CAPTCHA_SITE) || "";
 export const delivery = () =>
@@ -6,6 +7,9 @@ export const delivery = () =>
     process.env.RELAY_FROM &&
     /^https:\/\//.test(process.env.RELAY_ORIGIN || "")
   );
+// Whether an email that is written goes out. A page may only promise one where it does. On a
+// computer of your own none leaves, and the pages are as they are with one.
+export const writes = () => local() || delivery();
 export async function verify(token, host) {
   if (!site() || !token) return false;
   let response, v;

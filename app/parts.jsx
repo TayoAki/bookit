@@ -60,6 +60,25 @@ export function Empty({ children, action, text = "Clear filters" }) {
     </div>
   );
 }
+// A longer text of the store, such as its terms, as paragraphs. A short line that begins with
+// its number and ends like a title is the heading of what follows.
+export const Written = ({ text }) => (
+  <div className="written">
+    {text
+      .split("\n")
+      .map((v) => v.trim())
+      .filter(Boolean)
+      .map((v, i) =>
+        /^\d+[.)] .{2,70}$/.test(v) && !/[.!?:;,]$/.test(v) ? (
+          <p key={i}>
+            <b>{v}</b>
+          </p>
+        ) : (
+          <p key={i}>{v}</p>
+        ),
+      )}
+  </div>
+);
 // The cart and the house of the store, drawn plainer than those of the other icons: they stand
 // small in its head and in its bar at the bottom.
 const drawn = {

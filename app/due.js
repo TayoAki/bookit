@@ -9,7 +9,7 @@ import {
   fullDay,
   unitText,
 } from "./lib.js";
-import { listAmount, momentAt, quoteSums, whenOf } from "./sums.js";
+import { holdSaid, listAmount, quoteSums, whenOf } from "./sums.js";
 import { keys, words } from "./words.js";
 
 // "Pickup Jan 9 at 10 AM · Return Jan 10 at 4 PM". Whoever has it brought chose the days they
@@ -226,12 +226,7 @@ export function linkPage(d, { back, accepted, now = Date.now() } = {}) {
           },
     hold:
       waits && d.until && !d.paid && !came
-        ? {
-            title: "Hold expires " + momentAt(d.zone, d.until),
-            text: pays.length
-              ? `Pay before then to keep your ${our.items}.`
-              : "Contact the store before expiration.",
-          }
+        ? holdSaid(d.zone, d, our, pays.length > 0)
         : null,
     totals: !d.rows.length
       ? [d.paid > 0 && row("Paid", d.paid), due > 0 && owed].filter(Boolean)
