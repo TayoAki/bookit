@@ -4099,7 +4099,7 @@ await step("updated", async () => {
   const staff = async (route) => {
     const response = await route.fetch(),
       body = await response.text();
-    if (body.includes("Access your workspace")) await gone(route);
+    if (body.includes("Start your free 30-day trial")) await gone(route);
     else await route.fulfill({ response });
   };
   await old.goto("about:blank");

@@ -11,6 +11,7 @@ import {
   password,
   session,
   staffCookie,
+  tries,
   moveSession,
   forgetStaff,
   hash,
@@ -23,6 +24,9 @@ import {
 } from "../../server/db.mjs";
 const text = (x) =>
   String(x || "")
+    // What a database cannot keep.
+    .toWellFormed()
+    .replaceAll("\0", "")
     .trim()
     .slice(0, 150);
 const DEAD = "Link expired or already used.",
@@ -38,8 +42,10 @@ const newCookie = (key) =>
 const sameBrowser = (req, t) =>
   !!t.details?.by &&
   t.details.by === hash(req.cookies.get("relay_new")?.value || "");
-// The first address like this one that no store has.
+// The first address like this one that no store has. One asks at a time, so that two of one name
+// do not get the same.
 async function freeSlug(c, slug) {
+  await c.query("select pg_advisory_xact_lock(hashtext('store addresses'))");
   const has = new Set(
     (
       await c.query("select slug from spaces where slug like $1 || '%'", [
@@ -183,7 +189,8 @@ async function handle(req) {
         await c.query("delete from sessions where token=$1", [
           hash(req.cookies.get("relay")?.value || ""),
         ]);
-        return reply({}, "");
+        // What the 401 of /api says, for the page that comes next.
+        return reply({ signups: writes() }, "");
       }
       if (op === "signup" || op === "reset") {
         const name = text(b.name),
@@ -221,22 +228,16 @@ async function handle(req) {
             ...(digest && { digest, by: hash(by) }),
           });
         // The page says the same to everybody, and the email says how it is. One an hour.
-        const subject = "You already have a Relay account";
         if (
           op === "signup" &&
           found &&
-          !(await one(
-            c,
-            "select id from jobs where recipient=$1 and subject=$2 and due>now()-interval '1 hour' limit 1",
-            email,
-            subject,
-          ))
+          (await tries(c, hash(JSON.stringify(["have", email])), 60)) === 1
         )
           await mail(
             c,
             null,
             email,
-            subject,
+            "You already have a Relay account",
             `Somebody, most likely you, wanted to open a new business on Relay with this email. It has an account already, so nothing was changed.\n\nSign in, or choose a new password if you forgot yours: ${origin}\n\nTo add another business, sign in and open Settings, Workspace and staff, "Add a business". If this was not you, ignore this email.`,
           );
         if (op === "reset" && found) await ticket("reset");

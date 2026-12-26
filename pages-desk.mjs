@@ -300,7 +300,19 @@ export default async function desk(tools) {
     v.address = await p.getByText("will end in").innerText();
     await p.getByRole("button", { name: "Change", exact: true }).click();
     v.own = await p.getByLabel("Store address").inputValue();
-    await p.getByLabel("Store address").fill("lake-" + Date.now());
+    const typed = "lake-" + Date.now();
+    await p.getByLabel("Store address").fill(typed);
+    await p.getByRole("button", { name: "Start free trial" }).click();
+    await heading(p, "Check your email").waitFor();
+    // Back in the form it has what was typed, but for the password.
+    await p.getByRole("button", { name: /^Change the email/ }).click();
+    v.kept = [
+      (await p.getByLabel("Email address").inputValue()) === who,
+      await p.getByLabel("Company name").inputValue(),
+      (await p.getByLabel("Store address").inputValue()) === typed,
+      await p.getByLabel("Password").inputValue(),
+    ];
+    await p.getByLabel("Password").fill("typed-on-a-phone");
     await p.getByRole("button", { name: "Start free trial" }).click();
     await heading(p, "Check your email").waitFor();
     await p.waitForFunction(() => document.activeElement.matches("h1"));
@@ -315,16 +327,18 @@ export default async function desk(tools) {
         "psql",
         [
           "-XAtc",
-          `select substring(body from '#key=([0-9a-f]+)') from jobs where recipient='${who}'`,
+          `select substring(body from '#key=([0-9a-f]+)') from jobs where recipient='${who}' order by due desc limit 1`,
         ],
         { encoding: "utf8" },
       ).trim();
+    // An old link, and then the new one in the same tab.
+    await q.goto(at + "/#key=" + "0".repeat(64));
+    await heading(q, "This link does not work any more").waitFor();
     await q.goto(at + "/#key=" + key);
     await heading(q, "Open Lake & Lawn Rentals").waitFor();
     v.link = await fields(q);
     // Where they started, the link asks for nothing more.
     await p.goto(at + "/#key=" + key);
-    await p.reload();
     await heading(p, "Welcome to Relay").waitFor();
     v.same = await fields(p);
     v.over.push(await over(p));
@@ -339,7 +353,6 @@ export default async function desk(tools) {
     await q.waitForURL(/console#Setup/);
     await wide.clearCookies();
     await q.goto(at + "/#key=" + key);
-    await q.reload();
     await heading(q, "This link does not work any more").waitFor();
     await q
       .locator(".entryForm")
@@ -357,6 +370,17 @@ export default async function desk(tools) {
       .first()
       .getByText("Inventory")
       .count();
+    // Signing out where Relay cannot send emails: the page says so before anything is typed.
+    await q.route("**/team", async (route) => {
+      const r = await route.fetch();
+      await route.fulfill({ response: r, json: { signups: false } });
+    });
+    await q.getByRole("button", { name: "Sign out" }).first().click();
+    await q.getByRole("link", { name: "Start free trial" }).click();
+    await q.getByText("New accounts are not open here yet").waitFor();
+    v.closed = await q
+      .getByRole("button", { name: "Start free trial" })
+      .isDisabled();
     await wide.close();
     return v;
   });

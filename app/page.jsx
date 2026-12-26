@@ -383,11 +383,13 @@ export default function App({ shop: own }) {
       if (res.status === 401) {
         // A store shows the staff's sign-in as well.
         await bring();
+        // Read before anything changes on the page, so that all of it changes at once.
+        const why = await res.json().catch(() => true);
         end(opened.current);
         // What is open may have something typed in it.
         if (opened.current && document.querySelector("dialog, .pad form"))
           return;
-        lock(await res.json().catch(() => true));
+        lock(why);
         set(null);
         return;
       }
@@ -581,7 +583,7 @@ export default function App({ shop: own }) {
       }
       if (b.op === "login") await load(false);
       else if (b.op === "logout") {
-        lock(true);
+        lock(data);
         halt(null);
         set(null);
       } else {

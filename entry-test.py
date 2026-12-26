@@ -2,7 +2,7 @@
 and a name, what the links in emails lead to, and the code of an authenticator. Runs with the
 core suite (verify.sh). How the page looks and asks is in pages-desk.mjs."""
 exec(open("qa_helpers.py").read())
-import base64, hashlib, hmac, struct, time
+import base64, concurrent.futures, hashlib, hmac, struct, time
 
 results = []
 
@@ -70,13 +70,18 @@ for what, more, status, says in (
     code, v = team(new(), "signup", **{**dict(email=other, name="Other"), **more})
     check(f"{what} is refused, and nothing is sent", (code, v) == (status, {"error": says}) and not ticket(other) and not mails(other), (code, v))
 
+odd = [team(new(), "signup", email=who, password=pw, name="Half \0 name \ud83d") for who in (email, "odd" + email)]
+check("a name with letters that no database keeps is answered alike too", [c for c, _ in odd] == [200, 200], odd)
+
 # ------------------------------------------------------------------ The same name twice
 twins = [f"twin{n}{email}" for n in range(3)]
 owners = [new() for _ in twins]
 for o, who in zip(owners, twins):
     team(o, "signup", email=who, password=pw, name=name)
-codes = [team(o, "accept", key=key(who))[0] for o, who in zip(owners, twins)]
-check("businesses of one name get an address each, also when they signed up at the same time", codes == [200] * 3 and [get(o)["slug"] for o in owners] == [slug + "-2", slug + "-3", slug + "-4"], (codes, [get(o).get("slug") for o in owners]))
+links = [key(who) for who in twins]
+with concurrent.futures.ThreadPoolExecutor(3) as pool:
+    codes = [r[0] for r in pool.map(lambda v: team(v[0], "accept", key=v[1]), zip(owners, links))]
+check("businesses of one name get an address each, also when they open at the same moment", codes == [200] * 3 and sorted(get(o)["slug"] for o in owners) == [slug + "-2", slug + "-3", slug + "-4"], (codes, [get(o).get("slug") for o in owners]))
 own = f"own-{prefix}"
 s2 = new()
 team(s2, "signup", email=other, password=pw, name="店", slug=own)
@@ -126,6 +131,8 @@ check("a new password is promised to everybody in the same words", known[0] == n
 link = key(email)
 seen = team(new(), "link", key=link)[1]
 check("its link says so", (seen["purpose"], seen["known"], seen["ready"], seen["email"]) == ("reset", True, False, email), seen)
+
+check("signing out says whether a new account can be confirmed, for the page that comes then", team(h, "logout") == (200, {"signups": True}))
 
 # ------------------------------------------------------------------ The code of an authenticator
 run = lambda op, **kw: s.post(url + "/business", json=dict(op=op, space=me["space"], **kw)).json()

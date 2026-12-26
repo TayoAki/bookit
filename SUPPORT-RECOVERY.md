@@ -12,7 +12,7 @@ Maintain an independent record of verified contacts before a loss occurs. Exampl
 
 ## 1. Intake
 
-Direct the claimant to **Lost your authenticator and recovery codes?** on the sign-in page. They enter the original work email and confirm the emailed link within 30 minutes. The same message offers a cancellation link. The app does not disclose whether an address qualifies. Existing sign-in credentials remain active until a replacement succeeds.
+Direct the claimant to sign in with their email and password and press **Lost your authenticator and recovery codes?** below the field for the code, or to open `/recover` at Relay's address. They enter the original work email and confirm the emailed link within 30 minutes. The same message offers a cancellation link. The app does not disclose whether an address qualifies. Existing sign-in credentials remain active until a replacement succeeds.
 
 The operator sees a case after email verification. A review expires after 48 hours. Compare the case ID with the claimant's report. Knowing the case ID, email, company name, invoice amount or store URL does not establish identity.
 

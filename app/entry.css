@@ -187,6 +187,10 @@
 .entryRents {
   display: none;
 }
+/* Until the photo is there. */
+.entryRents img {
+  background: var(--sunken);
+}
 @media (min-width: 721px) {
   .entryMain {
     padding: 28px 36px 44px;

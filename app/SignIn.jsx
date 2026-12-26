@@ -261,22 +261,22 @@ export function Entry({ signups, ended, alone, own, children }) {
     [tries, again] = useState(0),
     head = useRef();
   const key = () => new URLSearchParams(location.hash.slice(1)).get("key"),
+    // It ends with another page. The button stays off until that is there: a link works once.
     enter = (r) => {
       if (r.onboard) location.replace("/console#Setup");
       // The page they came for, such as #Orders.
       else if (location.hash && mode === "login") location.reload();
       else location.replace("/");
+      return new Promise(() => {});
     },
-    { busy, fault, fail, code, ask, send } = useEntry((r, { email, name }) => {
-      if (!r.message) return enter(r);
-      keep({ email, name });
-      say(r.message);
-    });
-  // The heading of what stands there now is read out.
-  const say = (message) => {
-    tell(message);
-    setTimeout(() => head.current?.focus());
-  };
+    { busy, fault, fail, code, ask, send } = useEntry(
+      (r, { email, name, slug }) => {
+        if (!r.message) return enter(r);
+        keep({ email, name });
+        if (slug) pick(slug);
+        tell(r.message);
+      },
+    );
   const go = (to) => (e) => {
     e?.preventDefault();
     history.pushState(
@@ -287,11 +287,19 @@ export function Entry({ signups, ended, alone, own, children }) {
     turn();
   };
   function turn() {
+    // Another link in the same tab.
+    if (modeIn(alone) === "link") return location.reload();
     set(modeIn(alone));
-    say("");
+    tell("");
     fail("");
     ask(false);
   }
+  // The heading of what stands there now is read out, but not when the page opens.
+  const shown = useRef(false);
+  useEffect(() => {
+    if (shown.current) head.current?.focus();
+    shown.current = true;
+  }, [mode, !!sent, link?.dead]);
   useEffect(() => {
     addEventListener("popstate", turn);
     return () => removeEventListener("popstate", turn);
@@ -355,7 +363,7 @@ export function Entry({ signups, ended, alone, own, children }) {
               <MailCheck aria-hidden="true" />
               {title("Check your email")}
               <p>{sent}</p>
-              <button type="button" onClick={() => say("")}>
+              <button type="button" onClick={() => tell("")}>
                 Change the email or send it again
               </button>
             </div>
