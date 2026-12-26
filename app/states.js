@@ -176,6 +176,8 @@ export function fulfillment(d, o, at = Date.now()) {
   return first(list);
 }
 
+// Back at the store, or filed away.
+export const isPast = (o) => ["Returned", "Archived"].includes(o.status);
 // What there is to say of the security deposit, or null without one: {text, kind}.
 export function deposit(d, o, at = Date.now(), rights = rightsOf(d)) {
   if (!rights.money) return null;
@@ -202,12 +204,11 @@ export function deposit(d, o, at = Date.now(), rights = rightsOf(d)) {
       "good",
     );
   if (o.checkout?.hold) return pill("Card page open", "violet");
+  if (o.status === "Reserved" && o.start <= today)
+    return pill("Deposit due", "warn");
+  if (o.holdLapsed) return pill("Hold ran out", "warn");
   // Whether it was given back or never taken: Relay does not keep that.
-  if (["Returned", "Archived"].includes(o.status))
-    return pill("Not held", "quiet");
-  return o.status === "Reserved" && o.start <= today
-    ? pill("Deposit due", "warn")
-    : pill("Not recorded", "quiet");
+  return isPast(o) ? pill("Not held", "quiet") : pill("Not recorded", "quiet");
 }
 
 // {text, kind, also, word, due, left}, or null for who sees no money. `word` says it without
@@ -431,6 +432,12 @@ export function nextStep(d, o, at = Date.now(), rights = rightsOf(d)) {
     money = (cents) => say(d, cents);
   if (status === "Canceled")
     return step("", rights.money ? afterCancel(o, money, today) : "");
+  // A plan that ended is nobody's role.
+  if (d.workspace?.standing?.over)
+    return step(
+      "",
+      d.workspace.standing.title + ". " + d.workspace.standing.text,
+    );
   if (!may("status"))
     return step("", "You can look at this. Your role cannot change it.");
   if (o.awaiting)
@@ -440,7 +447,11 @@ export function nextStep(d, o, at = Date.now(), rights = rightsOf(d)) {
     );
   const pay = payment(d, o, at, rights),
     page = "A card page is open for this order. ",
-    owed = pay?.due > 0 && `${money(pay.due)} is still to pay.`;
+    owed = pay?.due > 0 && `${money(pay.due)} is still to pay.`,
+    ranOut =
+      rights.money &&
+      deposit(d, o, at, rights)?.text === "Hold ran out" &&
+      `The card let go of the security deposit on ${dayOf(o.holdLapsed, today)}.`;
   if (["Requested", "Draft"].includes(status)) {
     if (o.checkout)
       return step("", page + "It can be confirmed once that has ended.");
@@ -484,7 +495,8 @@ export function nextStep(d, o, at = Date.now(), rights = rightsOf(d)) {
           : o.delivery
             ? `Mark it once it is with the ${our.person}.`
             : `Do this when the ${our.person} picks it up.`,
-        owed,
+        // Everything is due at the hand-over at the latest, also where it is asked for later.
+        pay?.left > 0 && `${money(pay.left)} is still to pay.`,
         due && `Security deposit of ${money(o.deposit)} not taken yet.`,
       ]
         .filter(Boolean)
@@ -519,6 +531,7 @@ export function nextStep(d, o, at = Date.now(), rights = rightsOf(d)) {
           ? `${stillLines(o).reduce((n, l) => n + l.qty, 0)} still to come back.`
           : "Count everything when it comes back.",
         owed,
+        ranOut,
       ]
         .filter(Boolean)
         .join(" "),
@@ -545,12 +558,22 @@ export function nextStep(d, o, at = Date.now(), rights = rightsOf(d)) {
     return step("", page + "The order can be filed away once that has ended.");
   if (pay?.due && may("payment"))
     return step("Add payment", owed, { icon: "Plus", ...opens("Payment") });
-  if (rights.money && pay?.text === "Overpaid" && mostByHand(o) > 0)
-    return step(
-      "Refund",
-      `The ${our.person} paid ${money(o.paid - total(o))} too much.`,
-      { icon: "Undo2", ...opens("Refund") },
-    );
+  if (rights.money && o.paid > total(o)) {
+    const much = `The ${our.person} paid ${money(o.paid - total(o))} too much.`;
+    if (mostByHand(o) > 0 && may("payment"))
+      return step("Record a refund", much, {
+        icon: "Undo2",
+        ...opens("Refund"),
+      });
+    // What came by card goes back to the card, and only the owner moves money at Stripe.
+    if (o.payments?.some((p) => p.remaining > 0))
+      return owner
+        ? step("Refund to the card", much, {
+            icon: "Undo2",
+            open: orderAt(o, "card"),
+          })
+        : step("", much + " The owner can refund it to the card.");
+  }
   if (o.authorization)
     return owner
       ? step(
@@ -569,10 +592,13 @@ export function nextStep(d, o, at = Date.now(), rights = rightsOf(d)) {
           send: { op: "deposit", id: o.id },
         })
       : step("", "The owner or a manager has to release the security deposit.");
-  return step("Archive", "Nothing is left to do. File this order away.", {
-    icon: "Archive",
-    ...goes("Archived"),
-  });
+  return step(
+    "Archive",
+    ranOut
+      ? ranOut + " Take it again if you still need it, or file this order away."
+      : "Nothing is left to do. File this order away.",
+    { icon: "Archive", ...goes("Archived") },
+  );
 }
 
 // The note on top of the page of an order, or null: {kind, icon, title, text, pill}.
