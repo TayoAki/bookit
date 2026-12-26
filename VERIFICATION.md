@@ -390,6 +390,8 @@ domains-qa.sh runs the app behind a real Caddy with the Caddyfile of this folder
 - Speed: with 5,000 orders, the certificate question, Relay's own check, the store page, the card and a look each answer in under 0.3 seconds.
 - Nothing changes for others: status and headers of 28 addresses, each with GET, HEAD and POST and under two host names, were compared with the build before. The only differences are the case of one header name and the missing iframe on /store?shop=.
 
+In the same run, on a phone in a browser (connections-walk.mjs): the owner reads both DNS records, each value beside its button.
+
 In Chromium at 1360, 390 and 320 pixels: every state of the card, the store and its policies on its own address over https, the page for an address without a store, and the Storefront tab; the card with the keyboard alone; an answer that gets lost and is sent again, two windows, switching to another business in a second window, the back button, the longest name DNS allows at 320 pixels, and a booking from cart to the payment button on a store's own address, where the browser asked no other host. Caddy's test certificates start in the very second they are made, so the suite tries once more when the clock is a moment behind.
 
 ## Texts
@@ -411,6 +413,8 @@ texts-qa.sh passed 239 checks with the real server and worker against a stand-in
 - Hours in the store's zone, words of the store's own, limits on first texts for each visitor and store, each role on each action, erasing a customer, disconnecting, deleting the business, and a log without numbers, words or tokens.
 - With 5,000 customers and bookings each page and button of texts answers in under 0.4 seconds.
 
+In the same run, on a phone in a browser (connections-walk.mjs): the tick at checkout with a number that Relay does not text, then with another one; the store's first letter on the last screen of a store without a logo; the owner who changes a text and sees every detail that can go into it; the crew's button; and what was sent, on the order.
+
 In Chromium at 1360, 390 and 320 pixels: connecting by an owner, the tick at checkout by keyboard, My bookings, the policies, the history on an order and a customer, and the crew's button. The checkout was also tried with odd numbers, back, reload and pressing twice. Twice axe named a state that passes: a link scrolled half under the fixed header, and a button while it fades from grey to blue.
 
 ## Visitor stats
@@ -427,6 +431,8 @@ visitors-qa.sh runs the real server and worker, first against a stand-in (umami-
 
 The real Umami found what the stand-in had hidden: it answers 500, not 404, when asked to delete a website it does not have, and Relay would have asked every hour for good. That is fixed, and the stand-in now answers the same way. The tests also found that stores waiting for a website could keep deleted ones from their turn while Umami hangs; both now go side by side.
 
+In the same run, on a phone in a browser (connections-walk.mjs): the page with nine visitors and with 49, for a month and for a week, and the way there from the card.
+
 In Chromium at 1360, 390 and 320 pixels: a customer who comes by a link with a source, looks, adds, types a name and reads the policies, objects there and is not counted any more; the page with many visitors, few, none, no answer, no connection and a store that asks first; each role; a store inside another website; reload and back; two answers that come in the wrong order; and a browser that blocks site data, which now says that it cannot remember the choice.
 
 ## QuickBooks
@@ -434,6 +440,8 @@ In Chromium at 1360, 390 and 320 pixels: a customer who comes by a link with a s
 No real Intuit account was used. quickbooks-fixture.mjs is a stand-in written after Intuit's documentation: sign-in, access keys that end, refresh keys that change with each use, request ids that are remembered, unique names, balances, closed books, sales tax on, off and worked out otherwise, and refusals with Intuit's error numbers. It keeps a list of everything a correct app never does, such as a payment above the open balance or a second use of a code. That list has to be empty at the end.
 
 quickbooks-qa.sh passed 337 checks through the running app (quickbooks-test.py). They cover connecting and every way it can fail, roles, plans, the questions, each kind of booking, changes by hand, removed invoices, customers and products, invoices moved to another customer there, customers made one, addresses QuickBooks refuses, sales tax switched off and on, another currency, closed books, every silence of QuickBooks at every write, throttling, ended access, two presses at once, pausing, disconnecting and connecting again, a second business, restored backups with another customer, another day and numbers that were given again, the questions about an entry that may be the booking's, a new invoice for one that was removed, entries whose ref was taken out or that were moved to another invoice, changes in QuickBooks while Relay reads, a store with its own words, whose product is "Events (Relay)" and stays that after another change, deletion, emails to the owners, and that no key, company number or request is in a reply, a log or the audit list.
+
+In the same run, on a phone in a browser (connections-walk.mjs): the bookings that went over, and the four answers under Settings.
 
 The crash test in the same script (quickbooks-lives.mjs) passed with 120 stores. It looks for anything sent twice and any wrong amount:
 

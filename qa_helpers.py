@@ -19,3 +19,8 @@ def attention(s):
  return [(i,t.replace('\u00a0',' ')) for i,t in json.loads(r.stdout)]
 def write(s,op,**kw):
  d=get(s,'/api');return post(s,op,'/api',workspace=d['workspace']['space'],rev=d['rev'],**kw)
+def signed(s):return [{"name":c.name,"value":c.value,"url":url} for c in s.cookies]
+def browse(part,s,**kw):
+ """What connections-walk.mjs saw on a phone of one connected service, signed in as this login."""
+ r=subprocess.run(['node','connections-walk.mjs',part,json.dumps({'url':url,'store':prefix,'cookies':signed(s),**kw})],capture_output=True,text=True,timeout=240)
+ return json.loads(r.stdout) if r.stdout else {'stopped':r.stderr[-600:],'problems':[]}
