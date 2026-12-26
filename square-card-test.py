@@ -272,6 +272,7 @@ check("Use Square: the steps are read first, and the key is not shown while it i
 check("a wrong paste stays, and its sentence stands beside the button, where they look", v.get("wrong", "").startswith("That is the Application ID.") and v.get("stays") and v.get("seen"), v)
 check("the right one, one press: customers can pay by card, and that was all", v.get("on") == "Square takes your cards: Sunny Side Rentals, Main Street." and v.get("first", "").startswith("That was all | "), v)
 check("another location only once another one is chosen", v.get("same") and v.get("moved") == "Square takes your cards: Sunny Side Rentals, Lake Road.", v)
+check("a look says beside its button what it found", v.get("found") == v.get("ended") == "Square no longer accepts the key. Paste a new one.", (v.get("found"), v.get("ended")))
 check("a look says when everything works, and also when nothing has changed", v.get("well") and v.get("again") == "Asked just now. Nothing has changed.", v)
 check("when the key has ended, Overview leads to the card, and the form for the new one is open", v.get("ended") == "Square no longer accepts the key. Paste a new one." and v.get("renewed") == v.get("moved"), v)
 check("stop and go on, with the same key", v.get("paused") == "Customers cannot pay by card." and v.get("back") == v.get("moved"), v)

@@ -299,6 +299,7 @@ const parts = {
     ).json();
     await press("Check again");
     out.ended = await stands("Needs attention");
+    out.found = await box.locator("small[role=status]").innerText();
     // They pressed again and it is as before: that has to be seen too.
     await press("Check again");
     out.again = await box.getByText("Asked just now.").innerText();
