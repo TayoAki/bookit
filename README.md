@@ -341,7 +341,7 @@ Square works in the United States, Canada, Australia, the United Kingdom, Irelan
 What Relay does with the key:
 
 - It looks who the business is and which of its locations can take cards, and asks Square to send news of payments and refunds to `RELAY_ORIGIN/square-hook/`. Square only sends news to an address with https. Without news Relay looks once an hour, so a refund that went through is on the order an hour later at most. A payment on the card page does not depend on the news: Relay has the answer at once.
-- If the store has several locations, the money goes to the main one. The card names it, and "Choose another location" changes it for payments from then on.
+- If the store has several locations, the money goes to the main one. The card names it, and "Change" beside it takes another one for payments from then on. If that location cannot take cards any more, the card offers "Choose another location".
 - The key is encrypted with `RELAY_MFA_KEY`. Nobody can read it in Relay again, also not the owner, who sees its last four characters. Without `RELAY_MFA_KEY` Square cannot be connected. With another one, for example after restoring a backup elsewhere, owners have to paste a key again.
 - When Square refuses the key, the store takes no cards, the owners get one email, and the card and Overview say so. Nothing is deleted. With a new key of the same business, open pages, deposits and refunds go on where they were.
 
@@ -381,7 +381,7 @@ This is what owners see, with Square as with Stripe. Below it says Square where 
 
 - "Use Square instead" and "Use Stripe instead" on the card change who takes the next payment. What was paid or is held stays where it is, and you refund, keep or release it from the order as before. A page to pay on that a customer has open can still be paid, and the links in emails go on working.
 - "Stop taking cards" takes the buttons to pay by card from your store. Refunds and deposits on hold still work.
-- "Disconnect Square" is refused while something is open there, and the card lists those orders. Afterwards nothing that was paid with Square can be refunded from Relay, unless you paste a key of that business again.
+- "Disconnect Square" is refused while something is open there. The card lists those orders and says what to do: release or keep a deposit, while a refund or a try to pay settles by itself. A key of another Square business is refused for the same reason, with the same list. Afterwards nothing that was paid with Square can be refunded from Relay, unless you paste a key of that business again.
 - A chargeback or another dispute is only in the dashboard of Square or Stripe.
 
 **When Square or Stripe is late**
@@ -390,7 +390,7 @@ This is what owners see, with Square as with Stripe. Below it says Square where 
 - **No answer about a refund or a deposit.** The card "Payment" on the order says what Relay asked for. Do not do it in Square or Stripe as well. Relay keeps asking and usually knows within a minute or two; "Ask Square now" or "Ask Stripe now" asks at once. The money moves only once, and until the answer is there nobody can change the order or hand it over. If Stripe knows nothing of it after five minutes, or Square after fifteen, it did not happen: the owners are emailed, and you can do it again.
 - **The store closed its Stripe account or took Relay off it.** Then Relay cannot look there any more. After an hour such an order is free again, and the owners get the email "Look at a payment in Stripe": only the store's own Stripe dashboard shows whether the money moved. "Expire link" and "Release deposit" still take a link or a held deposit off the order.
 - **Square refuses the key.** Then Relay cannot look there. It asks again once an hour, and at once when you paste a new key. "Expire link" and "Release deposit" still take a page or a held deposit off the order. Such an order stands under Needs attention until Relay has found out, or until somebody says that they looked in Square.
-- **A card payment without an answer.** When Square does not answer while a customer pays, their page says "We do not know yet whether that worked" and finds out by itself, usually in a minute or two. Nobody can pay on it a second time meanwhile. If the money comes to light on a page that you had already taken off the order, it is on the order all the same, and the owners get the email "Late card payment".
+- **A card payment without an answer.** When Square does not answer while a customer pays, their page says "We do not know yet whether that worked" and finds out by itself, usually in a minute or two. Nobody can pay on it a second time meanwhile, and whoever goes back to their booking reads the same there, without a button to pay. If the money comes to light on a page that you had already taken off the order, it is on the order all the same, and the owners get the email "Late card payment".
 - **At the customer's end.** Who pays while Stripe does not answer is asked to try again in a minute. If Stripe or Square refuses the store's account, they are asked to contact the store. An amount under 50 cents cannot be paid by card, and the payment page says so.
 
 **Refunds**
@@ -410,6 +410,7 @@ This is what owners see, with Square as with Stripe. Below it says Square where 
 **Security deposits on a card**
 
 - Card holds last about 7 days. Before authorizing a deposit for a rental that ends later, the order warns about it. If a hold lapses, the order says so and the owners are emailed. It says so after the return too, for as long as the deposit matters: take it again, record one paid by hand, or leave it.
+- When you release a deposit, the customer gets an email that it is let go and that nothing was charged.
 - If Square or Stripe does not release or keep a deposit as you asked, that stands under Needs attention too, until it is released, kept or lapsed.
 - "Capture deposit" asks what you keep it for. The customer gets an email with that, what is kept and what is let go. The payment page shows what is kept and why. The amount is a line of its own on the bill, outside discounts and tax, and is paid at the same time, so the balance does not change. Only when missing or broken pieces are still to pay, it goes toward them first. It can be refunded. If it had paid for pieces, the form says how much of that is then left to pay. While a payment link is open, press "Expire link" first.
 
