@@ -234,8 +234,9 @@
   min-height: 24px;
   text-align: center;
 }
+/* Across the whole card on purpose. */
 .orderCard > .pill {
-  justify-self: start;
+  display: flex;
 }
 .orderSmall {
   font-size: 13px;
