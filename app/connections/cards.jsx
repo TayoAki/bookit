@@ -248,8 +248,8 @@ export default function CardPayments({ v, act, busy, d, money, came, load }) {
     [more, tell] = useState(""),
     // Stripe said that it still needs something, so the way there is offered.
     [unfinished, needs] = useState(false),
-    // Nothing changed when they pressed "Check again", and that has to be seen too.
-    [looked, see] = useState(false),
+    // What "Check again" found, beside the button: on a phone the top of the card is far away.
+    [looked, see] = useState(""),
     // Just turned on: the next thing to do is to look at it.
     [works, celebrate] = useState(false),
     trouble = useRef();
@@ -258,11 +258,16 @@ export default function CardPayments({ v, act, busy, d, money, came, load }) {
   }, [more]);
   // Whatever changes here also changes the first steps, the menu and what the orders offer.
   const press = async (op, extra, fail) => {
-    see(false);
+    see("");
     const r = await act(op, extra, fail);
     if (r) {
       load?.(false);
-      see(op === "check" && !r.message);
+      if (op === "check" && !r.message)
+        see(
+          r.card.state === state && r.card.line === v.line
+            ? "Asked just now. Nothing has changed."
+            : r.card.line,
+        );
       if (op === "connect") {
         show("");
         // Not for a key that only took the place of another one.
@@ -276,7 +281,7 @@ export default function CardPayments({ v, act, busy, d, money, came, load }) {
   useEffect(() => {
     if (!came || asked.current || !stripe.account) return;
     asked.current = true;
-    press("check", { by: "stripe" }).then(() => see(false));
+    press("check", { by: "stripe" }).then(() => see(""));
   }, []);
   async function toStripe() {
     go(true);
@@ -734,9 +739,7 @@ export default function CardPayments({ v, act, busy, d, money, came, load }) {
           </button>
         )}
       </div>
-      {looked && (
-        <small role="status">Asked just now. Nothing has changed.</small>
-      )}
+      {looked && <small role="status">{looked}</small>}
     </div>
   );
 }
