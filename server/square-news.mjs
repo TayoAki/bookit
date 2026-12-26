@@ -213,7 +213,7 @@ export async function lookAtMoney(space, signal) {
     { rows } = await pool.query(
       `select id,record->>'heldAt' as date,record->>'authorization' as hold,null as refund,null::int as amount,null::jsonb as undone
          from orders where space=$1 and record->>'authorization' like 'sq:%'
-       union all select booking,record->>'date',null,record->>'refund',-(record->>'amount')::int,null
+       union all select booking,f_date,null,record->>'refund',(-cents)::int,null
          from payments where space=$1 and record->>'pending'='true' and record->>'refund' like 'sq:%'
        union all select id,null,null,null,null,record->'undone'
          from orders where space=$1 and record->'undone' @> '[{"op":"refund"}]'`,
