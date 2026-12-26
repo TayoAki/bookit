@@ -9,7 +9,6 @@
 /* A crew's screen says more in little room than others do. */
 .crew .eyebrow {
   font-size: 10.5px;
-  color: color-mix(in srgb, var(--second) 40%, var(--muted));
 }
 .crew .pill {
   font-size: 11px;

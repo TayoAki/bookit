@@ -25,7 +25,7 @@ import { track } from "./track";
 import { useWords } from "./useWords";
 import { applied, unapplied } from "./Coupon";
 import { cartFull } from "./Limit.jsx";
-import { BottomBar, Empty, Note, ScreenHead, StepBar } from "./parts";
+import { BottomBar, CartIcon, Empty, Note, ScreenHead, StepBar } from "./parts";
 import Review, { Sums } from "./Review.jsx";
 import Details from "./Details.jsx";
 import Confirm, { Summary } from "./Confirm.jsx";
@@ -323,7 +323,7 @@ export default function Cart(props) {
             // In the cart itself it leads to its top.
             onClick={() => to("review", "")}
           >
-            <I.ShoppingCart aria-hidden="true" />
+            <CartIcon />
           </button>
         </ScreenHead>
       ) : (

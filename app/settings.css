@@ -403,6 +403,19 @@ input[role="switch"]:is([type="checkbox"]):checked::before {
     vertical-align: middle;
   }
 }
+/* A code is typed as it stands there, so it is never broken in two. */
+.coupons :is(.link, .pill) {
+  white-space: nowrap;
+}
+@media (min-width: 721px) and (max-width: 1320px) {
+  .coupons :is(th, td) {
+    padding-inline: 8px;
+    white-space: normal;
+  }
+  .coupons .wrap {
+    min-width: 100px;
+  }
+}
 
 /* ---------------------------------------------------------------- Connections */
 .connections {

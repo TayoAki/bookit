@@ -18,6 +18,7 @@ import Coupon from "./Coupon";
 import DateBoxes from "./DateBoxes";
 import { endpoint } from "./here";
 import { CardHead, DateLine, MoneyRows, Pill } from "./parts";
+import { softly } from "./shop";
 import { listAmount, unitSaid, whenOf } from "./sums";
 
 // When it is. A phone opens its calendar, and a computer has the fields here.
@@ -66,7 +67,7 @@ function Line({ p, props }) {
     <li data-at={"items-" + p.id}>
       <Art p={p} />
       <div className="grow">
-        <b>{p.name}</b>
+        <b>{softly(p.name)}</b>
         <small>
           {qty}
           {p.unit && !unitSaid(p) && " " + unitText(qty, p.unit)} ×{" "}

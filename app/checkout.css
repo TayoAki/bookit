@@ -581,9 +581,17 @@ fieldset.answer legend {
 .checkout .bottomBar > .link {
   margin-block: 0 -8px;
 }
+.checkout .whole {
+  grid-template-columns: minmax(0, 1fr);
+}
 .checkout .whole > .primary {
+  flex-wrap: nowrap;
   justify-content: center;
   gap: 12px;
+  white-space: normal;
+}
+.checkout .whole > .primary svg {
+  flex: none;
 }
 .coEnd {
   display: grid;

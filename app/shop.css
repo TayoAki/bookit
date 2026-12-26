@@ -49,7 +49,8 @@
 .storeInfo a {
   display: block;
   width: fit-content;
-  padding: 6px 0;
+  min-width: 44px;
+  padding: 10px 0;
   font-weight: 600;
 }
 /* In a sentence: easy to hit, and the lines keep their distance. */
@@ -88,6 +89,8 @@
   .more {
     display: flex;
     flex: none;
+    justify-content: end;
+    min-width: 44px;
     padding: 0;
     font-size: 14px;
     color: inherit;

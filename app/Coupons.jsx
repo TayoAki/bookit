@@ -118,6 +118,7 @@ export default function Coupons({ d, money, show, table, titled }) {
           d.coupons.length
             ? "No coupon fits this."
             : `No coupons yet. Make one for a first ${our.booking} or a quiet week.`,
+          "coupons",
         )}
       </article>
     </>
