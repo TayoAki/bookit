@@ -193,6 +193,8 @@ function Pay({ d, v, take, error, tell }) {
   const form = useRef(),
     place = useRef(),
     card = useRef(),
+    // One press at a time, also for two that come before the button is drawn anew.
+    at = useRef(false),
     // "" while Square's field loads, "ready" or "failed".
     [field, setField] = useState(""),
     // "bank" while Square looks at the card, and asks the bank if it has to; then "sent".
@@ -226,7 +228,8 @@ function Pay({ d, v, take, error, tell }) {
   }, []);
   async function pay(e) {
     e.preventDefault();
-    if (busy || field !== "ready") return;
+    if (at.current || field !== "ready") return;
+    at.current = true;
     tell("");
     work("bank");
     const name = new FormData(e.currentTarget).get("name"),
@@ -238,6 +241,7 @@ function Pay({ d, v, take, error, tell }) {
       work("sent");
       await take(r.token);
     } else tell(refused(r));
+    at.current = false;
     work("");
   }
   return (
