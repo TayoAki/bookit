@@ -1,7 +1,8 @@
 // What a store answers somebody who sent it something: the parts that "Request received"
-// (Received.jsx) and the page of a payment link (app/balance) have in common. The words come
-// from sums.js and due.js.
+// (Received.jsx), the page of a payment link (app/balance) and the one with Square's card field
+// (app/pay/card) have in common. The words come from sums.js, due.js and pay/card/says.js.
 import * as I from "lucide-react";
+import { CartIcon, Mark, ScreenHead } from "./parts";
 import SignAgreement from "./Sign";
 import { listAmount } from "./sums";
 
@@ -20,8 +21,43 @@ export function Headline({ v, good, focus }) {
       <h1 ref={focus} tabIndex={-1}>
         <span className="eyebrow">{v.eyebrow}</span> {v.title}
       </h1>
-      <p>{v.text}</p>
+      {v.text && <p>{v.text}</p>}
     </div>
+  );
+}
+// The top of a page of its own, with the way back to the store. A store that takes no bookings now has no
+// page to go to. A computer has the store's name there, and what the page is below it.
+export function Top({ d, title }) {
+  const { shop, look, store } = d,
+    logo = look?.logo ? "/files?id=" + look.logo : "",
+    cart = shop && (
+      <a
+        className="iconButton"
+        href={shop + (shop.includes("?") ? "&" : "?") + "view=cart"}
+        aria-label="Cart"
+      >
+        <CartIcon />
+      </a>
+    );
+  return (
+    <>
+      <div className="linkHead">
+        <ScreenHead
+          back={shop && (() => location.assign(shop))}
+          // Beside the name of the store as its mark, without a logo its first letter.
+          mark={logo || (title === store ? "" : undefined)}
+          of={store}
+          title={title}
+        >
+          {cart}
+        </ScreenHead>
+      </div>
+      <header className="linkTop">
+        {logo && <Mark src={logo} />}
+        <b className="grow">{shop ? <a href={shop}>{store}</a> : store}</b>
+        {cart}
+      </header>
+    </>
   );
 }
 // What came of the card page they were on. `back` is how they left it.

@@ -1,5 +1,6 @@
 import { LockKeyhole } from "lucide-react";
 import { useEffect, useState as state } from "react";
+import { cardName } from "./cards";
 import { useWords } from "./useWords";
 // After booking, the guest signs the rental agreement in SignuDoc's signing page,
 // framed in the store. The frame says when they are done; the store then asks Relay
@@ -112,10 +113,13 @@ export default function SignAgreement({ sign, primary = true }) {
     </button>
   );
 }
-// Beside a card payment button. Stripe's own page takes the card, so this is true.
-export const Secure = ({ store }) => (
+// Beside a card payment button. The page of Stripe, or the field of Square (`by`), takes the
+// card, so this is true.
+export const Secure = ({ store, by }) => (
   <small className="secure">
     <LockKeyhole size={16} />
-    <span>Secure checkout by Stripe. {store} never sees your card number.</span>
+    <span>
+      Secure checkout by {cardName(by)}. {store} never sees your card number.
+    </span>
   </small>
 );

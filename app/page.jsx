@@ -218,7 +218,7 @@ export default function App({ shop: own }) {
     const look = async () => {
       if (document.visibilityState !== "visible") return;
       const v = await askHow();
-      // Stripe tells the store about a payment a moment after it sent the customer back.
+      // The store may hear of a payment a moment after the card page sent the customer back.
       clearTimeout(timer);
       if (paying && v?.sent && !v.sent.paid && tries++ < 20)
         timer = setTimeout(look, 3000);
@@ -585,8 +585,8 @@ export default function App({ shop: own }) {
       const result = await r.json().catch(() => ({}));
       if (!r.ok)
         throw Error(result.error || "Could not reach the store. Try again.");
-      // Stripe refuses to load inside a frame, and an owner's own website may show the store
-      // in one, so the whole tab goes to Stripe.
+      // A card page refuses to load inside a frame, and an owner's own website may show the
+      // store in one, so the whole tab goes there.
       if (result.url) window.top.location.href = result.url;
       else {
         // It is paid already.

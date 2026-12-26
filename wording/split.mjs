@@ -13,7 +13,7 @@ const parts = {
     app/Short.jsx app/Sign.jsx app/Signup.jsx app/shop.js
     app/balance/page.jsx app/cards.js app/cart.js app/here.js app/layout.jsx app/lib.js app/limit.js app/look.js
     app/phone.js app/policies/Choice.jsx app/policies/page.jsx app/pricing.js
-    app/pay/card/page.jsx app/questions.js app/quotes.js app/store/lookup.js app/not-found.jsx app/Beside.jsx
+    app/pay/card/page.jsx app/pay/card/says.js app/questions.js app/quotes.js app/store/lookup.js app/not-found.jsx app/Beside.jsx
     app/store/icon/route.js app/store/manifest/route.js app/store/page.jsx app/steps.js app/sums.js app/tab.js app/track.js app/unsubscribe/page.jsx app/useDistance.js app/useStep.js
     app/useWords.js app/words.js`,
   staff: `
