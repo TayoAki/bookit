@@ -234,16 +234,18 @@ export function limitFull(
   for (const { day, time } of places(limit, r, items)) {
     if (day < today || held(had, { day, time })) continue;
     if (isClosed(view, day)) return "You take no jobs on " + dayText(day) + ".";
-    if (view.full.includes(day))
+    if (view.full.includes(day)) {
+      const most = mostOn(limit, day);
       return (
         dayText(day) +
         " is full: " +
         // More than that, once somebody took one anyway or the limit came down.
-        (days[day] > mostOn(limit, day)
-          ? jobs(days[day]) + ", and you take " + mostOn(limit, day)
-          : days[day] + " of " + jobs(mostOn(limit, day))) +
+        (days[day] > most
+          ? jobs(days[day]) + ", and you take " + most
+          : days[day] + " of " + jobs(most)) +
         "."
       );
+    }
     if (isBusy(view, day, time))
       return (
         clockText(time) +

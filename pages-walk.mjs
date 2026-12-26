@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import { readFile } from "node:fs/promises";
 import { cartHash } from "./app/cart.js";
 import desk from "./pages-desk.mjs";
+import field from "./pages-field.mjs";
 // require() also finds a Playwright installed globally (NODE_PATH); import does not.
 const { chromium } = createRequire(import.meta.url)("playwright");
 
@@ -98,18 +99,17 @@ const load = async () => (await context.request.get(url + "/api")).json(),
       const at = document.activeElement;
       return at.tagName + " " + (at.getAttribute("aria-label") || at.innerText);
     }),
+  // PAGES_ONLY=<step>,<step> walks these alone, while somebody works on them. Some build on what
+  // an earlier one left. pages-test.py says then that this was no whole test, and fails.
+  only = process.env.PAGES_ONLY ? process.env.PAGES_ONLY.split(",") : null,
+  // Walks of their own, once the trial of the store is over and once Relay suspended it.
+  later = {
+    ...{ ended: "over", endedField: "over", stopped: "over" },
+    halted: "halted",
+  },
   // One step that goes wrong does not hide the others.
   step = async (name, work) => {
-    // PAGES_ONLY=<names> walks these steps alone, for whoever writes one. The checks of all
-    // the others fail then.
-    if (
-      process.env.PAGES_ONLY &&
-      !process.env.PAGES_ONLY.split(",").includes(name)
-    )
-      return;
-    // Walks of their own, once the trial of the store is over and once Relay suspended it.
-    if (ended !== { ended: "over", stopped: "over", halted: "halted" }[name])
-      return;
+    if ((only && !only.includes(name)) || ended !== later[name]) return;
     try {
       if (name in out) throw Error("There are two steps with this name.");
       out[name] = await work();
@@ -372,6 +372,42 @@ await step("bookingRequests", async () => {
     reserved,
     waits,
   };
+});
+// What is left of a phone that shows everything twice as large: how much wider than that a page
+// is, and the words that break into their letters.
+await step("twice", async () => {
+  const seen = {};
+  await page.setViewportSize({ width: 195, height: 422 });
+  for (const [name, show] of [
+    ["Overview", () => open("Overview")],
+    ["Orders", () => open("Orders")],
+    ["order", () => order(orders.failed)],
+  ]) {
+    await show();
+    seen[name] = await page.evaluate(() => {
+      const broken = [],
+        texts = document.createTreeWalker(
+          document.querySelector("main .body"),
+          NodeFilter.SHOW_TEXT,
+        ),
+        at = document.createRange();
+      while (texts.nextNode()) {
+        const { data, parentElement: on } = texts.currentNode;
+        // An address has no other place to break.
+        if (!on.checkVisibility() || data.includes("@")) continue;
+        for (const word of data.matchAll(/[\p{L}$][\p{L}\d.,’]*/gu)) {
+          at.setStart(texts.currentNode, word.index);
+          at.setEnd(texts.currentNode, word.index + word[0].length);
+          const lines = [...at.getClientRects()].map((v) => Math.round(v.top));
+          if (new Set(lines).size > 1) broken.push(word[0]);
+        }
+      }
+      return [document.documentElement.scrollWidth - innerWidth, broken];
+    });
+  }
+  await page.setViewportSize({ width: 1360, height: 900 });
+  await open("Overview");
+  return seen;
 });
 await step("refundFailed", async () => {
   // A refund to the card failed long before anybody looks: from Overview to the order, a part
@@ -4078,6 +4114,7 @@ await step("updated", async () => {
   return { told, typed, said };
 });
 await desk({ ...given, step, page, context, dialog, open, press, load, save });
+await field({ ...given, step, start, page, dialog, open, blank, load });
 // An item that is only delivered: a customer whose page is older than that rule, then one who
 // lives too far away and one on a day without deliveries. Last of all, so that no other step
 // finds it in the store.

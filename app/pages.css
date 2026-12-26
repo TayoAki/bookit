@@ -177,6 +177,17 @@ select.chip {
   font-variant-numeric: tabular-nums;
 }
 /* Sums of a report stand out from its rows. */
+/* Beside the menu a day and its time stand below one another, so that no column of money is out
+   of sight. */
+@media (min-width: 721px) and (max-width: 1280px) {
+  .listing .report :is(th, td) {
+    padding-inline: 10px;
+    white-space: normal;
+  }
+}
+.goods td .pill {
+  white-space: nowrap;
+}
 .report .allRow {
   font-weight: 700;
   background: var(--sunken);
@@ -235,6 +246,12 @@ input[type="file"]::file-selector-button {
   gap: 12px;
   padding: 0 16px 16px;
 }
+/* Four of them stand in one line or two and two, never three and one. */
+@media (min-width: 721px) and (max-width: 1080px) {
+  .reportFields:has(> :nth-child(4):last-child) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 /* The sales tax report: what was taxed beside what was not, and below both by place. */
 .taxReport {
   display: grid;
@@ -260,7 +277,7 @@ input[type="file"]::file-selector-button {
 /* ---------------------------------------------------------------- The forms of an item, a
    customer and a paper: cards in two columns, with the button that saves always in view */
 @media (min-width: 721px) {
-  dialog:has(> div .parts) {
+  dialog:has(> div .parts:not(.alone)) {
     width: min(94vw, 1080px);
   }
 }
@@ -269,6 +286,9 @@ input[type="file"]::file-selector-button {
   grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
   gap: 16px;
   align-items: start;
+}
+.parts.alone {
+  grid-template-columns: minmax(0, 1fr);
 }
 .parts > div {
   display: grid;
@@ -291,26 +311,38 @@ input[type="file"]::file-selector-button {
 /* One border is enough: what folds inside a card is only set off by a line. */
 .formPart > details,
 .formPart details > :is(details, article) {
-  padding: 13px 0 0;
+  padding-inline: 0;
   border: 0;
   border-top: 1px solid var(--line);
   border-radius: 0;
+}
+.formPart details > article {
+  padding-top: 13px;
+}
+.formPart > details[open] {
+  padding-bottom: 0;
 }
 .formPart > details[open] > :not(summary) + * {
   margin-top: 13px;
 }
 .parts > div > details.formPart {
   display: block;
+  padding-block: 0;
 }
-.formPart article.fields {
+.parts > div > details.formPart[open] {
+  padding-bottom: 16px;
+}
+.formPart article.part {
+  display: grid;
+  gap: 13px;
   padding: 14px;
   background: var(--sunken);
 }
-.formPart article.fields section {
+.formPart article.part section {
   display: grid;
   gap: 10px;
 }
-.formPart article.fields section + section {
+.formPart article.part section + section {
   padding-top: 14px;
   border-top: 1px solid var(--line);
 }
@@ -367,7 +399,8 @@ input[type="file"]::file-selector-button {
 }
 .worth dl {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  /* In larger letters fewer stand beside each other. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.3em), 1fr));
   gap: 12px;
 }
 .worth dt {
@@ -473,6 +506,10 @@ input[type="file"]::file-selector-button {
   .listFind .dates input {
     min-height: 44px;
   }
+  /* As wide as the page they are fields like all others. */
+  .listFind :is(select.chip, .dates input) {
+    border-radius: var(--field-r);
+  }
   .listing > .cardHead {
     padding: 14px;
   }
@@ -529,7 +566,7 @@ input[type="file"]::file-selector-button {
     overflow-wrap: anywhere;
   }
   /* A bare number or date says what it is. */
-  .listing table:is(.goods, .people, .papers) td.said::before {
+  .listing table:is(.goods, .people, .papers, .coupons) td.said::before {
     display: inline;
     margin-right: 5px;
     font-size: 13px;
@@ -594,5 +631,17 @@ input[type="file"]::file-selector-button {
 @media print {
   .formFoot {
     display: none;
+  }
+}
+/* A number in a row that opens something else, such as the order of a paper: more room for a
+   finger, so that it does not press the row. */
+@media (pointer: coarse) {
+  .listing td:not(:first-child) .link {
+    position: relative;
+  }
+  .listing td:not(:first-child) .link::after {
+    position: absolute;
+    inset: -10px -8px;
+    content: "";
   }
 }

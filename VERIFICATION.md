@@ -262,6 +262,8 @@ delivery-test.py, in verify.sh, passed 174 checks:
 
 pages-test.py, which agreement-qa.sh runs, walks over the dispatch board in Chromium: the numbers of the day, a stop that opens in its place with the call and the way there, a stop without a crew that gets one with two presses, another order by the keyboard alone, taken back and saved, "Split the day" that saves nothing by itself, all of it at 320 pixels, and a day without stops.
 
+pages-field.mjs, part of the same walk, is for the crew's app, the board and what the pages of the staff share: a customer's name of 49 letters at 390 and 320 pixels and the title of the crew's app in letters twice as large; the day of the crew, its dialogs and the count with all letters twice as large at 320 pixels, where no word breaks or runs out of its button; the town on the map and the routes behind the names of the crews; an assignment that is refused far down the board; the office, Business and the sign-in without a connection and with an error page of the server in place of an answer; the calendar on a computer whose day is not the store's; the title of a page, the way past the menu, the business by its name and an address that leads nowhere; an empty calendar with and without a search; the form of a new customer; Reports beside Overview, with a large sum of money at 320 pixels; the row of pages under Business on a phone; and the board and the crew's app of a store whose trial is over.
+
 In Chromium, a made-up party rental business in St. Petersburg with 14 stops on one day and two vans:
 
 - On a phone, the owner added two crews, split the day, moved one stop, saved, changed a run by keyboard and went back to the suggested order. The driver of Van 2 saw only that van's stops, marked deliveries while the office was saving, was asked to look again at an order the office had changed, and counted a collection back in.
@@ -565,7 +567,7 @@ An order is a page and no longer a dialog. office-rules-test.mjs checks what it 
 - Two businesses in two tabs: the first tab asks which one it is about, "Go on with" leads back to the open order with what was typed, and nothing was saved into the other one. Somebody else's sign-in in the second tab is not taken back.
 - The order form keeps its total and its button in sight on a phone, whatever is unfolded. A refusal stays until the next try, also over the refresh that comes every 30 seconds. After a button that goes away, and after Back, the keyboard goes on where it was.
 - A day that takes no more jobs is named with the number it has and the number it takes.
-- Looked at next to its picture at 1440 pixels, and at 1024, 768, 430, 390 and 320 pixels, on phones in WebKit too. Names of 45 letters, amounts of seven digits and long words of a store's own move Overview, Orders and an order sideways at no width.
+- Looked at next to its picture at 1440 pixels, and at 1024, 768, 430, 390 and 320 pixels, on phones in WebKit too. Names of 45 letters, amounts of seven digits and long words of a store's own move Overview, Orders and an order sideways at no width. On a phone that shows everything twice as large, which leaves 195 pixels, the three stay inside the screen as well, one thing stands below the other, and no word breaks into its letters.
 
 ## What waits for the store
 

@@ -450,9 +450,6 @@
   margin: 0;
   padding: 10px 0 0;
 }
-.fold > summary::-webkit-details-marker {
-  display: none;
-}
 .fold > summary > svg {
   flex: none;
   width: 18px;
@@ -486,6 +483,9 @@
 @media (max-width: 720px) {
   .orderDo {
     width: 100%;
+  }
+  .orderPage .warnNote button {
+    white-space: normal;
   }
   .orderDo > button {
     flex: 1 1 auto;
@@ -551,6 +551,26 @@
 @media (max-width: 350px) {
   .orderSteps {
     font-size: 10.5px;
+  }
+}
+/* A phone that shows everything twice as large: what does not fit beside goes below. */
+@media (max-width: 300px) {
+  .orderDo > button {
+    padding-inline: 10px;
+    white-space: normal;
+  }
+  .orderPage > .note > .pill {
+    margin-left: 0;
+  }
+  .orderItems tr {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .orderItems tbody th {
+    flex: 1 1 100%;
+  }
+  .orderItems td:last-child {
+    margin-left: auto;
   }
 }
 /* What is only words has the height of a finger as well. */

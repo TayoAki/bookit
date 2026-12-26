@@ -216,10 +216,10 @@ try {
   out.backToSettings = await page
     .getByRole("heading", { name: "Rental business" })
     .isVisible();
-  // The Close button does the same and leaves no extra step behind.
+  // The way back at the top does the same and leaves no extra step behind.
   await page.getByRole("button", { name: "Contracts", exact: true }).click();
   await page.getByRole("heading", { name: "Start a contract" }).waitFor();
-  await press("Close");
+  await press("Settings");
   await editor.waitFor({ state: "detached" });
   await page.goBack();
   await page

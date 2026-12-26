@@ -34,19 +34,6 @@ fieldset.sheet {
 .week label {
   justify-items: center;
 }
-.kind {
-  justify-self: start;
-  padding: 3px 10px;
-  font-size: 14px;
-  font-weight: 600;
-  border-radius: 7px;
-  color: var(--violet);
-  background: var(--violet-tint);
-}
-.kind.Collect {
-  color: var(--warn);
-  background: var(--warn-tint);
-}
 
 /* The Visitors page */
 .visitors {
@@ -181,17 +168,8 @@ fieldset.sheet {
   min-width: 200px;
   white-space: normal;
 }
-.presets {
-  margin-top: 14px;
-}
 
 /* ---------------------------------------------------------------- Schedule */
-.controls {
-  gap: 8px;
-}
-.controls b {
-  padding: 0 6px;
-}
 .grid {
   --col: 230px;
   min-width: 860px;
@@ -225,7 +203,7 @@ fieldset.sheet {
   -webkit-line-clamp: 2;
 }
 .days {
-  height: 44px;
+  min-height: 44px;
 }
 .days > div {
   display: flex;
@@ -342,146 +320,6 @@ fieldset.sheet {
   );
 }
 
-/* ---------------------------------------------------------------- Delivery run */
-.sheet {
-  width: min(100%, 980px);
-  padding: 24px;
-}
-.sheet > .row {
-  flex-wrap: wrap;
-  gap: 12px;
-}
-.sheet > .row + .row {
-  margin-top: 14px;
-}
-.sheet > small {
-  margin-top: 10px;
-}
-.sheet > p {
-  margin-top: 14px;
-}
-.sheet input[type="date"] {
-  width: 160px;
-}
-.stops {
-  display: grid;
-  gap: 12px;
-  margin: 18px 0 0;
-  padding: 0;
-  list-style: none;
-}
-.stops li {
-  display: flex;
-  gap: 20px;
-  padding: 18px;
-  overflow-wrap: anywhere;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  border-left: 4px solid var(--second);
-}
-.stops li:has(.Collect) {
-  border-left-color: var(--note-line);
-}
-.stops li.done {
-  background: var(--sunken);
-  border-left-color: var(--field);
-}
-.stops li.done .kind {
-  color: var(--good);
-  background: var(--good-tint);
-}
-.stops p {
-  margin: 6px 0;
-  color: var(--ink);
-}
-.stops p.danger {
-  color: var(--bad);
-}
-.stops .actions {
-  margin-top: 14px;
-}
-/* What is owed goes under a long name instead of squeezing it. */
-.stops .between {
-  flex-wrap: wrap;
-  gap: 0 10px;
-}
-.stops .between > b {
-  white-space: nowrap;
-}
-.stops .between > .link {
-  gap: 5px;
-}
-.stops .paid {
-  font-weight: 600;
-  color: var(--good);
-}
-.stopTime {
-  display: grid;
-  flex-shrink: 0;
-  align-content: start;
-  gap: 8px;
-  width: 140px;
-  white-space: nowrap;
-}
-.stopTime b {
-  font-size: 18px;
-}
-.stops small {
-  display: block;
-  margin-top: 2px;
-}
-.sheet .crewShown {
-  width: auto;
-  min-width: 200px;
-}
-/* One crew's day: its own title, its line of totals and its stops. */
-.run {
-  display: grid;
-  gap: 10px;
-  margin-top: 22px;
-}
-.run + .run {
-  padding-top: 22px;
-  border-top: 1px solid var(--line);
-}
-.run h3 {
-  font-size: 19px;
-}
-.run .stops {
-  margin-top: 8px;
-}
-.runTop {
-  flex-wrap: wrap;
-}
-.runTop > .grow {
-  flex-basis: 300px;
-  color: var(--ink);
-  text-wrap: pretty;
-}
-.byHand {
-  flex-wrap: wrap;
-  gap: 2px 12px;
-}
-/* The buttons to save a new order stay in reach however long the day is. */
-.orderBar {
-  position: sticky;
-  z-index: 4;
-  top: 68px;
-  margin-inline: -8px;
-  padding: 10px 8px;
-  background: var(--card);
-  border-bottom: 1px solid var(--line);
-}
-.sheet .crewPick {
-  display: flex;
-  align-items: center;
-  width: fit-content;
-  max-width: 100%;
-  margin-top: 12px;
-}
-.crewPick select {
-  width: auto;
-}
 .crewTicks {
   display: flex;
   flex-wrap: wrap;
@@ -572,8 +410,7 @@ fieldset.sheet {
   gap: 14px;
   overflow-wrap: anywhere;
 }
-.teamBox article,
-.teamBox details {
+.teamBox article {
   padding: 16px;
 }
 .teamBox form {
@@ -624,9 +461,13 @@ fieldset.sheet {
   flex: none;
   color: var(--muted);
 }
-/* On a narrow phone how it stands goes below the name, which is not broken in two. */
+/* On a narrow phone and with large letters how it stands goes below the name, which is not
+   broken in two. */
 .connection > .between {
   flex-wrap: wrap;
+}
+.connection > .between > .grow {
+  flex-basis: 7em;
 }
 .connection h2 {
   overflow-wrap: break-word;
@@ -824,11 +665,6 @@ fieldset.sheet {
   display: block;
   overflow-wrap: anywhere;
 }
-.mailRow .kind {
-  margin-left: 8px;
-  padding: 1px 8px;
-  font-size: 13px;
-}
 .mails {
   display: grid;
   gap: 10px;
@@ -843,7 +679,7 @@ fieldset.sheet {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 0;
+  padding: 10px 28px 10px 0;
   font-weight: 400;
 }
 .mail pre {
@@ -857,10 +693,6 @@ fieldset.sheet {
 }
 .mail > button {
   margin-bottom: 14px;
-}
-.mailState.good {
-  color: var(--good);
-  background: var(--good-tint);
 }
 .mailWhy {
   margin-bottom: 10px;
@@ -1027,10 +859,6 @@ fieldset:is(.newsWhen, .newsPick, .choice) {
   .dates input[type="date"] {
     width: 100%;
   }
-  .controls {
-    justify-content: space-between;
-    width: 100%;
-  }
   .visits .bars > div small {
     display: inline;
   }
@@ -1060,58 +888,8 @@ fieldset:is(.newsWhen, .newsPick, .choice) {
   .track .asset {
     font-size: 14px;
   }
-  .sheet {
-    padding: 16px;
-  }
-  .sheet .controls input[type="date"] {
-    flex: 1;
-    width: auto;
-  }
-  .sheet > .row + .row > * {
-    flex: 1 1 auto;
-  }
-  .sheet .actions > * {
-    flex: 1 1 auto;
-  }
-  .sheet > .row > span:empty {
-    display: none;
-  }
-  .runTop > .actions {
-    flex: 1 1 100%;
-  }
-  .orderBar {
-    top: 60px;
-  }
-  .orderBar > button {
-    flex: 1;
-  }
-  .stops li {
-    flex-direction: column;
-    gap: 8px;
-    padding: 14px;
-  }
-  .stopTime {
-    grid-auto-flow: column;
-    align-items: center;
-    justify-content: space-between;
-    width: auto;
-  }
-  .stops .actions > * {
-    flex: 1 1 auto;
-    max-width: 100%;
-    padding-inline: 12px;
-    white-space: normal;
-  }
   .two:has(.length) {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .viewBar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
-  }
-  .viewBar .lookup {
-    max-width: none;
   }
   table.cards td:is([data-label="Email"], .wrap) {
     grid-column: 1/-1;
@@ -1164,23 +942,5 @@ fieldset:is(.newsWhen, .newsPick, .choice) {
   }
   span.printOnly {
     display: inline;
-  }
-  .run + .run {
-    padding-top: 0;
-    border-top: 0;
-    break-before: page;
-  }
-  .stops li {
-    break-inside: avoid;
-  }
-  .layout:not(:has(dialog)):has(.sheet) > main {
-    display: block !important;
-  }
-  .layout:has(.sheet) > main > header,
-  .sheet button:not(.link),
-  .sheet .button,
-  .sheet input,
-  .layout:has(.sheet) .segments {
-    display: none !important;
   }
 }

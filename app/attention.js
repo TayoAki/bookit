@@ -387,7 +387,7 @@ export const urgent = (rows) => rows.filter((r) => r.urgent).length;
 
 // ---- The figures
 // What went out and comes back on this day of the store.
-const past = ["Returned", "Archived"],
+export const past = ["Returned", "Archived"],
   goesOut = (o, today) =>
     o.start === today && ["Reserved", "Out", ...past].includes(o.status),
   comesIn = (o, { now, today }) =>

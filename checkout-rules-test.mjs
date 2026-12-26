@@ -1211,6 +1211,19 @@ const see = (d, more) => limitView(d, { today, ...more });
     full(d, job({ id: 0 }), { omit: 0 }),
     on + " is full: 2 of 2 jobs.",
   );
+  // One job a day: "3 of 1 job" would be no sentence.
+  const single = store(
+    { limit: limit({ counts: "Bookings", day: 1 }) },
+    jobs(3),
+  );
+  assert.equal(
+    full(single, job({ id: 9 })),
+    on + " is full: 3 jobs, and you take 1.",
+  );
+  assert.equal(
+    full({ ...single, orders: single.orders.slice(0, 1) }, job({ id: 9 })),
+    on + " is full: 1 of 1 job.",
+  );
   assert.equal(
     full(d, job({ id: 0 }), { omit: 0, had: placesOf(d, d.orders[0], items) }),
     "",

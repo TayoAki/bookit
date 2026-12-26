@@ -802,7 +802,10 @@ for (const [o, text] of [
           crew: { back: "b" },
           paid: 15000,
           counted: "2026-12-24",
-          missing: [{ id: 1, name: "White chair", qty: 2, amount: null }],
+          // Its unit is in its name already, and is not said twice.
+          missing: [
+            { id: 1, name: "White chair", unit: "chair", qty: 2, amount: null },
+          ],
         }),
         order(1039, {
           start: "2026-12-25",

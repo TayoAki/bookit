@@ -1,14 +1,15 @@
 import { useState, useEffect } from "react";
 import { Check, ChevronRight } from "lucide-react";
+import { reach } from "./ask";
 import { fullTime } from "./lib";
 import Modal from "./Modal";
-import { Pill } from "./parts";
+import { Onward, Pill } from "./parts";
 import { post } from "./same";
 import { saveFile } from "./save";
 import { endpoint } from "./here";
 import { useWords } from "./useWords";
 async function request(data, path = "/team") {
-  const r = await fetch(
+  const { r, result } = await reach(
     path,
     data
       ? {
@@ -18,7 +19,6 @@ async function request(data, path = "/team") {
         }
       : { cache: "no-store" },
   );
-  const result = await r.json();
   if (!r.ok) throw Error(result.error);
   return result;
 }
@@ -33,7 +33,12 @@ export async function about(path, b, d) {
       const r = await fetch(endpoint(), { cache: "no-store" });
       return r.ok && r.json();
     },
-  );
+  ).catch(() => {
+    // It may have been done all the same: only its answer got lost.
+    throw Error(
+      "Connection interrupted. Refresh to check whether your change was saved.",
+    );
+  });
   if (res.ok) return data;
   throw Object.assign(
     Error(
@@ -75,6 +80,7 @@ export function SignIn({ email, done }) {
   );
   const [mode, set] = useState(key ? "accept" : "login"),
     [message, msg] = useState(""),
+    [fault, fail] = useState(""),
     [busy, wait] = useState(false);
   const names = {
     login: "Sign in",
@@ -89,6 +95,8 @@ export function SignIn({ email, done }) {
       onSubmit={async (e) => {
         e.preventDefault();
         wait(true);
+        msg("");
+        fail("");
         try {
           const r = await request({
             ...Object.fromEntries(new FormData(e.currentTarget)),
@@ -102,7 +110,7 @@ export function SignIn({ email, done }) {
           else if (location.hash && !key) location.reload();
           else location.replace("/");
         } catch (err) {
-          msg(err.message);
+          fail(err.message);
         } finally {
           wait(false);
         }
@@ -149,7 +157,12 @@ export function SignIn({ email, done }) {
           />
         </label>
       )}
-      {message && <p role="status">{message}</p>}
+      {message && (
+        <p role="status" className="payNote">
+          {message}
+        </p>
+      )}
+      {fault && <p role="alert">{fault}</p>}
       <button className="primary" disabled={busy}>
         {names[mode]}
       </button>
@@ -170,6 +183,7 @@ export function SignIn({ email, done }) {
                     );
                   set(k);
                   msg("");
+                  fail("");
                 }}
               >
                 {names[k]}
@@ -249,6 +263,7 @@ export function Workspace({ d, go }) {
   const our = useWords();
   const [w, set] = useState(),
     [message, msg] = useState(""),
+    [fault, fail] = useState(""),
     [asked, ask] = useState("Viewer"),
     [busy, wait] = useState(false);
   async function act(op, f = {}) {
@@ -272,8 +287,10 @@ export function Workspace({ d, go }) {
       }
       set(data);
       msg(op ? "Saved" : "");
+      fail("");
     } catch (err) {
-      msg(err.message);
+      msg("");
+      fail(err.message);
     } finally {
       wait(false);
     }
@@ -289,6 +306,17 @@ export function Workspace({ d, go }) {
   return (
     <div className="teamBox boxes">
       {message && <p role="status">{message}</p>}
+      {fault && (
+        <div role="alert">
+          {fault}{" "}
+          {!w && (
+            <button type="button" disabled={busy} onClick={() => act()}>
+              Try again
+            </button>
+          )}
+        </div>
+      )}
+      {!w && !fault && <p role="status">Loading…</p>}
       {w && (
         <>
           <p>
@@ -302,18 +330,22 @@ export function Workspace({ d, go }) {
             >
               {w.spaces.map((v) => (
                 <option key={v.space} value={v.space}>
-                  {v.slug}
+                  {/* Two of the same name are told apart by their address. */}
+                  {v.name &&
+                  w.spaces.filter((x) => x.name === v.name).length < 2
+                    ? v.name
+                    : [v.name, v.slug].filter(Boolean).join(" · ")}
                 </option>
               ))}
             </select>
           </label>
-          <a
+          <Onward
             href={"/?store=" + w.slug + "&preview"}
             target="_blank"
             rel="noreferrer"
           >
-            Preview your store ↗
-          </a>
+            Preview your store
+          </Onward>
           <details>
             <summary>Add a business</summary>
             <form onSubmit={submit("create")}>
@@ -325,7 +357,7 @@ export function Workspace({ d, go }) {
             <>
               <Cards d={d} />
               <Agreements d={d} />
-              <a href="/console">Business setup and billing →</a>
+              <Onward href="/console">Business setup and billing</Onward>
               <h3>Launch checklist</h3>
               <div className="setGroup">
                 {[
