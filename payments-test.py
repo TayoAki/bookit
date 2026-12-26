@@ -414,6 +414,11 @@ o = order(held["id"])
 code, body = call(guest, "balance", "/pay", **at)
 check("until it is there", o["held"] and o["authorization"] == "pi_later_2" and "holdAsked" not in o and "hold" not in body and call(guest, "online", "/pay", **at, link=True, hold=True, amount=deposit)[0] == 409, (o, body))
 check("neither of the two sent the customer another payment link", jobs("hold@example.com", "%link%") <= 1, jobs("hold@example.com", "%link%"))
+overlay({"method": "POST", "path": r"/cancel$", "fields": {"status": "canceled"}})
+code, body = owner("release", held["id"])
+again = owner("release", held["id"])[0]
+note = sql(f"select string_agg(body, '|') from jobs where space='{space}' and recipient='hold@example.com' and kind='released'")
+check("whoever has a deposit on their card hears once that it is let go", code == 200 and not order(held["id"]).get("held") and again == 409 and jobs("hold@example.com", "Security deposit released%") == 1 and "Nothing was charged." in note, (code, body, again, note))
 overlay()
 
 # The report counts money by these dates, so they are the store's, not the server's.
