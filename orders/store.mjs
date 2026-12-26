@@ -3,6 +3,7 @@
 // (stripe.mjs) and a clock that can be moved.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { Socket } from "node:net";
 import "./imports.mjs";
 import * as square from "./square.mjs";
 import * as stripe from "./stripe.mjs";
@@ -15,6 +16,11 @@ Object.assign(process.env, {
   STRIPE_SECRET_KEY: "sk_test_x",
   STRIPE_WEBHOOK_SECRET: "whsec_x",
 });
+
+// Nothing here may ask anybody outside, whatever was loaded before the stand-ins were in place.
+Socket.prototype.connect = () => {
+  throw Error("A test in memory asks nobody. Is a stand-in missing?");
+};
 
 const Real = Date;
 let ahead = 0;
@@ -298,6 +304,21 @@ export const look = async () => read(await route.GET(request("/api"))),
         request("/pay", { space: db.w.id, slug: db.w.slug, ...store(b) }),
       ),
     ),
+  // A page of Square is looked at, as bring() in server/square-pay.mjs does once it knows more.
+  brings = async (id) => {
+    const o = data().orders.find((o) => o.id === id);
+    try {
+      await cards.refresh(db.w, o, "Checked Square payment", "Relay");
+      return { status: 200 };
+    } catch (e) {
+      return { status: e.status || 500, error: e.message };
+    }
+  },
+  // The worker, for one order that a company owes an answer about.
+  asksAgain = async (id) => {
+    await cards.askAgain([{ space: db.w.id, id }]).catch(() => {});
+    return { status: 200 };
+  },
   // The same of Square, as server/square-news.mjs puts it.
   hears = async (news) =>
     read(await cards.heard({ by: "Square", space: db.w.id, ...news })),

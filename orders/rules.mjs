@@ -18,9 +18,9 @@ import {
 import { priceForm } from "../app/ops.js";
 import { answerLines, answersOf, readAnswers } from "../app/questions.js";
 import { failedRefunds, mostByHand, stillOwed } from "../app/refunds.js";
-import { data, db, keep, money, staff, tells } from "./store.mjs";
+import { apart, failRefund, holds, named, next } from "./company.mjs";
+import { data, db, keep, money, staff } from "./store.mjs";
 import { form, offered, steps } from "./steps.mjs";
-import { failRefund, holds, S } from "./stripe.mjs";
 
 const sum = (list, of = (v) => v) => list.reduce((n, v) => n + of(v), 0),
   cents = (v) => Math.round(Number(v) * 100),
@@ -111,7 +111,8 @@ export function moment(say) {
     if (o.status !== "Canceled" && mostByHand(o) > o.paid)
       say("card", `${mostByHand(o)} can go back by hand, of ${o.paid}`);
   }
-  // What is still at Stripe can go back to the card, but for what was given back by hand when
+  apart(say);
+  // What is still at Stripe or Square can go back to the card, but for what was given back by hand when
   // that had failed.
   const rows = d.orders.flatMap((o) => o.payments);
   let less = 0;
@@ -146,7 +147,14 @@ export function after({ was, made, r, id, mails, then, say }) {
     o0 = was.orders.find((o) => o.id === id),
     o = order(id),
     refused = r && r.status !== 200;
-  if (refused && !made.may?.test(r.error)) say("refused", r.error);
+  // As long as nobody knows what became of the money, an order takes nothing else, and Relay says
+  // whose answer it waits for.
+  const waits =
+    o0?.awaiting &&
+    r?.error?.startsWith(
+      `Relay is waiting for ${named(o0.awaiting.pi)}'s answer about `,
+    );
+  if (refused && !waits && !made.may?.test(r.error)) say("refused", r.error);
   for (const v of was.orders)
     if ((refused || v.id !== id) && changed(view(v), view(order(v.id))))
       say("others", `order ${v.id}: ${changed(view(v), view(order(v.id)))}`);
@@ -336,10 +344,10 @@ export async function tries(id, say) {
           pi: p.pi,
           owed,
         }),
-        (v) => ({ send: () => tells(failRefund(v.payments.at(-1).refund)) }),
+        (v) => ({ send: () => failRefund(id, v.payments.at(-1).refund) }),
       );
   // Somebody waits for a refund that failed: another one settles it, and if that fails too they
-  // wait for the same amount, as they do when Stripe declines it at once.
+  // wait for the same amount, as they do when it is declined at once.
   for (const v of free ? failedRefunds(o).filter((v) => v.left) : []) {
     const all = stillOwed(o),
       rest = () => stillOwed(order(id)),
@@ -349,13 +357,13 @@ export async function tries(id, say) {
         rest() !== want && say("waits", `${what}: for ${rest()}, not ${want}`);
     if (there < v.left)
       say("waits", `for ${v.left}, and ${there} can go back to the card`);
-    S.next = "failed";
+    next(v.pi, "failed");
     await money(to);
-    S.next = "";
+    next(v.pi, "");
     waits("declined", all);
     if ((await money(to)).status !== 200) say("waits", "cannot be refunded");
     waits("refunded", all - v.left);
-    await tells(failRefund(order(id).payments.at(-1).refund));
+    await failRefund(id, order(id).payments.at(-1).refund);
     waits("failed again", all);
     if (!v.deposit) {
       const r = await staff({

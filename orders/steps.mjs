@@ -1,5 +1,5 @@
 // A random store and what can happen to its orders, for orders-test.mjs: every step that the
-// staff, the owner, a customer, Stripe or the calendar takes, offered when the page offers its
+// staff, the owner, a customer, Stripe, Square or the calendar takes, offered when the page offers its
 // button and sent as the page sends it.
 import {
   applies,
@@ -21,24 +21,31 @@ import {
   total,
   typed,
 } from "../app/lib.js";
+import { cardsNow, setCards } from "../app/cards.js";
 import { withEnd, withoutCharge } from "../app/ops.js";
-import { failedRefunds, mostByHand, stillOwed } from "../app/refunds.js";
 import {
+  failedRefunds,
+  mostByHand,
+  stillOwed,
+  toLook,
+} from "../app/refunds.js";
+import * as company from "./company.mjs";
+import {
+  asksAgain,
   clock,
   data,
   db,
   money,
   open,
   staff,
-  tells,
   visitor,
 } from "./store.mjs";
-import * as stripe from "./stripe.mjs";
 
 const today = () =>
     new Date().toLocaleDateString("sv-SE", { timeZone: process.env.TZ }),
   due = (o) => total(o) - o.paid,
-  cash = (n) => "$" + (n / 100).toFixed(2);
+  cash = (n) => "$" + (n / 100).toFixed(2),
+  square = company.bySquare;
 // ---- The store
 const items = [
     { name: "Chair", basis: "Daily", rate: 1000 },
@@ -94,7 +101,8 @@ const items = [
       ]);
     return { policy, amount, upfront, upfrontAmount };
   };
-export function begin(d, more) {
+// Stripe takes the cards of the store that begins, or Square, or the owner has both (`by`).
+export function begin(d, more, by = "Stripe") {
   open({
     settings: {
       name: "Shop",
@@ -141,6 +149,12 @@ export function begin(d, more) {
     })),
     ...more,
   });
+  const { prefs } = db.w;
+  if (by === "Square") {
+    delete prefs.account;
+    prefs.ready = false;
+  }
+  if (by !== "Stripe") setCards(prefs, { choice: "square", square: true });
 }
 // ---- The order form
 const linesOf = ({ int, pick }) =>
@@ -535,7 +549,7 @@ export const steps = {
   ],
   card: [
     4,
-    (o) => live(o) && due(o) >= 50,
+    (o) => live(o) && due(o) >= 50 && cardsNow(db.w.prefs),
     (d, o) => {
       const amount = Math.max(50, part(d, due(o)));
       return {
@@ -547,7 +561,8 @@ export const steps = {
   ],
   hold: [
     3,
-    (o) => live(o) && o.deposit >= 50 && !o.held && !o.kept,
+    (o) =>
+      live(o) && o.deposit >= 50 && !o.held && !o.kept && cardsNow(db.w.prefs),
     (d, o) => ({
       say: "Authorize deposit " + cash(o.deposit),
       same: true,
@@ -558,9 +573,9 @@ export const steps = {
     20,
     (o) => o.checkout,
     (d, o) => ({
-      say: "The customer goes on at Stripe",
+      say: `The customer goes on with ${company.named(o.checkout.id)}`,
       same: true,
-      send: () => tells(stripe.finish(o.checkout.id)),
+      send: () => company.finish(o),
     }),
   ],
   expire: [
@@ -569,7 +584,7 @@ export const steps = {
     (d, o) => ({
       say: "The payment link runs out",
       same: true,
-      send: () => tells(stripe.expire(o.checkout.id)),
+      send: () => company.expire(o),
     }),
   ],
   keep: [
@@ -610,8 +625,8 @@ export const steps = {
     (d, o) => {
       const p = o.payments.find((p) => p.refund && !p.reversed);
       return {
-        say: `Stripe could not refund ${cash(-p.amount)} after all`,
-        send: () => tells(stripe.failRefund(p.refund)),
+        say: `${company.named(p.pi)} could not refund ${cash(-p.amount)} after all`,
+        send: () => company.failRefund(o.id, p.refund),
       };
     },
   ],
@@ -622,10 +637,10 @@ export const steps = {
       const p = d.pick(o.payments.filter((p) => p.remaining > 0)),
         amount = part(d, p.remaining);
       return {
-        say: `Stripe declines a refund of ${cash(amount)}`,
+        say: `${company.named(p.pi)} declines a refund of ${cash(amount)}`,
         may: /^Refund declined/,
         send: () => {
-          stripe.S.next = "failed";
+          company.next(p.pi, "failed");
           return money({ op: "refund", id: o.id, amount, pi: p.pi });
         },
       };
@@ -633,7 +648,7 @@ export const steps = {
   ],
   forget: [
     2,
-    (o) => stillOwed(o) > 0,
+    (o) => stillOwed(o) > 0 && !o.awaiting,
     (d, o) => {
       const { pi, left } = d.pick(failedRefunds(o).filter((v) => v.left));
       return {
@@ -642,6 +657,167 @@ export const steps = {
         send: () => staff({ op: "noRefund", id: o.id, pi }),
       };
     },
+  ],
+  // ---- Only with Square: its answers get lost, its refunds take days, and its pages are Relay's own
+  silent: [
+    14,
+    (o) => live(o) && o.payments.some((p) => p.remaining > 0 && square(p.pi)),
+    (d, o) => {
+      const p = d.pick(
+          o.payments.filter((p) => p.remaining > 0 && square(p.pi)),
+        ),
+        amount = part(d, p.remaining),
+        owed = p.deposit ? undefined : said(d),
+        next = d.pick(["lost", "never", "never", "later", "no"]);
+      return {
+        say: `Refund ${cash(amount)}, ${says(owed)}: ${next}`,
+        may: /^Square did not answer\.|^Try again later|^Square refused this/,
+        send: () => {
+          company.next(p.pi, next);
+          return money({ op: "refund", id: o.id, amount, pi: p.pi, owed });
+        },
+      };
+    },
+  ],
+  silentHold: [
+    9,
+    (o) => live(o) && o.authorization && square(o.authorization),
+    (d, o) => {
+      const op = d.pick(["capture", "release"]),
+        amount = d.int(1, o.deposit),
+        next = d.pick(["lost", "never", "no"]);
+      return {
+        say: `${op} ${cash(amount)} of the deposit: ${next}`,
+        may: /^Square did not answer\.|^Square refused this/,
+        send: () => {
+          company.next(o.authorization, next);
+          return money({ op, id: o.id, amount, reason: "Damage" });
+        },
+      };
+    },
+  ],
+  again: [
+    30,
+    (o) => o.awaiting,
+    (d, o) => {
+      const { op, amount, pi, reason, waive, owed } = o.awaiting;
+      return {
+        say: `Pressed again: ${op} ${amount ? cash(amount) : ""}`,
+        ...(op === "refund" && {
+          refund: amount,
+          owed: waive ? false : owed,
+        }),
+        send: () =>
+          money({
+            op,
+            id: o.id,
+            amount,
+            pi,
+            reason,
+            owed: waive ? false : owed,
+          }),
+      };
+    },
+  ],
+  worker: [
+    45,
+    (o) => o.awaiting,
+    (d, o) => {
+      const { op, amount, waive, owed } = o.awaiting,
+        n = o.payments.length,
+        made = {
+          say: "Nobody presses again, and the worker finds out",
+          async send() {
+            clock.add(20 / 1440);
+            const r = await asksAgain(o.id),
+              now = data().orders.find((v) => v.id === o.id);
+            if (op === "refund" && now.payments.length > n)
+              Object.assign(made, {
+                refund: amount,
+                owed: waive ? false : owed,
+              });
+            return r;
+          },
+        };
+      return made;
+    },
+  ],
+  light: [
+    45,
+    (o) => company.dark(o) && !o.awaiting,
+    (d, o) => {
+      const v = company.dark(o);
+      return {
+        say: `Square made the refund of ${cash(v.amount)} after all`,
+        refund: v.amount,
+        send: () => company.comesToLight(o.id, v),
+      };
+    },
+  ],
+  slow: [
+    6,
+    (o) => live(o) && o.payments.some((p) => p.remaining > 0 && square(p.pi)),
+    (d, o) => {
+      const p = d.pick(
+          o.payments.filter((p) => p.remaining > 0 && square(p.pi)),
+        ),
+        amount = part(d, p.remaining),
+        owed = p.deposit ? undefined : said(d);
+      return {
+        say: `Refund ${cash(amount)}, ${says(owed)}, and Square takes its time`,
+        refund: amount,
+        owed,
+        send: () => {
+          company.next(p.pi, "pending");
+          return money({ op: "refund", id: o.id, amount, pi: p.pi, owed });
+        },
+      };
+    },
+  ],
+  arrives: [
+    12,
+    (o) => o.payments.some((p) => p.pending && square(p.pi)),
+    (d, o) => {
+      const p = o.payments.find((p) => p.pending && square(p.pi));
+      return {
+        say: `The refund of ${cash(-p.amount)} went through`,
+        same: true,
+        send: () => company.arrives(o.id, p.refund),
+      };
+    },
+  ],
+  lapse: [
+    3,
+    (o) => o.authorization && square(o.authorization),
+    (d, o) => ({
+      say: "Square lets go of the hold after seven days",
+      same: true,
+      send: () => company.lapses(o.id, o.authorization),
+    }),
+  ],
+  unclear: [
+    6,
+    (o) => o.checkout && square(o.checkout.id),
+    (d, o) => {
+      const paid = d.chance() < 0.7;
+      return {
+        say: `Nobody can tell how the page ended, and later it was ${paid ? "" : "not "}paid`,
+        same: true,
+        async send() {
+          await company.lost(o);
+          return paid ? company.late(o) : { status: 200 };
+        },
+      };
+    },
+  ],
+  looked: [
+    20,
+    (o) => toLook(o).length && !o.awaiting,
+    (d, o) => ({
+      say: "I looked at it",
+      same: true,
+      send: () => staff({ op: "looked", id: o.id, pi: toLook(o)[0].pi }),
+    }),
   ],
   // ---- The store changes meanwhile
   tax: [
@@ -716,6 +892,17 @@ export const steps = {
       };
     },
   ],
+  cards: [
+    1,
+    null,
+    ({ pick }) => {
+      const choice = pick(["stripe", "square", "stripe", "square", "none"]);
+      return {
+        say: "The cards of this store go to " + choice,
+        change: () => setCards(db.w.prefs, { choice }),
+      };
+    },
+  ],
   later: [
     1.2,
     null,
@@ -731,8 +918,10 @@ export const steps = {
     },
   ],
 };
-// The orders that a step is offered on now.
+// The orders that a step is offered on now. Who takes the cards only changes in a store that has both.
 export const offered = (name) => {
   const [, of] = steps[name];
+  if (name === "cards" && !(db.w.prefs.account && db.w.prefs.square?.well))
+    return [];
   return of ? data().orders.filter(of) : [null];
 };

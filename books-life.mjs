@@ -29,6 +29,10 @@ export function dice(seed) {
     pick = (list) => list[int(0, list.length - 1)];
   return { chance, int, pick };
 }
+// Every second booking is paid by card at Square, with the mark of app/cards.js.
+const squares = (o) => o.id % 2 === 0,
+  by = (o) => (squares(o) ? "Square" : "Stripe"),
+  there = (o, id) => (squares(o) ? "sq:SHOP/" : "") + id;
 const goods = ["White chair", "Tent 20×20", "Żyrandol", "Table: round", "桌子"];
 function priced({ chance, int, pick }, o) {
   o.lines = Array.from({ length: int(1, 4) }, (_, i) => ({
@@ -122,7 +126,9 @@ export function happen(d, o, day, others = []) {
     if (canceled || due <= 0) return "";
     const amount = what === "all" ? due : int(1, due);
     if (what === "card")
-      pay(o, day, amount, "Stripe", { pi: "pi_" + o.id + "_" + int(1, 1e9) });
+      pay(o, day, amount, by(o), {
+        pi: there(o, "pi_" + o.id + "_" + int(1, 1e9)),
+      });
     else pay(o, day, amount, pick(["Cash", "Cash", "Check", ""]));
   } else if (what === "refund") {
     if (free <= 0) return "";
@@ -139,8 +145,8 @@ export function happen(d, o, day, others = []) {
     }
   } else if (what === "back") {
     if (free <= 0) return "";
-    pay(o, day, -(chance() < 0.4 ? free : int(1, free)), "Stripe", {
-      refund: "re_" + ++refunds,
+    pay(o, day, -(chance() < 0.4 ? free : int(1, free)), by(o), {
+      refund: there(o, "re_" + ++refunds),
     });
     const says = chance();
     if (says < 0.4) waive(o, o.payments.at(-1));
@@ -148,7 +154,7 @@ export function happen(d, o, day, others = []) {
   } else if (what === "fails") {
     unwaive(o, back);
     back.reversed = true;
-    pay(o, day, -back.amount, "Stripe", { note: "Refund failed" });
+    pay(o, day, -back.amount, by(o), { note: "Refund failed" });
   } else if (what === "edit" || what === "taxed" || what === "less") {
     if (o.status !== "Reserved") return "";
     const was = structuredClone(o);
@@ -162,7 +168,8 @@ export function happen(d, o, day, others = []) {
     if (o.lines.length) carryPrice(was, o);
     if (what === "less" && o.lines.length) {
       const over = o.paid - Math.max(0, total(o));
-      if (over > 0) pay(o, day, -over, "Stripe", { refund: "re_" + ++refunds });
+      if (over > 0)
+        pay(o, day, -over, by(o), { refund: there(o, "re_" + ++refunds) });
     }
     if (!o.lines.length || total(o) < o.paid)
       return (Object.assign(o, was), "");
@@ -240,7 +247,7 @@ export function happen(d, o, day, others = []) {
   } else if (what === "keep") {
     if (canceled || o.kept) return "";
     o.kept = int(500, 9000);
-    pay(o, day, o.kept, "Stripe", { deposit: true, pi: "dep_" + o.id });
+    pay(o, day, o.kept, by(o), { deposit: true, pi: there(o, "dep_" + o.id) });
     cover(o);
   } else if (what === "count") {
     if (o.status !== "Returned") return "";
@@ -276,7 +283,9 @@ export function happen(d, o, day, others = []) {
     // Two cards had paid it: two rows of one day and one method.
     const half = amount > 1 && chance() < 0.5 ? amount >> 1 : 0;
     for (const n of half ? [half, amount - half] : [amount])
-      pay(to, day, n, "Rain check from #" + o.id, { pi: "pi_" + o.id });
+      pay(to, day, n, "Rain check from #" + o.id, {
+        pi: there(o, "pi_" + o.id),
+      });
     pay(o, day, -amount, "Moved to #" + to.id);
   }
   return what;

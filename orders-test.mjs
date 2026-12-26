@@ -2,7 +2,8 @@
 // changed, handed over, paid, paid back, counted and charged for later through the app's own
 // request handlers, while the store changes its prices and settings. After every step the
 // rules in orders/rules.mjs have to hold. orders/steps.mjs has the steps, orders/store.mjs
-// what stands in for the database and Stripe.
+// what stands in for the database, Stripe and Square. Each store is lived through three times:
+// Stripe takes its cards, or Square, or the owner has both and changes over in the middle.
 //
 //   node orders-test.mjs                the same stores each time, in a few seconds
 //   LIVES=500 SEED=1000 node orders-test.mjs   more of them, and others
@@ -34,7 +35,8 @@ import {
   visitor,
 } from "./orders/store.mjs";
 import * as stripe from "./orders/stripe.mjs";
-import { fresh } from "./server/emails.mjs";
+// Only now: what stands above is loaded before imports.mjs can put its Stripe and Square in place.
+const { fresh } = await import("./server/emails.mjs");
 
 const LIVES = Number(process.env.LIVES) || 40,
   SEED = Number(process.env.SEED) || 1,
@@ -42,7 +44,7 @@ const LIVES = Number(process.env.LIVES) || 40,
   did = {},
   broken = new Map();
 console.error = () => {};
-async function live(seed) {
+async function live(seed, by) {
   const d = dice(seed * 7919),
     said = [],
     then = {},
@@ -51,10 +53,10 @@ async function live(seed) {
       if (!broken.has(kind))
         broken.set(
           kind,
-          `${rule}: ${text}\n  SEED=${seed}\n  ${said.join("\n  ")}`,
+          `${rule}: ${text}\n  SEED=${seed}, ${by}\n  ${said.join("\n  ")}`,
         );
     };
-  begin(d);
+  begin(d, null, by);
   for (let i = d.int(8, 24); i--;) {
     const now = data().orders.length
       ? names.filter((name) => offered(name).length)
@@ -1061,11 +1063,12 @@ assert.equal(order().cardPaid, 10000);
 
 // ---- At random
 const from = performance.now();
-for (let i = 0; i < LIVES; i++) await live(SEED + i);
+for (const by of ["Stripe", "Square", "both"])
+  for (let i = 0; i < LIVES; i++) await live(SEED + i, by);
 assert.equal(broken.size, 0, "\n" + [...broken.values()].join("\n\n"));
 if (LIVES >= 40)
   for (const name of names) assert.ok(did[name], name + " never happened");
 console.log(
-  `Money of orders: ${Object.values(did).reduce((a, b) => a + b)} steps in ${LIVES} random stores, every rule holds (${Math.round((performance.now() - from) / 1000)} s)`,
+  `Money of orders: ${Object.values(did).reduce((a, b) => a + b)} steps in 3 times ${LIVES} random stores, every rule holds (${Math.round((performance.now() - from) / 1000)} s)`,
 );
 process.exit();

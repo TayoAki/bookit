@@ -32,6 +32,7 @@ insert into spaces(id,slug,domain,config,emails,data) select ('00000000-0000-000
  "products":[{"id":1,"name":"Tent","visible":true,"photo":"data:image/png;base64,AAAA","log":[{"qty":4}]},{"id":2,"name":"Chair","visible":false}],
  "people":[{"id":1,"name":"Pat","email":"pat@example.com"}],
  "orders":[{"id":1024,"c":1,"lines":[{"id":1,"qty":1,"rate":9000}],"status":"Reserved","start":"2027-01-01","end":"2027-01-02","zip":"33701","payKeys":["0123456789abcdef"],"pays":[{"amount":500}]}]}'::jsonb from generate_series(1,2) n;
+update spaces set prefs='{"account":"acct_upgrade","ready":true}' where slug='upgrade-1';
 insert into staff(id,email,digest) values('20000000-0000-0000-0000-000000000001','owner@example.com','x'),('20000000-0000-0000-0000-000000000002','crew@example.com','x');
 insert into roles(space,who,kind) values('00000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','Owner'),('00000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','Crew');
 insert into sessions(token,who,space) values('owner','20000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000001'),('crew','20000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000001');
@@ -69,6 +70,11 @@ fi
 new;new
 run -At -f "$dir/values.sql" >"$dir/after"
 diff "$dir/before" "$dir/after"
+if [ -z "${UPGRADE_DUMP:-}" ];then
+ # A store that took cards with Stripe still does, and one that took none takes none.
+ run -Atc "select prefs from spaces order by slug" | NODE_NO_WARNINGS=1 node --input-type=module -e 'import {cardsNow} from "./app/cards.js";import {readFileSync} from "node:fs";
+ const now=readFileSync(0,"utf8").trim().split("\n").map(v=>cardsNow(JSON.parse(v)));if(now.join()!=="stripe,")throw Error("Who takes the cards changed: "+now)'
+fi
 # The query behind every staff request, as the earlier version has it and as it is now.
 query(){ sed -n 's/^ *"\(select s\.who,s\.space.*\)",$/\1/p'; }
 git show "$from:server/db.mjs" | query >"$dir/earlier";query <server/db.mjs >"$dir/now"
@@ -94,6 +100,7 @@ commit;
 select expect((select count(*)=0 from media where booking=1024),'an order that goes takes its files with it');
 select expect((select array_agg(key)=array['store/setup'] from media_trash),'and the worker is told to delete them');
 select expect((select count(*)=2 from roles where crew is null),'everyone still sees every crew''s jobs');
+select expect((select count(*)=0 from square_pages),'nothing of Square is there');
 -- As it was while an address could have one cart.
 alter table carts drop constraint if exists carts_space_email_key,add constraint carts_space_email_key unique(space,email);
 insert into carts(space,id,email,cart) values('00000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000001','pat@example.com','{"lines":[]}');
