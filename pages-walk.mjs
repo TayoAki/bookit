@@ -2803,7 +2803,7 @@ await step("inWords", async () => {
   const seen = {},
     low = await visit({ crossSell: true }, undefined, (d) => {
       const ladder = d.products.find((p) => p.name === "Ladder");
-      Object.assign(ladder, { unit: "foot", rate: 125 });
+      Object.assign(ladder, { unit: "foot", rate: 125, stock: 500 });
       d.products.find((p) => p.name === "Chair").related = [ladder.id];
     }),
     offer = low.box.locator(".card", { hasText: "Complete your setup" });

@@ -408,7 +408,7 @@ check("everything in the three steps is easy to hit, also where it is drawn smal
 check("they fit a narrow phone and large letters, with a long price", v.get("wide") == {w: [0, 0, 0] for w in ("195", "320", "390")} and v["cut"] is False, why("fingers"))
 check("and the keyboard finds no field under the bar", v.get("under") == [], why("fingers"))
 v = see("inWords")
-check("what goes with a cart says what its price is for, and a coupon that does not hold says so above the bar", v.get("offer") == "$1.25 / foot · Optional" and v["above"] is True, why("inWords"))
+check("what goes with a cart says what its price is for, and a coupon that does not hold says so above the bar", v.get("offer") == "$1.25 / foot / day · Optional" and v["above"] is True, why("inWords"))
 check("a store that cannot be reached is said in words of the page", len(v.get("words", [])) == 2 and not any(w in t for t in v["words"] for w in ("fetch", "JSON", "token")) and all("." in t for t in v["words"]), why("inWords"))
 v = see("signupForm")
 check("the bar for sign-ups is whole on a narrow phone, and out of the way of the form it leads to", v.get("words") == [["Get 10% off", True], ["Send me the code", True]] and v["over"] == 0, why("signupForm"))
