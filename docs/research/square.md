@@ -389,7 +389,7 @@ Sources: `D/payments-api/refund-payments`, `D/refunds-api/webhooks`; `SPEC Refun
 
 - It can jump straight to COMPLETED or REJECTED; Japan always does. Whether COMPLETED can later turn FAILED: **SILENT**. Handle it, as is done for Stripe (`server/cards.mjs`, refund.failed).
 - **Too little balance**: Square takes it from the seller's linked bank account; if that fails, `REJECTED`. There is no error for it at the moment of asking.
-- Payment afterwards: `status` stays `COMPLETED`; `refunded_money` and `refund_ids` appear. `refunded_money` is missing when nothing was refunded. **CONFLICT**: the text says a partial refund "reduces the payment.amount_money.amount", its own example leaves it at 200 with `refunded_money` 150. Trust the example.
+- Payment afterwards: `status` stays `COMPLETED`; `refunded_money` and `refund_ids` appear. `refunded_money` is missing when nothing was refunded. **CONFLICT**: the text says a partial refund "reduces the payment.amount_money.amount", its own example leaves it at 200 with `refunded_money` 150. Trust the example, but look for a payment in both ways: `total` in a list then asks for the smaller amount.
 - Does a pending refund count into `refunded_money`? **SILENT**. `REFUND_ALREADY_PENDING` exists as a code but not in the list of `RefundPayment`. Ask for one refund per payment at a time.
 - Does a REJECTED refund free the amount? By the wording yes: "minus the total amount of all previously **completed** refunds".
 - Payments taken in Square itself can be refunded by API with their payment id. Refunds made in the Dashboard send `refund.created` and `refund.updated` to us like any other: an unknown refund id on a known payment id is news, not an error.

@@ -1,6 +1,6 @@
 // What Square tells by itself, and what the worker finds out without that. News is only a nudge:
 // everything in it is asked for again, and without it the worker learns the same later.
-import { askAgain, heard, refundLost } from "./cards.mjs";
+import { askAgain, heard, holdGone, refundLost } from "./cards.mjs";
 import { refused } from "./commercial.mjs";
 import { brief, one, pool } from "./db.mjs";
 import { wrongSignature } from "./hooks.mjs";
@@ -19,7 +19,7 @@ import {
 } from "./square-pay.mjs";
 import { genuine } from "./square.mjs";
 import { isTest } from "../app/cards.js";
-import { givenUp } from "../app/refunds.js";
+import { givenUp, toLook } from "../app/refunds.js";
 
 const HOUR = 3600000,
   // How many payments Square is asked about for one store in an hour.
@@ -204,8 +204,20 @@ async function cutOff(space, e) {
   const data = e.kind === "key" && (await rowOf(pool, space))?.data;
   return !!data?.fault && Date.now() - Date.parse(data.began) > 24 * HOUR;
 }
-// For keepSquare(), once an hour for each store: refunds on their way, holds, and refunds that were
-// given up without a trace. So nothing depends on Square's news.
+// Lets go of a hold that the store released while Square let nobody in.
+async function releaseNow(space, order, pi, signal) {
+  let hold = await square.hold({ id: space }, pi, signal);
+  if (hold.status === "requires_capture")
+    ({ intent: hold } = await square.ask({ id: space }, null, {
+      op: "release",
+      pi,
+    }));
+  if (["succeeded", "canceled"].includes(hold.status))
+    await holdGone({ space, order, hold });
+}
+// For keepSquare(), once an hour for each store and soon after a new key: refunds on their way,
+// holds, refunds that were given up without a trace, and holds that are still to be let go. So
+// nothing depends on Square's news.
 export async function lookAtMoney(space, signal) {
   const w = await one(pool, `select ${brief} from spaces s where id=$1`, space);
   if (!w) return;
@@ -216,17 +228,22 @@ export async function lookAtMoney(space, signal) {
        union all select booking,f_date,null,record->>'refund',(-cents)::int,null
          from payments where space=$1 and record->>'pending'='true' and record->>'refund' like 'sq:%'
        union all select id,null,null,null,null,record->'undone'
-         from orders where space=$1 and record->'undone' @> '[{"op":"refund"}]'`,
+         from orders where space=$1 and (record->'undone' @> '[{"op":"refund"}]' or record->'undone' @> '[{"about":"hold"}]')`,
       [space],
     ),
     looks = rows
       .flatMap((v) =>
         v.undone
-          ? givenUp(v, today).map((ask) => ({
-              id: v.id,
-              ask,
-              date: new Date(ask.at).toISOString().slice(0, 10),
-            }))
+          ? [
+              ...givenUp(v, today).map((ask) => ({
+                id: v.id,
+                ask,
+                date: new Date(ask.at).toISOString().slice(0, 10),
+              })),
+              ...toLook(v)
+                .filter(({ about }) => about === "hold")
+                .map(({ pi, date }) => ({ id: v.id, release: pi, date })),
+            ]
           : v,
       )
       // Square's test side leaves some refunds on their way for good.
@@ -242,13 +259,14 @@ export async function lookAtMoney(space, signal) {
         ? (Math.floor(Date.now() / HOUR) * LOOKS) % looks.length
         : 0;
   let fault;
-  for (const { id, hold, ask, refund, amount } of [
+  for (const { id, hold, ask, release, refund, amount } of [
     ...looks.slice(from),
     ...looks.slice(0, from),
   ].slice(0, LOOKS)) {
     if (signal?.aborted) break;
     try {
       if (hold) await holdNow(space, id, hold, signal);
+      else if (release) await releaseNow(space, id, release, signal);
       else if (ask) {
         const there = await square.found({ id: space }, ask, signal);
         if (there) await refundNow(space, id, there.refund, ask.id);

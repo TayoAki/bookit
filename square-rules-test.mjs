@@ -549,6 +549,48 @@ fine(
 assert.equal(told().at(-1), "Deposit hold expired · booking #1");
 assert.match(db.told.at(-1).body, /^Square released the USD 200\.00/);
 
+// The office lets go of a deposit while Square lets nobody in: it is off the order, but it is still
+// held, so the order says so until it is really over.
+for (const [status, end] of [
+  ["canceled", "Security deposit released"],
+  ["succeeded", "Security deposit kept"],
+]) {
+  await shop();
+  const pi = await held(),
+    gone = (hold) => cards.holdGone({ space: db.w.id, order: 1, hold }),
+    mail = () => db.jobs.at(-1).subject;
+  S.shut = "key";
+  assert.match(
+    fine(await owner({ op: "release" })).message,
+    /^Square did not let Relay in, so .*200\.00 is still held on the customer's card\./,
+  );
+  S.shut = "";
+  const [look] = toLook(order()),
+    before = db.jobs.length;
+  assert.deepEqual(
+    [look.about, look.pi, look.amount, order().authorization, order().held],
+    ["hold", pi, 20000, undefined, false],
+  );
+  const hold = { id: pi, status, amount_received: 20000, created: 0 };
+  // Another one says nothing about it.
+  await gone({ ...hold, id: "sq:SHOP/other" });
+  assert.equal(toLook(order()).length, 1);
+  await gone(hold);
+  await gone(hold);
+  assert.equal(toLook(order()).length, 0);
+  assert.equal(db.jobs.length, before + 1);
+  assert.match(mail(), RegExp("^" + end));
+  assert.equal(order().kept || 0, status === "succeeded" ? 20000 : 0);
+}
+// Of one that Square does not know at all there is nothing to let go.
+await shop();
+S.payments.delete(await held());
+assert.match(
+  fine(await owner({ op: "release" })).message,
+  /^Square does not let Relay look at this payment any more\./,
+);
+assert.ok(!order().authorization && !toLook(order()).length);
+
 // A deposit held with Stripe stays there when the store takes cards with Square.
 await shop();
 uses({ choice: "stripe", stripe: true });
@@ -601,6 +643,24 @@ await shop();
   await cards.lateMoney({ ...late, pi: "sq:SHOP/x2", second: true });
   assert.equal(order().paid, 40000);
   assert.equal(told().at(-1), "Second card payment · booking #1");
+}
+// Late money ends a page that asks for it once more, and no other one.
+for (const [asks, left] of [
+  [20000, 0],
+  [5000, 1],
+]) {
+  await shop();
+  const first = await link("charge", 15000);
+  S.pages.get(first).state = "expired";
+  fine(await owner({ op: "sync" }));
+  const next = await link("charge", asks);
+  await cards.lateMoney({
+    ...{ space: db.w.id, order: 1, page: first },
+    ...{ pi: "sq:SHOP/x5", amount: 15000 },
+  });
+  assert.equal(order().paid, 15000);
+  assert.equal(order().checkout ? 1 : 0, left);
+  assert.equal(S.pages.get(next).state, left ? "open" : "expired");
 }
 await shop();
 {

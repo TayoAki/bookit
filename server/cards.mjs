@@ -71,7 +71,7 @@ import { codeGone, codeNote } from "../app/ops.js";
 import { answersOf } from "../app/questions.js";
 import { quoteState, waiting } from "../app/quotes.js";
 import { reach, sentOf } from "../app/sums.js";
-import { askToLook, givenUp, looked, note } from "../app/refunds.js";
+import { askToLook, givenUp, looked, note, toLook } from "../app/refunds.js";
 import { words } from "../app/words.js";
 // The two companies that take cards, with the same methods (stripe.mjs). What happened already is
 // asked of the one it happened at, and only what is new goes to the one the store uses now. They
@@ -330,6 +330,15 @@ export async function close(w, o, action, actor) {
   });
   return "closed";
 }
+// Whether the order's open payment link asks for more than is due, because other money came or a
+// refund failed since.
+export const asksTooMuch = (o) =>
+  !!o.checkout && !o.checkout.hold && o.checkout.amount > total(o) - o.paid;
+// Then nobody may pay with it any more.
+const closeIt = ({ w, o }, by) =>
+  close(w, o, "expire", by).catch((e) =>
+    console.error("Payment link left open", e.code || e.type || e.message),
+  );
 // Makes a page to pay by card on or, with `hold`, to let a security deposit be held, at the
 // company this store uses. It only makes the page: offerLink puts it on the order. `ends` is in
 // seconds, and the same `key` gives the same page. `page` is where the customer comes back to,
@@ -873,7 +882,7 @@ async function checkLink(req, b) {
       outcome = await close(w, o, b.op, s.email);
   } catch (e) {
     if (b.op !== "expire" || !shut(e)) throw e;
-    return await giveUp(w, o, b.op, s.email);
+    return await giveUp(w, o, b.op, s.email, e);
   }
   const our = words(w.data.settings),
     by = cardsBy(o.checkout.id);
@@ -895,13 +904,28 @@ const shut = (e) => [403, 404].includes(e.statusCode),
   refusedBy = (name) =>
     `${name} refused this. Look at the payment in your ${name} dashboard.`;
 // Then the owner can still take a payment link or a deposit hold off the order, which nobody
-// could change otherwise.
-async function giveUp(w, o, op, actor) {
+// could change otherwise. A hold at Square is still there then, so the order says so, and the
+// worker lets go of it when a key works (lookAtMoney in square-news.mjs).
+async function giveUp(w, o, op, actor, e) {
   const { checkout, authorization } = o,
-    by = cardsBy(op === "release" ? authorization : checkout.id);
+    by = cardsBy(op === "release" ? authorization : checkout.id),
+    amount = o.heldNow ?? o.deposit,
+    held =
+      op === "release" &&
+      cardsOf(authorization) === "square" &&
+      !isTest(authorization) &&
+      // Square does not know it at all.
+      e.kind !== "gone";
   await change(w.id, o.id, async (c, w, o) => {
-    if (op === "release" && o?.authorization === authorization) letGo(o);
-    else if (op === "expire" && o?.checkout?.id === checkout.id) {
+    if (op === "release" && o?.authorization === authorization) {
+      letGo(o);
+      if (held)
+        askToLook(o, clock(w).today, {
+          about: "hold",
+          pi: authorization,
+          amount,
+        });
+    } else if (op === "expire" && o?.checkout?.id === checkout.id) {
       const { id, amount, hold } = checkout;
       delete o.checkout;
       // Square only refuses this while somebody's try to pay there has no answer.
@@ -916,9 +940,26 @@ async function giveUp(w, o, op, actor) {
     await save(c, w, o, op, actor);
   });
   return Response.json({
-    message: `${by} does not let Relay look at this payment any more. It is off the order now. Look in your ${by} dashboard what became of it.`,
+    message: held
+      ? `Square did not let Relay in, so ${money(w, amount)} is still held on the ${words(w.data.settings).whose("person")} card. ${e.kind === "off" ? e.say : "If the key was replaced at Square, paste the new one under Connections."} Relay releases it as soon as it can.`
+      : `${by} does not let Relay look at this payment any more. It is off the order now. Look in your ${by} dashboard what became of it.`,
   });
 }
+// What became of a hold at Square that giveUp() took off its order. `hold` has ended by now.
+export const holdGone = ({ space, order, hold }) =>
+  change(space, order, async (c, w, o) => {
+    const note = o && toLook(o).find((v) => v.pi === hold.id);
+    if (!note) return;
+    if (hold.status === "succeeded") {
+      // Somebody kept it in Square after that. With another hold on the order they have to say
+      // themselves what it was for.
+      if (o.authorization) return;
+      o.authorization = hold.id;
+      await decided(c, w, o, hold);
+    } else await tell(c, w, o, "released", note.amount);
+    looked(o, clock(w).today, hold.id);
+    await save(c, w, o, "Deposit hold ended", "Square");
+  });
 
 // ---- Refunds and deposits on hold
 // These move money, and the answer can get lost. So before Relay asks, the order says
@@ -1224,7 +1265,7 @@ async function moveMoney(req, b) {
       intent = await answered(companyOf(pi).hold(w, pi));
     } catch (e) {
       if (op !== "release" || !shut(e)) throw e;
-      return await giveUp(w, o, op, s.email);
+      return await giveUp(w, o, op, s.email, e);
     }
     if (["succeeded", "canceled"].includes(intent.status)) {
       const outcome = await record(w, o, null, { intent }, s.email);
@@ -1489,8 +1530,7 @@ export async function heard(v) {
           noteOver(o);
           await refundFailed(c, w, o, done.pi, -done.amount);
           // An open link asks for what the refund had taken off.
-          if (o.checkout?.amount > total(o) - o.paid && !o.checkout.hold)
-            tooMuch = { w, o };
+          if (asksTooMuch(o)) tooMuch = { w, o };
         } else if (!done && v.ask) {
           // One Relay asked for and has not heard about yet.
           await refunded(c, w, o, refund, v.ask, by);
@@ -1512,10 +1552,7 @@ export async function heard(v) {
     });
   try {
     const done = await inTurn(space, apply);
-    if (tooMuch)
-      await close(tooMuch.w, tooMuch.o, "expire", by).catch((e) =>
-        console.error("Payment link left open", e.code || e.type || e.message),
-      );
+    if (tooMuch) await closeIt(tooMuch, by);
     return done;
   } catch (err) {
     return failure(err);
@@ -1555,8 +1592,9 @@ export async function webhook(req) {
 // Money for a card page that is not on its order any more: it was taken off before anybody knew
 // how it ended, or somebody was charged for it once more (`second`). It goes on the order once,
 // whatever became of that, and the owners decide. `page` and `pi` are marked ids (app/cards.js).
-export const lateMoney = ({ space, order, page, pi, amount, second }) =>
-  change(space, order, async (c, w, o) => {
+export async function lateMoney({ space, order, page, pi, amount, second }) {
+  let tooMuch;
+  await change(space, order, async (c, w, o) => {
     if (w.data.orders.some((v) => v.payments?.some((p) => p.pi === pi))) return;
     // Square tells of one payment more than once, and not all of them end on an order.
     if (
@@ -1576,6 +1614,7 @@ export const lateMoney = ({ space, order, page, pi, amount, second }) =>
       ledger(w, o, { amount, pi, remaining: amount });
       noteOver(o);
       looked(o, clock(w).today, page);
+      if (asksTooMuch(o)) tooMuch = { w, o };
       await save(c, w, o, "Late card payment", cardsBy(pi));
     }
     if (isTest(pi)) return;
@@ -1601,6 +1640,8 @@ export const lateMoney = ({ space, order, page, pi, amount, second }) =>
               ];
     await notifyOwners(c, w, `${subject} · booking #${order}`, text);
   });
+  if (tooMuch) await closeIt(tooMuch, cardsBy(pi));
+}
 const UNTIL_THEN =
   " Until that is settled the order stands under “Needs attention” on Overview.";
 // Nobody can tell how a card page ended, so it comes off the order. `why` is "access" when Square
