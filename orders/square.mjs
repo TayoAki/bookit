@@ -171,6 +171,7 @@ const none = async () => {};
 export {
   none as pageOf,
   none as begin,
+  none as endPage,
   none as attempt,
   none as landed,
   none as bring,

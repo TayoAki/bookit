@@ -644,6 +644,24 @@ await shop();
   assert.equal(order().paid, 40000);
   assert.equal(told().at(-1), "Second card payment · booking #1");
 }
+// Late money ends a page that asks for it once more, and no other one.
+for (const [asks, left] of [
+  [20000, 0],
+  [5000, 1],
+]) {
+  await shop();
+  const first = await link("charge", 15000);
+  S.pages.get(first).state = "expired";
+  fine(await owner({ op: "sync" }));
+  const next = await link("charge", asks);
+  await cards.lateMoney({
+    ...{ space: db.w.id, order: 1, page: first },
+    ...{ pi: "sq:SHOP/x5", amount: 15000 },
+  });
+  assert.equal(order().paid, 15000);
+  assert.equal(order().checkout ? 1 : 0, left);
+  assert.equal(S.pages.get(next).state, left ? "open" : "expired");
+}
 await shop();
 {
   const id = await link("hold", 20000),

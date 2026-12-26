@@ -80,6 +80,13 @@ export const begin = (c, id) =>
     id,
     TRIES,
   );
+// Nobody can pay on an open page any more, and the worker takes it off its order. `c` holds the
+// store's lock.
+export const endPage = (c, id) =>
+  c.query(
+    "update square_pages set state='ended',due=now() where id=$1 and state='open'",
+    [id],
+  );
 // The payments with this page's id at Square, the oldest first, declined ones too. It is all of
 // them or an error.
 export async function byReference(row, signal) {

@@ -330,6 +330,15 @@ export async function close(w, o, action, actor) {
   });
   return "closed";
 }
+// Whether the order's open payment link asks for more than is due, because other money came or a
+// refund failed since.
+export const asksTooMuch = (o) =>
+  !!o.checkout && !o.checkout.hold && o.checkout.amount > total(o) - o.paid;
+// Then nobody may pay with it any more.
+const closeIt = ({ w, o }, by) =>
+  close(w, o, "expire", by).catch((e) =>
+    console.error("Payment link left open", e.code || e.type || e.message),
+  );
 // Makes a page to pay by card on or, with `hold`, to let a security deposit be held, at the
 // company this store uses. It only makes the page: offerLink puts it on the order. `ends` is in
 // seconds, and the same `key` gives the same page. `page` is where the customer comes back to,
@@ -1499,8 +1508,7 @@ export async function heard(v) {
           noteOver(o);
           await refundFailed(c, w, o, done.pi, -done.amount);
           // An open link asks for what the refund had taken off.
-          if (o.checkout?.amount > total(o) - o.paid && !o.checkout.hold)
-            tooMuch = { w, o };
+          if (asksTooMuch(o)) tooMuch = { w, o };
         } else if (!done && v.ask) {
           // One Relay asked for and has not heard about yet.
           await refunded(c, w, o, refund, v.ask, by);
@@ -1522,10 +1530,7 @@ export async function heard(v) {
     });
   try {
     const done = await inTurn(space, apply);
-    if (tooMuch)
-      await close(tooMuch.w, tooMuch.o, "expire", by).catch((e) =>
-        console.error("Payment link left open", e.code || e.type || e.message),
-      );
+    if (tooMuch) await closeIt(tooMuch, by);
     return done;
   } catch (err) {
     return failure(err);
@@ -1565,8 +1570,9 @@ export async function webhook(req) {
 // Money for a card page that is not on its order any more: it was taken off before anybody knew
 // how it ended, or somebody was charged for it once more (`second`). It goes on the order once,
 // whatever became of that, and the owners decide. `page` and `pi` are marked ids (app/cards.js).
-export const lateMoney = ({ space, order, page, pi, amount, second }) =>
-  change(space, order, async (c, w, o) => {
+export async function lateMoney({ space, order, page, pi, amount, second }) {
+  let tooMuch;
+  await change(space, order, async (c, w, o) => {
     if (w.data.orders.some((v) => v.payments?.some((p) => p.pi === pi))) return;
     // Square tells of one payment more than once, and not all of them end on an order.
     if (
@@ -1586,6 +1592,7 @@ export const lateMoney = ({ space, order, page, pi, amount, second }) =>
       ledger(w, o, { amount, pi, remaining: amount });
       noteOver(o);
       looked(o, clock(w).today, page);
+      if (asksTooMuch(o)) tooMuch = { w, o };
       await save(c, w, o, "Late card payment", cardsBy(pi));
     }
     if (isTest(pi)) return;
@@ -1611,6 +1618,8 @@ export const lateMoney = ({ space, order, page, pi, amount, second }) =>
               ];
     await notifyOwners(c, w, `${subject} · booking #${order}`, text);
   });
+  if (tooMuch) await closeIt(tooMuch, cardsBy(pi));
+}
 const UNTIL_THEN =
   " Until that is settled the order stands under “Needs attention” on Overview.";
 // Nobody can tell how a card page ended, so it comes off the order. `why` is "access" when Square

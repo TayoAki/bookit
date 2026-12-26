@@ -1,6 +1,6 @@
 // What the page with Square's card field (app/pay/card) asks and sends. Whoever has its address
 // sees what is told here, so nothing of the customer is in it.
-import { change } from "./cards.mjs";
+import { asksTooMuch, change } from "./cards.mjs";
 import { brand, refused } from "./commercial.mjs";
 import {
   brief,
@@ -17,12 +17,14 @@ import { rowOf } from "./square-account.mjs";
 import {
   attempt,
   begin,
+  endPage,
   pageOf,
   settleUnknown,
   stands,
   storesFault,
 } from "./square-pay.mjs";
 import { browser } from "./square.mjs";
+import { orderOf } from "./texts.mjs";
 import { isTest } from "../app/cards.js";
 
 const NOT_VALID = "This card page is not valid. Open your booking to pay.",
@@ -79,22 +81,19 @@ async function shown(row) {
     );
     row = (await pageOf(row.id)) || row;
   }
-  const [w, there, r] = await Promise.all([
+  const [w, o, r] = await Promise.all([
       one(pool, `select ${brief} from spaces s where id=$1`, row.space),
-      one(
-        pool,
-        "select record->'checkout'->>'id' as id from orders where space=$1 and id=$2",
-        row.space,
-        row.booking,
-      ),
+      orderOf(pool, row.space, row.booking),
       rowOf(pool, row.space),
     ]),
     s = w.data.settings,
     { theme, font, accent, logo } = brand(w),
     { app, location, country, merchant } = r?.data || {},
-    // Only the page that is on the order can be paid, and only with the business it was made for.
+    // Only the page that is on the order can be paid, for as long as the order asks for that much,
+    // and only with the business it was made for.
     open =
-      there?.id === "sq:" + row.id &&
+      o?.checkout?.id === "sq:" + row.id &&
+      !asksTooMuch(o) &&
       merchant === row.merchant &&
       row.until > new Date(),
     state = row.state === "open" && !open ? "ended" : stands(row),
@@ -145,6 +144,8 @@ async function paid(req, b, signal) {
   const row = await change(found.space, found.booking, async (c, w, o) => {
     need(!w.suspended, NO_CARDS, 409);
     if (o?.checkout?.id !== "sq:" + found.id) return;
+    // Other money came meanwhile, and nobody pays twice for that.
+    if (asksTooMuch(o)) return void (await endPage(c, found.id));
     const r = await rowOf(c, w.id);
     if (r?.secret && r.data.merchant === found.merchant)
       return await begin(c, found.id);
