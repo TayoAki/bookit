@@ -80,7 +80,9 @@ for i, how in ((0, "whose payment went through"), (2, "of whom nothing was taken
     says(f"somebody {how} goes back before that is known: nothing asks them to pay again", gone[i], "We do not know yet whether your payment worked", "Please do not pay again.", no=["Pay $", "Pay all", "not charged", "Hold expires"])
 says("their booking finds out by itself that it is paid", gone[1], "Your date is reserved!", "$50 paid", no=["We do not know"])
 says("or that there was no charge, and can be paid", gone[3], "We found no charge on your card. You can pay again.", "Pay $50 deposit by card", no=["We do not know"])
-check("the line was dead for a moment: the page says why the card is to be typed again, and keeps the name", at("dropped") == ["The connection was lost for a moment. We found no charge on your card. Enter it once more.", "Maria Delgado"], at("dropped"))
+lost = "The connection was lost for a moment. We found no charge on your card."
+check("one press gets lost: the page says so, and the card is still there for the next", (at("dropped") or [""])[0] == lost + " You can pay again.", at("dropped"))
+check("the line is dead for longer: the page says why the card is to be typed again, and keeps the name", (at("dropped") or [""])[1:] == [lost + " Enter it once more.", "Maria Delgado"], at("dropped"))
 check("the store stopped taking cards meanwhile: a press says so", (at("paused", "said") or "") == "This store cannot take card payments right now. Contact the store.", at("paused", "said"))
 says("and then the booking does too, and has no button to pay with", at("paused", "says"), "This store is not taking card payments online right now.", "Contact the store", no=["Pay $50 deposit by card", "Pay all", "Secure checkout", "A link to pay also goes"])
 other = at("other") or ["", "#"]
