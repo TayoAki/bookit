@@ -486,7 +486,7 @@ function intentOf(merchant, p) {
 }
 const settled = ({ status }) => ["succeeded", "canceled"].includes(status);
 // Square keeps the 32 letters of a refund's reason for good, and lists have them too.
-const REASON = /^Relay booking #(\d+) \(ref ([0-9a-f]{32})\)$/,
+const REASON = /^Relay booking #(\d{1,9}) \(ref ([0-9a-f]{32})\)$/,
   refundOf = (merchant, r) => ({
     id: marked(merchant, r.id),
     // A word that is new to Relay is no end either.
