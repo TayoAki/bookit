@@ -171,6 +171,58 @@ async function search(row, signal) {
     found.push(await landed(row, p, signal));
   return ["taken", "wrong", "later"].find((v) => found.includes(v)) || "";
 }
+// Looks how an open page stands: after a restored backup Relay does not know that somebody has
+// paid on it. With `close` nobody can pay there any more after that. Returns the row as it is then.
+async function openNow(row, close, signal) {
+  let found = "",
+    sure = true;
+  try {
+    found = await search(row, signal);
+  } catch (e) {
+    if (!e.square || !refused(e)) throw e;
+    // Square lets nobody look now, and the order cannot wait for that: as far as Relay knows,
+    // every try was clearly declined. It is looked for again when a key works.
+    sure = false;
+  }
+  if (found === "later")
+    // There is a payment that Square has not decided about, so nobody pays once more.
+    await pool.query(
+      "update square_pages set state='asking',asked=now(),due=now()+interval '30 seconds' where id=$1 and state='open'",
+      [row.id],
+    );
+  else if (!found && close)
+    await pool.query(
+      `update square_pages set state='ended',sure=$2,closes=case when not $2 then now() end,
+         due=case when not $2 then now()+interval '30 seconds' end where id=$1 and state='open'`,
+      [row.id, sure],
+    );
+  return await pageOf(row.id);
+}
+// Square finishes a payment "when possible", and one that it leaves would only end after a week,
+// while its order waits. So Relay finishes it: that is what somebody pressed Pay for. On a page
+// that has ended nobody waits for it, and it is let go.
+async function finish(row, signal) {
+  if (row.hold) return;
+  let wanted = row.state === "asking";
+  for (const { id, status } of await byReference(row, signal)) {
+    if (status !== "APPROVED") continue;
+    if (wanted)
+      try {
+        await ask(
+          row,
+          "POST",
+          `/v2/payments/${encodeURIComponent(id)}/complete`,
+          {},
+          { signal },
+        );
+        wanted = false;
+        continue;
+      } catch (e) {
+        if (!refused(e) || shut(e)) throw e;
+      }
+    await release(row, id, signal);
+  }
+}
 
 // Puts what became of a page on its order. If that does not work now, the worker comes back.
 export async function bring({ id }, signal) {
@@ -436,16 +488,20 @@ export const unended = async (c, space) =>
     )
   ).rows;
 // Nobody can pay on any page of this store any more; the worker takes them off their orders. What
-// became of a try with test money matters to nobody.
+// became of a try with test money matters to nobody. For the others nobody has asked Square, so they
+// are looked for when a key of that business is there again.
 export const endAll = (c, space) =>
   c.query(
-    "update square_pages set state='ended',due=now() where space=$1 and (state='open' or state='asking' and merchant like 'test-%')",
+    `update square_pages set state='ended',due=now(),sure=merchant like 'test-%',closes=now()
+       where space=$1 and (state='open' or state='asking' and merchant like 'test-%')`,
     [space],
   );
-// Looks once more for payments on the pages of the last day that ended without certainty.
+// A last look before a key goes: for payments on the pages of the last day that ended without
+// certainty, and on the open ones, as a restored backup may not know of them (openNow).
 export async function lookAgain(space, signal) {
   const { rows } = await pool.query(
-    "select * from square_pages where space=$1 and state='ended' and not sure and payment is null and closes>now()-interval '1 day'",
+    `select * from square_pages where space=$1 and payment is null
+       and (state='open' or state='ended' and not sure and closes>now()-interval '1 day')`,
     [space],
   );
   for (const row of rows)
@@ -667,21 +723,9 @@ export const square = {
       await settleUnknown(row.id, signal || AbortSignal.timeout(15000));
       row = await pageOf(id);
     }
-    if (row?.state === "open" && row.until <= new Date()) {
-      // Nobody can pay any more. A restored backup may not know that somebody did.
-      const found = await search(row, signal).catch((e) => {
-        // Every try on an open page was clearly declined, as far as Relay knows.
-        if (!e.square || !refused(e)) throw e;
-        return "";
-      });
-      if (found === "later") return { state: "open", session: { id } };
-      if (!found)
-        await pool.query(
-          "update square_pages set state='ended' where id=$1 and state='open'",
-          [row.id],
-        );
-      row = await pageOf(id);
-    }
+    // Nobody can pay any more once its time is over.
+    if (row?.state === "open")
+      row = await openNow(row, row.until <= new Date(), signal);
     if (["open", "asking"].includes(row?.state))
       return { state: "open", session: { id } };
     // A page that Relay does not have any more cannot be paid either.
@@ -709,16 +753,11 @@ export const square = {
     };
   },
   async end(w, id) {
-    if (
-      await one(
-        pool,
-        "update square_pages set state='ended' where id=$1 and state='open' returning id",
-        id.slice(3),
-      )
-    )
-      return;
-    const error = await settleUnknown(id.slice(3)),
-      row = await pageOf(id);
+    let row = await pageOf(id);
+    if (row?.state === "open") row = await openNow(row, true);
+    // Somebody can have pressed Pay meanwhile.
+    const error = row && (await settleUnknown(row.id));
+    row = await pageOf(id);
     if (["taken", "noted"].includes(row?.state)) throw fault("refused");
     if (row?.state !== "asking") return;
     // Without access nobody can find out, and then the store may take it off the order. Whoever

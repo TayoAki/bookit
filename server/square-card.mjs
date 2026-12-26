@@ -214,6 +214,14 @@ const asked = async (question) => {
     );
   }
 };
+// Before the key of `r` goes: whether somebody has paid on a card page that Relay would let go
+// of with it.
+const lastLook = (r, signal) =>
+  r.data.fault
+    ? undefined
+    : lookAgain(r.space, signal).catch((e) =>
+        console.error("Card pages not looked at", r.space, e.kind || e.code),
+      );
 const list = (all) =>
   all.length > 1
     ? all.slice(0, -1).join(", ") + " and " + all.at(-1)
@@ -285,6 +293,8 @@ const ops = {
         400,
       );
     }
+    if (linked(before) && before.data.merchant !== merchant)
+      await lastLook(before, signal);
     let old;
     const done = await lock(async (c, w, r) => {
       running(w);
@@ -325,7 +335,8 @@ const ops = {
       await audit(c, w.id, s.email, "Connected Square: " + v.business);
       // The same business goes on where it was, whatever application the key is of.
       await c.query(
-        "update square_pages set due=now() where space=$1 and merchant=$2 and state='asking'",
+        `update square_pages set due=now() where space=$1 and merchant=$2
+           and (state='asking' or state='ended' and not sure and payment is null)`,
         [w.id, merchant],
       );
       await put(c, w.id, "cards", {
@@ -491,10 +502,7 @@ const ops = {
     await few(s.space, "cards");
     const r = await rowOf(pool, s.space);
     need(linked(r), off, 409);
-    if (!r.data.fault)
-      await lookAgain(s.space, AbortSignal.timeout(15000)).catch((e) =>
-        console.error("Card pages not looked at", s.space, e.kind || e.code),
-      );
+    await lastLook(r, AbortSignal.timeout(15000));
     let old;
     await lock(async (c, w, r) => {
       need(linked(r), off, 409);
