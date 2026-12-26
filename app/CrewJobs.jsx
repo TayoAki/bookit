@@ -4,7 +4,7 @@ import { said } from "./OnWay";
 import { PhotosButton } from "./Photos.jsx";
 import { AnswerList } from "./Questions.jsx";
 import { PrintedFields } from "./Fields";
-import { place } from "./areas";
+import { place, streetIn } from "./areas";
 import {
   doneLine,
   jobOf,
@@ -58,8 +58,8 @@ export const Troubles = ({ list }) =>
       {text}
     </p>
   ));
-// Where a stop is, and the way there.
-export const Address = ({ o }) =>
+// Where a stop is, and the way there. `short` leaves out what only Maps needs.
+export const Address = ({ o, short }) =>
   place(o) && (
     <a
       className="crewPlace"
@@ -69,7 +69,7 @@ export const Address = ({ o }) =>
     >
       <I.MapPin aria-hidden="true" />
       <span>
-        <b>{place(o)}</b>
+        <b>{short ? streetIn(place(o)) : place(o)}</b>
         <small>Open in Maps ↗</small>
       </span>
     </a>
@@ -130,7 +130,7 @@ function Next({ v, order, ...screen }) {
         {/* Why it is that time stands on the stop's own screen. */}
         {v.overdue && " · " + whenLines(v, our)[0]}
       </p>
-      <Address o={o} />
+      <Address o={o} short />
       <Troubles list={troubles(d, v, order, today, our)} />
       <button
         type="button"
@@ -190,7 +190,7 @@ function Later({ v, order, d, today, who, look }) {
       <h3>
         {who(o)?.name} · #{o.id}
       </h3>
-      <p>{[loadLine(v), place(o)].filter(Boolean).join(" · ")}</p>
+      <p>{[loadLine(v), streetIn(place(o))].filter(Boolean).join(" · ")}</p>
       <Troubles list={bad} />
       <button
         type="button"

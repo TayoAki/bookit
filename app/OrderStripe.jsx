@@ -1,5 +1,5 @@
 // What the owner does with a customer's card on the page of an order: ask for a payment, hold
-// the security deposit, give money back. Stripe moves the money. Every question has a dialog of
+// the security deposit, give money back. Stripe or Square moves the money. Every question has a dialog of
 // its own, and what came of it then stands in the card of the page that it was asked in.
 import { useState } from "react";
 import {
@@ -15,15 +15,18 @@ import {
   total,
 } from "./lib";
 import { cash } from "./areas";
+import { cardName, cardsBy, cardsOf } from "./cards";
 import CopyLink from "./CopyLink";
 import Modal from "./Modal";
 import { isOver, StillOwed } from "./OrderLife";
-import { failedRefunds } from "./refunds";
+import { toCard } from "./refunds";
 import { useWords } from "./useWords";
 import { about } from "./Workspace";
 
-// `v` is what is asked: {op, card, title, text, button} and, where there is an amount to
-// choose, {max, start}. Money that goes back or is kept has {pi, note, deposit} too.
+// `v` is what is asked: {op, by, card, title, text, button} and, where there is an amount to
+// choose, {max, start}. Money that goes back or is kept has {pi, note, deposit} too. `by` is the
+// name of the company that is asked: that of the payment, the hold or the page it is about, and
+// for something new the one that takes the store's cards now.
 export function useStripe({ d, o, load }) {
   const [v, open] = useState(null),
     [busy, wait] = useState(false),
@@ -38,6 +41,8 @@ export function useStripe({ d, o, load }) {
       open(null);
       say({ card, text: r.message, link: r.link });
     } catch (e) {
+      // Refused as a whole: this may be another business by now, and then the page says so.
+      if (e.status === 403) load();
       // A dialog says itself what went wrong in it.
       say({ card, text: e.message, bad: true });
     } finally {
@@ -158,7 +163,7 @@ function Asked({ d, o, v, busy, wrong, ask }) {
       )}
       <button className="primary" disabled={busy}>
         {busy
-          ? "Asking Stripe…"
+          ? `Asking ${v.by}…`
           : keeps
             ? "Keep " + (sum || "")
             : back
@@ -170,15 +175,37 @@ function Asked({ d, o, v, busy, wrong, ask }) {
   );
 }
 
+// The question of a refund to the card, for one payment or for the one that fits best.
+export function refundOf(o, pi) {
+  const v = toCard(o, pi);
+  return (
+    v && {
+      op: "refund",
+      by: cardsBy(v.pi),
+      card: "payment",
+      title: "Refund to the card",
+      text:
+        cardsOf(v.pi) === "square" &&
+        "It goes back to the card that paid, through Square.",
+      ...v,
+    }
+  );
+}
+// Once a plan is over the card company can still end what is open and give money back (server/cards.mjs).
+const over = (d) => !!d.workspace.standing?.over;
+
 // ---- The buttons in the card "Payment"
 export function CardPayments({ d, o, stripe }) {
   const our = useWords(),
     { on, busy, ask, open } = stripe,
     left = total(o) - o.paid,
-    ready = d.workspace.connected && left >= 50,
+    now = cardName(d.workspace.by),
+    back = o.payments?.filter((p) => p.remaining > 0) || [],
+    // A store that changed from one company to the other: the buttons say which is which.
+    both = new Set(back.map((p) => cardsOf(p.pi))).size > 1,
+    ready = d.workspace.connected && left >= 50 && !over(d),
     // There money can only go back.
     off = ["Canceled", "Draft"].includes(o.status),
-    waits = Object.fromEntries(failedRefunds(o).map((v) => [v.pi, v.left])),
     card = "payment",
     remind = !off && ready && (
       <button
@@ -187,6 +214,7 @@ export function CardPayments({ d, o, stripe }) {
         onClick={() =>
           open({
             op: "remind",
+            by: now,
             card,
             title: "Email a payment link",
             text: `The ${our.person} can pay from it any time until the booking is paid. You can also copy the link and send it yourself.`,
@@ -198,22 +226,24 @@ export function CardPayments({ d, o, stripe }) {
       </button>
     );
   if (!on) return null;
-  if (o.awaiting)
+  if (o.awaiting) {
+    const name = cardsBy(o.awaiting.pi);
     return (
       <>
         <p role="status">
-          Relay asked Stripe to {awaited(o, (v) => cash(d.settings, v))} and has
-          no answer yet. It keeps asking. Do not do it in Stripe as well.
+          Relay asked {name} to {awaited(o, (v) => cash(d.settings, v))} and has
+          no answer yet. It keeps asking. Do not do it in {name} as well.
         </p>
         <button
           type="button"
           disabled={busy}
           onClick={() => ask({ op: "sync" }, card)}
         >
-          Ask Stripe now
+          Ask {name} now
         </button>
       </>
     );
+  }
   if (o.checkout)
     return (
       <>
@@ -239,6 +269,7 @@ export function CardPayments({ d, o, stripe }) {
           onClick={() =>
             open({
               op: "expire",
+              by: cardsBy(o.checkout.id),
               card,
               title: "Expire link",
               text: `The ${our.person} can no longer pay on this card page. Relay looks first whether they did.`,
@@ -259,6 +290,7 @@ export function CardPayments({ d, o, stripe }) {
           onClick={() =>
             open({
               op: "charge",
+              by: now,
               card,
               title: "Take a card payment now",
               text: `Makes a card page that stays open for 30 minutes. The ${our.person} gets it by email, and you can open it here for somebody at the counter. Until it is paid or has ended, nothing else about the order can change.`,
@@ -271,29 +303,17 @@ export function CardPayments({ d, o, stripe }) {
           Take a card payment now
         </button>
       )}
-      {o.payments
-        ?.filter((p) => p.remaining > 0)
-        .map((p) => (
-          <button
-            type="button"
-            key={p.pi}
-            disabled={busy}
-            onClick={() =>
-              open({
-                op: "refund",
-                card,
-                title: "Refund to the card",
-                max: p.remaining,
-                // The one that failed is what most likely goes back now.
-                start: Math.min(p.remaining, waits[p.pi] || Infinity),
-                pi: p.pi,
-                deposit: p.deposit,
-              })
-            }
-          >
-            Refund up to {cash(d.settings, p.remaining)}
-          </button>
-        ))}
+      {back.map((p) => (
+        <button
+          type="button"
+          key={p.pi}
+          disabled={busy}
+          onClick={() => open(refundOf(o, p.pi))}
+        >
+          Refund up to {cash(d.settings, p.remaining)} to the card
+          {both && ` · ${fullDay(p.date)}, ${p.method}`}
+        </button>
+      ))}
     </>
   );
 }
@@ -308,7 +328,13 @@ export function CardDeposit({ d, o, stripe }) {
     // The pieces that did not come back are paid for, so nothing is left to keep a deposit
     // for.
     settled = missingCharge(o) > 0 && !missingDue(o),
-    free = !off && !!o.deposit && !o.held && !o.kept;
+    free = !off && !!o.deposit && !o.held && !o.kept,
+    name = cardsBy(o.authorization),
+    // Some of it can have been let go of at Square already (heldNow in server/cards.mjs).
+    held = o.heldNow ?? o.deposit,
+    less =
+      held < o.deposit &&
+      `Only ${cash(d.settings, held)} of this deposit is still held.`;
   return (
     <>
       {o.kept > 0 && (
@@ -346,44 +372,50 @@ export function CardDeposit({ d, o, stripe }) {
             onClick={() =>
               open({
                 op: "release",
+                by: name,
                 card,
                 title: "Release deposit",
-                text: `Stripe lets go of the ${cash(d.settings, o.deposit)} on the ${our.whose("person")} card. You cannot take it after that.`,
+                text: `${name} lets go of the ${cash(d.settings, held)} on the ${our.whose("person")} card. You cannot take it after that.`,
               })
             }
           >
             Release deposit
           </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() =>
-              open({
-                op: "capture",
-                card,
-                title: "Capture deposit",
-                max: o.deposit,
-                // What is charged for missing pieces and not paid yet, if anything.
-                start: missingCharge(o)
-                  ? Math.min(o.deposit, missingDue(o))
-                  : o.deposit,
-                note:
-                  settled &&
-                  `The missing or broken ${our.items} are paid already. This comes on top.`,
-              })
-            }
-          >
-            Capture deposit
-          </button>
+          {!over(d) && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                open({
+                  op: "capture",
+                  by: name,
+                  card,
+                  title: "Capture deposit",
+                  text: less,
+                  max: held,
+                  // What is charged for missing pieces and not paid yet, if anything.
+                  start: missingCharge(o)
+                    ? Math.min(held, missingDue(o))
+                    : held,
+                  note:
+                    settled &&
+                    `The missing or broken ${our.items} are paid already. This comes on top.`,
+                })
+              }
+            >
+              Capture deposit
+            </button>
+          )}
         </>
       )}
-      {may && free && o.deposit >= 50 && d.workspace.connected && (
+      {may && !over(d) && free && o.deposit >= 50 && d.workspace.connected && (
         <button
           type="button"
           disabled={busy}
           onClick={() =>
             open({
               op: "hold",
+              by: cardName(d.workspace.by),
               card,
               title: "Authorize deposit",
               amount: o.deposit,

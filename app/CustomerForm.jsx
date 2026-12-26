@@ -105,7 +105,8 @@ export function CustomerForm(props) {
       ),
     <>
       {worth && <CustomerValue v={worth} money={money} />}
-      <div className="parts boxes">
+      {/* Nothing stands beside the fields of somebody new. */}
+      <div className={"parts boxes" + (x.id || accounts ? "" : " alone")}>
         <div>
           <section className="formPart">
             <h3>Contact</h3>

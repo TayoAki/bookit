@@ -83,7 +83,7 @@ export default function Received(props) {
                 {v.hold.text}
               </Note>
             )}
-            {pays && <Secure store={s.name} />}
+            {pays && <Secure store={s.name} by={d.requests?.by} />}
             {v.later && <p className="ask">{v.later}</p>}
             {v.contact && (
               <p className="ask">

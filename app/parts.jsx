@@ -33,6 +33,21 @@ export function Logo({ tag, src }) {
     </div>
   );
 }
+// The first thing the Tab key reaches: past the menu to the page. No link, as an address with a
+// "#" names a page here.
+export const Skip = () => (
+  <button
+    type="button"
+    className="skip"
+    onClick={() => {
+      const page = document.querySelector(".body:not([hidden])");
+      page.tabIndex = -1;
+      page.focus();
+    }}
+  >
+    Go to the page
+  </button>
+);
 export const Avatar = ({ person }) => (
   <span className="avatar">{initials(person.name)}</span>
 );

@@ -37,7 +37,7 @@ function ExtraLines({ rows, update }) {
         const change = (v) =>
           update(rows.map((l, j) => (i === j ? { ...l, ...v } : l)));
         return (
-          <article key={i}>
+          <article className="part" key={i}>
             <div className="row between">
               <label className="grow">
                 {r.section ? "Section title" : "Charge title"}
@@ -185,6 +185,36 @@ export default function OrderForm(props) {
       window.confirm(
         `Make order #${saved.id} a draft again? Other ${our.bookings} can take its ${our.things} from then on. ${who(saved).name} is not told.`,
       ) && save(true);
+  // In reach however long the form is, with what the order comes to so far.
+  const foot = (now) => (
+    <div className="formFoot orderFoot">
+      {now && (
+        <p>
+          <small>Total</small> <b>{money(total(now))}</b>
+        </p>
+      )}
+      {!(booked && (saved.paid > 0 || saved.held)) && (
+        <button
+          type="button"
+          disabled={busy || !!x.pricing}
+          onClick={(e) =>
+            e.currentTarget.form.reportValidity() &&
+            (booked ? undo() : save(!drafting))
+          }
+        >
+          {drafting ? "Reserve order" : booked ? "Back to draft" : "Save draft"}
+        </button>
+      )}
+      {submit(
+        drafting
+          ? "Save draft"
+          : saved?.status === "Reserved"
+            ? "Save order"
+            : "Reserve order",
+        x.pricing,
+      )}
+    </div>
+  );
   return form(
     () => save(drafting),
     <>
@@ -508,32 +538,18 @@ export default function OrderForm(props) {
                 </div>
               )}
               {price(now)}
+              {foot(now)}
             </>
           );
         } catch (e) {
-          return <p className="danger">{e.message}</p>;
+          return (
+            <>
+              <p className="danger">{e.message}</p>
+              {foot()}
+            </>
+          );
         }
       })()}
-      {submit(
-        drafting
-          ? "Save draft"
-          : saved?.status === "Reserved"
-            ? "Save order"
-            : "Reserve order",
-        x.pricing,
-      )}
-      {!(booked && (saved.paid > 0 || saved.held)) && (
-        <button
-          type="button"
-          disabled={busy || !!x.pricing}
-          onClick={(e) =>
-            e.currentTarget.form.reportValidity() &&
-            (booked ? undo() : save(!drafting))
-          }
-        >
-          {drafting ? "Reserve order" : booked ? "Back to draft" : "Save draft"}
-        </button>
-      )}
     </>,
   );
 }

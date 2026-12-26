@@ -139,7 +139,7 @@ check("another customer keeps everything", found()[other]["address"] == "5 Elm S
 
 # ------------------------------------------------------------------ Connections
 r = a.get(url + "/connections")
-check("an owner opens Connections, with the only card this server has", r.json()["space"] == space and list(r.json()["cards"]) == ["texts"] and r.headers["Cache-Control"] == "no-store", r.text)
+check("an owner opens Connections, with card payments first and the only other card this server has", r.json()["space"] == space and list(r.json()["cards"]) == ["cards", "texts"] and r.headers["Cache-Control"] == "no-store", r.text)
 check("and finds it in the menu, with nothing wrong", get(a, "/api")["workspace"].get("connections") == {"trouble": []})
 check("a card that is not there is refused", call(a, "connect", "/connections", card="fax")[0] == 400)
 check("without keys from Intuit there is no QuickBooks, for nobody and at no address", [f().status_code for f in (

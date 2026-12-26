@@ -1,0 +1,57 @@
+/* The page with Square's card field (app/pay/card). It is one of the pages that open from a link:
+   most of its look is in quote.css. */
+.payAmount {
+  color: var(--ink);
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+}
+/* Square's own frame comes into it. It needs this much room, on two lines where there is less
+   than 480px, so nothing jumps once it is there. */
+.cardField {
+  position: relative;
+  min-height: 140px;
+}
+.cardField > [role="status"] {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  height: 88px;
+  border: 1px solid var(--field);
+  border-radius: var(--field-r);
+}
+/* It is there from the start, as Square measures it, and shows with all that is in it. */
+.cardField > div {
+  opacity: 0;
+}
+.cardField.ready > div {
+  opacity: 1;
+}
+.answer.cardPage .bottomBar > [role="alert"] {
+  margin: 0 0 8px;
+  text-align: left;
+}
+.cardPage [role="alert"] button {
+  margin-top: 12px;
+}
+
+@media (min-width: 721px) {
+  /* One column in the middle: there is one thing to do here. */
+  .answer.cardPage {
+    width: min(100%, 640px);
+  }
+  .cardPage > .headline:not(.good) + .payAmount {
+    margin-top: -12px;
+  }
+  .payAmount {
+    font-size: 44px;
+  }
+  .cardField {
+    min-height: 90px;
+  }
+  .answer.cardPage .bottomBar {
+    justify-items: stretch;
+  }
+}

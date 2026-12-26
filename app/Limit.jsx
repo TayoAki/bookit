@@ -6,6 +6,7 @@ import { clockText, date, joined } from "./lib";
 import {
   countsBy,
   dayText,
+  jobs,
   limitFull,
   limitProblem,
   mostOn,
@@ -321,8 +322,7 @@ export function JobsNote({ d, x, o, patch }) {
                 ": " +
                 (days[day] || 0) +
                 " of " +
-                mostOn(limit, day) +
-                " jobs" +
+                jobs(mostOn(limit, day)) +
                 (o ? " besides this one" : ""),
             )
             .join(" · ")}

@@ -1589,6 +1589,7 @@ export const pageLost = ({
         pi: page,
         amount,
         ...(hold && { hold }),
+        ...(why === "sum" && { took }),
       });
     if (!open && !told) return;
     if (told)

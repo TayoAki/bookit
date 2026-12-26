@@ -18,6 +18,7 @@ import { card as email } from "./sending.mjs";
 import { visitors } from "./stats.mjs";
 import { texts } from "./text-card.mjs";
 import { quickbooks } from "./quickbooks-page.mjs";
+import { cardPayments } from "./square-card.mjs";
 
 // The cards by kind, in the order of the page. There are two sorts.
 // One lives here, for owners only:
@@ -32,6 +33,9 @@ import { quickbooks } from "./quickbooks-page.mjs";
 // States: off, waiting, on, problem, paused, locked. List a card with a getter, as in
 // `get texts() { return texts; }`: its file imports this one, whichever is loaded first.
 export const cards = {
+  get cards() {
+    return cardPayments;
+  },
   get texts() {
     return texts;
   },
