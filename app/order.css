@@ -62,11 +62,20 @@
 :is(.orderUnmoved, .orderQuote, .orderCard):focus {
   outline: 0;
 }
+/* The part of the page that a button on it led to. */
+[data-shown] {
+  border-radius: var(--card-r);
+  box-shadow: 0 0 0 3px var(--second);
+}
 .orderSteps {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  /* Five beside each other, and with larger letters as many as have room for their word. */
+  grid-template-columns: repeat(auto-fit, minmax(5.1em, 1fr));
+  gap: 6px 0;
   margin: 0;
-  padding: 13px 14px 12px;
+  padding: 13px 14px 11px;
+  overflow: clip;
+  font-size: 11.5px;
   list-style: none;
   text-align: center;
   background: var(--card);
@@ -77,7 +86,6 @@
   position: relative;
   overflow-wrap: anywhere;
   color: var(--muted);
-  font-size: 11.5px;
 }
 /* The line from one number to the next. */
 .orderSteps li + li::before {
@@ -96,7 +104,7 @@
   width: 25px;
   height: 25px;
   margin: 0 auto 6px;
-  color: var(--violet);
+  color: var(--second);
   font-size: 12px;
   font-style: normal;
   font-weight: 700;
@@ -113,11 +121,10 @@
 }
 .orderSteps [data-step="now"] i {
   color: var(--on-accent);
-  background: var(--accent);
+  background: color-mix(in srgb, var(--accent) 55%, var(--second));
 }
 .orderSteps [data-step="now"] {
   color: var(--ink);
-  font-weight: 600;
 }
 
 /* A link to send, and its button. */
@@ -147,7 +154,6 @@
 }
 .orderGrid > div + div {
   grid-area: money;
-  gap: 16px;
 }
 .orderGrid > section {
   grid-area: papers;
@@ -191,9 +197,24 @@
 .orderCard .cardHead + .moneyRows {
   margin-top: -5px;
 }
-/* "Sat Jan 9 · 10:00 AM" breaks before the hour, if at all. */
-.orderWhen span {
+/* "Sat Jan 9 · 10:00 AM" breaks before the hour, if at all. Each part begins with room for the
+   dot, and what stands in that room at the start of a line does not show. */
+.orderWhen b {
+  display: flex;
+  flex-wrap: wrap;
+  margin-left: -0.8em;
+  clip-path: inset(0 0 0 0.8em);
+}
+.orderWhen b > span {
   white-space: nowrap;
+}
+.orderWhen b > :first-child {
+  padding-left: 0.8em;
+}
+.orderWhen .dot {
+  display: inline-block;
+  width: 0.8em;
+  text-align: center;
 }
 .orderCard .orderSecond {
   font-size: 17px;
@@ -214,8 +235,7 @@
   text-align: center;
 }
 .orderCard > .pill {
-  display: block;
-  text-align: left;
+  display: flex;
 }
 .orderSmall {
   font-size: 13px;
@@ -236,18 +256,20 @@
 
 /* When it goes out and comes back, and what is in it. */
 .orderWhen {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5em), 1fr));
   gap: 13px;
 }
 .orderWhen > div {
-  padding: 11px 12px 10px;
+  padding: 10px 12px 10px;
   border: 1px solid var(--field);
   border-radius: var(--r);
 }
 .orderWhen small {
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: 0.02em;
   text-transform: uppercase;
 }
@@ -503,6 +525,11 @@
     padding: 10px 0;
     border-top: 1px solid var(--line);
   }
+  /* The line below the days is there already. */
+  .orderItems tbody:first-of-type tr:first-child {
+    padding-top: 0;
+    border-top: 0;
+  }
   .orderItems tbody :is(th, td) {
     padding: 0;
     border: 0;
@@ -522,7 +549,70 @@
   }
 }
 @media (max-width: 350px) {
-  .orderSteps li {
+  .orderSteps {
     font-size: 10.5px;
+  }
+}
+/* What is only words has the height of a finger as well. */
+@media (max-width: 960px) {
+  .orderCard > .link {
+    min-height: 44px;
+  }
+  /* It takes no more room than its words, only more of a finger. */
+  .orderHead .eyebrow .link {
+    margin: -15px -8px -15px 0;
+    padding: 15px 8px 15px 0;
+  }
+  .orderWho a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
+
+/* ---------------------------------------------------------------- At a desk */
+@media (min-width: 961px) {
+  .orderDo > button {
+    padding-inline: 16.5px;
+  }
+  .orderDo > button:not(.primary) {
+    min-height: 44px;
+  }
+  .orderHead p:not(.eyebrow),
+  .orderPage > .note .grow > div,
+  .orderCard > p,
+  .orderWho :is(a, p),
+  .orderWho .answers :is(dt, dd),
+  .orderPaid,
+  .happened :is(small, time) {
+    font-size: 12px;
+  }
+  .orderHead p:not(.eyebrow) {
+    margin-top: 6px;
+  }
+  .orderPage > .note {
+    padding-block: 11px;
+  }
+  .orderCard {
+    gap: 8px;
+    padding-bottom: 13px;
+  }
+  .orderCard > .link {
+    min-height: 22px;
+  }
+  .moneyRows .orderBalance {
+    margin: 13px 0 -3px;
+  }
+  .orderCard .orderSecond {
+    font-size: 16.5px;
+  }
+  .orderWhen small,
+  .orderItems thead th {
+    font-size: 11px;
+  }
+  .orderItems tbody :is(th, td),
+  .moneyRows,
+  .moneyRows .orderBalance dt {
+    font-size: 13px;
   }
 }

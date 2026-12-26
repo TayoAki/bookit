@@ -1254,8 +1254,10 @@ export function operate(d, b) {
         date: moneyDay(d, b.date),
       };
     } else delete o.holding;
-    // Left another way, or given back: the link of an email does not ask for it any more.
+    // Left another way, or given back: the link of an email does not ask for it any more, and
+    // what a card let go of before is settled.
     delete o.holdAsked;
+    delete o.holdLapsed;
     return true;
   }
   if (op === "charge") {

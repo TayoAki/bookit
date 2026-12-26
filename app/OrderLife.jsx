@@ -22,7 +22,7 @@ import {
   total,
 } from "./lib";
 import { withEnd } from "./ops";
-import { mostByHand, stillOwed } from "./refunds";
+import { mostByHand, paidTooMuch, stillOwed } from "./refunds";
 import { useSign, useWords } from "./useWords";
 // A crew is only sent what is left to collect, and whether there is an email address.
 const dueOf = (o) => Math.max(0, o.due ?? total(o) - o.paid),
@@ -439,8 +439,9 @@ export function Money({ d, o, refund, person, form, submit, money, send }) {
     [apart, set] = useState(false),
     // What came by card goes back to the card (OrderStripe.jsx).
     most = refund ? mostByHand(o, apart) : due,
+    // What failed goes back first, and then what they paid too much.
     [typed, type] = useState(
-      (Math.min(waits || Infinity, most) / 100).toFixed(2),
+      (Math.min(waits || paidTooMuch(o) || Infinity, most) / 100).toFixed(2),
     ),
     given = cents(typed),
     change = !refund && due > 0 && given > due ? given - due : 0;
@@ -564,7 +565,7 @@ export function CancelOrder(props) {
             : who(x).name + " is not told. "}
           You cannot bring a canceled order back.
         </p>
-        {submit("Cancel order")}
+        {submit("Cancel order", false, "", true)}
       </>,
     );
   return form(
@@ -606,7 +607,7 @@ export function CancelOrder(props) {
         To give some or all of it back, refund it from the order first, then
         cancel. The {our.person} is emailed what you choose.
       </small>
-      {submit("Cancel order")}
+      {submit("Cancel order", false, "", true)}
     </>,
   );
 }

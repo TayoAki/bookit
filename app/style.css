@@ -520,6 +520,14 @@ p.danger {
 button.danger {
   border-color: var(--bad-line);
 }
+/* The button that nobody can take back. */
+.primary.last {
+  background: var(--bad);
+  border-color: var(--bad);
+}
+.primary.last:hover {
+  background: color-mix(in srgb, var(--bad) 88%, var(--ink));
+}
 button.danger:hover {
   background: color-mix(in srgb, var(--bad) 14%, var(--card));
 }
@@ -1134,6 +1142,14 @@ dialog article {
   padding: 16px;
   box-shadow: none;
 }
+/* A part of a form that can be there more than once. */
+.part {
+  display: grid;
+  gap: 13px;
+}
+.part > button {
+  justify-self: start;
+}
 /* What goes with the rental: one button under the other, not edge to edge. */
 dialog article > .result {
   margin-top: 8px;
@@ -1195,9 +1211,39 @@ dialog article > .result {
 .entry h1 + .danger {
   margin-top: 10px;
 }
+/* It scrolls by itself: the lines say where it begins and ends. */
 .picker {
   max-height: 280px;
+  border-block: 1px solid var(--line);
   overflow: auto;
+}
+/* The buttons go below the name, which has no room beside them. */
+@media (max-width: 480px) {
+  .picker .line {
+    flex-wrap: wrap;
+  }
+  .picker .line > .grow {
+    flex-basis: calc(100% - 80px);
+  }
+  .picker .line > .step {
+    margin-left: auto;
+  }
+}
+@media (max-width: 360px) {
+  .two[data-find] {
+    grid-template-columns: 1fr;
+  }
+}
+/* What an order comes to, beside its buttons (.formFoot). */
+.orderFoot p {
+  margin-right: auto;
+}
+.orderFoot :is(small, b) {
+  display: block;
+}
+.orderFoot b {
+  color: var(--ink);
+  font-size: 17px;
 }
 
 /* ---------------------------------------------------------------- Shared parts

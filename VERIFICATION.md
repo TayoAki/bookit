@@ -560,7 +560,12 @@ An order is a page and no longer a dialog. office-rules-test.mjs checks what it 
 - "View history" and "Edit order" open above it, and closing them leaves it as it was. Handing over, counting back, a charge, another end, money in and out, a deposit and a cancellation each start there and are seen there afterwards.
 - With a deposit held on a card, "Edit order" and "Cancel order" are not there, and the page says why. Somebody else's change while a form is open leads back to the page, with what happened.
 - A deposit that the card let go of by itself stands there also after the return, with the day and the buttons to take it again. The email about it sends the owner to this page.
-- Looked at next to its picture at 1440 pixels, and at 1024, 768, 430, 390 and 320 pixels, on phones in WebKit too.
+- What is still owed back stands there after the return as well: money that was paid too much, by card and by hand, for the owner and for somebody who may not refund to a card, and a hold that ran out. Each has its button, and the button opens the form with the amount.
+- When the plan is over, the order says so and offers no card payment.
+- Two businesses in two tabs: the first tab asks which one it is about, "Go on with" leads back to the open order with what was typed, and nothing was saved into the other one. Somebody else's sign-in in the second tab is not taken back.
+- The order form keeps its total and its button in sight on a phone, whatever is unfolded. A refusal stays until the next try, also over the refresh that comes every 30 seconds. After a button that goes away, and after Back, the keyboard goes on where it was.
+- A day that takes no more jobs is named with the number it has and the number it takes.
+- Looked at next to its picture at 1440 pixels, and at 1024, 768, 430, 390 and 320 pixels, on phones in WebKit too. Names of 45 letters, amounts of seven digits and long words of a store's own move Overview, Orders and an order sideways at no width.
 
 ## What waits for the store
 
@@ -569,7 +574,7 @@ The rows of Needs attention come from app/attention.js, and so does the number a
 - Whose turn it is with 14 kinds of request, each in a store that confirms bookings itself and in one where the payment does: unpaid, paid in part, paid and given back, with a deposit held, with the card page open, closed a moment ago or closed days ago, with a time that is over, from before Relay noted a time, with nothing to pay at first, and with a coupon that was used up meanwhile. Also in a store that takes no cards.
 - What each row says and opens, the order of all kinds of rows, and that 60 requests stay below an accepted quote and an order that is short of stock.
 
-In pages-test.py, in Chromium: two requests from the store come up on Overview while it is open. The number in the menu, the one on the card and the figure above it go up by two as well. The one that is paid in part goes first and says how much, and the list of orders offers the same step for it. The other one is reserved from its row, and the row goes. A canceled one goes too. In a store where payments reserve, an unpaid one is not counted, and the list of orders asks nobody to review it. The search at the top opens with Ctrl K, finds orders, customers with their orders, and items, and Enter opens what is chosen.
+In pages-test.py, in Chromium: two requests from the store come up on Overview while it is open. The number in the menu, the one on the card and the figure above it go up by two as well. The one that is paid in part goes first and says how much, and the list of orders offers the same step for it. The other one is reserved from its row, and the row goes. A canceled one goes too. In a store where payments reserve, an unpaid one is not counted, and the list of orders asks nobody to review it. The figure "Needs attention" opens all rows of the card on the same page; that every other figure opens a list with as many orders as it says is in office-rules-test.mjs. The search at the top opens with Ctrl K, finds orders, customers with their orders, and items, and Enter opens what is chosen.
 
 Looked at with 1, 6 and 60 requests and long names, at 1360 and 390 pixels, as Owner, Manager, Clerk and Viewer. A crew has a page of its own and gets none of this.
 
