@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Check, ChevronRight } from "lucide-react";
 import { fullTime } from "./lib";
+import Modal from "./Modal";
 import { Pill } from "./parts";
 import { post } from "./same";
 import { saveFile } from "./save";
@@ -34,10 +35,13 @@ export async function about(path, b, d) {
     },
   );
   if (res.ok) return data;
-  throw Error(
-    data.changed
-      ? "Somebody else changed this order meanwhile. Load the page again to see how it is now."
-      : data.error,
+  throw Object.assign(
+    Error(
+      data.changed
+        ? "Somebody else changed this order meanwhile. Load the page again to see how it is now."
+        : data.error,
+    ),
+    { status: res.status },
   );
 }
 const business = (
@@ -177,6 +181,39 @@ export function SignIn({ email, done }) {
         </div>
       )}
     </form>
+  );
+}
+// Somebody with several businesses opened another one in another tab, and a browser is signed in
+// to one at a time. `other` is that one, {name, email}, and `stay` goes back to this one, with
+// what is open on the page and typed in it.
+export function Elsewhere({ d, other, stay }) {
+  const [busy, wait] = useState(false),
+    { name } = d.settings,
+    // Somebody else signed in there: this one is not theirs to go back to.
+    mine = other.email === d.workspace.email,
+    leave = () => location.replace("/"),
+    back = async () => {
+      wait(true);
+      await stay().catch(leave);
+    };
+  return (
+    <Modal title="You are in another business now" close={mine ? back : leave}>
+      <p>
+        This page shows {name}, and you opened {other.name} in another tab since
+        then. Relay works for one business at a time.
+        {mine && ` Going on with ${name} keeps this page as you left it.`}
+      </p>
+      <div className="row actions">
+        {mine && (
+          <button className="primary" disabled={busy} onClick={back}>
+            Go on with {name}
+          </button>
+        )}
+        <button disabled={busy} onClick={leave}>
+          Open {other.name}
+        </button>
+      </div>
+    </Modal>
   );
 }
 const roles = ["Manager", "Clerk", "Crew", "Viewer"].map((r) => (

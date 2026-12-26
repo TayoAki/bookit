@@ -1476,6 +1476,7 @@ async function handle(req) {
           staffUser.space === b.workspace,
           "Workspace changed. Refresh first.",
           409,
+          { elsewhere: true },
         );
         need(
           mayDo(staffUser.kind, b.op) ||
