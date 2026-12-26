@@ -21,6 +21,7 @@ import Modal from "./Modal";
 import { isOver, StillOwed } from "./OrderLife";
 import { toCard } from "./refunds";
 import { useWords } from "./useWords";
+import { fmt } from "./written";
 import { about } from "./Workspace";
 
 // `v` is what is asked: {op, by, card, title, text, button} and, where there is an amount to
@@ -311,7 +312,7 @@ export function CardPayments({ d, o, stripe }) {
           onClick={() => open(refundOf(o, p.pi))}
         >
           Refund up to {cash(d.settings, p.remaining)} to the card
-          {both && ` · ${fullDay(p.date)}, ${p.method}`}
+          {both && ` · ${fmt(p.date)}, ${p.method}`}
         </button>
       ))}
     </>
