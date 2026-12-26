@@ -660,11 +660,18 @@ export default function CardPayments({ v, act, busy, d, money, came, load }) {
       {square.former.length > 0 && <Former list={square.former} />}
       {open === "needed" && (
         <Note kind="warn" icon={I.CircleAlert} title="Square is still needed">
-          {square.fault !== "key" && <Open list={square.open} money={money} />}
-          <p>
-            Settle these first.
-            {by === "square" && " You can stop taking cards meanwhile."}
-          </p>
+          {/* Without a key nothing can be settled, and the list stands on top already. */}
+          {square.fault === "key" ? (
+            <p>Paste a new key, then settle the money that is still open.</p>
+          ) : (
+            <>
+              <Open list={square.open} money={money} />
+              <p>
+                Settle these first.
+                {by === "square" && " You can stop taking cards meanwhile."}
+              </p>
+            </>
+          )}
         </Note>
       )}
       <div className="row actions">
