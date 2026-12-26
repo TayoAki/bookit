@@ -1070,7 +1070,11 @@ await step("settings", async () => {
       submit(),
     ])
   )[1];
-  await page.waitForTimeout(500);
+  // The page has the answer once nothing is marked any more, on a busy computer a little later.
+  await both
+    .first()
+    .waitFor({ state: "detached" })
+    .catch(() => {});
   beside.push(
     await field("message").inputValue(),
     (await load()).settings.headline,
