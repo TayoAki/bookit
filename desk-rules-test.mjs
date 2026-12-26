@@ -829,10 +829,11 @@ for (const [row, says] of [
     );
   all.workspace.priceless = "Look at it.";
   const list = attention(all, now, undefined, {
-    trouble: ["QuickBooks", "Texts"],
+    trouble: ["Card payments", "QuickBooks", "Texts"],
     short: [all.orders[4], all.orders[4], late].map((o) => ({ o, have: 0 })),
   });
   assert.deepEqual(told(list), [
+    "Card payments need attention | Connections says what is wrong and what to do",
     "QuickBooks needs attention | Connections says what is wrong and what to do",
     "Texts need attention | Connections says what is wrong and what to do",
     "Customers get no delivery price | Look at it.",
@@ -848,7 +849,7 @@ for (const [row, says] of [
   // What each opens.
   assert.deepEqual(
     list.map((r) => r.open.tab || r.o.id),
-    ["Connections", "Connections", "Settings", 6, 5, 3, 4, 7, 8, 9, 5],
+    [...Array(3).fill("Connections"), "Settings", 6, 5, 3, 4, 7, 8, 9, 5],
   );
   // However many requests there are, what is more urgent stands above them.
   const many = shop([

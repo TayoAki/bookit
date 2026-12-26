@@ -451,6 +451,10 @@ input[role="switch"]:is([type="checkbox"]):checked::before {
 .connection > details > summary {
   color: var(--link);
 }
+/* The first row stands below the name of the note, which is line enough. */
+.connection .note .setList > :first-child {
+  border-top: 0;
+}
 
 /* ---------------------------------------------------------------- Visitors */
 .visitors article {

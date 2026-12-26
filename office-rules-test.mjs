@@ -778,6 +778,41 @@ for (const [o, text] of [
   );
 }
 
+// ---- What only the store can find out, as Square no longer lets Relay look
+{
+  const look = (more) => ({
+      undone: [
+        { at: 0, date: "2026-12-24", op: "look", about: "page", ...more },
+      ],
+    }),
+    d = shop([
+      order(5, look({ pi: "sq:a", amount: 12000 })),
+      order(4, look({ pi: "sq:a", amount: 12000, hold: true })),
+      order(3, look({ pi: "sq:a", amount: 12000, took: 9050 })),
+      order(2, look({ pi: "sq:M/r", amount: 5000, about: "refund" })),
+      order(1, {
+        undone: [
+          ...look({ pi: "sq:a", amount: 12000 }).undone,
+          { at: 0, date: "2026-12-24", op: "settled", pi: "sq:a", seen: "x" },
+        ],
+      }),
+    ]),
+    told = (rights) =>
+      attention(d, at, rights)
+        .filter((r) => r.kind === "look")
+        .map((r) => [r.title, r.line, r.pill.text, r.words].join(" | "))
+        .map(plain);
+  assert.deepEqual(told(), [
+    "#5 · Card payment needs a look | Maria Delgado · $120 card payment on Dec 24 may have gone through | Urgent | Review payment",
+    "#4 · Card payment needs a look | Maria Delgado · $120 deposit may be on hold since Dec 24 | Urgent | Review payment",
+    "#3 · Card payment needs a look | Maria Delgado · $90.50 card payment on Dec 24 is not on the order | Urgent | Review payment",
+    "#2 · Card payment needs a look | Maria Delgado · $50 refund may have failed on Dec 24 | Urgent | Review payment",
+  ]);
+  // Whoever sees no amounts reads none, and only looks.
+  for (const line of told({ kind: "Viewer", may: () => false, money: false }))
+    assert.ok(!/\$/.test(line) && line.endsWith("| View"), line);
+}
+
 // ---- Needs attention
 {
   const quote = { status: "Draft", asked: "2026-12-24T10:00:00Z" },

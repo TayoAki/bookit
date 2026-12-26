@@ -56,6 +56,16 @@ async function view(c, w, r) {
       stripe: list.filter((v) => v.by === "stripe"),
     },
     pages = list.filter((v) => v.by === "square" && v.what === "page"),
+    // The businesses at Square that money of this store went to, as only a key of each can give
+    // it back.
+    paid = !r
+      ? []
+      : (
+          await c.query(
+            "select distinct split_part(substr(record->>'pi',4),'/',1) as at from payments where space=$1 and record->>'pi' like 'sq:%'",
+            [w.id],
+          )
+        ).rows.map((v) => v.at),
     state = stateOf(w, r, open),
     by = cardsNow(prefs),
     chosen = cardsChosen(prefs),
@@ -108,6 +118,7 @@ async function view(c, w, r) {
         last4: v.last4,
         who: v.who,
         since: v.since,
+        paid: paid.includes(v.merchant),
         places: (v.places || []).map((p) => ({
           ...p,
           usable: usable(p, currencyOf(w)),
@@ -119,7 +130,7 @@ async function view(c, w, r) {
         quiet: r.tries > 0 && !fault,
         dashboard: dashboard(!!v.test),
       }),
-      former: v.former || [],
+      former: (v.former || []).filter((f) => paid.includes(f.merchant)),
       open: open.square,
       pages: pages.length,
     },
@@ -347,7 +358,7 @@ const ops = {
     );
     return {
       message: !done.ready
-        ? `Square does not let ${v.business} take cards yet. Relay looks again by itself.`
+        ? `Connected to ${v.business}`
         : done.by !== "square"
           ? "The new key works."
           : who.test
@@ -355,7 +366,8 @@ const ops = {
             : `${done.our.People} can pay by card now.`,
     };
   },
-  // Looks how the company stands that takes the cards, or the one that is asked for.
+  // Looks how the company stands that takes the cards, or the one that is asked for. What is wrong
+  // is on the card, so there is a message only for good news.
   async check(b, s, lock) {
     await few(s.space, "cards");
     const w = await storeOf(s.space),
@@ -369,14 +381,13 @@ const ops = {
           await savePrefs(c, w);
           return cardsNow(w.prefs);
         });
-      if (!ready) message = "Stripe still needs something from you.";
+      if (!ready) message = undefined;
       else if (by !== "stripe")
         message = "Stripe is ready. You can use it now.";
     } else {
       const now = await answered(standing(s.space, AbortSignal.timeout(20000)));
       need(linked(now), off, 409);
-      if (now.data.fault)
-        message = problemOf(now.data.fault, now.data, await storeOf(s.space));
+      if (now.data.fault) message = undefined;
     }
     return { message };
   },

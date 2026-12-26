@@ -1,9 +1,10 @@
 // The settings of a business: what every booking stands on in the first two cards, the rest in
 // sections that say what is set in them (Part.jsx). Beside them the way to what is not in this
-// form: staff and payments, the business and its plan, the contracts.
+// form: card payments, staff, the business and its plan, the contracts.
 import {
   Building2,
   ChevronRight,
+  CreditCard,
   FileText,
   LogOut,
   UsersRound,
@@ -23,6 +24,7 @@ import {
 } from "./SettingsRules";
 import WordSettings from "./Words.jsx";
 import dynamic from "next/dynamic";
+import { cardName } from "./cards";
 import { byHour } from "./lib";
 
 // Only the owner opens this, so its editor is not part of the page everyone loads.
@@ -64,6 +66,7 @@ export default function Settings(props) {
     write,
     edits,
     products,
+    go,
   } = props;
   const settingsForm = form(
     () => {
@@ -216,12 +219,23 @@ export default function Settings(props) {
       </Parts>
       <article className="setSide">
         <h2>More settings</h2>
+        {d.workspace.kind === "Owner" && (
+          <Go
+            icon={CreditCard}
+            title="Card payments"
+            onClick={() => go("Connections")}
+          >
+            {d.workspace.connected
+              ? `${cardName(d.workspace.by)} takes your cards`
+              : `So that ${our.people} can pay by card`}
+          </Go>
+        )}
         <Go
           icon={UsersRound}
           title="Workspace and staff"
           onClick={() => show("Workspace")}
         >
-          Team, time zone, card payments
+          Team, time zone, activity log
         </Go>
         {d.workspace.kind === "Owner" && (
           <Go icon={FileText} title="Contracts" onClick={() => write(true)}>

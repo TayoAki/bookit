@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Check, ChevronRight } from "lucide-react";
 import { reach } from "./ask";
+import { cardName } from "./cards";
 import { fullTime } from "./lib";
 import Modal from "./Modal";
 import { Onward, Pill } from "./parts";
@@ -355,7 +356,7 @@ export function Workspace({ d, go }) {
           </details>
           {w.team && (
             <>
-              <Cards d={d} />
+              <CardPayments {...{ d, go }} />
               <Agreements d={d} />
               <Onward href="/console">Business setup and billing</Onward>
               <h3>Launch checklist</h3>
@@ -371,6 +372,11 @@ export function Workspace({ d, go }) {
                     d.settings.opens && d.settings.closes,
                     "Set opening hours",
                     "Hours",
+                  ],
+                  [
+                    d.workspace.connected || d.workspace.offline,
+                    `Choose how ${our.people} pay`,
+                    "Connections",
                   ],
                   [
                     !d.workspace.privateStore && d.settings.open,
@@ -573,46 +579,19 @@ export function Workspace({ d, go }) {
     </div>
   );
 }
-// The owner's Stripe account: connecting it, and whether it can take payments. What is done
-// with the card of an order is on that order (OrderStripe.jsx).
-export function Cards({ d }) {
-  const [message, msg] = useState(""),
-    [busy, wait] = useState(false),
-    { kind, connected } = d.workspace;
+// Who takes the store's cards, with the way to where that is set up (connections/cards.jsx).
+// What is done with the card of an order is on that order (OrderStripe.jsx).
+function CardPayments({ d, go }) {
+  const { kind, connected, by, offline } = d.workspace;
   if (kind !== "Owner") return null;
-  const label = connected
-    ? "Refresh Stripe status"
-    : "Connect or refresh Stripe";
   return (
-    <details>
-      <summary>Stripe payments</summary>
-      {message && <p role="alert">{message}</p>}
-      <p>
-        {connected
-          ? "Stripe connected. Charges and payouts are enabled."
-          : "Stripe is not connected."}
-      </p>
-      <button
-        type="button"
-        disabled={busy}
-        onClick={async () => {
-          if (!confirm(label + "?")) return;
-          wait(true);
-          try {
-            const result = await about("/pay", { op: "connect" }, d);
-            if (result.url) return location.assign(result.url);
-            if (result.message) alert(result.message);
-            location.reload();
-          } catch (e) {
-            msg(e.message);
-          } finally {
-            wait(false);
-          }
-        }}
-      >
-        {label}
-      </button>
-    </details>
+    <p className="row between">
+      <span>
+        Card payments ·{" "}
+        {connected ? cardName(by) : offline ? "Not used" : "Not set up"}
+      </span>
+      <Onward onClick={() => go("Connections")}>Open Connections</Onward>
+    </p>
   );
 }
 // Owner switch: ask guests to sign the rental agreement right after they book.

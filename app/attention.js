@@ -16,7 +16,7 @@ import { byId } from "./find.js";
 import { counted } from "./figures.js";
 import { shortages } from "./ops.js";
 import { quoteText, waiting } from "./quotes.js";
-import { failedRefunds, stuckHold } from "./refunds.js";
+import { failedRefunds, stuckHold, toLook } from "./refunds.js";
 import { shortLine } from "./sums.js";
 import {
   clockOf,
@@ -124,8 +124,10 @@ export function attention(
   for (const n of trouble)
     page(
       "connection",
-      "Cable",
-      n + (n === "Texts" ? " need" : " needs") + " attention",
+      n === "Card payments" ? "CreditCard" : "Cable",
+      n +
+        (["Texts", "Card payments"].includes(n) ? " need" : " needs") +
+        " attention",
       "Connections says what is wrong and what to do",
       "Connections",
     );
@@ -141,6 +143,7 @@ export function attention(
   // One look at every order. What there is of each kind is sorted below.
   const all = {
     refund: [],
+    look: [],
     deposit: [],
     late: [],
     accepted: [],
@@ -154,6 +157,7 @@ export function attention(
     if (o.undone || o.payments?.some((p) => p.note === "Refund failed")) {
       const left = failedRefunds(o).filter((v) => v.left);
       if (left.length) all.refund.push({ o, left });
+      if (toLook(o).length) all.look.push(o);
       if (stuckHold(o)) all.deposit.push(o);
     }
     if (status === "Draft") {
@@ -206,6 +210,31 @@ export function attention(
       ),
       ["Urgent", "bad"],
       may("noRefund") && "Review refund",
+      "refund",
+    );
+  }
+  // Square does not let Relay look any more, so only the store can.
+  for (const o of all.look.sort(newest((o) => toLook(o).at(-1).date))) {
+    const v = toLook(o).at(-1),
+      on = whole(dayOf(v.date, today)),
+      cents = (n) => (money ? amount(n) + " " : "");
+    row(
+      "look",
+      "TriangleAlert",
+      o,
+      "Card payment needs a look",
+      line(
+        nameOf(d, o),
+        v.about === "refund"
+          ? `${cents(v.amount)}refund may have failed on ${on}`
+          : v.took != null
+            ? `${cents(v.took)}card payment on ${on} is not on the order`
+            : v.hold
+              ? `${cents(v.amount)}deposit may be on hold since ${on}`
+              : `${cents(v.amount)}card payment on ${on} may have gone through`,
+      ),
+      ["Urgent", "bad"],
+      may("looked") && "Review payment",
       "refund",
     );
   }
