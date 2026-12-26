@@ -90,28 +90,49 @@ export const endPage = (c, id) =>
 // The payments with this page's id at Square, the oldest first, declined ones too. It is all of
 // them or an error.
 export async function byReference(row, signal) {
-  const list = await use(
-    row.space,
-    (at) =>
-      all(
-        at,
-        "/v2/payments",
-        {
-          location_id: row.location,
-          // Only those of the very same amount: a busy shop has many.
-          total: row.amount,
-          // Until now, by Square's clock.
-          begin_time: new Date(row.created - MINUTE).toISOString(),
-          sort_order: "ASC",
-          limit: 100,
-        },
-        "payments",
-        { signal },
+  const list = (path, query, name) =>
+      use(
+        row.space,
+        (at) =>
+          all(
+            at,
+            path,
+            {
+              location_id: row.location,
+              // Until now, by Square's clock.
+              begin_time: new Date(row.created - MINUTE).toISOString(),
+              limit: 100,
+              ...query,
+            },
+            name,
+            { signal },
+          ),
+        { merchant: row.merchant, signal },
       ),
-    { merchant: row.merchant, signal },
-  );
-  return list.filter((p) => p.reference_id === row.id);
+    mine = (p) => p.reference_id === row.id,
+    found = (
+      await list(
+        "/v2/payments",
+        // Only those of the very same amount: a busy shop has many.
+        { total: row.amount, sort_order: "ASC" },
+        "payments",
+      )
+    ).filter(mine);
+  if (row.state === "open" || found.some((p) => !over(p))) return found;
+  // Somebody may have given a part of it back in Square already, and by its guide that makes the
+  // amount of the payment smaller. So those are looked through that something went back of.
+  const back = await list("/v2/refunds", {}, "refunds");
+  for (const id of new Set(back.map((r) => r.payment_id))) {
+    if (!id || found.some((p) => p.id === id)) continue;
+    const p = await payment(row, id, { signal }).catch((e) => {
+      if (e.kind !== "gone") throw e;
+    });
+    if (p && mine(p)) found.push(p);
+  }
+  return found;
 }
+// Nothing came of it, and nothing will.
+const over = (p) => ["FAILED", "CANCELED"].includes(p.status);
 // What a payment is worth to a page: "taken" it is the page's, "wrong" it is of another amount,
 // "later" Square has not decided yet, "" nothing came of it. This is the one door for a payment,
 // whoever hears of it: the press, Square's list or its news.
@@ -426,7 +447,11 @@ export async function settleUnknown(id, signal) {
       [id, row.tries, seconds, !!closes],
     );
   try {
-    const found = await search(row, signal);
+    let found = await search(row, signal);
+    if (found === "later" && Date.now() - row.asked > 5 * MINUTE) {
+      await finish(row, signal);
+      found = await search(row, signal);
+    }
     if (found === "later") return void (await later(60));
     if (!found && !row.closes) {
       // The list comes before this, as Square does not say what it does to a payment that went
@@ -472,7 +497,7 @@ export async function lookBack(row, signal) {
   let error;
   if (!row.sure && !row.payment)
     try {
-      await search(row, signal);
+      if ((await search(row, signal)) === "later") await finish(row, signal);
     } catch (e) {
       if (!e.square) throw e;
       error = e;

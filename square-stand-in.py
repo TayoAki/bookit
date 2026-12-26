@@ -26,6 +26,7 @@ POST /__set {mode, seconds, only, ...}   everything that is not named goes back 
   busy     a second refund of a payment, while one is under way, is refused
   odd      a payment comes back with an error beside it, and is taken back after 3 seconds
   kept     a decline is kept for its idempotency key. At first the key is free again
+  stuck    a payment that is to be taken at once stays APPROVED, as Square finishes it "when possible"
   lowers   what goes back also lowers the amount of the payment, as Square's guide says but its example does not
   declined the status of a declined card (402)
   hooks    "auto": news of each change goes out after the answer; "early": before it; "off": no news;
@@ -52,7 +53,7 @@ lock = threading.RLock()
 PAGE = b"<html><body><h1>Bad gateway</h1></body></html>"
 # Square's own words are not for anybody's eyes. A test looks for this in what Relay shows.
 OWN = "square-own-words"
-FIRST = dict(mode="ok", seconds=0, only="", becomes="PENDING", lag=0, busy=False, odd=False, kept=False, lowers=False, declined=402, hooks="auto")
+FIRST = dict(mode="ok", seconds=0, only="", becomes="PENDING", lag=0, busy=False, odd=False, kept=False, stuck=False, lowers=False, declined=402, hooks="auto")
 EDIT = ["EDIT_AMOUNT_UP", "EDIT_AMOUNT_DOWN", "EDIT_TIP_AMOUNT_UP", "EDIT_TIP_AMOUNT_DOWN"]
 SCOPES = "CUSTOMERS_READ CUSTOMERS_WRITE ITEMS_READ MERCHANT_PROFILE_READ ORDERS_READ ORDERS_WRITE PAYMENTS_READ PAYMENTS_WRITE PAYMENTS_WRITE_IN_PERSON REFUNDS_READ".split()
 # The card tokens of Square's documentation. The codes are Relay's reading of words like "Bad CVV".
@@ -490,7 +491,7 @@ class Square(BaseHTTPRequestHandler):
         if own:
             used.add(b["source_id"])
         now, auto = time.time(), b.get("autocomplete", True)
-        status = "FAILED" if no else "COMPLETED" if auto else "APPROVED"
+        status = "FAILED" if no else "COMPLETED" if auto and not S["stuck"] else "APPROVED"
         p = {
             "id": new(28) + "ZY", "created_at": stamp(now), "updated_at": stamp(now), "amount_money": amount, "total_money": amount, "approved_money": None if no else amount,
             "status": status, "source_type": "CARD", "location_id": l["id"], "order_id": new(27), "reference_id": b.get("reference_id"), "note": b.get("note"),
@@ -517,7 +518,7 @@ class Square(BaseHTTPRequestHandler):
             tell(("payment.created", p))
             return {"payment": shown(p), "errors": [{"category": "API_ERROR", "code": "INTERNAL_SERVER_ERROR", "detail": OWN}]}
         # The first news of a payment always says APPROVED, whatever became of it.
-        tell(("payment.created", p, "APPROVED"), *([("payment.updated", p)] if auto else []))
+        tell(("payment.created", p, "APPROVED"), *([("payment.updated", p)] if status == "COMPLETED" else []))
         return {"payment": shown(p)}
 
     def back(self, p):
