@@ -1202,8 +1202,10 @@ dialog article > .result {
 .entry h1 + .danger {
   margin-top: 10px;
 }
+/* It scrolls by itself: the lines say where it begins and ends. */
 .picker {
   max-height: 280px;
+  border-block: 1px solid var(--line);
   overflow: auto;
 }
 /* The buttons go below the name, which has no room beside them. */
@@ -1216,6 +1218,11 @@ dialog article > .result {
   }
   .picker .line > .step {
     margin-left: auto;
+  }
+}
+@media (max-width: 360px) {
+  .two[data-find] {
+    grid-template-columns: 1fr;
   }
 }
 /* What an order comes to, beside its buttons (.formFoot). */

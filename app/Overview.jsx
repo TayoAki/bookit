@@ -29,7 +29,7 @@ export const Figures = ({ list, visit }) => (
         onClick={() => visit(v.open)}
       >
         <span>{v.label}</span>
-        <strong>{v.value}</strong>
+        <strong style={{ "--signs": String(v.value).length }}>{v.value}</strong>
         <small>{v.line}</small>
       </button>
     ))}

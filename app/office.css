@@ -472,7 +472,9 @@ aside nav button > i {
 /* ---------------------------------------------------------------- Overview and Orders */
 /* A figure opens what it counts. */
 button.figure {
-  align-content: space-between;
+  /* The four amounts stand on one line, also beside a note of two lines. */
+  align-content: start;
+  gap: 12px;
   justify-content: stretch;
   justify-items: start;
   min-height: 117px;
@@ -482,6 +484,11 @@ button.figure {
 }
 button.figure:hover {
   border-color: var(--edge);
+}
+/* As large as an amount of so many signs has room for, on one line. */
+button.figure strong {
+  --most: 30px;
+  font-size: min(var(--most), 170cqi / var(--signs));
 }
 .figure :is(span, small) {
   font-size: 12.5px;
@@ -961,16 +968,19 @@ table.orders td:nth-child(5) {
     grid-template-columns: minmax(0, 1fr);
     gap: 16px;
   }
-  /* "$12,345.67" has room in a quarter of the width. */
   button.figure strong {
-    font-size: min(24px, 18cqi);
+    --most: 24px;
   }
   /* Six columns beside the menu: a long word on how it stands takes two lines. */
   table.orders :is(th, td) {
     padding-inline: 8px;
   }
+  table.orders th {
+    white-space: normal;
+  }
   table.orders .pill {
     max-width: 104px;
+    overflow-wrap: break-word;
     white-space: normal;
   }
 }
@@ -1005,7 +1015,7 @@ table.orders td:nth-child(5) {
     gap: 6px;
   }
   button.figure strong {
-    font-size: min(28px, 18cqi);
+    --most: 28px;
   }
   /* The two buttons of Overview stay beside each other, below its name. */
   .pageHead:has(> .newOrder) > :first-child {
@@ -1031,7 +1041,6 @@ table.orders td:nth-child(5) {
   }
   .views .export {
     flex: none;
-    min-height: 44px;
   }
   .sift {
     padding: 7px 14px 14px;
@@ -1196,7 +1205,11 @@ table.orders td:nth-child(5) {
   table.office .name::after {
     position: absolute;
     inset: -13px 0;
+    min-width: 44px;
     content: "";
+  }
+  .views .export {
+    min-height: 44px;
   }
 }
 
@@ -1250,9 +1263,10 @@ table.orders td:nth-child(5) {
   :is(.listRow, table.office) .small {
     padding-inline: 13px;
   }
-  :is(.now, .toDo, .lately) .onward svg {
-    width: 13px;
-    height: 13px;
+  :is(.now, .toDo, .lately, .orderCard) .onward svg {
+    width: 18px;
+    height: 18px;
+    margin: 0 -2px 0 -4px;
   }
   .now .card {
     padding: 13px 13px 14px;

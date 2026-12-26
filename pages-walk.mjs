@@ -1418,6 +1418,64 @@ await step("fits", async () => {
   await page.setViewportSize({ width: 1360, height: 900 });
   return { sides, over, cards, lists };
 });
+// Names, words and amounts longer than anybody has them move no page sideways and are not cut.
+await step("long", async () => {
+  await page.route(url + "/api", async (route) => {
+    const response = await route.fetch(),
+      d = await response.json();
+    const large = d.orders?.find((o) => o.id === orders.long);
+    if (large) large.adjust = (large.adjust || 0) + 1e8;
+    for (const p of d.people || [])
+      p.name = "Wolfeschlegelsteinhausenbergerdorff-Montgomery";
+    for (const c of d.settings.crews || [])
+      c.name = "Transportfahrzeuggespann Montgomery";
+    d.settings.words = {
+      ...d.settings.words,
+      person: "Vertragspartnerin",
+      people: "Vertragspartnerinnen",
+      booking: "Veranstaltung",
+      bookings: "Veranstaltungen",
+    };
+    await route.fulfill({ response, json: d });
+  });
+  const seen = {};
+  for (const [name, show] of [
+    ["Overview", () => open("Overview")],
+    ["Orders", () => open("Orders")],
+    ["order", () => order(orders.long)],
+  ]) {
+    await page.setViewportSize({ width: 1360, height: 900 });
+    await show();
+    seen[name] = [];
+    for (const width of [1360, 1024, 768, 390, 320]) {
+      await page.setViewportSize({ width, height: 900 });
+      seen[name].push(
+        await page.evaluate(() => {
+          const amounts = [
+            ...document.querySelectorAll(".figure strong, .orderCard dd"),
+          ].filter((e) => e.checkVisibility() && /\d/.test(e.textContent));
+          return [
+            document.documentElement.scrollWidth - innerWidth,
+            amounts.some((e) => /\$1,\d{3},\d{3}/.test(e.textContent)),
+            amounts.filter((e) => {
+              const box = e.getBoundingClientRect(),
+                at = document.createRange();
+              at.selectNodeContents(e);
+              return (
+                at.getClientRects().length > 1 ||
+                at.getBoundingClientRect().right > box.right + 0.5
+              );
+            }).length,
+          ];
+        }),
+      );
+    }
+  }
+  await page.unroute(url + "/api");
+  await page.setViewportSize({ width: 1360, height: 900 });
+  await open("Overview");
+  return seen;
+});
 await step("over", async () => {
   const deposit = () => dialog.getByText("Plus a refundable deposit").count(),
     held = () => sheet.getByText("Refundable, separate from").count();
