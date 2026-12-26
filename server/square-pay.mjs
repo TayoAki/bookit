@@ -90,46 +90,41 @@ export const endPage = (c, id) =>
 // The payments with this page's id at Square, the oldest first, declined ones too. It is all of
 // them or an error.
 export async function byReference(row, signal) {
-  const list = (path, query, name) =>
-      use(
-        row.space,
-        (at) =>
-          all(
-            at,
-            path,
-            {
-              location_id: row.location,
-              // Until now, by Square's clock.
-              begin_time: new Date(row.created - MINUTE).toISOString(),
-              limit: 100,
-              ...query,
-            },
-            name,
-            { signal },
-          ),
-        { merchant: row.merchant, signal },
-      ),
-    mine = (p) => p.reference_id === row.id,
-    found = (
-      await list(
-        "/v2/payments",
-        // Only those of the very same amount: a busy shop has many.
-        { total: row.amount, sort_order: "ASC" },
-        "payments",
-      )
-    ).filter(mine);
-  if (row.state === "open" || found.some((p) => !over(p))) return found;
+  const list = async (query) =>
+      (
+        await use(
+          row.space,
+          (at) =>
+            all(
+              at,
+              "/v2/payments",
+              {
+                location_id: row.location,
+                sort_order: "ASC",
+                limit: 100,
+                ...query,
+              },
+              "payments",
+              { signal },
+            ),
+          { merchant: row.merchant, signal },
+        )
+      ).filter((p) => p.reference_id === row.id),
+    // Until now, by Square's clock.
+    since = { begin_time: new Date(row.created - MINUTE).toISOString() },
+    // Only those of the very same amount: a busy shop has many.
+    found = await list({ total: row.amount, ...since }),
+    asked = row.asked?.getTime();
+  if (row.state === "open" || !asked || found.some((p) => !over(p)))
+    return found;
   // Somebody may have given a part of it back in Square already, and by its guide that makes the
-  // amount of the payment smaller. So those are looked through that something went back of.
-  const back = await list("/v2/refunds", {}, "refunds");
-  for (const id of new Set(back.map((r) => r.payment_id))) {
-    if (!id || found.some((p) => p.id === id)) continue;
-    const p = await payment(row, id, { signal }).catch((e) => {
-      if (e.kind !== "gone") throw e;
+  // amount smaller. So all that were made until the last try are looked through too.
+  const end = asked + 5 * MINUTE,
+    then = await list({
+      ...since,
+      ...(end < Date.now() && { end_time: new Date(end).toISOString() }),
     });
-    if (p && mine(p)) found.push(p);
-  }
-  return found;
+  return [...found, ...then.filter((p) => !found.some((v) => v.id === p.id))];
 }
 // Nothing came of it, and nothing will.
 const over = (p) => ["FAILED", "CANCELED"].includes(p.status);

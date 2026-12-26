@@ -318,6 +318,19 @@ requests.post("http://127.0.0.1:3203/v2/refunds", headers={"Authorization": "Bea
 worker(pages=1)
 check("a payment of which a part went back already is found all the same", v == {"state": "asking"} and at_square(page)[0]["amount_money"]["amount"] == 700 and order(two).get("paid") == 1000 and row(page) == "noted", (v, at_square(page), order(two).get("paid"), row(page)))
 square("set", mode="ok", **quiet)
+# A busy shop gives much back, and Square slows down whoever asks for each of them.
+two = book()
+page = link(two, 1000)
+square("set", mode="dead", only=PAY, **quiet)
+pay(page)
+square("set", mode="ok", **quiet)
+for cents in (100, 200):
+    requests.post("http://127.0.0.1:3203/v2/refunds", headers={"Authorization": "Bearer " + REAL}, json={"idempotency_key": f"{page[:30]}{cents}", "payment_id": p["id"], "amount_money": {"amount": cents, "currency": "USD"}, "reason": "By hand"})
+sql(f"update square_pages set asked=now()-interval '6 minutes' where id='{page}'")
+before = len(sent("^GET /v2/(payments|refunds)"))
+worker(pages=1)
+asked = [v["what"] for v in sent("^GET /v2/(payments|refunds)")[before:]]
+check("to know that nothing was paid Relay asks Square twice at most, whatever else went back there", row(page) in ("open", "ended") and 1 <= len(asked) <= 2, (row(page), asked))
 
 # The key is gone for more than an hour, so the store has to look, and it did before Relay could.
 two = book()
