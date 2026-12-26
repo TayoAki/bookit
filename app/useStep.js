@@ -30,12 +30,13 @@ export function useStep({
         : { wanted, step, moved: !!step && step !== wanted };
   }
   const { step, moved } = at.current,
-    // After a request was sent, Back finds no cart to show.
+    // After a request was sent, Back from it finds no cart to show. The cart itself is empty
+    // then, and leads to that request (Cart.jsx).
     open = !STEPS.includes(step)
       ? ""
       : cart.lines.length
         ? step
-        : receipt
+        : receipt && wanted !== "review"
           ? ""
           : "review";
   useEffect(() => {

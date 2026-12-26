@@ -37,7 +37,7 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
-:is(.shop > header, .datesPage .screenHead) .iconButton:last-child > svg {
+.shop > header .iconButton:last-child > svg {
   width: 20px;
   height: 20px;
 }
@@ -45,7 +45,6 @@
 .shop em {
   font-style: normal;
 }
-.tabIcon em,
 .cart em {
   position: absolute;
   top: 2px;
@@ -99,7 +98,16 @@
 .tenant.Editorial .front h1 {
   letter-spacing: -0.02em;
 }
-.tenant.Playful :is(.storeName, .front h1) {
+.tenant.Playful
+  :is(
+    .storeName,
+    .front h1,
+    .explore h2,
+    .listTitle :is(h1, h2),
+    .itemHead h1,
+    .datesBody h3,
+    .menu h1
+  ) {
   font-family: var(--head);
   font-weight: 400;
   letter-spacing: 0;
@@ -126,7 +134,7 @@
   gap: 17px;
 }
 .explore > .row p {
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 18px;
 }
 .explore > .row a {
@@ -200,7 +208,7 @@
 .category b {
   display: -webkit-box;
   overflow: hidden;
-  font-size: 13.5px;
+  font-size: 13px;
   letter-spacing: 0;
   hyphens: auto;
   -webkit-box-orient: vertical;
@@ -305,8 +313,14 @@
     font-size: min(clamp(38px, 4.9vw, 62px), calc(78vw / (var(--long) * 0.62)));
     line-height: 1.03;
   }
+  .shop > header :is(button, a.button) {
+    min-height: 44px;
+  }
   .frontWords .eyebrow {
     font-size: 13px;
+  }
+  .frontWords .eyebrow + h1 {
+    margin-top: 6px;
   }
   .frontWords .cut {
     max-width: 46ch;
@@ -436,7 +450,7 @@
   }
   .frontWords .cut {
     margin-top: 10px;
-    font-size: 13.5px;
+    font-size: 13px;
     line-height: 19px;
   }
   .explore {
@@ -550,7 +564,7 @@
 }
 .askDates {
   padding: 6px 16px;
-  font-size: 14.5px;
+  font-size: 14px;
   white-space: normal;
   color: var(--accent);
   background: var(--card);
@@ -648,15 +662,16 @@
   height: 20px;
   stroke-width: 1.8;
 }
-.tabIcon em {
-  top: -5px;
-  right: 1px;
-}
 .storeTabs .word {
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* The words of the others stand closer to their icons, which have no ground of their own. */
+.storeTabs > :not([aria-current]) .word {
+  margin-top: -5px;
+  margin-bottom: 5px;
 }
 .storeTabs [aria-current] {
   font-weight: 700;
@@ -738,7 +753,8 @@ body:has(dialog[open]) .storeTabs {
   white-space: pre-wrap;
 }
 .menuGroup p a {
-  padding-block: 11px;
+  position: relative;
+  padding-block: 13px;
 }
 .menuGroup :is(ul, ol) {
   display: grid;
@@ -790,28 +806,53 @@ body:has(dialog[open]) .storeTabs {
 }
 .datesBody {
   flex: 1;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-  gap: 12px;
-  padding: 20px 18px 23px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: 18px 18px 23px;
+}
+.datesBody > * {
+  flex: none;
 }
 .datesBody .pageHead p:not(.eyebrow) {
-  font-size: 13px;
+  margin-top: 5px;
+  font-size: 12px;
+  line-height: 15px;
 }
 .datesBody h3 {
   font-size: 27px;
   letter-spacing: -0.04em;
 }
+.datesBody .eyebrow + h3 {
+  margin-top: 4px;
+}
 .month.card {
   gap: 0;
-  padding: 1px 10px 13px;
+  padding: 0 10px 12px;
 }
 .month > .row {
   gap: 0;
   min-height: 0;
-  margin-right: -4px;
+  margin: 0 -13px 0 0;
   padding-left: 3px;
+}
+/* The two arrows stand close together. Each keeps the room of a finger, to its own side. */
+.month > .row button {
+  width: 44px;
+  min-height: 44px;
+}
+.month > .row button svg:nth-child(n) {
+  width: 17px;
+  height: 17px;
+}
+.month > .row button:nth-of-type(1) {
+  justify-content: end;
+  width: 48px;
+  padding: 0;
+}
+.month > .row button:nth-of-type(2) {
+  justify-content: start;
+  padding: 0 0 0 12px;
 }
 :is(.month, .bring) h4 {
   flex: 1;
@@ -828,8 +869,9 @@ body:has(dialog[open]) .storeTabs {
   border-spacing: 0;
 }
 .month th {
+  position: relative;
   height: 20px;
-  padding: 0;
+  padding: 0 0 3px;
   font-size: 11px;
   font-weight: 700;
   color: var(--muted);
@@ -848,18 +890,21 @@ body:has(dialog[open]) .storeTabs {
   text-align: center;
   border: 0;
 }
-/* A finger hits all of the 44 pixels, and the edge that nobody sees keeps the days apart. */
+/* A finger hits all of the 44 pixels, and the edge that nobody sees keeps the days apart. The
+   day that the arrow keys go to does not stop behind what stays at the top and the bottom. */
 .month td button {
+  scroll-margin-block: 70px 100px;
   width: 100%;
   height: 44px;
   min-height: 0;
   padding: 0;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--ink);
   background: none;
   background-clip: padding-box;
-  border: 2px solid transparent;
+  border: 3px solid transparent;
+  border-inline-width: 2px;
   border-radius: calc(var(--day-r) + 3px);
 }
 /* These cannot be chosen. A closed day and a full one have a ground of their own as well, and
@@ -879,7 +924,7 @@ body:has(dialog[open]) .storeTabs {
   background-color: var(--closed);
 }
 .month [data-state="full"] {
-  color: var(--bad);
+  color: var(--full);
   background-color: var(--full-tint);
 }
 .month [aria-current="date"] {
@@ -900,13 +945,18 @@ body:has(dialog[open]) .storeTabs {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 8px;
-  margin-top: 8px;
+  gap: 7px;
+  margin-top: 6px;
+}
+.legend .pill {
+  min-height: 22px;
+  padding: 2px 8px;
+  font-size: 11px;
 }
 .dayBoxes.two {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: stretch;
-  gap: 12px;
+  gap: 11px 12px;
 }
 /* The days are buttons with the look of the fields for the times beside them. */
 .dayBox {
@@ -933,26 +983,41 @@ body:has(dialog[open]) .storeTabs {
   color: var(--muted);
   text-transform: uppercase;
 }
-.dayBox > b {
+.dayBoxes b {
   min-height: 24px;
-  font-size: 16px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 700;
   line-height: 24px;
+}
+.dayBoxes .box > b {
+  letter-spacing: 0;
+  color: var(--ink);
+  text-transform: none;
 }
 .dayBox.on {
   border-color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent);
 }
-.dayBoxes input {
+/* The field is as large as its box and comes up, with the 16 pixels at which a phone does not
+   zoom in, while somebody changes the time. */
+.datesPage .dayBoxes label.box > input[type="time"] {
   -webkit-appearance: none;
   appearance: none;
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
-  height: 24px;
-}
-.datesPage .dayBoxes .box > input {
-  min-height: 24px;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 22px 11px 5px;
   line-height: 24px;
+}
+.dayBoxes .box:focus-within > b {
+  visibility: hidden;
+}
+.dayBoxes .box:not(:focus-within) > input {
+  opacity: 0;
 }
 .dayBoxes input::-webkit-date-and-time-value {
   margin: 0;
@@ -970,7 +1035,10 @@ body:has(dialog[open]) .storeTabs {
 .bring.card {
   position: relative;
   gap: 1px;
-  padding: 12px;
+  padding: 10px 13px 11px;
+}
+.bring h4 {
+  font-size: 14px;
 }
 .bring > svg {
   position: absolute;
@@ -984,30 +1052,53 @@ body:has(dialog[open]) .storeTabs {
   margin-right: 34px;
 }
 .bring > p {
-  font-size: 13px;
-  line-height: 17px;
+  font-size: 12px;
+  line-height: 16px;
 }
-.bring > .chips {
-  margin-top: 9px;
+/* The two of them stand under the words, and nothing here has to scroll. */
+.datesPage .bring > .chips {
+  flex-wrap: wrap;
+  margin: 8px 0 0;
   padding: 0;
+  overflow: visible;
 }
-/* A finger has 44 pixels, five more than it sees above and below. */
+/* A finger has 44 pixels, six more than it sees above and below. */
 .datesPage .bring .chip {
   position: relative;
-  min-height: 34px;
-  padding: 5px 12px;
+  min-height: 32px;
+  padding: 4px 11px;
+  font-size: 12px;
 }
 .bring .chip::after {
   content: "";
   position: absolute;
-  inset: -6px -4px;
+  inset: -7px -4px;
 }
-.works {
-  flex-wrap: wrap;
-  padding-block: 10px;
+.works.note {
+  gap: 6px 9px;
+  padding: 9px 13px;
 }
-.works > small {
-  font-weight: 600;
+.works.note > svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.2;
+}
+.works b {
+  font-size: 13px;
+}
+.works.note .grow > div {
+  font-size: 12px;
+  line-height: 17px;
+}
+/* What cannot be had is said at once, above the button, wherever the page is scrolled to. */
+.datesBody:has(.works.warn) td button {
+  scroll-margin-bottom: 230px;
+}
+.works.warn {
+  position: sticky;
+  bottom: calc(83px + var(--foot));
+  z-index: 3;
+  box-shadow: var(--lift);
 }
 .works > .quick {
   width: 100%;
@@ -1029,10 +1120,12 @@ body:has(dialog[open]) .storeTabs {
     padding-inline: 5px;
   }
   .month > .row {
-    margin-right: 0;
+    margin-right: -4px;
   }
-  .month > .row button {
+  .month > .row button:nth-of-type(n) {
+    justify-content: center;
     width: 34px;
+    padding: 0;
   }
   .month td button {
     font-size: 12px;
@@ -1050,13 +1143,10 @@ body:has(dialog[open]) .storeTabs {
   .dayBoxes > :nth-child(4) {
     order: 3;
   }
-  .works > small {
-    display: none;
-  }
 }
 /* A small screen, or one that shows everything twice as large, has no room for what stays. */
 @media (max-height: 520px) {
-  .datesPage :is(.bottomBar, .screenHead) {
+  .datesPage :is(.bottomBar, .screenHead, .works) {
     position: static;
   }
 }

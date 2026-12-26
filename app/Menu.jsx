@@ -27,8 +27,7 @@ function Item({ icon: Icon, text, note, go, ...rest }) {
         </i>
       )}
       <span>
-        {text}
-        {note && <small>{note}</small>}
+        {text} {note && <small>{note}</small>}
       </span>
       {(go || Tag !== "div") && (
         <I.ChevronRight className="goes" aria-hidden="true" />

@@ -8,16 +8,11 @@ import { Gallery } from "./Photos.jsx";
 import { pictures } from "./photos";
 import { more } from "./Questions.jsx";
 import { unitText } from "./lib";
-import { deliveryText } from "./shop";
+import { deliveryText, isMeasured, softly } from "./shop";
 import { byPlace } from "./areas";
-import { ListRow, Pill } from "./parts";
+import { CartIcon, ListRow, Pill } from "./parts";
 import { track } from "./track";
 import { useWords } from "./useWords";
-
-// An amount of these is typed, and one of them is nothing anybody wants: 1 foot of garland.
-const measured =
-  /^(foot|feet|ft|yards?|yd|inch(es)?|in|met(er|re)s?|m|cm|miles?|mi|km|(square|sq|linear)\b.*)$/i;
-export const isMeasured = (p) => measured.test(p.unit || "");
 
 // Variations are one entry, with a choice in it: "Tablecloth", and not "Tablecloth · Red".
 export const titleOf = (p, items) => {
@@ -65,7 +60,7 @@ export function Entry(props) {
       <div className="offer">
         <h3>
           <button type="button" className="itemName" onClick={open}>
-            {title}
+            {softly(title)}
           </button>
         </h3>
         {p.brief && <p className="cardFacts">{p.brief}</p>}
@@ -365,7 +360,7 @@ export function ItemPage(props) {
           <div className="itemHead">
             {kind && <p className="eyebrow">{kind}</p>}
             <h1 ref={head} tabIndex={-1}>
-              {title}
+              {softly(title)}
             </h1>
           </div>
           <div className="row between itemPrice">
@@ -421,8 +416,7 @@ export function ItemPage(props) {
                 className="primary"
                 onClick={() => Date.now() - added.current > 600 && review()}
               >
-                <I.ShoppingCart />{" "}
-                {asking ? "Review request" : "Review booking"}
+                <CartIcon /> {asking ? "Review request" : "Review booking"}
               </button>
             ) : ask ? (
               <button
@@ -445,7 +439,7 @@ export function ItemPage(props) {
                   list.take(p, n);
                 }}
               >
-                <I.ShoppingCart />
+                <CartIcon />
                 <span>Add to cart{measured ? "" : " · " + amount}</span>
               </button>
             )}

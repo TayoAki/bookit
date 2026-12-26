@@ -12,6 +12,8 @@ import { duration, onlyDelivered } from "./lib";
 import {
   check,
   faultAt,
+  otherWay,
+  promise,
   stepAfter,
   stepBefore,
   stepsOf,
@@ -23,7 +25,7 @@ import { track } from "./track";
 import { useWords } from "./useWords";
 import { applied, unapplied } from "./Coupon";
 import { cartFull } from "./Limit.jsx";
-import { BottomBar, Empty, Note, ScreenHead, StepBar } from "./parts";
+import { BottomBar, CartIcon, Empty, Note, ScreenHead, StepBar } from "./parts";
 import Review, { Sums } from "./Review.jsx";
 import Details from "./Details.jsx";
 import Confirm, { Summary } from "./Confirm.jsx";
@@ -58,6 +60,7 @@ export default function Cart(props) {
     [no, refuse] = useState(null), // what the store said no to, and at which field
     [seen, look] = useState(null), // the price and the items before the last step
     [going, go] = useState(false),
+    [wants, want] = useState(null), // {id, n}: more of an item than there are
     box = useRef(),
     title = useRef(),
     aim = useRef(null), // the fault to go to once it is on the page
@@ -137,7 +140,8 @@ export default function Cart(props) {
   }
   async function book() {
     const answer = await send({
-      name: form.name,
+      // The sign-in they came with can be over by now. Then it is a guest who sends it.
+      name: d.profile?.name || form.name,
       phone: form.phone ?? d.profile?.phone,
       note: form.note,
       website: form.website,
@@ -186,6 +190,15 @@ export default function Cart(props) {
     aim.current = v;
     if (v.step !== step) to(v.step, "");
   }
+  const ended = x.ended && !d.profile && (
+    <div role="alert">
+      <Note kind="warn" icon={I.CircleAlert} title="Your sign-in has ended">
+        {s.accounts === "Optional"
+          ? "Sign in again, or go on without it. Check the price first."
+          : "Sign in again to go on."}
+      </Note>
+    </div>
+  );
   // What is another way than before they came to the last step.
   const lost = (seen?.lines || []).filter(
       (l) => !cart.lines.some((v) => v.id === l.id),
@@ -216,7 +229,29 @@ export default function Cart(props) {
           </Note>
         </div>
       );
-  const work = { ...props, form, change, fault, said, money },
+  // What keeps them from booking may keep nobody from asking for a quote (otherWay).
+  const other = otherWay(step, d, cart, form, {
+      ...more,
+      short: !!wants && cart.lines.some((l) => l.id === wants.id),
+    }),
+    turn = () => {
+      refuse(null);
+      want(null);
+      basket((v) => ({
+        ...v,
+        quote: !asking,
+        lines: v.lines.map((l) =>
+          !asking && l.id === wants?.id ? { ...l, qty: wants.n } : l,
+        ),
+      }));
+    };
+  const work = {
+      ...{ ...props, form, change, fault, said, money },
+      over:
+        s.quotes === "Beside" && !asking
+          ? (id, n) => want(n ? { id, n } : null)
+          : undefined,
+    },
     empty = !cart.lines.length,
     gate = step === "details" && s.accounts === "Checkout" && !d.profile,
     bill = !empty && sums(d, cart, { far: away.far, at: step }),
@@ -226,11 +261,14 @@ export default function Cart(props) {
     ends = (
       <>
         {warning}
-        {no?.step === step && no.field === "price" && no.text && (
-          <p role="alert" className="fault" data-at="price" tabIndex={-1}>
-            {no.text}
-          </p>
-        )}
+        {/* What is about none of the fields. */}
+        {no?.step === step &&
+          ["price", "quote", "account"].includes(no.field) &&
+          no.text && (
+            <p role="alert" className="fault" data-at={no.field} tabIndex={-1}>
+              {no.text}
+            </p>
+          )}
         <button className="primary" disabled={busy || going || waits}>
           {step === "review" && <I.ChevronRight aria-hidden="true" />}
           {busy
@@ -240,14 +278,14 @@ export default function Cart(props) {
               : here.button}
         </button>
         {step === "review" && <small>{here.under}</small>}
-        {here.other && (
+        {other && (
           <button
             type="button"
-            className="link"
+            className="link coOther"
             disabled={busy || (!asking && !!cartFull(d, cart, true))}
-            onClick={() => basket((v) => ({ ...v, quote: !asking }))}
+            onClick={turn}
           >
-            {here.other}
+            {other}
           </button>
         )}
       </>
@@ -282,9 +320,10 @@ export default function Cart(props) {
             className="iconButton"
             aria-label={`Cart (${picked})`}
             aria-current={step === "review" ? "page" : undefined}
-            onClick={() => step !== "review" && to("review", "")}
+            // In the cart itself it leads to its top.
+            onClick={() => to("review", "")}
           >
-            <I.ShoppingCart aria-hidden="true" />
+            <CartIcon />
           </button>
         </ScreenHead>
       ) : (
@@ -319,11 +358,31 @@ export default function Cart(props) {
           <div className="coMain">
             <Empty action={leave} text={`Browse ${our.things}`}>
               What you add is kept here until you book it.
+              {props.receipt && (
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => screens.go({ view: "received" }, { way: "" })}
+                >
+                  See request #{props.receipt.id}
+                </button>
+              )}
             </Empty>
           </div>
         ) : (
           <>
             <div className="coMain">
+              {ended}
+              {step !== "confirm" && (
+                // There before it says anything, so that a screen reader hears it.
+                <div role="status" className="coWay">
+                  {asking && s.quotes === "Beside" && (
+                    <Note icon={I.Info} title={promise(d, cart).title}>
+                      {promise(d, cart).text}
+                    </Note>
+                  )}
+                </div>
+              )}
               <Step {...work} {...{ bill, news, here }} />
             </div>
             {app ? (

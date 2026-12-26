@@ -2,6 +2,7 @@
 // few screens (screens.js). page.jsx keeps the cart and what is open, cartwork.jsx works out what
 // the cart comes to, and Cart.jsx is the way to book.
 import * as I from "lucide-react";
+import { useEffect } from "react";
 import Account from "./Account";
 import {
   asksTimes,
@@ -56,7 +57,14 @@ import {
   townIn,
   waysText,
 } from "./shop";
-import { BottomBar, DateLine, Empty, Mark, ScreenHead } from "./parts";
+import {
+  BottomBar,
+  CartIcon,
+  DateLine,
+  Empty,
+  Mark,
+  ScreenHead,
+} from "./parts";
 import DateBoxes from "./DateBoxes";
 import { cartWork } from "./cartwork";
 import { useStep } from "./useStep";
@@ -143,9 +151,9 @@ export default function Storefront(props) {
       !!wrong &&
       (/\btimes?\b/.test(wrong) || !(duration(cart) > 0));
   // Whether there is a store to look through: not before a sign-in it asks for, and not
-  // while it is paused. A phone shows it beside the request that was just sent.
+  // while it is paused. It stays beside the request that was just sent.
   const barred = s.accounts === "Browse" && !d.profile,
-    live = !barred && !!s.open && (!receipt || app),
+    live = !barred && !!s.open,
     // The cart and the way to book it have the page to themselves (Cart.jsx).
     { step, moved: sentBack } = useStep({
       ...all,
@@ -161,6 +169,9 @@ export default function Storefront(props) {
             .filter(Boolean)
             .join(" and ")
         : "",
+    // Whether more can come on top before it is booked: whoever picks it up now may still
+    // choose delivery in the last steps.
+    more = s.delivery || s.deliveryOnly || s.tax > 0,
     // What holds the date, in a few words, or "" where all of it is due at once.
     holds =
       s.quotes === "Instead"
@@ -190,7 +201,6 @@ export default function Storefront(props) {
     when = whenOf(cart),
     line = (
       <DateLine
-        icon={I.Calendar}
         title={dated ? when.days : "Choose your dates"}
         note={dated ? when.line : "Then you see what is free."}
         edit={askNow}
@@ -228,6 +238,8 @@ export default function Storefront(props) {
           ? screens.view
           : "home"),
     onHome = app && view === "home",
+    // The request that was just sent has the place of Home. The other screens are as ever.
+    answered = !!receipt && view === "home",
     // A screen of a phone that the bar at the bottom leads to. An item, the steps of a booking
     // and the answer to it have a head of their own with a way back.
     tabbed = !step && view !== "item" && !(onHome && receipt),
@@ -305,7 +317,7 @@ export default function Storefront(props) {
         aria-label={name || `Cart (${picked})`}
         onClick={open}
       >
-        <I.ShoppingCart />
+        <CartIcon />
         {picked > 0 && <em aria-hidden="true">{picked}</em>}
       </button>
     ),
@@ -381,6 +393,25 @@ export default function Storefront(props) {
         </section>
       )
     );
+  // The name of the browser's tab, its list of pages and a screen reader's first words: the
+  // screen somebody is on, and the store.
+  const named = answered
+    ? receipt.asked
+      ? "Quote request sent"
+      : "Request received"
+    : {
+        review: "Cart",
+        details: "Booking details",
+        confirm: "Review & confirm",
+        rentals: screens.category || our.Goods,
+        menu: "Menu",
+      }[view] ||
+      (item && item.name);
+  useEffect(() => {
+    document.title = [named, s.siteDesign?.title || s.name]
+      .filter(Boolean)
+      .join(" | ");
+  }, [named, s]);
   return (
     <main
       className={
@@ -391,7 +422,7 @@ export default function Storefront(props) {
         " " +
         (s.siteDesign?.layout || "") +
         (app ? " app" : "") +
-        (app && receipt && view === "home" ? " answered" : "")
+        (app && answered ? " answered" : "")
       }
       style={{
         ...colorsOf(s.siteDesign?.accent || s.brand),
@@ -440,14 +471,14 @@ export default function Storefront(props) {
               () => show("Your rental"),
               "Your " + our.booking + ", " + our.count(picked, "thing"),
             )}
-          {!app && !receipt && !barred && (
+          {!app && !answered && !barred && (
             <button
               disabled={!s.open}
               aria-current={step === "review" ? "page" : undefined}
               className={"cart" + (picked ? " primary" : "")}
               onClick={() => show("Your rental")}
             >
-              <I.ShoppingCart />
+              <CartIcon />
               <span className="word">Cart ({picked})</span>
               {picked > 0 && (
                 <em className="phoneOnly" aria-hidden="true">
@@ -458,7 +489,7 @@ export default function Storefront(props) {
           )}
         </header>
       )}
-      {(app ? onHome : view === "home") && !receipt && (
+      {view === "home" && !receipt && (
         <>
           {news}
           <Cover
@@ -501,7 +532,7 @@ export default function Storefront(props) {
                 }));
                 confirm(null);
               }
-              await load(true);
+              await load(true, out);
             }}
             again={(o) => {
               confirm(null);
@@ -650,7 +681,7 @@ export default function Storefront(props) {
       )}
       {live && picking && (
         <Dates
-          {...{ cart }}
+          {...{ cart, guessed }}
           times={asksTimes(d)}
           rules={{
             s,
@@ -699,14 +730,20 @@ export default function Storefront(props) {
           }}
         />
       )}
+      {/* There before anything is in the cart, so that a screen reader hears what "Add" did. */}
+      {live && !step && view !== "item" && (
+        <p role="status" className="offscreen inCart">
+          {picked > 0 && our.count(picked, "thing") + " in your cart"}
+        </p>
+      )}
       {picked > 0 &&
         live &&
-        !receipt &&
+        !answered &&
         (view === "rentals" || (view === "home" && !(app && grouped))) && (
           <div className="cartBar">
             <BottomBar
               amount={listAmount(goods, s.currency)}
-              note={our.count(picked, "thing") + (before && " · Before fees")}
+              note={our.count(picked, "thing") + (more ? " · Before fees" : "")}
             >
               <button className="primary" onClick={() => show("Your rental")}>
                 {asking ? "Review request" : "Review booking"}
@@ -714,7 +751,7 @@ export default function Storefront(props) {
             </BottomBar>
           </div>
         )}
-      {d.signup?.footer && !receipt && (!app || onHome) && (
+      {d.signup?.footer && !answered && (!app || onHome) && (
         <section className="signupFoot">
           <SignupForm v={d.signup} slug={slug} source="Sign-up form" />
         </section>

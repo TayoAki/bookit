@@ -5,6 +5,7 @@ import { useState } from "react";
 import * as I from "lucide-react";
 import { Pill } from "./parts";
 import { forCover, forStore } from "./photos";
+import { softly } from "./shop";
 import { Cut } from "./Short";
 import { useWords } from "./useWords";
 
@@ -55,7 +56,7 @@ export function Tiles({ list, href, open }) {
             draggable={false}
           />
           <span>
-            <b>{name}</b>
+            <b>{softly(name)}</b>
             {from && <small>From {from}</small>}
           </span>
         </a>

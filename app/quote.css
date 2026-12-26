@@ -7,11 +7,11 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 13px;
+  gap: 12px;
   width: 100%;
   max-width: 1216px;
   margin: 0 auto;
-  padding: 22px 18px 0;
+  padding: 20px 18px 0;
 }
 .shop > .answer {
   margin-inline: auto;
@@ -25,7 +25,7 @@
 }
 .app.answered > .screenHead {
   position: sticky;
-  min-height: calc(57px + env(safe-area-inset-top));
+  min-height: calc(59px + env(safe-area-inset-top));
   padding: env(safe-area-inset-top) 12px 0 20px;
   border-bottom: 1px solid var(--line);
 }
@@ -77,7 +77,8 @@
   stroke-width: 3.2;
 }
 .answer .card {
-  padding: 14px;
+  gap: 11px;
+  padding: 13px;
 }
 .answer .card h2 {
   font-size: 16px;
@@ -93,6 +94,7 @@
   text-wrap: balance;
 }
 .answer .cardHead {
+  align-items: center;
   flex-wrap: wrap;
   gap: 6px 12px;
 }
@@ -102,7 +104,7 @@
 /* Three steps, with a round number or a check mark before each. */
 .stands {
   display: grid;
-  gap: 11px;
+  gap: 9px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -139,14 +141,35 @@
 }
 .stands b {
   display: block;
-  font-size: 14.5px;
+  font-size: 14px;
   line-height: 1.35;
 }
 .stands li p {
   margin-top: 1px;
 }
+.answer .pill {
+  min-height: 22px;
+  padding-block: 2px;
+  font-size: 11px;
+}
+.answer .moneyRows {
+  gap: 7px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.answer .moneyRows .total,
+.answer .moneyRows .total dd {
+  font-size: 18px;
+  font-weight: 700;
+}
+.answer .note {
+  gap: 11px;
+  padding: 10px 13px;
+  font-size: 14px;
+  line-height: 1.4;
+}
 .answer .under {
-  padding-top: 13px;
+  padding-top: 11px;
   border-top: 1px solid var(--line);
 }
 .answer .totals + .under {
@@ -155,7 +178,7 @@
 }
 /* When it comes and goes, below the days. */
 .answer .booked .times {
-  margin: -8px 0 13px;
+  margin: -8px 0 11px;
 }
 /* The items of a quote or a booking, each with its photo. */
 .bookedItems {
@@ -168,7 +191,9 @@
   grid-template-columns: 54px minmax(0, 1fr) auto;
   align-items: center;
   gap: 4px 10px;
-  padding: 13px 0;
+  padding: 11px 0;
+  font-size: 14px;
+  line-height: 1.35;
   border-top: 1px solid var(--line);
 }
 .bookedItems .gear {
@@ -197,11 +222,11 @@
   white-space: normal;
 }
 .booked > :is(.others, .totals) {
-  padding-top: 13px;
+  padding-top: 11px;
   border-top: 1px solid var(--line);
 }
 .booked > .bookedItems + * {
-  margin-top: -14px;
+  margin-top: -11px;
 }
 .others dt {
   color: var(--muted);
@@ -232,11 +257,17 @@
   gap: 9px;
 }
 .accepting input {
+  position: relative;
   margin-top: 11px;
+}
+.accepting input::after {
+  position: absolute;
+  inset: -12px;
+  content: "";
 }
 #accepting {
   padding: 11px 0;
-  font-size: 14px;
+  font-size: 13px;
   line-height: 22px;
 }
 .accepting span > * {
@@ -278,6 +309,7 @@
   white-space: normal;
 }
 .answer .bottomBar > .primary svg {
+  flex: none;
   width: 18px;
   height: 18px;
 }
@@ -299,7 +331,7 @@
   align-items: center;
   min-height: 44px;
   padding: 0;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
   text-decoration: none;
 }
@@ -340,9 +372,6 @@
 .linkTop {
   display: none;
 }
-.linkPage .quoteTerms {
-  color: var(--ink);
-}
 
 /* ---------------------------------------------------------------- Larger screens */
 @media (min-width: 721px) {
@@ -365,6 +394,10 @@
   }
   .answer .card h2 {
     font-size: 19px;
+  }
+  .answer .moneyRows {
+    gap: 9px;
+    font-size: 14px;
   }
   .answerCards,
   .answerMain,

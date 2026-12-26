@@ -77,17 +77,19 @@ export function useScreens(on, ready, slug) {
       if (keyOf(next) === keyOf(now.current) && !also)
         return scrollTo({ top: 0, behavior: calm() ? "instant" : "smooth" });
       leave();
-      const y = (keep && places.current[keyOf(next)]) || 0;
+      const y = (keep && places.current[keyOf(next)]) || 0,
+        url = screenUrl(location.href, next);
+      if (!instead) steps.current++;
+      if (instead) renameStep(url);
+      // The step of a dialog that closes with this becomes the step of the screen. Now, and not
+      // when the screen comes in: on a slow phone the dialog would be giving its step back just
+      // then (Modal.jsx), and that would lead away from here.
+      else if (history.state === "")
+        History.prototype.replaceState.call(history, null, "", url);
+      else pushStep(null, url);
       glide(
         way,
         () => {
-          const url = screenUrl(location.href, next);
-          if (!instead) steps.current++;
-          if (instead) renameStep(url);
-          // The step of a dialog that closes with this becomes the step of the screen.
-          else if (history.state === "")
-            History.prototype.replaceState.call(history, null, "", url);
-          else pushStep(null, url);
           also?.();
           set(next);
         },

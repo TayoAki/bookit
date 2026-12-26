@@ -80,13 +80,15 @@ export function lineWork({ d, shop, asking, money, today, storeNow }) {
             (shop ? " for your dates" : " for these times"),
         ]
       : [money(p.rate), period(p)];
-  const steps = (r, p, change, { qty, max }) => (
+  // `over` hears how many somebody wanted where there are not so many (Count.jsx).
+  const steps = (r, p, change, { qty, max }, over) => (
     <Count
       name={p.name}
       unit={p.unit}
       value={qty}
       // The store may still find a way: a quote can be for more than is free.
       max={asking ? 9999 : max}
+      over={over}
       set={(n) => change(add(r, p, n))}
     />
   );
