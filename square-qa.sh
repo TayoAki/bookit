@@ -6,7 +6,7 @@
 #   square-card-test.py    the card "Card payments" on Connections: one pasted key
 #   square-money-test.py   payments, holds and refunds, mostly without Square's news
 #   square-test.py         each rule about money, one by one, and both companies in one store
-#   square-pages.mjs       the same in a browser, from pasting the key to a refund
+#   square-pages-test.py   the same in a browser, from pasting the key to a refund
 #   PARTS="square-test.py" bash square-qa.sh    only some of them
 #
 # Needs: a production build (npm run build), PostgreSQL 16 with relaycoretest, Python 3 with
@@ -33,12 +33,12 @@ mkdir -p .data
 # What the app and the worker write to their logs. No key and no card may ever be in it.
 export SQUARE_LOG="$PWD/.data/square-qa.log" NODE_OPTIONS="--require=$PWD/resend-preload.cjs"
 trap 'kill "${pids[@]}" 2>/dev/null || true; rm -f "$SQUARE_LOG"' EXIT
-up() { curl -fsS --retry 15 --retry-connrefused --retry-delay 1 -o /dev/null "$1"; }
+up() { curl -fs --retry 15 --retry-connrefused --retry-delay 1 -o /dev/null "$1"; }
 python3 -I resend-recorder.py 3199 & pids+=($!)
 bash test.sh >"$SQUARE_LOG" 2>&1 & pids+=($!)
 up http://127.0.0.1:3199/__sent
 up http://127.0.0.1:3188/
-for part in ${PARTS:-square-card-test.py square-money-test.py square-test.py square-pages.mjs}; do
+for part in ${PARTS:-square-card-test.py square-money-test.py square-test.py square-pages-test.py}; do
   echo "== $part"
   # Every part begins with a Square where nothing has happened yet, and the first one answers for
   # Stripe itself.
@@ -46,7 +46,7 @@ for part in ${PARTS:-square-card-test.py square-money-test.py square-test.py squ
   stripe=
   if [ "$part" != square-card-test.py ]; then python3 -I outage-stand-in.py & stripe=$!; pids+=($stripe); up http://127.0.0.1:3190/__state; fi
   up http://127.0.0.1:3203/__state
-  case $part in *.py) python3 "$part" ;; *) NODE_OPTIONS= node "$part" ;; esac
+  python3 "$part"
   kill $square $stripe
   wait $square $stripe 2>/dev/null || true
 done
