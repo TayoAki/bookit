@@ -1,0 +1,135 @@
+"""How somebody gets into Relay through the running app: a new business with an email, a password
+and a name, what the links in emails lead to, and the code of an authenticator. Runs with the
+core suite (verify.sh). How the page looks and asks is in pages-desk.mjs."""
+exec(open("qa_helpers.py").read())
+import base64, hashlib, hmac, struct, time
+
+results = []
+
+
+def check(name, ok, detail=""):
+    results.append(bool(ok))
+    print(("PASS " if ok else "FAIL ") + name + ("" if ok else "  -> " + str(detail)[:400]))
+
+
+def team(s, op, **kw):
+    r = s.post(url + "/team", json=dict(op=op, **kw))
+    return r.status_code, r.json()
+
+
+def totp(secret, step=0):
+    h = hmac.new(base64.b32decode(secret + "=" * (-len(secret) % 8)), struct.pack(">Q", int(time.time() // 30) + step), hashlib.sha1).digest()
+    at = h[-1] & 15
+    return "%06d" % ((struct.unpack(">I", h[at:at + 4])[0] & 0x7FFFFFFF) % 10**6)
+
+
+mails = lambda who, like="%": int(sql(f"select count(*) from jobs where recipient='{who}' and subject like '{like}'"))
+ticket = lambda who, what="details::text": sql(f"select {what} from tickets where email='{who}'")
+have = "You already have a Relay account"
+OLD = {"error": "Link expired or already used.", "dead": True}
+
+# ------------------------------------------------------------------ A new business
+s, name = new(), f"Zoë & Sons {prefix}"
+slug = f"zoe-and-sons-{prefix}"
+r = s.get(url + "/api")
+check("whoever is not signed in is told whether a new account can be confirmed", r.status_code == 401 and r.json() == {"error": "Staff access required", "signups": True}, r.text)
+code, first = team(s, "signup", email=email, password=pw, name=name)
+check("an email, a password and a name are all it takes", code == 200 and first["message"].startswith(f"We sent an email to {email}. Open the link in it within one hour."), (code, first))
+check("the password is nowhere to be read, only what it is checked with", pw not in ticket(email) and '"digest"' in ticket(email) and pw not in sql(f"select string_agg(body,' ') from jobs where recipient='{email}'"), ticket(email))
+check("nothing is there before the link is opened", sql(f"select count(*) from staff where email='{email}'") + sql(f"select count(*) from spaces where slug='{slug}'") == "00" and team(new(), "login", email=email, password=pw)[0] == 401)
+link = key(email)
+seen = [team(new(), "link", key=link) for _ in range(2)]
+check("the page can ask what a link is for, as often as it likes", seen == [(200, {"purpose": "signup", "role": None, "known": False, "email": email, "name": name, "ready": True})] * 2, seen)
+code, v = team(s, "accept", key=link)
+me = get(s)
+check("the link opens the business, and nothing is typed again", code == 200 and v == {"onboard": True} and (me["slug"], me["email"], me["kind"]) == (slug, email, "Owner"), (code, v, me.get("slug")))
+state = sql(f"select state,plan,round(extract(epoch from trial-now())/86400) from spaces where slug='{slug}'")
+check("with 30 days of Growth, as the page says", state == "trialing|Growth|30", state)
+check("the password from the beginning signs in", team(new(), "login", email=email, password=pw)[0] == 200)
+check("a link works once", team(new(), "accept", key=link) == (400, OLD) and team(new(), "link", key=link) == (400, OLD) and team(new(), "link") == (400, OLD), team(new(), "link", key=link))
+
+# ------------------------------------------------------------------ Whoever has an account
+code, again = team(new(), "signup", email=email, password="another-password-1", name="Somebody else")
+check("a sign-up with an email that has an account is answered like any other", (code, again) == (200, first), (code, again))
+check("it opens nothing, and the email says how it is", not ticket(email) and mails(email, have) == 1 and mails(email) == 2 and "#key=" not in sql(f"select body from jobs where recipient='{email}' and subject='{have}'"), (ticket(email), mails(email)))
+team(new(), "signup", email=email, password="another-password-1", name="Somebody else")
+check("once an hour is enough", mails(email, have) == 1, mails(email, have))
+check("the password stays as it was", team(new(), "login", email=email, password=pw)[0] == 200 and team(new(), "login", email=email, password="another-password-1")[0] == 401)
+
+# ------------------------------------------------------------------ What is refused
+other = "other" + email
+for what, more, status, says in (
+    ("a short password", dict(password="short"), 400, "Use 12–128 characters."),
+    ("no name", dict(password=pw, name=" "), 400, "Choose a business name and lowercase store address."),
+    ("an email that is none", dict(password=pw, email="nobody"), 400, "Enter a valid email."),
+    ("an address that is taken", dict(password=pw, slug=slug), 409, "Store address already taken."),
+    ("an address with other letters", dict(password=pw, slug="My Store"), 400, "Choose a business name and lowercase store address."),
+):
+    code, v = team(new(), "signup", **{**dict(email=other, name="Other"), **more})
+    check(f"{what} is refused, and nothing is sent", (code, v) == (status, {"error": says}) and not ticket(other) and not mails(other), (code, v))
+
+# ------------------------------------------------------------------ The same name twice
+twins = [f"twin{n}{email}" for n in range(3)]
+for who in twins:
+    team(new(), "signup", email=who, password=pw, name=name)
+owners = [new() for _ in twins]
+codes = [team(o, "accept", key=key(who))[0] for o, who in zip(owners, twins)]
+check("businesses of one name get an address each, also when they signed up at the same time", codes == [200] * 3 and [get(o)["slug"] for o in owners] == [slug + "-2", slug + "-3", slug + "-4"], (codes, [get(o).get("slug") for o in owners]))
+own = f"own-{prefix}"
+team(new(), "signup", email=other, password=pw, name="店", slug=own)
+s2 = new()
+team(s2, "accept", key=key(other))
+check("whoever types an address gets that one", get(s2)["slug"] == own, get(s2)["slug"])
+third = "third" + email
+team(new(), "signup", email=third, password=pw, name="店")
+check("a name without a letter for an address has one all the same", sql(f"select details->>'slug' from tickets where email='{third}'") == "store", ticket(third))
+
+# ------------------------------------------------------------------ Without a password first, as the scripts do it
+fourth = "fourth" + email
+team(new(), "signup", email=fourth, name="Fourth", slug="fourth-" + prefix)
+code, v = team(new(), "link", key=key(fourth))
+check("a link without a password asks for one", v["ready"] is False and v["known"] is False, v)
+check("and does not open without it", team(new(), "accept", key=key(fourth))[0] == 400 and team(new(), "accept", key=key(fourth), password=pw)[0] == 200)
+
+# ------------------------------------------------------------------ An invitation
+helper = "helper" + email
+code, v = team(s, "invite", email=helper, space=me["space"], role="Clerk")
+invited = key(helper)
+seen = team(new(), "link", key=invited)
+check("an invitation names the business and the role", seen == (200, {"purpose": "invite", "role": "Clerk", "known": False, "email": helper, "name": name, "ready": False}), seen)
+team(new(), "signup", email=helper, password="their-own-password", name="Helper Rentals")
+own_link = key(helper)
+check("a business of their own can wait beside it", team(new(), "link", key=own_link)[1]["ready"] is True)
+check("the invitation does not take the password that was typed there", team(new(), "accept", key=invited)[0] == 400 and team(new(), "accept", key=invited, password=pw)[0] == 200)
+v = team(new(), "link", key=own_link)[1]
+check("now they have an account, so their own business asks for its password", (v["known"], v["ready"]) == (True, False), v)
+check("the one typed at the sign-up does not count any more", [team(new(), "accept", key=own_link, **more)[0] for more in ({}, dict(password="their-own-password"))] == [400, 401])
+h = new()
+check("the one of the account opens it", team(h, "accept", key=own_link, password=pw)[0] == 200 and get(h)["slug"] == "helper-rentals" or get(h)["slug"].startswith("helper-rentals-"), get(h)["slug"])
+check("and only that one signs in", team(new(), "login", email=helper, password=pw)[0] == 200 and team(new(), "login", email=helper, password="their-own-password")[0] == 401)
+
+# ------------------------------------------------------------------ A new password
+known, nobody = team(new(), "reset", email=email), team(new(), "reset", email="nobody" + email)
+check("a new password is promised to everybody in the same words", known[0] == nobody[0] == 200 and known[1]["message"].replace(email, "X") == nobody[1]["message"].replace("nobody" + email, "X") and not mails("nobody" + email), (known, nobody))
+link = key(email)
+seen = team(new(), "link", key=link)[1]
+check("its link says so", (seen["purpose"], seen["known"], seen["ready"], seen["email"]) == ("reset", True, False, email), seen)
+
+# ------------------------------------------------------------------ The code of an authenticator
+run = lambda op, **kw: s.post(url + "/business", json=dict(op=op, space=me["space"], **kw)).json()
+secret = run("prepare", password=pw)["secret"]
+on = run("enable", password=pw, code=totp(secret, -1))
+# Turning it on ended the link above.
+team(new(), "reset", email=email)
+link = key(email)
+ask = {"error": "Enter the code from your authenticator app.", "code": True}
+check("without one Relay asks for the code, once the password is right", on.get("mfa") and team(new(), "login", email=email, password=pw) == (401, ask), (on, team(new(), "login", email=email, password=pw)))
+code, v = team(new(), "login", email=email, password="wrong-password-1")
+check("a wrong password says nothing of it", code == 401 and "code" not in v, v)
+code, v = team(new(), "login", email=email, password=pw, code="000000")
+check("a wrong code is refused", code == 401 and v == {"error": "Enter a fresh authenticator code."}, (code, v))
+check("the right one signs in", team(new(), "login", email=email, password=pw, code=totp(secret, 0))[0] == 200)
+check("a new password takes the code too, and the link waits for it", team(new(), "accept", key=link, password=pw + "new") == (401, ask) and team(new(), "link", key=link)[0] == 200)
+check("then it is changed", team(new(), "accept", key=link, password=pw + "new", code=on["codes"][0])[0] == 200 and team(new(), "login", email=email, password=pw)[0] == 401)
+assert all(results), f"{results.count(False)} checks failed"
+print(len(results), "checks of getting in passed")

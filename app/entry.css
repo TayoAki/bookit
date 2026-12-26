@@ -1,0 +1,272 @@
+/* The page for whoever is not signed in (SignIn.jsx): one form, and on a computer beside it what
+   Relay is for. The other pages of one card (.entry) are in style.css and settings.css. */
+.entry.split {
+  grid-template-columns: minmax(0, 1fr);
+  place-items: stretch;
+  padding: 0;
+  background: var(--card);
+}
+.entryMain {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 28px;
+  min-width: 0;
+  padding: calc(18px + env(safe-area-inset-top))
+    max(22px, env(safe-area-inset-right))
+    calc(28px + env(safe-area-inset-bottom))
+    max(22px, env(safe-area-inset-left));
+}
+.split header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 44px;
+}
+.entry.split .logo {
+  margin: 0;
+}
+.split header > a {
+  margin-left: auto;
+  padding-block: 11px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.entryForm {
+  align-content: start;
+  display: grid;
+  gap: 16px;
+  justify-self: center;
+  width: min(100%, 440px);
+  min-width: 0;
+}
+.entryForm > :is(form, .entrySent) {
+  display: grid;
+  gap: 18px;
+  max-height: none;
+  padding: 0;
+}
+.split h1 {
+  margin: 0;
+  font-size: 28px;
+  line-height: 1.2;
+  text-align: center;
+  text-wrap: balance;
+  outline: 0;
+}
+.entryForm h1 + p:not(.entryPill, .entryNote) {
+  margin: -8px 0 0;
+  color: var(--muted);
+  text-align: center;
+  text-wrap: balance;
+}
+.entryPill {
+  justify-self: center;
+  margin: -6px 0 2px;
+  padding: 5px 12px;
+  font-size: 14px;
+  color: var(--quiet);
+  background: var(--quiet-tint);
+  border-radius: var(--small-r);
+}
+.entryNote {
+  margin: 0;
+  padding: 13px 16px;
+  font-size: 14px;
+  color: var(--note);
+  background: var(--note-tint);
+  border: 1px solid var(--note-line);
+  border-radius: var(--r);
+}
+.entryForm hr {
+  width: 100%;
+  margin: 4px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+/* The name of a field stands above it, and the field is as high as a thumb. */
+.entryForm label {
+  gap: 8px;
+  margin: 0;
+  font-size: 15px;
+}
+.entryForm input {
+  min-height: 52px;
+  padding: 12px 16px;
+  font-size: 16px;
+  border-color: var(--edge);
+}
+.entryForm small {
+  font-size: 13.5px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.entryField {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.entryLabel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+/* The place to press is higher than the line. */
+.entryLabel a {
+  margin-block: -12px;
+  padding-block: 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.entrySecret {
+  position: relative;
+}
+.entrySecret input {
+  padding-right: 74px;
+}
+.entrySecret button {
+  position: absolute;
+  inset: 4px 4px 4px auto;
+  min-height: 44px;
+  padding-inline: 14px;
+  color: var(--link);
+  background: none;
+  border: 0;
+}
+.entrySlug {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: -10px 0 0;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.entrySlug > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.entrySlug b {
+  color: var(--ink);
+}
+.entrySlug button {
+  flex: none;
+  min-height: 44px;
+  margin-block: -6px;
+  padding-inline: 10px;
+  color: var(--link);
+  background: none;
+  border: 0;
+}
+.entryForm .primary {
+  justify-content: center;
+  width: 100%;
+  min-height: 54px;
+  font-size: 17px;
+}
+.entryForm form > a,
+.entrySent > a:not(.button) {
+  justify-self: center;
+  padding-block: 10px;
+  font-size: 14px;
+}
+.entrySent {
+  justify-items: center;
+  text-align: center;
+}
+.entrySent > svg {
+  width: 52px;
+  height: 52px;
+  padding: 13px;
+  color: var(--accent);
+  background: var(--tint-icon);
+  border-radius: var(--round);
+}
+.entryRents {
+  display: none;
+}
+@media (min-width: 721px) {
+  .entryMain {
+    padding: 28px 36px 44px;
+  }
+  .entryForm {
+    align-content: center;
+    padding-bottom: 5vh;
+  }
+}
+/* Beside the form: never higher than the window, however many rows of photos there are. */
+@media (min-width: 1000px) {
+  .entry.split:not(.alone) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.04fr);
+  }
+  .entryRents {
+    position: sticky;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    height: 100dvh;
+    padding: 36px clamp(28px, 3.4vw, 60px);
+    background: var(--page);
+    border-left: 1px solid var(--line);
+  }
+  .entryRents h2 {
+    margin: 0;
+    font-size: clamp(22px, 2vw, 28px);
+    text-align: center;
+    text-wrap: balance;
+  }
+  .entryRents p {
+    margin: 8px 0 26px;
+    color: var(--muted);
+    text-align: center;
+    text-wrap: balance;
+  }
+  .entryRents ul {
+    flex: 0 1 780px;
+    display: grid;
+    grid-template: repeat(4, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .entryRents li {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--r);
+    box-shadow: var(--shadow);
+  }
+  .entryRents img {
+    flex: 1;
+    width: 100%;
+    min-height: 0;
+    object-fit: cover;
+  }
+  .entryRents span {
+    padding: 8px 10px 9px;
+    overflow: hidden;
+    font-size: 14px;
+    font-weight: 600;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+/* On a low window three rows, so that each photo still shows what it is. */
+@media (min-width: 1000px) and (max-height: 800px) {
+  .entryRents li:nth-child(n + 10) {
+    display: none;
+  }
+  .entryRents ul {
+    grid-template-rows: repeat(3, minmax(0, 1fr));
+  }
+}

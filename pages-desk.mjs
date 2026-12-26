@@ -1,5 +1,6 @@
 // The part of pages-walk.mjs about typing, saving, signing in, finding and importing. It gets
 // that file's helpers and leaves what was there after every step, as the rest does.
+import { execFileSync } from "node:child_process";
 export default async function desk(tools) {
   const { step, page, context, dialog, open, press, load, save } = tools,
     { people, orders, staff, password, me } = tools,
@@ -230,7 +231,7 @@ export default async function desk(tools) {
     await press("Save draft");
     await dialog.getByText("You have been signed out").waitFor();
     const over = await page.locator("dialog[open]").count();
-    await dialog.getByLabel("Work email").fill(me);
+    await dialog.getByLabel("Email address").fill(me);
     await dialog.getByLabel("Password").fill(password);
     await press("Sign in");
     await dialog.getByLabel("Notes").waitFor();
@@ -242,11 +243,109 @@ export default async function desk(tools) {
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     const why = page.getByText("You have been signed out");
     await why.waitFor();
-    await page.getByLabel("Work email").fill(me);
+    await page.getByLabel("Email address").fill(me);
     await page.getByLabel("Password").fill(password);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await page.getByRole("heading", { name: "Orders", level: 1 }).waitFor();
     return { over, note, saved: (await load()).orders[0].note };
+  });
+
+  // Somebody new, on a phone and then on a computer: from the first page to their own business.
+  await step("entry", async () => {
+    const at = new URL(page.url()).origin,
+      fields = (p) =>
+        p
+          .locator("main label:visible")
+          .evaluateAll((all) => all.map((v) => v.innerText.split("\n")[0])),
+      over = (p) =>
+        p.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+      heading = (p, name) => p.getByRole("heading", { name, level: 1 }),
+      browser = context.browser(),
+      small = await browser.newContext({
+        viewport: { width: 320, height: 568 },
+        isMobile: true,
+        hasTouch: true,
+      }),
+      p = await small.newPage(),
+      v = {},
+      who = `entry-${Date.now()}@example.com`,
+      photos = [];
+    p.on("request", (r) => r.url().includes("/rent/") && photos.push(r.url()));
+    await p.goto(at);
+    await heading(p, "Sign in").waitFor();
+    v.login = await fields(p);
+    v.over = [await over(p)];
+    await p.getByRole("link", { name: "Start free trial" }).click();
+    await heading(p, "Start your free 30-day trial").waitFor();
+    v.signup = await fields(p);
+    // Back in the browser goes back between the two, and the address of the second is its own.
+    await p.goBack();
+    await heading(p, "Sign in").waitFor();
+    await p.goForward();
+    await p.reload();
+    await heading(p, "Start your free 30-day trial").waitFor();
+    v.over.push(await over(p));
+    v.low = await p
+      .locator("main :is(a, button, input):visible")
+      .evaluateAll((all) =>
+        all
+          .filter((e) => e.getBoundingClientRect().height < 40)
+          .map((e) => e.outerHTML.slice(0, 80)),
+      );
+    await p.getByLabel("Email address").fill(who);
+    await p.getByLabel("Password").fill("typed-on-a-phone");
+    await p.getByRole("button", { name: "Show" }).click();
+    v.shown = await p.getByLabel("Password").getAttribute("type");
+    await p.getByLabel("Company name").fill("Lake & Lawn Rentals");
+    v.address = await p.getByText("will end in").innerText();
+    await p.getByRole("button", { name: "Change", exact: true }).click();
+    v.own = await p.getByLabel("Store address").inputValue();
+    await p.getByLabel("Store address").fill("lake-" + Date.now());
+    await p.getByRole("button", { name: "Start free trial" }).click();
+    await heading(p, "Check your email").waitFor();
+    v.read = await p.evaluate(() => document.activeElement.innerText);
+    v.over.push(await over(p));
+    v.phone = photos.length;
+    await small.close();
+    const wide = await browser.newContext({
+        viewport: { width: 1360, height: 900 },
+      }),
+      q = await wide.newPage(),
+      key = execFileSync(
+        "psql",
+        [
+          "-XAtc",
+          `select substring(body from '#key=([0-9a-f]+)') from jobs where recipient='${who}'`,
+        ],
+        { encoding: "utf8" },
+      ).trim();
+    await q.goto(at + "/#key=" + key);
+    await heading(q, "Welcome to Relay").waitFor();
+    v.link = await fields(q);
+    await q.waitForLoadState("networkidle");
+    v.photos = await q
+      .locator(".entryRents img")
+      .evaluateAll((all) => all.filter((i) => i.naturalWidth > 0).length);
+    v.over.push(await over(q));
+    await q.getByRole("button", { name: "Open my business" }).click();
+    await q.waitForURL(/console#Setup/);
+    await wide.clearCookies();
+    await q.goto(at + "/#key=" + key);
+    await q.reload();
+    await heading(q, "This link does not work any more").waitFor();
+    await q
+      .locator(".entryForm")
+      .getByRole("link", { name: "Sign in" })
+      .click();
+    await q.getByLabel("Email address").fill(who);
+    await q.getByLabel("Password").fill("typed-on-a-computer");
+    await q.getByRole("button", { name: "Sign in" }).click();
+    v.wrong = await q.getByRole("alert").innerText();
+    await q.getByLabel("Password").fill("typed-on-a-phone");
+    await q.getByRole("button", { name: "Sign in" }).click();
+    await q.getByRole("heading", { name: "Overview", level: 1 }).waitFor();
+    await wide.close();
+    return v;
   });
 
   await step("find", async () => {

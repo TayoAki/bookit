@@ -216,6 +216,11 @@ export const changed = [
 // Usual words that stay for every store: {file, text, why}, without `text` for a whole file.
 export const allowed = [
   {
+    file: "app/SignIn.jsx",
+    text: /^(Your rental company|Made for party and event rentals)$/,
+    why: "What Relay is for, before there is a store.",
+  },
+  {
     file: "app/console/page.jsx",
     why: "Relay's own console, before and beside the store's app.",
   },

@@ -20,8 +20,8 @@ Where to look:
 This is the way to try Relay on a Mac. It needs Node 24+ and Homebrew's PostgreSQL 16 in `/opt/homebrew`. For a server, go to the [Deployment checklist](#deployment-checklist).
 
 1. Run `./launch.command` in this folder. The first time it makes a database, installs the packages and builds the app. Then it starts the worker and the web service. Leave the window open; Control-C stops both.
-2. Open http://127.0.0.1:3177 and press "Create business". Give it a name, a store address and your email.
-3. No email leaves the computer. To see the link that Relay would have sent, open a second window in this folder and run `source local.sh`, then `npm run inbox`. Open the link within an hour and choose a password of at least 12 characters. Setup opens.
+2. Open http://127.0.0.1:3177 and press "Start free trial". Type your email, a password of at least 12 characters and the name of your business.
+3. No email leaves the computer. To see the link that Relay would have sent, open a second window in this folder and run `source local.sh`, then `npm run inbox`. Open the link within an hour. Setup opens.
 
 A new business starts empty, private and with a 30-day trial of Growth. "Business" in the menu leads back to Setup, the subscription and the security settings.
 
@@ -820,7 +820,7 @@ Limits: 20 contracts for each store, 100,000 characters in each, and 60 pages fo
 
 ## Launch review
 
-Press "Create business" on the sign-in page and open the link that Relay emails you. A new business starts private, with Setup open. Complete the business profile, operating days, inventory, payment choice, draft and test rental. Offline payments are a preference for recording money you collect yourself; they cannot process cards.
+Press "Start free trial" on the sign-in page and open the link that Relay emails you. The address of the store comes from the name of the business; "Change" below the name gives it another one, and it stays as it is after that. A new business starts private, with Setup open. Complete the business profile, operating days, inventory, payment choice, draft and test rental. Offline payments are a preference for recording money you collect yourself; they cannot process cards.
 
 In Business, Setup, Launch, press "Check launch readiness". It lists missing items without opening bookings. Changes to the business profile, the settings, the items or their stock clear the test result, so run the test booking again after them. The check does not verify live payment processing, DNS, email delivery or policy compliance.
 

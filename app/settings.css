@@ -497,7 +497,7 @@ input[role="switch"]:is([type="checkbox"]):checked::before {
   justify-self: start;
 }
 
-/* ---------------------------------------------------------------- Sign-in */
+/* ---------------------------------------------------------------- Pages of one card */
 .entry article {
   width: min(100%, 460px);
 }

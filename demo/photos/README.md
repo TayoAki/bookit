@@ -45,3 +45,5 @@ The photos are smaller than the originals and most are cropped. Names of makers 
 | cooler.jpg           | Sandrene Zhang                  | [Unsplash](https://unsplash.com/photos/drink-bottles-inside-cooler-chest-8S7ZoRyYOTY)                           |
 | generator.jpg        | Dima Solomin                    | [Unsplash](https://unsplash.com/photos/a-car-is-parked-in-a-parking-lot-8gXzLPWPu7E)                            |
 | cover.jpg            | Lidya Nada                      | [Unsplash](https://unsplash.com/photos/birthday-decor-lot-MD_ha01Bk7c)                                          |
+
+Twelve of them stand beside the sign-in on a computer, smaller, in `public/rent`. They have the same names and are cut from the files here.

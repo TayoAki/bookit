@@ -9,7 +9,7 @@ import { post } from "./same";
 import { saveFile } from "./save";
 import { endpoint } from "./here";
 import { useWords } from "./useWords";
-async function request(data, path = "/team") {
+export async function request(data, path = "/team") {
   const { r, result } = await reach(
     path,
     data
@@ -20,7 +20,8 @@ async function request(data, path = "/team") {
         }
       : { cache: "no-store" },
   );
-  if (!r.ok) throw Error(result.error);
+  // `told` has what else the page has to know about a refusal.
+  if (!r.ok) throw Object.assign(Error(result.error), { told: result });
   return result;
 }
 // Something about an order that is done elsewhere: Stripe or a signature. Whatever others
@@ -74,130 +75,6 @@ const business = (
     </label>
   </>
 );
-// With `done` it stands in front of what somebody was doing when their sign-in ended.
-export function SignIn({ email, done }) {
-  const [key] = useState(() =>
-    new URLSearchParams(location.hash.slice(1)).get("key"),
-  );
-  const [mode, set] = useState(key ? "accept" : "login"),
-    [message, msg] = useState(""),
-    [fault, fail] = useState(""),
-    [busy, wait] = useState(false);
-  const names = {
-    login: "Sign in",
-    signup: "Create business",
-    reset: "Reset password",
-    accept: "Continue",
-  };
-  return (
-    <form
-      key={mode}
-      className="boxes"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        wait(true);
-        msg("");
-        fail("");
-        try {
-          const r = await request({
-            ...Object.fromEntries(new FormData(e.currentTarget)),
-            op: mode,
-            key: mode === "accept" ? key : undefined,
-          });
-          if (r.message) msg(r.message);
-          else if (done) await done();
-          else if (r.onboard) location.replace("/console#Setup");
-          // The page they came for, such as #Orders.
-          else if (location.hash && !key) location.reload();
-          else location.replace("/");
-        } catch (err) {
-          fail(err.message);
-        } finally {
-          wait(false);
-        }
-      }}
-    >
-      {!done && (
-        <h1>{mode === "accept" ? "Access your workspace" : names[mode]}</h1>
-      )}
-      {mode === "signup" && business}
-      {mode !== "accept" && (
-        <label>
-          Work email
-          <input type="email" name="email" defaultValue={email} required />
-        </label>
-      )}
-      {mode === "accept" && (
-        <p>
-          Choose a password for a new account or reset. Existing team members
-          joining another business should enter their current password.
-        </p>
-      )}
-      {["accept", "login"].includes(mode) && (
-        <label>
-          Password
-          <input
-            type="password"
-            name="password"
-            data-focus={done && ""}
-            required
-            minLength={12}
-            autoComplete={
-              mode === "login" ? "current-password" : "new-password"
-            }
-          />
-        </label>
-      )}
-      {["login", "accept"].includes(mode) && (
-        <label>
-          Authenticator or recovery code (if enabled)
-          <input
-            name="code"
-            autoCapitalize="none"
-            autoComplete="one-time-code"
-          />
-        </label>
-      )}
-      {message && (
-        <p role="status" className="payNote">
-          {message}
-        </p>
-      )}
-      {fault && <p role="alert">{fault}</p>}
-      <button className="primary" disabled={busy}>
-        {names[mode]}
-      </button>
-      {!done && (
-        <div className="entryMore">
-          {["login", "signup", "reset"]
-            .filter((k) => k !== mode)
-            .map((k) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => {
-                  if (key)
-                    history.replaceState(
-                      null,
-                      "",
-                      location.pathname + location.search,
-                    );
-                  set(k);
-                  msg("");
-                  fail("");
-                }}
-              >
-                {names[k]}
-              </button>
-            ))}
-          {mode !== "signup" && (
-            <a href="/recover">Lost your authenticator and recovery codes?</a>
-          )}
-        </div>
-      )}
-    </form>
-  );
-}
 // Somebody with several businesses opened another one in another tab, and a browser is signed in
 // to one at a time. `other` is that one, {name, email}, and `stay` goes back to this one, with
 // what is open on the page and typed in it.

@@ -1484,7 +1484,10 @@ async function handle(req) {
     let typed;
     const answer = async (c) => {
       const staffUser = shop ? null : await session(c, req);
-      need(shop || staffUser, "Staff access required", 401);
+      need(shop || staffUser, "Staff access required", 401, {
+        // A new account is confirmed by email.
+        signups: writes(),
+      });
       if (post && !shop) {
         need(
           staffUser.space === b.workspace,

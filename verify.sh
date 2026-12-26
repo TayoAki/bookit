@@ -62,6 +62,7 @@ python3 home-test.py
 python3 delivery-test.py
 python3 money-test.py
 python3 desk-test.py
+python3 entry-test.py
 python3 checkout-test.py
 python3 address-test.py
 python3 words-test.py

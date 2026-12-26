@@ -387,7 +387,7 @@ export default function App({ shop: own }) {
         // What is open may have something typed in it.
         if (opened.current && document.querySelector("dialog, .pad form"))
           return;
-        lock(true);
+        lock(await res.json().catch(() => true));
         set(null);
         return;
       }
@@ -1102,6 +1102,17 @@ export default function App({ shop: own }) {
         )}
       </Words>
     );
+  if (locked && !closed && !halted)
+    return (
+      <staff.Entry
+        signups={locked.signups}
+        ended={ended}
+        alone={!!own || new URLSearchParams(location.search).has("store")}
+        own={!!own}
+      >
+        {warning}
+      </staff.Entry>
+    );
   if (!d)
     return (
       <main className="entry">
@@ -1116,24 +1127,13 @@ export default function App({ shop: own }) {
               <button onClick={() => send({ op: "logout" })}>Sign out</button>
             </>
           ) : (
-            <>
-              {locked && ended && (
-                <p role="status">You have been signed out. Sign in to go on.</p>
-              )}
-              {locked ? (
-                <staff.SignIn />
-              ) : (
-                !err && (
-                  <>
-                    <script
-                      dangerouslySetInnerHTML={{ __html: askEarly(own) }}
-                    />
-                    <p role="status">Loading…</p>
-                    <Waiting />
-                  </>
-                )
-              )}
-            </>
+            !err && (
+              <>
+                <script dangerouslySetInnerHTML={{ __html: askEarly(own) }} />
+                <p role="status">Loading…</p>
+                <Waiting />
+              </>
+            )
           )}
           {warning}
         </article>
