@@ -91,7 +91,10 @@ export default function CardPage() {
       if (v?.ok) {
         set(v);
         // With words of its own where Square took another amount than was asked for.
-        tell(v.error || (sent.current && v.state === "open" ? unheard(v) : ""));
+        tell(
+          v.error ||
+            (sent.current && v.state === "open" ? unheard(v, true) : ""),
+        );
       }
       return v;
     };

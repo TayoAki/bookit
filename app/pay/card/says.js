@@ -11,9 +11,10 @@ export const LOST = "This card page is not valid. Open your booking to pay.",
     "The card field did not load. Check your connection and try again.",
   // The answer to a press got lost, and the page can be paid as before: the server never heard of
   // it, or its clear no is what got lost. The press may still be on its way, so this does not say
-  // "not charged". Nobody pays twice then, as a page is only paid once.
-  unheard = ({ hold }) =>
-    `The connection was lost for a moment. We found no ${hold ? "hold" : "charge"} on your card. Enter it once more.`;
+  // "not charged". Nobody pays twice then, as a page is only paid once. `fresh`: Square's field is a
+  // new one and empty, as the page looked for a while.
+  unheard = ({ hold }, fresh) =>
+    `The connection was lost for a moment. We found no ${hold ? "hold" : "charge"} on your card. ${fresh ? "Enter it once more." : `You can ${hold ? "try" : "pay"} again.`}`;
 // How long, in ms: until the field counts as not loaded, until somebody who waits for their bank
 // is offered a new start, until the server counts as not answering (it answers within 22 seconds),
 // between two looks, and until looking takes longer than usual.

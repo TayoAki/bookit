@@ -123,14 +123,15 @@ assert.deepEqual(asked({ ...base, country: undefined }, "Cher"), {
 assert.equal(asked({ ...base, amount: 5 }, "A B").amount, "0.05");
 // The answer to a press got lost. That one may still be on its way, so nobody reads that they were
 // not charged, and everybody why the card is to be typed again.
-for (const [more, what] of [
-  [{}, "charge"],
-  [hold, "hold"],
+for (const [more, what, again] of [
+  [{}, "charge", "You can pay again."],
+  [hold, "hold", "You can try again."],
 ])
-  assert.equal(
-    unheard({ ...base, ...more }),
-    `The connection was lost for a moment. We found no ${what} on your card. Enter it once more.`,
-  );
+  for (const fresh of [true, false])
+    assert.equal(
+      unheard({ ...base, ...more }, fresh),
+      `The connection was lost for a moment. We found no ${what} on your card. ${fresh ? "Enter it once more." : again}`,
+    );
 // Nothing went to the store then, so each of them says so.
 for (const [r, start] of [
   [{ status: "Abort" }, "Your bank's question"],

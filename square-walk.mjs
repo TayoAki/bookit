@@ -548,16 +548,19 @@ await step(
     await toPay();
     await guest.getByLabel("Name on the card").fill(customer);
     await type("4111111111111111");
+    // Only for that one press: the card is still in the field.
+    await guest.route("**/pay/card/take", (r) => r.abort(), { times: 1 });
+    await press(/^Pay /);
+    await alert().waitFor();
+    const says = [await alert().innerText()];
     await guest.route("**/pay/card/take", (r) => r.abort());
     await press(/^Pay /);
     await guest.getByRole("heading", { name: /We do not know yet/ }).waitFor();
     await guest.unroute("**/pay/card/take");
     await alert().waitFor();
     await ready();
-    const says = [
-      await alert().innerText(),
-      await guest.getByLabel("Name on the card").inputValue(),
-    ];
+    says.push(await alert().innerText());
+    says.push(await guest.getByLabel("Name on the card").inputValue());
     await picture(guest, "dropped-page");
     await type("4111111111111111");
     await press(/^Pay /);

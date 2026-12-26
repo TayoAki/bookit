@@ -15,7 +15,11 @@ if (process.env.PGDATABASE !== "relaycoretest" || process.env.DATABASE_URL)
 const { missing, settingFaults } = await import("./server/checks.mjs"),
   { target } = await import("./server/domains.mjs"),
   { failure, guard, pool } = await import("./server/db.mjs"),
-  { reveal, seal } = await import("./server/secrets.mjs"),
+  { canSeal, reveal, seal } = await import("./server/secrets.mjs"),
+  // The two files with the card "Card payments" import each other, and this one comes first.
+  { cardPayments } = await import("./server/connections.mjs").then(
+    () => import("./server/square-card.mjs"),
+  ),
   { backup } = await import("./server/backup.mjs");
 
 const right = {
@@ -76,6 +80,7 @@ console.error = (...v) => /^\(node/.test(v[0]) || said.push(v.join(" "));
 const last = () => said.splice(0).join("\n");
 try {
   process.env.RELAY_MFA_KEY = right.RELAY_MFA_KEY;
+  assert.ok(canSeal());
   const locked = seal("a", "secret");
   assert.equal(reveal("a", locked), "secret");
   process.env.RELAY_MFA_KEY = "f0".repeat(32);
@@ -87,6 +92,12 @@ try {
   } catch (e) {
     fault = e;
   }
+  // Nobody copies a key at Square for nothing, nor is Square asked about one.
+  assert.ok(!canSeal());
+  await assert.rejects(cardPayments.ops.connect({ key: "x" }, {}), {
+    status: 503,
+    message: /RELAY_MFA_KEY is missing\. Whoever runs this Relay has to add it/,
+  });
   const r = failure(fault);
   assert.equal(last(), "Relay operation failed NO_RELAY_MFA_KEY");
   assert.deepEqual(

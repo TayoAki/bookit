@@ -234,9 +234,10 @@ export async function connectionsPost(req) {
       });
     });
   } catch (e) {
-    // Only whoever runs this Relay can put that right.
-    if (e.code === "NO_RELAY_MFA_KEY")
-      Object.assign(e, { status: 503, message: UNREADY });
-    return failure(e);
+    // Only whoever runs this Relay can put that right, and the owner can tell them.
+    const answer = failure(e);
+    return e.code === "NO_RELAY_MFA_KEY"
+      ? Response.json({ error: UNREADY }, { status: 503 })
+      : answer;
   }
 }
