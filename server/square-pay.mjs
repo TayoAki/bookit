@@ -18,7 +18,7 @@
 // Square never sees who books what: only the amount, the number of the booking and the id of the
 // page, by which the payment is found again. Nothing of a card is ever kept.
 import { setTimeout as sleep } from "node:timers/promises";
-import { change, lateMoney, pageLost, refresh } from "./cards.mjs";
+import { asksTooMuch, change, lateMoney, pageLost, refresh } from "./cards.mjs";
 import { refused } from "./commercial.mjs";
 import { need, one, pool } from "./db.mjs";
 import { clock, longDay } from "./letters.mjs";
@@ -168,7 +168,8 @@ export async function landed(row, p, signal) {
         order: row.booking,
         page: "sq:" + row.id,
         pi: marked(row.merchant, p.id),
-        amount: amount + cents(p.refunded_money),
+        // As above: whether Square counts off what went back since is not certain.
+        amount: fits ? row.amount : amount,
         second: true,
       });
     else if (p.status === "APPROVED") await release(row, p.id, signal);
@@ -223,10 +224,20 @@ async function openNow(row, close, signal) {
 }
 // Square finishes a payment "when possible", and one that it leaves would only end after a week,
 // while its order waits. So Relay finishes it: that is what somebody pressed Pay for. On a page
-// that has ended nobody waits for it, and it is let go.
+// that has ended nobody waits for it, and it is let go. So it is where the order has not got that
+// page any more, or was paid in another way meanwhile: nobody is charged twice.
 async function finish(row, signal) {
   if (row.hold) return;
-  let wanted = row.state === "asking";
+  const { data } = await one(
+      pool,
+      "select * from spaces where id=$1",
+      row.space,
+    ),
+    o = data.orders.find((v) => v.id === row.booking);
+  let wanted =
+    row.state === "asking" &&
+    o?.checkout?.id === "sq:" + row.id &&
+    !asksTooMuch(o);
   for (const { id, status } of await byReference(row, signal)) {
     if (status !== "APPROVED") continue;
     if (wanted)

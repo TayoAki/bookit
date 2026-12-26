@@ -307,6 +307,28 @@ for _ in range(2):
     worker()
 check("one that cannot be finished is let go, and the customer can go on", [p["status"] for p in at_square(page)] == ["CANCELED"] and row(page) == "ended" and not order(two).get("checkout") and pay(link(two, 1000))[1]["state"] == "done", (at_square(page), row(page)))
 
+# One that Square left unfinished, on a page that the store took off its order, and then the
+# customer paid in another way. Nobody is charged a second time for it.
+for how in ("cash", "a new link"):
+    two = book()
+    page = link(two, 2000)
+    square("set", stuck=True, **quiet)
+    pay(page)
+    square("set", mode=401, only="payments", **quiet)
+    code, v = owner("expire", two)
+    square("set", mode="ok", stuck=how == "cash", **quiet)
+    assert code == 200 and not order(two).get("checkout") and row(page) == "asking", (code, v, row(page))
+    if how == "cash":
+        write(a, "payment", id=two, amount=2000, method="Cash")
+    else:
+        assert pay(link(two, 2000))[1]["state"] == "done"
+    sql(f"update square_pages set asked=now()-interval '6 minutes' where id='{page}'")
+    square("set", mode="ok", **quiet)
+    for _ in range(2):
+        sql(f"update square_pages set due=now(),closes=case when closes is null then null else now() end where id='{page}'")
+        worker()
+    check(f"an unfinished payment is let go when the booking was paid with {how} meanwhile", [p["status"] for p in at_square(page)] == ["CANCELED"] and order(two)["paid"] == 2000 and row(page) == "ended", (at_square(page), order(two).get("paid"), row(page)))
+
 # A part of it went back in Square before Relay had found it.
 two = book()
 page = link(two, 1000)
