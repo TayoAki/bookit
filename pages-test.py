@@ -6,7 +6,7 @@ question before what cannot be undone, what was typed while somebody else saved,
 address an order goes to, the phone's Back button, where the keyboard goes on, and what a
 role is not offered.
 """
-import base64, csv, io, json, re, subprocess, sys
+import base64, csv, io, json, os, re, subprocess, sys
 from pypdf import PdfReader
 from zoneinfo import ZoneInfo
 
@@ -79,6 +79,10 @@ went_back = [of_card("pi_one", 6000, remaining=4000), of_card("pi_two", 4000, re
              of_card("pi_one", -2000, refund="re_one", reversed=True), of_card("pi_one", 2000, note="Refund failed"), dict(date=day_before, amount=-3000, method="Cash", card=2000),
              of_card("pi_one", -4000, refund="re_two", reversed=True), of_card("pi_one", 4000, note="Refund failed"), of_card("pi_two", -1000, refund="re_three")]
 subprocess.run(["psql", "-XAtqc", f"update orders set f_status='Draft',f_paid=7000,record=(record-'__payments')||'{json.dumps(dict(cardPaid=7000, payments=went_back))}' where space='{space}' and id={orders['draft']}"], check=True)
+# Paid by card, back since, and then it became less.
+orders["tooMuch"] = booked(ann, 62)
+subprocess.run(["psql", "-XAtqc", f"update orders set f_status='Returned',f_start='{today - datetime.timedelta(days=6)}',f_end='{today - datetime.timedelta(days=5)}',f_paid=2500,record=(record-'__payments')||'{{\"cardPaid\":2500,"
+                f"\"payments\":[{{\"pi\":\"pi_much\",\"date\":\"{today}\",\"amount\":2500,\"method\":\"Stripe\",\"remaining\":2500}}]}}' where space='{space}' and id={orders['tooMuch']}"], check=True)
 # One order with more on it than a page holds, for the printer.
 pieces = [write(a, "product", name=f"Piece {n:02}", rate=100, stock=1, visible=False)["products"][-1]["id"] for n in range(1, 46)]
 bo = write(a, "customer", name="Bo", email="bo-" + prefix + "@example.com", phone="555 0177", address="9 Pine St, Tampa")["people"][-1]["id"]
@@ -150,6 +154,7 @@ check("staff read on a guest's order where its email used the code before, and t
 v = see("cancel")
 check("Cancel order asks first, says who is told, and cancels on the second press",
       v.get("asked") == "Reserved" and "Ann gets an email" in (v.get("told") or "") and v["then"] == "Canceled", why("cancel"))
+check("the keyboard is then still in the card of that button", v.get("at") == "order-confirm", why("cancel"))
 v = see("count")
 check("the office's count is no wider than a phone", v.pop("over", None) == 0, why("count"))
 check("a count stays when somebody else saves meanwhile, and can be saved then", v == {"saved": 200, "kept": "3", "gone": 1}, why("count"))
@@ -168,26 +173,32 @@ near, far, far_paid = asks("near", long_name, " · runs out tomorrow"), asks("fa
 base = v["none"][1][0] if v.get("none") else 0
 check("booking requests come up on Overview while it is open, what starts first above, and the number in the menu, on the card and in the figure agree",
       v.get("none", [0])[0] == [] and v["none"][1] == [base] * 3 and are(v["came"][0], near, far) and v["came"][1] == [base + 2] * 3 and v["wide"] <= 0, why("bookingRequests"))
+check("the figure opens every row of the card on the same page, and the keyboard goes along", v.get("opens", [0, 0, -1])[0] is True and v["opens"][1] == v["opens"][2], v.get("opens"))
 check("one with money on it says how much and goes first, and the list of orders offers the same step", are(v.get("paid", [[]])[0], far_paid, near)
       and v["paid"][1][0] == f"#{ids['far']} · Cleo Far" and "Requested" in v["paid"][1] and v["paid"][1][-1] == "Review request", why("bookingRequests"))
 check("reserved from there, its row goes and the numbers go down", are(v.get("reserved", [[]])[0], far_paid) and v["reserved"][1:] == ["Reserved", [base + 1] * 3], why("bookingRequests"))
 check("where a payment reserves a request by itself, one that is not paid is no work for the store: it is not counted, and the list asks nobody to review it",
       v.get("waits", [0])[:2] == [[], [base] * 3] and v["waits"][2][0] == f"#{ids['itself']} · Ida Itself" and "Requested" in v["waits"][2] and v["waits"][2][-1] == "Open order", why("bookingRequests"))
+v = see("twice")
+check("on a phone that shows everything twice as large Overview, Orders and an order stay inside it, and no word breaks into its letters", v == {n: [0, []] for n in ("Overview", "Orders", "order")}, v if v.get("Overview") else why("twice"))
 v = see("refundFailed")
 day_ = f"{long_ago:%b %-d}" + ("" if long_ago.year == today.year else f", {long_ago.year}")
 refund = lambda what: [f"#{orders['failed']} · Refund needs review", f"Ann · {what} failed on {day_}"]
 failed_row = refund("$50 card refund")
 check("a refund that failed stands on top of Needs attention, with whose money it is, how much and since when", v.get("listed") == [failed_row, [failed_row]] and max(v["narrow"]) <= 0, why("refundFailed"))
-check("its order says on top what happened and what to do, and a press leads to where it goes back to the card", v.get("seen") and all(t in v.get("told", "") for t in (
-    "Ann still waits for $50.", f"The refund of $50 to the card failed on {short_day(long_ago)}.", "Refund it to the card again.", "record that with “Refund”")) and v["at"] == "order-payment" and v["again"] == "50.00", why("refundFailed"))
+check("its order says on top what happened and what to do, and a press asks how much goes back to the card", v.get("seen") and all(t in v.get("told", "") for t in (
+    "Ann still waits for $50.", f"The refund of $50 to the card failed on {short_day(long_ago)}.", "Refund it to the card again.", "record that with “Record a refund”")) and v["at"] == "Refund to the card" and v["again"] == "50.00", why("refundFailed"))
 check("given back in cash, the form starts with that amount and takes no more", v.get("asks") == ["A refund to the card failed, and Ann still waits for $50.", "50.00", 0] and v["most"] is True, why("refundFailed"))
 check("what is left of it is on Overview and on the order", v.get("part") == [refund("$30 left to give back, a card refund")] and "Ann still waits for $30." in v["since"] and "$20 of it went back since." in v["since"], why("refundFailed"))
 check("whoever only looks reads it and has no button", "Ann still waits for $30." in (v.get("looks") or [""])[0] and "The owner can refund it to the card again." in v["looks"][0] and "record that" not in v["looks"][0] and v["looks"][1] == 0, v.get("looks"))
 check("that nothing is to be given back any more asks first, and then the row is gone and no payment changed", "No money moves, and nobody gets an email." in (v.get("said") or "") and (v["kept"], v["same"], v["gone"]) == (1, True, []), why("refundFailed"))
 v = see("refundOfDraft")
-check("on a draft the button leads to where it goes back to the card, and nothing new can be charged there", v.get("at") == "order-payment" and v["offers"] == ["Refund up to $40", "Refund up to $30"], why("refundOfDraft"))
+check("on a draft the button asks for what is left of the same payment, and nothing new can be charged there", v.get("at") == ["Refund to the card", "40.00"] and v["offers"] == ["Refund up to $40 to the card", "Refund up to $30 to the card"], why("refundOfDraft"))
 check("the note says what is left if the refund of another payment was for this one", "The refund of $40 to the card failed" in v.get("told", "") and "That money is still with you. Since then $10 of another card payment went back. If that was for this, only $30 is left to give back." in v["told"], why("refundOfDraft"))
 check("money given back by hand says how much of it was for a card refund that failed", any("$20 of it for a card refund that failed" in t for t in v.get("rows", [])), why("refundOfDraft"))
+v = see("tooMuch")
+check("what came by card beyond the price is the next step, and one press asks to give just that back", "The customer paid $5 too much." in v.get("said", "") and v["offer"] == ["Refund to the card", "5.00"], why("tooMuch"))
+check("it is not offered by hand, which would leave the card payment as it is", sorted(set(v.get("others", []))) == ["Refund to the card", "Refund up to $25 to the card"], why("tooMuch"))
 v = see("later")
 check("a charge says what the total becomes, and can be taken back on the order", "The total goes from $20 to $35. $35 is then left" in v.get("sum", "") and v["line"] == 1, why("later"))
 check("another end offers the new price and the old one", v.get("end") and "$55 for the new time" in v["prices"][0] and "$35, as it is now" in v["prices"][1], why("later"))
@@ -239,7 +250,8 @@ check("fewer than the bookings need: the form lists them and asks once more, and
 v = see("orderPage")
 long_ = orders["long"]
 check("an order is a page with its own address, in place of the list", v.get("opened") == [f"Booking #{long_}", f"#Orders/{long_}"] and v["under"] is False, why("orderPage"))
-check("Back leads to the list as it was left, with its search", v.get("back") == [f"#{long_}", "#Orders", 0], why("orderPage"))
+check("Back leads to the list as it was left, with its search, and the keyboard to the order", v.get("back", [])[:3] == [f"#{long_}", "#Orders", 0] and v["back"][3].startswith(f"BUTTON #{long_} ·"), why("orderPage"))
+check("why something was refused stays on the page while it looks for news", v.get("refused") == 1, why("orderPage"))
 check("a link to it and a reload show it, and the menu says Orders", v.get("stays") == f"Booking #{long_}" and v["menu"].startswith("Orders"), why("orderPage"))
 check("one of the five steps is what comes next, and the history says how it began", (v.get("now") or "").split()[-1:] in (["Reserved"], ["out"], ["Returned"], ["Archived"]) and len(v["story"]) > 0, why("orderPage"))
 check("a dialog that closes leaves the page of the order", v.get("after") == f"Booking #{long_}", why("orderPage"))
@@ -250,6 +262,7 @@ check("with a deposit held, Edit and Cancel are off, the order says why, and one
 check("keeping a part of it asks what for and says what becomes of the rest; giving card money back names the amount and asks whether it is still owed",
       v.get("rest") == "The other $30 is let go. It cannot be taken later." and v["reason"] and v["back"] == ["Refund $10 to the card", 2], why("held"))
 v = see("address")
+check("Reserve order is in reach from the start, on a phone and on a computer", v.get("reach") == [True, True], why("address"))
 check("a new order takes the postal code of the last one to that address", v.get("ann") == ["12 Oak St, Tampa", "33602"], why("address"))
 check("and another customer's address when another is chosen", v.get("dev") == ["4 Elm St, Clearwater, FL 33755", "33755"], why("address"))
 v = see("back")
@@ -271,6 +284,7 @@ check("leaving with something typed asks first, also with the Back button", v.ge
 v = see("over")
 check("the refundable deposit stands on an order that is out, and no longer on one that is over, nor on its invoice",
       v.get("out") == 1 and (v["done"], v["invoice"]) == (0, 0), why("over"))
+check("a deposit can still be taken after the return, and given back", [t.split("\n")[0] for t in v.get("late", [])] == ["Security deposit"] * 2 and "Record deposit" in v["late"][0] and "You hold $20" in v["late"][1] and "Release deposit" in v["late"][1], why("over"))
 check("one that the card let go of by itself can be taken again then, as the email about it says",
       v.get("lapsed") == [["The deposit hold expired on May 4, 2026. Authorize it again if you still need it."], ["Record deposit", "Authorize deposit"]], v.get("lapsed"))
 check("the schedule shows an item with an order until it is counted back in", v.get("days") == {"Rope": 0, "Flag": 1}, why("over"))
@@ -311,6 +325,8 @@ v = see("fits")
 check("the last column of the orders is in sight from 1024 pixels on, and the amounts of documents stand under their title", v.get("over") == [0, 0, 0, 0] and v["sides"] == ["right", "right"], why("fits"))
 check("the lists of items, customers and coupons fit beside the menu too, and break no word of a name or a code", v.get("lists") == {n: [[0, 0]] * 4 for n in ("Inventory", "Customers", "Coupons")}, v.get("lists") or why("fits"))
 check("on a phone an order is a card with everything inside it and a button as wide", v.get("cards") == [[0, True]] * 3, why("fits"))
+v = see("long")
+check("a name of 45 letters, long words of the store's own and amounts of seven digits fit on Overview, Orders and an order at every width", v == {n: [[0, n != "Orders", 0]] * 5 for n in ("Overview", "Orders", "order")}, v if v.get("Overview") else why("long"))
 v = see("files")
 table = lambda text: list(csv.DictReader(io.StringIO(text.lstrip("\ufeff"))))
 check("a file that is saved opens in Excel with its accents", all(t.startswith("\ufeff") for t in (v.get("customers", ""), v.get("payments", [""])[0], v.get("balances", [""])[0])) and "Bo José" in v["customers"], why("files"))
@@ -597,6 +613,36 @@ check("the keyboard alone puts a run in another order, Cancel takes it back and 
 check("all of it fits a small phone, with nothing too small for a finger", v.get("small") == [0, []], why("board"))
 v = see("tasks")
 check("a task that an automation wrote down is completed on a phone, and opened again", v == {"before": False, "high": True, "ticked": [True, False]}, why("tasks"))
+v = see("crewNames")
+check("a long name makes no page of the crew wider than its phone, and a large title stays in its bar", v.get("over") == [0, 0] and v["high"] and v["head"] == [True, True], why("crewNames"))
+v = see("unreached")
+no_way = "Relay could not be reached. Check your connection, then try again."
+no_page = "Could not load this page. Check your connection and retry."
+check("without a connection, or with a page of the server in between, the office, Business and the sign-in say so in the store's words",
+      {k: [t.split("\n")[0].strip() for t in said] for k, said in v.get("said", {}).items()} == {k: [no_page, no_way, no_way] for k in ("gone", "page502")}, why("unreached"))
+check("what goes wrong at the sign-in is red", v.get("wrong") is True, why("unreached"))
+v = see("mapped")
+check("the map of the board names the town once, and the name of each crew opens its route", v.get("towns") == ["TAMPA"] and v["links"] == [["Blue van in Google Maps", True], ["Green van in Google Maps", True]], why("mapped"))
+check("what is refused far down the board is said in view", v.get("seen") is True, why("mapped"))
+v = see("crewLarge")
+check("with letters twice as large no word of the crew's app breaks or runs out of its button", v == {k: [] for k in ("days", "day", "stop", "count")}, why("crewLarge"))
+v = see("storeDay")
+check("the calendar goes by the store's day, wherever the computer is", v and v["here"] != v["store"] and v["today"] == str(int(v["store"][-2:])), why("storeDay"))
+v = see("pages")
+check("the browser's tab has the name of the page and of the business", v.get("titles") == [t + " · Pages Co" for t in ("Orders", "Schedule", "Coupons")], why("pages"))
+check("the Tab key leads past the menu first", v.get("first") == ["Go to the page", "1"] and v["then"] is True, why("pages"))
+check("somebody chooses a business by its name", v.get("named") == ["Pages Co"], why("pages"))
+check("an address that leads nowhere has Relay's name and a way back", "could not be found" in (v.get("lost") or [""])[0] and v["lost"][1:] == ["/", 1], why("pages"))
+v = see("nothing")
+check("an empty calendar says whether nothing fits or nothing is there yet", "No matching" in v.get("found", "") and "Clear filters" in v["found"] and v["none"].startswith("Nothing to show yet.") and "Open Inventory" in v["none"], why("nothing"))
+v = see("addresses")
+check("the form of a new customer has one column, and another address has room between its fields", v.get("columns") == 1 and v["gap"] >= 10, why("addresses"))
+v = see("sameSums")
+check("Reports counts what comes back today as Overview does, with what is back already", v.get("first") == ["3", "1 of 3 completed"] and v["then"] == ["3", "Today, 1 done"], why("sameSums"))
+check("and a sum of money stands on one line there on the narrowest phone", v.get("lines") == 1, why("sameSums"))
+check("every small line there has a shade of its own", v.get("own") is True, why("sameSums"))
+v = see("business")
+check("Business on a phone shows which of its pages is open, and reads the state of the store as the office does", v == {"shown": ["Support", True], "state": "Store paused"}, why("business"))
 check("nothing failed and no page had an error", not failed and went.get("problems") == [], (failed, went.get("problems"), p.stderr[-300:]))
 
 # The store in Safari's engine, where that is installed. It says so itself where it is not.
@@ -607,6 +653,13 @@ else:
     check("on an iPhone nothing in the store covers anything else or stands outside of its place", safari.returncode == 0, safari.stdout + safari.stderr)
 
 
+# (elsewhere) is the last step of the walk above.
+v = see("elsewhere")
+check("a page that is open keeps its order when another business is opened in another tab, and says so", v.get("under") == f"Booking #{orders['long']}" and "This page shows Pages Co, and you opened Second Shop in another tab" in v["text"], why("elsewhere"))
+check("one press goes on where they were, also with a payment that was typed and not saved", v.get("back") == [f"Booking #{orders['long']}", True] and (v["kept"], v["paid"]) == ("1.25", 125), why("elsewhere"))
+check("the other one opens at its start", v.get("hash") == "", why("elsewhere"))
+
+
 # The trial of the store ends while one announcement goes out and another is planned.
 subprocess.run(["psql", "-XAtqc", f"insert into announcements(space,subject,state,due) values('{space}','[{{\"type\":\"text\",\"text\":\"Spring sale\"}}]','sending',now()),('{space}','[{{\"type\":\"text\",\"text\":\"Summer sale\"}}]','scheduled',now()+interval '3 days');"
                 f"insert into jobs(id,space,recipient,subject,body,kind,offer,announcement,sent,state) select 'pages-{prefix}-'||n,'{space}','sale'||n||'@example.com','Spring sale','','news',true,a.id,now(),'sent' from announcements a,generate_series(1,3) n where a.space='{space}' and a.state='sending';"
@@ -614,8 +667,11 @@ subprocess.run(["psql", "-XAtqc", f"insert into announcements(space,subject,stat
 p, went = walk(ended="over")
 v, failed = went.get("ended") or {}, went.get("failed", {})
 check("when the trial is over every page says so, and offers nothing that would be refused", v.get("seen") == {"Overview": [1, 0], "Orders": [1, 0], "Settings": [1, 0]} and set(v["links"]) == {"/console#Subscription"}, why("ended"))
+check("an order offers no card payment then, and says what is in the way instead of a role", "free trial ended" in v.get("card", [""])[0] and v["card"][1] == 0, why("ended"))
 check("Business does not call the store live", "Your free trial ended on" in v.get("setup", "") and "live" not in v["setup"], why("ended"))
 check("and visitors read whose store it is and how to reach it", len(v.get("shop", [])) == 2 and all("Pages Co" in t and "not taking bookings here right now" in t and email in t for t in v["shop"]), why("ended"))
+v = went.get("endedField") or {}
+check("then the dispatch board and the crew's app show the stops, and offer nothing that would be refused", v.get("buttons") == 0 and v["stops"] == 4 and v["jobs"] == 0 and "Your free trial ended" in v["told"], why("endedField"))
 v = went.get("stopped") or {}
 line = "“Spring sale” is going out: 3 of about 3 sent. The rest waits for now, and goes out by itself if your store can send offers again by "
 check("an owner reads on every page and under Business what still goes out, also on a phone", all(line in t and "“Summer sale” is planned for " in t and wide <= 0 for t, wide in (v.get("seen", ["", 1]), v.get("business", ["", 1]))), why("stopped"))
@@ -632,4 +688,6 @@ check("and once more without an error on a page", not failed and went.get("probl
 
 passed = sum(results)
 print(f"\n{passed}/{len(results)} page checks passed")
+if os.environ.get("PAGES_ONLY"):
+    sys.exit("PAGES_ONLY left out all other steps, so this was no whole test.")
 sys.exit(0 if passed == len(results) else 1)

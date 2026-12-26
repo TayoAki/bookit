@@ -2,6 +2,7 @@
 // an order stands and what its button opens comes from states.js, the figures and the chips from
 // attention.js.
 import {
+  asks,
   clockText,
   date,
   ended,
@@ -72,8 +73,9 @@ const starts = (o) => stamp(o.start, o.timed && o.fromTime),
     },
   },
   payments = {
-    "Payment due": (o) => openBalance(o) > 0,
-    "Partially paid": (o) => o.paid > 0 && openBalance(o) > 0,
+    // What went back is open again, and not due unless the store says so (asks).
+    "Payment due": (o) => openBalance(o) > 0 && asks(o),
+    "Partially paid": (o) => o.paid > 0 && openBalance(o) > 0 && asks(o),
     Paid: (o) => total(o) === o.paid,
     "Deposit held": (o) => o.held,
   },
@@ -82,9 +84,9 @@ const starts = (o) => stamp(o.start, o.timed && o.fromTime),
     Delivery: (o) => !!o.delivery,
   };
 // Bookings short since pieces went missing or stay out, and drafts that no longer fit.
-const lacking = (d, short) => (o) =>
+const lacking = (d, short, now) => (o) =>
   o.status === "Draft"
-    ? !ended(o) &&
+    ? !ended(o, now) &&
       o.lines.some(
         (l) =>
           left(
@@ -116,7 +118,6 @@ function PickChip({ label, value, set, children, shown = value, on = value }) {
   return (
     <label className={"chip chipPick" + (on ? " on" : "")}>
       <span aria-hidden="true">{shown || label}</span>
-      <I.ChevronDown aria-hidden="true" />
       <select
         aria-label={label}
         value={value}
@@ -170,7 +171,6 @@ function Days({ from, until, today, set }) {
         onClick={() => show(!open)}
       >
         {said || "Date range"}
-        <I.ChevronDown aria-hidden="true" />
       </button>
       {open && (
         <div className="panel" role="group" aria-label="Date range">
@@ -280,7 +280,7 @@ function OrderTable({ d, our, rows, rights, who, visit, detail }) {
           return (
             <tr key={o.id} onClick={() => detail(o)}>
               <td>
-                <button type="button" className="name">
+                <button type="button" className="name" data-order={o.id}>
                   {name}
                 </button>
                 <small>{under(d, o)}</small>
@@ -337,7 +337,7 @@ const sizes = [8, 25, 100],
 export default function Orders(props) {
   const { d, our, money, q, search, list, narrow, short, rows: waits } = props,
     { rights, visit, order, may, orders, who } = props,
-    { today } = clockOf(d),
+    { now, today } = clockOf(d),
     [size, resize] = useState(sizeOf),
     // Phones start with the list. The filters open with a button (office.css).
     [filters, expand] = useState(false),
@@ -350,8 +350,8 @@ export default function Orders(props) {
   const states = {
     Upcoming: (o) =>
       o.start >= today && ["Requested", "Reserved"].includes(o.status),
-    Late: (o) => isLate(o) || notHanded(o),
-    "With shortage": lacking(d, short),
+    Late: (o) => isLate(o, now) || notHanded(o, now),
+    "With shortage": lacking(d, short, now),
   };
   const found = useMemo(() => {
     const { status, leg, pay, from, until } = list,
@@ -384,7 +384,7 @@ export default function Orders(props) {
     return {
       things: owed.flatMap((o) => o.lines).reduce((n, l) => n + l.qty, 0),
       paid: found.reduce((n, o) => n + o.paid, 0),
-      due: owed.reduce((n, o) => n + openBalance(o), 0),
+      open: owed.reduce((n, o) => n + (asks(o) ? openBalance(o) : 0), 0),
     };
   }, [found]);
   const pages = Math.max(1, Math.ceil(found.length / size)),
@@ -423,8 +423,7 @@ export default function Orders(props) {
       <article className="card ordersCard" ref={top}>
         <div className="views chips">
           {views
-            // Those with an open balance come from the figure on Overview.
-            .filter((v) => v.key !== "unpaid" || v === view)
+            .filter((v) => !v.only || v === view)
             .map((v) => (
               <Chip
                 key={v.key}
@@ -465,7 +464,6 @@ export default function Orders(props) {
             onClick={() => expand(!filters)}
           >
             Filters{count > 0 && " " + count}
-            <I.ChevronDown aria-hidden="true" />
           </button>
           <PickChip
             label="Status"
@@ -557,7 +555,8 @@ export default function Orders(props) {
                   {[
                     our.count(sums.things, "thing"),
                     money(sums.paid) + " paid",
-                    money(sums.due) + " due",
+                    // Also what is not due yet, and what requests come to.
+                    money(sums.open) + " not paid yet",
                   ].join(" · ")}
                 </small>
               )}

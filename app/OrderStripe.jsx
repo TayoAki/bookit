@@ -19,7 +19,7 @@ import { cardName, cardsBy, cardsOf } from "./cards";
 import CopyLink from "./CopyLink";
 import Modal from "./Modal";
 import { isOver, StillOwed } from "./OrderLife";
-import { failedRefunds } from "./refunds";
+import { toCard } from "./refunds";
 import { useWords } from "./useWords";
 import { about } from "./Workspace";
 
@@ -41,6 +41,8 @@ export function useStripe({ d, o, load }) {
       open(null);
       say({ card, text: r.message, link: r.link });
     } catch (e) {
+      // Refused as a whole: this may be another business by now, and then the page says so.
+      if (e.status === 403) load();
       // A dialog says itself what went wrong in it.
       say({ card, text: e.message, bad: true });
     } finally {
@@ -173,6 +175,25 @@ function Asked({ d, o, v, busy, wrong, ask }) {
   );
 }
 
+// The question of a refund to the card, for one payment or for the one that fits best.
+export function refundOf(o, pi) {
+  const v = toCard(o, pi);
+  return (
+    v && {
+      op: "refund",
+      by: cardsBy(v.pi),
+      card: "payment",
+      title: "Refund to the card",
+      text:
+        cardsOf(v.pi) === "square" &&
+        "It goes back to the card that paid, through Square.",
+      ...v,
+    }
+  );
+}
+// Once a plan is over the card company can still end what is open and give money back (server/cards.mjs).
+const over = (d) => !!d.workspace.standing?.over;
+
 // ---- The buttons in the card "Payment"
 export function CardPayments({ d, o, stripe }) {
   const our = useWords(),
@@ -182,10 +203,9 @@ export function CardPayments({ d, o, stripe }) {
     back = o.payments?.filter((p) => p.remaining > 0) || [],
     // A store that changed from one company to the other: the buttons say which is which.
     both = new Set(back.map((p) => cardsOf(p.pi))).size > 1,
-    ready = d.workspace.connected && left >= 50,
+    ready = d.workspace.connected && left >= 50 && !over(d),
     // There money can only go back.
     off = ["Canceled", "Draft"].includes(o.status),
-    waits = Object.fromEntries(failedRefunds(o).map((v) => [v.pi, v.left])),
     card = "payment",
     remind = !off && ready && (
       <button
@@ -288,24 +308,9 @@ export function CardPayments({ d, o, stripe }) {
           type="button"
           key={p.pi}
           disabled={busy}
-          onClick={() =>
-            open({
-              op: "refund",
-              by: cardsBy(p.pi),
-              card,
-              title: "Refund to the card",
-              text:
-                cardsOf(p.pi) === "square" &&
-                "It goes back to the card that paid, through Square.",
-              max: p.remaining,
-              // The one that failed is what most likely goes back now.
-              start: Math.min(p.remaining, waits[p.pi] || Infinity),
-              pi: p.pi,
-              deposit: p.deposit,
-            })
-          }
+          onClick={() => open(refundOf(o, p.pi))}
         >
-          Refund up to {cash(d.settings, p.remaining)}
+          Refund up to {cash(d.settings, p.remaining)} to the card
           {both && ` · ${fullDay(p.date)}, ${p.method}`}
         </button>
       ))}
@@ -376,30 +381,34 @@ export function CardDeposit({ d, o, stripe }) {
           >
             Release deposit
           </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() =>
-              open({
-                op: "capture",
-                by: name,
-                card,
-                title: "Capture deposit",
-                text: less,
-                max: held,
-                // What is charged for missing pieces and not paid yet, if anything.
-                start: missingCharge(o) ? Math.min(held, missingDue(o)) : held,
-                note:
-                  settled &&
-                  `The missing or broken ${our.items} are paid already. This comes on top.`,
-              })
-            }
-          >
-            Capture deposit
-          </button>
+          {!over(d) && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                open({
+                  op: "capture",
+                  by: name,
+                  card,
+                  title: "Capture deposit",
+                  text: less,
+                  max: held,
+                  // What is charged for missing pieces and not paid yet, if anything.
+                  start: missingCharge(o)
+                    ? Math.min(held, missingDue(o))
+                    : held,
+                  note:
+                    settled &&
+                    `The missing or broken ${our.items} are paid already. This comes on top.`,
+                })
+              }
+            >
+              Capture deposit
+            </button>
+          )}
         </>
       )}
-      {may && free && o.deposit >= 50 && d.workspace.connected && (
+      {may && !over(d) && free && o.deposit >= 50 && d.workspace.connected && (
         <button
           type="button"
           disabled={busy}

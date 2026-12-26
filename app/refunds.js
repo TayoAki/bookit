@@ -1,3 +1,4 @@
+import { total } from "./lib.js";
 // Refunds to a card that failed. Their money is back on the order and somebody still waits for
 // it, until it went back in another way or the store says that it stays. That is worked out from
 // the payments of the order each time, so it ends by itself, whoever settles it and wherever.
@@ -126,6 +127,28 @@ export function takeFromCard(o, cents) {
   for (const [p, n] of from) p.remaining -= n;
   if (all) o.cardPaid -= all;
   return all;
+}
+
+// What was paid beyond the price. A canceled order has none: there the store said what becomes of
+// the money (setStatus in ops.js).
+export const paidTooMuch = (o) =>
+  o.status === "Canceled" ? 0 : Math.max(0, (o.paid || 0) - total(o));
+// The next refund to a card, for one payment (`pi`) or for the one that most can go back to:
+// {pi, max, start, deposit}, or nothing. It starts with what failed, or else with what was paid
+// too much, or else with all of it.
+export function toCard(o, pi) {
+  const [p] = (o.payments || [])
+      .filter((p) => p.remaining > 0 && (!pi || p.pi === pi))
+      .sort((a, b) => b.remaining - a.remaining),
+    failed = failedRefunds(o).find((v) => v.pi === p?.pi)?.left;
+  return (
+    p && {
+      pi: p.pi,
+      max: p.remaining,
+      start: Math.min(p.remaining, failed || paidTooMuch(o) || Infinity),
+      deposit: p.deposit,
+    }
+  );
 }
 
 // The deposit on hold with which nothing was done as the store asked last, or nothing. It ends

@@ -340,7 +340,7 @@ export const more = (charge, q, products, money) => {
 function Field({ q, value, set, money, products }) {
   if (["Yes or no", "Choose one"].includes(q.kind))
     return (
-      <fieldset className="answer">
+      <fieldset className="choices">
         <legend>{q.ask}</legend>
         {(q.kind === "Choose one"
           ? q.options

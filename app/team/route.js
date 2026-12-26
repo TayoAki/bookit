@@ -411,7 +411,7 @@ async function handle(req) {
         slug: w.slug,
         prefs: kind === "Owner" ? w.prefs : { zone: w.prefs.zone },
         spaces: await rows(
-          "select space,slug from roles join spaces on id=space where who=$1",
+          "select space,slug,data->'settings'->>'name' as name from roles join spaces on id=space where who=$1",
           who,
         ),
         ...(kind === "Owner"

@@ -61,13 +61,12 @@
 }
 /* A question, and what only few ever open: a line of the card and no box in the box. */
 .biz .body article > details {
-  padding: 14px 0 0;
+  padding: 0;
   border: 0;
   border-top: 1px solid var(--line);
   border-radius: 0;
 }
 .biz .body article > details:first-child {
-  padding-top: 0;
   border-top: 0;
 }
 .biz .body form > button:last-child {
@@ -192,9 +191,14 @@
   top: 86px;
   z-index: 5;
   padding: 14px 16px;
-  color: var(--on-accent);
+  color: var(--dark-ink);
   background: var(--dark);
   border-radius: var(--r);
+}
+.bMsg[role="alert"] {
+  color: var(--bad);
+  background: var(--bad-tint);
+  border: 1px solid var(--bad-line);
 }
 /* The plans side by side, and the one that is theirs. */
 .plans {

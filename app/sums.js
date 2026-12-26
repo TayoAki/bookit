@@ -219,7 +219,7 @@ export const percentOf = (s, all, now) =>
 export const unitSaid = (l) =>
   !!l.unit &&
   String(l.name).toLowerCase().split(/\W+/).includes(l.unit.toLowerCase());
-const shortLine = (l) => lineText(unitSaid(l) ? { ...l, unit: "" } : l);
+export const shortLine = (l) => lineText(unitSaid(l) ? { ...l, unit: "" } : l);
 export const itemsText = (lines) =>
   [
     ...lines.slice(0, 3).map(shortLine),

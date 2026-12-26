@@ -8,6 +8,7 @@ import {
   BadgeCheck,
   Ban,
   Banknote,
+  Box,
   Cable,
   Check,
   Clock,
@@ -18,7 +19,6 @@ import {
   Files,
   Image,
   Mail,
-  Package,
   PackageCheck,
   PackageOpen,
   PackageX,
@@ -31,7 +31,13 @@ import {
   TriangleAlert,
   Truck,
   Undo2,
+  createLucideIcon,
 } from "lucide-react";
+// A sheet with a few lines: an order, a request, a paper.
+export const Sheet = createLucideIcon("sheet", [
+  ["rect", { x: 5, y: 3, width: 14, height: 18, rx: 2.5, key: "sheet" }],
+  ["path", { d: "M9 8h6M9 12h6M9 16h4", key: "lines" }],
+]);
 export const icons = {
   Archive,
   ArchiveRestore,
@@ -39,6 +45,7 @@ export const icons = {
   BadgeCheck,
   Ban,
   Banknote,
+  Box,
   Cable,
   Check,
   Clock,
@@ -49,7 +56,6 @@ export const icons = {
   Files,
   Image,
   Mail,
-  Package,
   PackageCheck,
   PackageOpen,
   PackageX,
@@ -58,6 +64,7 @@ export const icons = {
   Plus,
   Send,
   ShieldAlert,
+  Sheet,
   ShieldCheck,
   TriangleAlert,
   Truck,

@@ -8,6 +8,7 @@ import {
   mayDo,
   nowIn,
   onlyDelivered,
+  standIn,
   terms,
   total,
 } from "./lib";
@@ -68,6 +69,8 @@ const bring = async () => {
 const titlesFor = worded((our) => ({
   Customers: our.People,
   Customer: our.Person,
+  // The card has a button of its own for money that goes back to it.
+  Refund: "Record a refund",
   "Your rental": `Your ${our.booking}`,
 }));
 // `shop` is the slug of the store this page is, where the address does not say it (here.js).
@@ -89,6 +92,9 @@ export default function App({ shop: own }) {
     [halted, halt] = state(null), // the owner of a store that Relay suspended
     // The sign-in ended while something was open, which waits behind a new one.
     [ended, end] = state(false),
+    // The business that this person changed to in another tab, {name, email}. This page stays
+    // what it is until they say which one to go on with.
+    [other, move] = state(null),
     // What `form` needs to show a dialog again with what was typed in it (see `rebase`).
     [redo, again] = state({}),
     // The page of an order, on top of the page it was opened from: {id, place, news, fresh}
@@ -112,7 +118,10 @@ export default function App({ shop: own }) {
     narrow = usePhone(),
     app = shop && narrow,
     screens = useScreens(!!shop, !!d, shop ? storeSlug() : "");
-  const edits = useRef(null);
+  const edits = useRef(null),
+    // What the page shows, also for the timer that asks for it again.
+    shown = useRef(null);
+  shown.current = d;
   const money = (v) => currencyAmount(v, d?.settings?.currency || "USD"),
     sign = currencySign(d?.settings?.currency || "USD");
   // Pages that not everyone has: the server says who.
@@ -240,7 +249,13 @@ export default function App({ shop: own }) {
   // somebody came from, and a link to it can be sent.
   const openOrder = (id, more) => {
     if (!mayClose() || !mayLeave(edits.current)) return;
-    if (leaf.current.id == null) leaf.current.y = window.scrollY;
+    if (leaf.current.id == null) {
+      leaf.current.y = window.scrollY;
+      // The button that led there. It can stand in more than one card.
+      leaf.current.from = [...document.querySelectorAll(leading(id))].indexOf(
+        document.activeElement,
+      );
+    }
     leaf.current.id = id;
     turn({ id, fresh: true, ...more });
     error("");
@@ -286,9 +301,11 @@ export default function App({ shop: own }) {
     );
   // The page below, for whoever comes back to it: its name, which order is open on top of it
   // and how far down somebody was.
-  const leaf = useRef({ tab: "Overview", id: null, y: 0 });
+  const leaf = useRef({ tab: "Overview", id: null, y: 0 }),
+    leading = (id) => `main [data-order="${id}"]`;
   const opened = useRef(false), // whether this page showed a store since it was loaded
     lost = useRef(null), // the save that got no answer, and the store it was sent to
+    refusal = useRef(""), // why the last change was not saved
     looking = useRef(""), // what to look for on the page that opens next
     begun = useRef(""), // the form of an order before anything was typed in it
     // The form of the dialog, and what its fields held at first.
@@ -343,7 +360,8 @@ export default function App({ shop: own }) {
   // `left` is somebody who pressed "Sign out", and not a sign-in that ended by itself.
   async function load(pub = shop, left) {
     try {
-      error("");
+      const said = refusal.current;
+      error((text) => (text && text === said ? text : ""));
       const [res] = await Promise.all([
         takeEarly(endpoint(pub)).catch(offline),
         pub || bring(),
@@ -362,6 +380,13 @@ export default function App({ shop: own }) {
       const data = await res.json().catch(offline);
       // Whoever has the store open already reads at the button why it goes no further.
       if (data.closed) return d ? error(data.error) : shut(data.closed);
+      // An order that is open, and what somebody types, never lands in another business.
+      const from = !pub && shown.current?.workspace,
+        to = data.workspace || data.halted;
+      if (from && to && to.space !== from.space) {
+        move({ name: data.settings?.name || to.name, email: to.email });
+        return;
+      }
       halt(data.halted || null);
       if (data.halted && !opened.current) return;
       if (!res.ok) throw Error(data.error);
@@ -467,6 +492,7 @@ export default function App({ shop: own }) {
         if (p?.family) pick((old) => ({ [p.family]: p.id, ...old }));
         if (!p) screens.go({ view: "home" }, { way: "", instead: true });
       }
+      if (!pub) standIn(data.workspace?.zone);
       set(data);
       lock(false);
       if (pub) track(data.visits, "visit");
@@ -479,7 +505,7 @@ export default function App({ shop: own }) {
   async function send(b, message, stay) {
     if (busy) return;
     wait(true);
-    error("");
+    error((refusal.current = ""));
     // What the save before this one said.
     tell("");
     if (shop && b.op === "request") {
@@ -510,6 +536,7 @@ export default function App({ shop: own }) {
         modal("");
         return;
       }
+      if (data.elsewhere) return void (await load());
       if (now && b.op !== "settings") return behind(now);
       if (!res.ok) {
         // The answer had the distance this page could not get, or a newer one.
@@ -532,11 +559,11 @@ export default function App({ shop: own }) {
             list: data.clash,
             anyway: () => send({ ...b, anyway: true }, message, stay),
           });
-        return error(
-          now
-            ? "This is not saved yet: somebody else changed the same meanwhile. Check it and save again."
-            : data.error,
-        );
+        // It stays in sight until the next change or page, also when the page looks for news.
+        refusal.current = now
+          ? "This is not saved yet: somebody else changed the same meanwhile. Check it and save again."
+          : data.error;
+        return error(refusal.current);
       }
       if (b.op === "login") await load(false);
       else if (b.op === "logout") {
@@ -680,13 +707,18 @@ export default function App({ shop: own }) {
         return;
       }
       // Back from an order: the page below is as it was left, with its search and its filters.
-      const back = was.id != null && s === was.tab;
-      if (was.id != null) turn(null);
+      const from = was.id,
+        back = from != null && s === was.tab;
+      if (from != null) turn(null);
       was.id = null;
       if (back) {
         modal("");
         error("");
-        requestAnimationFrame(() => window.scrollTo(0, was.y));
+        requestAnimationFrame(() => {
+          window.scrollTo(0, was.y);
+          const ways = document.querySelectorAll(leading(from));
+          (ways[was.from] || ways[0])?.focus({ preventScroll: true });
+        });
         return;
       }
       // Back in the browser, with something typed in the settings.
@@ -941,6 +973,8 @@ export default function App({ shop: own }) {
         </div>
       ),
     warning = warn(() => {
+      // Whoever presses this has read what was refused.
+      refusal.current = "";
       // An update of Relay may have taken them off the server: a new page has the new ones.
       if (!shop && !staff) return location.reload();
       if (!shop && typedIn) return renew();
@@ -1002,9 +1036,12 @@ export default function App({ shop: own }) {
   // opens their first store, which may be another one.
   async function signedIn() {
     const { space, email } = d.workspace,
-      read = async () =>
-        (await (await fetch(endpoint(), { cache: "no-store" })).json())
-          .workspace,
+      read = async () => {
+        const data = await (
+          await fetch(endpoint(), { cache: "no-store" })
+        ).json();
+        return data.workspace || data.halted;
+      },
       same = (w) => w?.email === email && w.space === space;
     let w = await read();
     if (w?.email === email && !same(w)) {
@@ -1015,8 +1052,9 @@ export default function App({ shop: own }) {
       });
       w = await read();
     }
-    if (same(w)) end(false);
-    else location.replace("/");
+    if (!same(w)) return location.replace("/");
+    end(false);
+    move(null);
   }
   const titled = (name) => titlesFor(our)[name] || name,
     inWords = (page) => (
@@ -1034,6 +1072,9 @@ export default function App({ shop: own }) {
             </p>
             <staff.SignIn email={d.workspace.email} done={signedIn} />
           </Modal>
+        )}
+        {other && !ended && (
+          <staff.Elsewhere d={d} other={other} stay={signedIn} />
         )}
       </Words>
     );
@@ -1079,7 +1120,8 @@ export default function App({ shop: own }) {
   // What the server would refuse this role is not offered (mayDo).
   const { standing } = d.workspace || {},
     may = (op) => !standing?.over && mayDo(d.workspace.kind, op);
-  const submit = (label, off, op) =>
+  // `last` is for what nobody can take back.
+  const submit = (label, off, op, last) =>
     op && !may(op) ? (
       <p>
         {standing?.over
@@ -1087,7 +1129,10 @@ export default function App({ shop: own }) {
           : "You can look at this. Your role cannot change it."}
       </p>
     ) : (
-      <button className="primary" disabled={busy || !!x.editingBatch || !!off}>
+      <button
+        className={"primary" + (last ? " last" : "")}
+        disabled={busy || !!x.editingBatch || !!off}
+      >
         {busy ? "Saving…" : label}
       </button>
     );
@@ -1139,7 +1184,11 @@ export default function App({ shop: own }) {
   );
   if (!shop && d.workspace.kind === "Crew")
     return inWords(
-      <staff.Crew {...{ d, send, busy, money, warning, notice, form }} />,
+      // What is open belongs to one business: another one has orders with the same numbers.
+      <staff.Crew
+        key={d.workspace.space}
+        {...{ d, send, busy, money, warning, notice, form }}
+      />,
     );
   // What every screen of the store and of the staff works with.
   const core = {
@@ -1223,5 +1272,9 @@ export default function App({ shop: own }) {
     orderForm,
     typedIn,
   };
-  return inWords(<staff.Office {...core} {...office} />);
+  // Someone with several businesses may switch in another tab: what was narrowed down and opened
+  // on a page belongs to the one it was for.
+  return inWords(
+    <staff.Office key={d.workspace.space} {...core} {...office} />,
+  );
 }

@@ -8,6 +8,18 @@ const found =
   "The customer of an order is found by typing, not in a list of everybody.";
 export const changed = [
   {
+    file: "app/page.jsx",
+    was: "Customers get no delivery price. […]",
+    now: "Customers get no delivery price",
+    why: "A row of Needs attention on Overview has a title now, and below it what is wrong.",
+  },
+  {
+    file: "app/page.jsx",
+    was: "Certificate for #[…] runs out […], before the rental ends. Add a new one.",
+    now: "[…], before the rental ends",
+    why: "The same: the title is the order and that its certificate runs out.",
+  },
+  {
     file: "app/Returns.jsx",
     was: "This piece leaves your stock. The office decides what the customer is charged.",
     now: "Saving the count records what came back; it does not charge the customer.",
@@ -192,6 +204,12 @@ export const changed = [
     was: "[…] sends rental customers texts about their own booking: confirmation, a reminder the day before, on our way, a late return, and a balance due. No marketing.",
     now: "[…] texts its customers about their own booking: confirmation, a reminder the day before, on our way, a late return, and a balance due. No marketing.",
     why: "“Event clients” does not read well.",
+  },
+  {
+    file: "app/Run.jsx",
+    was: "Arrive by the time shown to be ready for every customer, using the setup and travel times in Settings.",
+    now: "Arrive by […]",
+    why: "The board says it at each stop, with the time (app/board.js).",
   },
 ];
 

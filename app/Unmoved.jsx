@@ -1,7 +1,7 @@
 // What an order says on top when Stripe or Square did not move money as the store asked, a customer
 // who still waits for a refund or a deposit that is still on hold, and where only the store can
-// find out what became of a payment; and what to do next (refunds.js). `again` is the owner's
-// button to where money goes back to a card.
+// find out what became of a payment; and what to do next (refunds.js). `again(pi)` is the
+// owner's button to refund that card payment once more.
 import { cardsBy } from "./cards";
 import { fullDay, HOLD_DAYS } from "./lib";
 import { failedRefunds, stuckHold, toLook } from "./refunds";
@@ -71,12 +71,12 @@ export default function Unmoved({ o, person, money, may, busy, again, send }) {
                 // What was kept of a deposit goes back to its card only (byHand).
                 !v.deposit &&
                   may("payment") &&
-                  "If you give it back another way, record that with “Refund”.",
+                  "If you give it back another way, record that with “Record a refund”.",
               ])}
             </span>
             {may("noRefund") && (
               <div className="row actions">
-                {again}
+                {again?.(v.pi)}
                 <button
                   type="button"
                   disabled={busy}

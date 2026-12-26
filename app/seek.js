@@ -99,6 +99,11 @@ export function find(d, text, rights = rightsOf(d), at = Date.now(), most = 5) {
   if (!orders.length && !persons.length && !items.length && !mark)
     for (const o of searchOrders(d, d.orders, text)) hit(o, 7);
 
+  // The list of orders looks at more than names and numbers, such as streets and items. What
+  // leads there says how many it shows then.
+  const listed = orders.length
+    ? Math.max(orders.length, searchOrders(d, d.orders, text).length)
+    : 0;
   const groups = [
     found("orders", "Orders", orders, (o) => ({
       key: "order-" + o.id,
@@ -130,6 +135,7 @@ export function find(d, text, rights = rightsOf(d), at = Date.now(), most = 5) {
     })),
   ]
     .filter((g) => g.count)
+    .map((g) => (g.key === "orders" ? { ...g, count: listed } : g))
     .sort((a, b) => a.rank - b.rank)
     .map(({ rank, ...g }) => g);
   return { groups, none: !groups.length };

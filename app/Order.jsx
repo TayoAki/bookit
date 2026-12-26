@@ -20,7 +20,6 @@ import {
   lateBy,
   left,
   lineTotal,
-  lineText,
   markedLate,
   mostOff,
   openBalance,
@@ -42,6 +41,7 @@ import {
   dayOf,
   deposit,
   fulfillment,
+  isPast,
   nextStep,
   notice,
   payment,
@@ -60,6 +60,7 @@ import { labels } from "./Status";
 import {
   CardDeposit,
   CardPayments,
+  refundOf,
   StripeSaid,
   useStripe,
 } from "./OrderStripe";
@@ -68,6 +69,7 @@ import { CustomerPaper, Printed } from "./Paper";
 import { AnswerList } from "./Questions.jsx";
 import { QuotePanel } from "./Quotes.jsx";
 import { sumRows } from "./Sum";
+import { shortLine as itemLine } from "./sums";
 import Unmoved from "./Unmoved";
 import { CardHead, Note, Onward, Pill } from "./parts";
 
@@ -86,6 +88,9 @@ function goTo(id) {
     behavior: calm() ? "auto" : "smooth",
   });
   el.focus({ preventScroll: true });
+  // On a large screen it was in sight already, and nothing would seem to happen.
+  el.dataset.shown = "";
+  setTimeout(() => delete el.dataset.shown, 2000);
 }
 
 // ---- The stock of a line, beside it: whether there is enough before it goes out, and what
@@ -130,10 +135,11 @@ const Moment = ({ today, day, time }) => (
   <>
     <span>{dayName(today, day)}</span>
     {time && (
-      <>
-        {" · "}
-        <span>{clockText(time)}</span>
-      </>
+      // Where the hour goes on a line of its own, the dot before it is out of sight (order.css).
+      <span>
+        <span className="dot"> · </span>
+        {clockText(time)}
+      </span>
     )}
   </>
 );
@@ -189,7 +195,7 @@ function Details(props) {
         <div className="payNote warnNote">
           <b>Some of this order did not come back.</b>
           <span>
-            The crew counted {o.missing.map(lineText).join(", ")} missing or
+            The crew counted {o.missing.map(itemLine).join(", ")} missing or
             broken. The {our.person} has not been charged.
           </span>
         </div>
@@ -435,7 +441,7 @@ function Payment(props) {
         )}
         {mostByHand(o) > 0 && !open && may("payment") && (
           <button type="button" onClick={() => show("Refund", o)}>
-            Refund
+            Record a refund
           </button>
         )}
         {extra && (
@@ -537,33 +543,26 @@ function Paid({ o, money, may, open, show }) {
 
 function Deposit(props) {
   const { d, money, exact, o, may, open, busy, send, show, stripe } = props,
-    how = deposit(d, o);
-  // Once it is over nobody takes one any more: then there is only one that is held or was kept,
-  // or one that the card let go of by itself. Its owner is asked by email to take it again here.
-  if (
-    !o.kept &&
-    !(
-      o.held ||
-      (o.deposit &&
-        o.status !== "Canceled" &&
-        (o.holdLapsed || !["Returned", "Archived"].includes(o.status)))
-    )
-  )
+    how = deposit(d, o),
+    // The store kept it, or a part of it, and the rest is let go.
+    over = o.kept && !o.held,
+    asks = !!o.deposit && o.status !== "Canceled",
+    manual = asks && !o.authorization && !over && !open && may("deposit"),
+    // Back already, and nothing is held: one can still be taken, for what came up since.
+    late = isPast(o) && !o.held && !o.kept;
+  if (!o.kept && !o.held && !(asks && (!late || manual || o.holdLapsed)))
     return null;
-  // The store kept it, or a part of it, and the rest is let go.
-  const over = o.kept && !o.held,
-    manual =
-      !!o.deposit &&
-      o.status !== "Canceled" &&
-      !o.authorization &&
-      !over &&
-      !open &&
-      may("deposit");
   return (
     <section className="card orderCard" id="order-deposit" tabIndex={-1}>
       <h2 className="orderSecond">Security deposit</h2>
       <dl className="moneyRows">
-        <Row name={`Refundable, separate from ${props.our.booking}`}>
+        <Row
+          name={
+            late
+              ? `Deposit for this ${props.our.booking}`
+              : `Refundable, separate from ${props.our.booking}`
+          }
+        >
           {exact(o.deposit || o.kept)}
         </Row>
       </dl>
@@ -724,9 +723,11 @@ function Sheet(props) {
           : send(step.send, "Deposit released")
         : step.open.at === "edit"
           ? show("Edit order", orderForm(o))
-          : /^Order #/.test(step.open.title)
-            ? goTo(step.open.at)
-            : show(step.open.title, o),
+          : step.open.at === "card"
+            ? stripe.open(refundOf(o))
+            : /^Order #/.test(step.open.title)
+              ? goTo(step.open.at)
+              : show(step.open.title, o),
     kind = steps(d, o)[0].text,
     // Amounts below each other each have their cents.
     exact = (v) => currencyAmount(v, s.currency || "USD", true),
@@ -739,6 +740,21 @@ function Sheet(props) {
   useEffect(() => {
     if (at.place) goTo(at.place);
   }, [at]);
+  // A button that did its work is often gone afterwards. The keyboard then goes on in the card
+  // where it stood, or at the top.
+  const card = useRef();
+  useEffect(() => {
+    const on = (e) => {
+      if (!e.target.closest("dialog"))
+        card.current = e.target.closest("main [tabindex='-1']");
+    };
+    document.addEventListener("focusin", on);
+    return () => document.removeEventListener("focusin", on);
+  }, []);
+  useEffect(() => {
+    if (card.current !== undefined && document.activeElement === document.body)
+      (card.current || heading.current).focus({ preventScroll: true });
+  }, [d]);
   return (
     <>
       {/* Not together with a slip that a dialog prints. */}
@@ -819,11 +835,20 @@ function Sheet(props) {
           o={o}
           person={who(o)}
           again={
-            owner && (
-              <button type="button" onClick={() => goTo("payment")}>
+            owner &&
+            ((pi) => (
+              <button
+                type="button"
+                disabled={stripe.busy}
+                onClick={() =>
+                  open || !refundOf(o, pi)
+                    ? goTo("payment")
+                    : stripe.open(refundOf(o, pi))
+                }
+              >
                 Refund it again
               </button>
-            )
+            ))
           }
           send={send}
         />

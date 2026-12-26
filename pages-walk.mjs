@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import { readFile } from "node:fs/promises";
 import { cartHash } from "./app/cart.js";
 import desk from "./pages-desk.mjs";
+import field from "./pages-field.mjs";
 // require() also finds a Playwright installed globally (NODE_PATH); import does not.
 const { chromium } = createRequire(import.meta.url)("playwright");
 
@@ -91,23 +92,24 @@ const load = async () => (await context.request.get(url + "/api")).json(),
       .getByRole("checkbox", { name: /^All came back/ })
       .first()
       .click(),
+  // The page moves the keyboard with its next frame, just after what it says is there.
   focused = (p) =>
-    p.evaluate(() => {
+    p.evaluate(async () => {
+      for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
       const at = document.activeElement;
       return at.tagName + " " + (at.getAttribute("aria-label") || at.innerText);
     }),
+  // PAGES_ONLY=<step>,<step> walks these alone, while somebody works on them. Some build on what
+  // an earlier one left. pages-test.py says then that this was no whole test, and fails.
+  only = process.env.PAGES_ONLY ? process.env.PAGES_ONLY.split(",") : null,
+  // Walks of their own, once the trial of the store is over and once Relay suspended it.
+  later = {
+    ...{ ended: "over", endedField: "over", stopped: "over" },
+    halted: "halted",
+  },
   // One step that goes wrong does not hide the others.
   step = async (name, work) => {
-    // PAGES_ONLY=<names> walks these steps alone, for whoever writes one. The checks of all
-    // the others fail then.
-    if (
-      process.env.PAGES_ONLY &&
-      !process.env.PAGES_ONLY.split(",").includes(name)
-    )
-      return;
-    // Walks of their own, once the trial of the store is over and once Relay suspended it.
-    if (ended !== { ended: "over", stopped: "over", halted: "halted" }[name])
-      return;
+    if ((only && !only.includes(name)) || ended !== later[name]) return;
     try {
       if (name in out) throw Error("There are two steps with this name.");
       out[name] = await work();
@@ -167,7 +169,13 @@ await step("cancel", async () => {
     [told] = await dialog.getByText("gets an email").allInnerTexts();
   await press("Cancel order");
   await page.getByText("Order canceled").first().waitFor();
-  return { asked, told, then: await status() };
+  return {
+    asked,
+    told,
+    then: await status(),
+    // The button is gone, and the keyboard goes on in the card where it was.
+    at: await page.evaluate(() => document.activeElement.id),
+  };
 });
 await step("again", async () => {
   const off = async () =>
@@ -223,7 +231,8 @@ await step("count", async () => {
 });
 // Not in time, not at all, or not any more: what the store does about it afterwards.
 const the = async (id) => (await load()).orders.find((o) => o.id === id),
-  closed = () => dialog.waitFor({ state: "detached" });
+  closed = () => dialog.waitFor({ state: "detached" }),
+  plain = (text) => text.replaceAll("\u00a0", " ");
 await step("missed", async () => {
   await open("Overview");
   const row = (await needs(orders.missed)).filter({
@@ -303,6 +312,18 @@ await step("bookingRequests", async () => {
     };
   await open("Overview");
   const none = [await rows(), await counted()],
+    // The figure opens all of the card on the same page, and the keyboard goes along.
+    opens = await (async () => {
+      const figure = page.locator(".figures button").first();
+      await figure.click();
+      return [
+        await page.evaluate(() =>
+          document.activeElement.classList.contains("todo"),
+        ),
+        await page.locator(".todo .listRow").count(),
+        Number(await figure.locator("strong").innerText()),
+      ];
+    })(),
     far = await send("Cleo Far", 40),
     near = await send("Old Palm Homeowners Association", 30);
   await look();
@@ -344,12 +365,49 @@ await step("bookingRequests", async () => {
   return {
     ids: { far, near, itself },
     none,
+    opens,
     came,
     wide,
     paid,
     reserved,
     waits,
   };
+});
+// What is left of a phone that shows everything twice as large: how much wider than that a page
+// is, and the words that break into their letters.
+await step("twice", async () => {
+  const seen = {};
+  await page.setViewportSize({ width: 195, height: 422 });
+  for (const [name, show] of [
+    ["Overview", () => open("Overview")],
+    ["Orders", () => open("Orders")],
+    ["order", () => order(orders.failed)],
+  ]) {
+    await show();
+    seen[name] = await page.evaluate(() => {
+      const broken = [],
+        texts = document.createTreeWalker(
+          document.querySelector("main .body"),
+          NodeFilter.SHOW_TEXT,
+        ),
+        at = document.createRange();
+      while (texts.nextNode()) {
+        const { data, parentElement: on } = texts.currentNode;
+        // An address has no other place to break.
+        if (!on.checkVisibility() || data.includes("@")) continue;
+        for (const word of data.matchAll(/[\p{L}$][\p{L}\d.,’]*/gu)) {
+          at.setStart(texts.currentNode, word.index);
+          at.setEnd(texts.currentNode, word.index + word[0].length);
+          const lines = [...at.getClientRects()].map((v) => Math.round(v.top));
+          if (new Set(lines).size > 1) broken.push(word[0]);
+        }
+      }
+      return [document.documentElement.scrollWidth - innerWidth, broken];
+    });
+  }
+  await page.setViewportSize({ width: 1360, height: 900 });
+  await open("Overview");
+  return seen;
 });
 await step("refundFailed", async () => {
   // A refund to the card failed long before anybody looks: from Overview to the order, a part
@@ -358,7 +416,6 @@ await step("refundFailed", async () => {
     row = page.locator(".todo .listRow", {
       hasText: `#${id} · Refund needs review`,
     }),
-    plain = (v) => v.replaceAll("\u00a0", " "),
     // What it is and what is known of it, without its pill and its button.
     brief = (v) => plain(v).split("\n").filter(Boolean).slice(0, 2),
     rows = async () => (await row.allInnerTexts()).map(brief),
@@ -401,12 +458,11 @@ await step("refundFailed", async () => {
   narrow.push(await wide());
   await shot("order");
   await note.getByRole("button", { name: "Refund it again" }).click();
-  const at = await page.evaluate(() => document.activeElement.id);
-  await tap(/^Refund up to/);
-  const again = await dialog.getByLabel("Amount in USD").inputValue();
+  const at = await dialog.getByRole("heading").innerText(),
+    again = await dialog.getByLabel("Amount in USD").inputValue();
   await press("Close");
   // In cash, a part of it.
-  await sheet.getByRole("button", { name: "Refund", exact: true }).click();
+  await sheet.getByRole("button", { name: "Record a refund" }).click();
   const amount = dialog.getByLabel("Amount ($)"),
     asks = [
       await dialog.getByText("still waits for").innerText(),
@@ -471,13 +527,36 @@ await step("refundOfDraft", async () => {
     told = await note.innerText(),
     rows = await sheet.locator(".paidRow").allInnerTexts();
   await note.getByRole("button", { name: "Refund it again" }).click();
+  const at = [
+    await dialog.getByRole("heading").innerText(),
+    await dialog.getByLabel("Amount in USD").inputValue(),
+  ];
+  await press("Close");
   return {
     told,
     rows,
-    at: await page.evaluate(() => document.activeElement.id),
+    at,
     offers: await sheet
       .locator("#order-payment")
       .getByRole("button", { name: /payment|^Refund up/ })
+      .allInnerTexts(),
+  };
+});
+// More came by card than it costs. The next step gives that back, and nobody has to find where.
+await step("tooMuch", async () => {
+  await order(orders.tooMuch);
+  const said = await sheet.locator("#order-confirm").innerText();
+  await tap("Refund to the card");
+  const offer = [
+    await dialog.getByRole("heading").innerText(),
+    await dialog.getByLabel("Amount in USD").inputValue(),
+  ];
+  await press("Close");
+  return {
+    said,
+    offer,
+    others: await sheet
+      .getByRole("button", { name: /refund/i })
       .allInnerTexts(),
   };
 });
@@ -604,7 +683,7 @@ await step("paymentDayChosen", async () => {
   const past = await pay("Add payment", "10", early, "Record payment");
   await shut();
   // A refund that is dated before it: refused, and what was typed is still there.
-  await pay("Refund", "8", older, "Record refund");
+  await pay("Record a refund", "8", older, "Record refund");
   const refused = await box
       .getByText("so $8 cannot have gone back then")
       .innerText(),
@@ -873,6 +952,8 @@ await step("orderPage", async () => {
   await page.goBack();
   await found.waitFor();
   const back = [await found.inputValue(), await at(), await sheet.count()];
+  await page.waitForFunction(() => document.activeElement !== document.body);
+  back.push(await focused(page));
   // A link to it, and a reload.
   await blank();
   await page.goto(url + "/#Orders/" + orders.long);
@@ -891,13 +972,34 @@ await step("orderPage", async () => {
   await press("Close");
   await closed();
   const after = await name.innerText();
+  // Why something was refused stays in sight while the page looks for news.
+  await page.route(url + "/api", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({ status: 409, json: { error: "Not like this." } })
+      : route.continue(),
+  );
+  await unfold("Documents");
+  await tap("Create invoice");
+  const refused = page.getByRole("alert").filter({ hasText: "Not like this." });
+  await refused.waitFor();
+  const news = page.waitForResponse(
+    (r) => r.url() === url + "/api" && r.request().method() === "GET",
+  );
+  await page.evaluate(() => dispatchEvent(new Event("focus")));
+  await (await news).finished();
+  await page.waitForTimeout(300);
+  const stays_ = await refused.count();
+  await page.unroute(url + "/api");
   // One that is not there says so, and leads to the others.
   await blank();
   await page.goto(url + "/#Orders/99999");
   const none = await name.innerText();
   await tap("All orders");
   await page.getByRole("heading", { name: "Orders", level: 1 }).waitFor();
-  return { opened, under, back, stays, now, menu, story, after, none };
+  return {
+    ...{ opened, under, back, stays, now, menu, story, after, none },
+    refused: stays_,
+  };
 });
 await step("held", async () => {
   await order(orders.held);
@@ -918,7 +1020,7 @@ await step("held", async () => {
     .evaluate((e) => e.validity.valueMissing);
   page.once("dialog", (v) => v.accept());
   await press("Close");
-  await tap("Refund up to $10");
+  await tap("Refund up to $10 to the card");
   const back = [
     await dialog.getByRole("button", { name: /^Refund \$/ }).innerText(),
     await dialog.getByRole("radio").count(),
@@ -928,6 +1030,18 @@ await step("held", async () => {
 await step("address", async () => {
   await open("Orders");
   await page.getByRole("button", { name: "New order" }).first().click();
+  // In reach however long the form is, also on a phone.
+  const reach = [];
+  for (const size of [
+    { width: 390, height: 844 },
+    { width: 1360, height: 900 },
+  ]) {
+    await page.setViewportSize(size);
+    const v = await dialog
+      .getByRole("button", { name: "Reserve order" })
+      .boundingBox();
+    reach.push(v.y > 0 && v.y + v.height <= size.height);
+  }
   const pick = async (id) => {
       const { name } = (await load()).people.find((p) => p.id === id);
       await dialog.getByRole("combobox", { name: "Customer" }).fill(name);
@@ -944,7 +1058,7 @@ await step("address", async () => {
   // Left open, it would come back with the next page.
   page.once("dialog", (v) => v.accept());
   await press("Close");
-  return picked;
+  return { ...picked, reach };
 });
 await step("back", async () => {
   // From another page, as anybody comes here: that leaves an entry in the history that
@@ -1343,6 +1457,64 @@ await step("fits", async () => {
   await page.setViewportSize({ width: 1360, height: 900 });
   return { sides, over, cards, lists };
 });
+// Names, words and amounts longer than anybody has them move no page sideways and are not cut.
+await step("long", async () => {
+  await page.route(url + "/api", async (route) => {
+    const response = await route.fetch(),
+      d = await response.json();
+    const large = d.orders?.find((o) => o.id === orders.long);
+    if (large) large.adjust = (large.adjust || 0) + 1e8;
+    for (const p of d.people || [])
+      p.name = "Wolfeschlegelsteinhausenbergerdorff-Montgomery";
+    for (const c of d.settings.crews || [])
+      c.name = "Transportfahrzeuggespann Montgomery";
+    d.settings.words = {
+      ...d.settings.words,
+      person: "Vertragspartnerin",
+      people: "Vertragspartnerinnen",
+      booking: "Veranstaltung",
+      bookings: "Veranstaltungen",
+    };
+    await route.fulfill({ response, json: d });
+  });
+  const seen = {};
+  for (const [name, show] of [
+    ["Overview", () => open("Overview")],
+    ["Orders", () => open("Orders")],
+    ["order", () => order(orders.long)],
+  ]) {
+    await page.setViewportSize({ width: 1360, height: 900 });
+    await show();
+    seen[name] = [];
+    for (const width of [1360, 1024, 768, 390, 320]) {
+      await page.setViewportSize({ width, height: 900 });
+      seen[name].push(
+        await page.evaluate(() => {
+          const amounts = [
+            ...document.querySelectorAll(".figure strong, .orderCard dd"),
+          ].filter((e) => e.checkVisibility() && /\d/.test(e.textContent));
+          return [
+            document.documentElement.scrollWidth - innerWidth,
+            amounts.some((e) => /\$1,\d{3},\d{3}/.test(e.textContent)),
+            amounts.filter((e) => {
+              const box = e.getBoundingClientRect(),
+                at = document.createRange();
+              at.selectNodeContents(e);
+              return (
+                at.getClientRects().length > 1 ||
+                at.getBoundingClientRect().right > box.right + 0.5
+              );
+            }).length,
+          ];
+        }),
+      );
+    }
+  }
+  await page.unroute(url + "/api");
+  await page.setViewportSize({ width: 1360, height: 900 });
+  await open("Overview");
+  return seen;
+});
 await step("over", async () => {
   const deposit = () => dialog.getByText("Plus a refundable deposit").count(),
     held = () => sheet.getByText("Refundable, separate from").count();
@@ -1352,8 +1524,18 @@ await step("over", async () => {
   await press("Save count");
   await closed();
   await order(orders.done);
-  const done = await held();
-  // Unless the card let go of it by itself: the email about that sends its owner here.
+  const done = await held(),
+    box = sheet.locator("#order-deposit"),
+    late = [plain(await box.innerText())];
+  // One can still be taken then, for what came up since.
+  await box.getByRole("button", { name: "Record deposit" }).click();
+  await press("Record deposit");
+  await closed();
+  await box.getByRole("button", { name: "Release deposit" }).waitFor();
+  late.push(plain(await box.innerText()));
+  await box.getByRole("button", { name: "Release deposit" }).click();
+  await box.getByRole("button", { name: "Record deposit" }).waitFor();
+  // The card let go of it by itself: the email about that sends its owner here.
   await page.route(url + "/api", async (route) => {
     const response = await route.fetch(),
       d = await response.json();
@@ -1361,11 +1543,10 @@ await step("over", async () => {
     await route.fulfill({ response, json: d });
   });
   await order(orders.done);
-  const box = sheet.locator("#order-deposit"),
-    lapsed = [
-      await box.getByRole("alert").allInnerTexts(),
-      await box.getByRole("button").allInnerTexts(),
-    ];
+  const lapsed = [
+    await box.getByRole("alert").allInnerTexts(),
+    await box.getByRole("button").allInnerTexts(),
+  ];
   await page.unroute(url + "/api");
   await order(orders.done);
   await unfold("Documents");
@@ -1395,7 +1576,7 @@ await step("over", async () => {
     .locator("main tr", { hasText: "Stage" })
     .locator("td")
     .allInnerTexts();
-  return { out, done, lapsed, invoice, days, charged };
+  return { out, done, late, lapsed, invoice, days, charged };
 });
 await step("sums", async () => {
   // Each line of the bill, as [what, cents], and the total below them.
@@ -1676,6 +1857,15 @@ await step("ended", async () => {
         .count(),
     ];
   }
+  // An order offers no card payment that Relay would refuse, and says what is in the way.
+  await open("Orders");
+  await (await listed(orders.long)).click();
+  await sheet.getByRole("heading", { level: 1 }).waitFor();
+  const card = [
+    plain(await sheet.locator("#order-confirm").innerText()),
+    await sheet.getByRole("button", { name: /card|payment link/i }).count(),
+  ];
+  await open("Settings");
   const links = await told
     .getByRole("link")
     .evaluateAll((all) => all.map((e) => e.getAttribute("href")));
@@ -1691,7 +1881,7 @@ await step("ended", async () => {
     await visitor.goto(at, { waitUntil: "networkidle" });
     shop.push(await visitor.locator("main").innerText());
   }
-  return { seen, links, setup, step, shop };
+  return { seen, card, links, setup, step, shop };
 });
 // What still goes out then, on the owner's phone: on every page and under Business.
 await step("stopped", async () => {
@@ -3924,6 +4114,7 @@ await step("updated", async () => {
   return { told, typed, said };
 });
 await desk({ ...given, step, page, context, dialog, open, press, load, save });
+await field({ ...given, step, start, page, dialog, open, blank, load });
 // An item that is only delivered: a customer whose page is older than that rule, then one who
 // lives too far away and one on a day without deliveries. Last of all, so that no other step
 // finds it in the store.
@@ -4307,6 +4498,71 @@ await step("tasks", async () => {
   }
   await page.setViewportSize({ width: 1360, height: 900 });
   return { before, high: height >= 43.5, ticked };
+});
+// Somebody opens their second business in another tab. The page that is still open shows and
+// changes nothing of it, and what was typed there is not lost.
+await step("elsewhere", async () => {
+  const { context: own, page: tab } = await start({
+      viewport: { width: 1360, height: 900 },
+      extraHTTPHeaders: { Origin: url },
+    }),
+    team = async (data) => {
+      const r = await own.request.post(url + "/team", { data });
+      if (!r.ok()) throw Error(await r.text());
+    },
+    where = async () =>
+      (await (await own.request.get(url + "/api")).json()).workspace.space,
+    at = tab.locator(".orderPage h1"),
+    told = tab.getByRole("dialog", {
+      name: "You are in another business now",
+    });
+  await team({ op: "login", email: given.me, password: given.password });
+  const first = await where();
+  await tab.goto(url + "/#Orders/" + orders.long);
+  await at.waitFor();
+  const slug = "second-" + Date.now().toString(36);
+  await team({ op: "create", name: "Second Shop", slug });
+  const second = await where(),
+    look = () => tab.evaluate(() => dispatchEvent(new Event("focus")));
+  await look();
+  await told.waitFor();
+  const text = await told.innerText(),
+    under = await at.innerText();
+  await told.getByRole("button", { name: "Go on with Pages Co" }).click();
+  await told.waitFor({ state: "detached" });
+  const back = [await at.innerText(), (await where()) === first];
+  // What was typed is saved nowhere else, and is still there afterwards.
+  await tab
+    .locator(".orderPage")
+    .getByRole("button", { name: "Add payment" })
+    .first()
+    .click();
+  const amount = tab.getByLabel("Amount ($)");
+  await amount.fill("1.25");
+  await team({ op: "switch", space: second });
+  await tab.getByRole("button", { name: "Record payment" }).click();
+  await told.waitFor();
+  await told.getByRole("button", { name: "Go on with Pages Co" }).click();
+  await told.waitFor({ state: "detached" });
+  const kept = await amount.inputValue();
+  await tab.getByRole("button", { name: "Record payment" }).click();
+  await amount.waitFor({ state: "detached" });
+  const paid = (await (await own.request.get(url + "/api")).json()).orders
+    .find((o) => o.id === orders.long)
+    .payments.at(-1).amount;
+  // Or the other one, from its start.
+  await team({ op: "switch", space: second });
+  await look();
+  await told.getByRole("button", { name: "Open Second Shop" }).click();
+  await tab.locator("aside", { hasText: "Second Shop" }).waitFor();
+  return {
+    text,
+    under,
+    back,
+    kept,
+    paid,
+    hash: await tab.evaluate(() => location.hash),
+  };
 });
 await browser.close();
 console.log(JSON.stringify(out));

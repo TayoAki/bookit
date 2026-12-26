@@ -9,6 +9,8 @@ import { OrderFiles } from "./Photos.jsx";
 import Standing from "./Standing";
 import { Workspace } from "./Workspace";
 import { storeDay } from "./jobs";
+import { useTitle } from "./pages";
+import { Onward } from "./parts";
 import { photoUrl } from "./photos";
 import { crewsOf, dayStops, planRun } from "./stops";
 // The crew somebody chose to look at stays chosen on their phone.
@@ -160,13 +162,15 @@ export default function Crew({ d, send, busy, money, warning, notice, form }) {
       busy,
       show,
       who,
-      viewer: d.workspace.kind === "Viewer",
+      // Once the plan is over the server takes no change, so nothing is offered that is one.
+      viewer: d.workspace.kind === "Viewer" || !!d.workspace.standing?.over,
     };
   // A day is read from its beginning. In braces: a browser may give back a promise here, which
   // React would take for something to call.
   useEffect(() => {
     scrollTo(0, 0);
   }, [day, picked]);
+  useTitle("Your jobs", d.settings.name);
   return (
     <div className="crew">
       <Head {...{ d, tag }} account={() => show("Workspace")} />
@@ -230,7 +234,9 @@ export default function Crew({ d, send, busy, money, warning, notice, form }) {
           {m === "Workspace" ? (
             <>
               <Workspace d={d} />
-              <a href="/console#Security">Password and sign-in security</a>
+              <Onward href="/console#Security">
+                Password and sign-in security
+              </Onward>
             </>
           ) : m === "Days" ? (
             <Days
