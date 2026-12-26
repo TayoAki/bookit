@@ -2,6 +2,7 @@
 // Every screen of the office takes them from here, so an order is never "Reserved" in one list
 // and "Hand-over not marked" in another. `at` is a moment (Date.now()), and the day and hour
 // are the store's own, wherever staff are.
+import { cardsBy } from "./cards.js";
 import {
   afterCancel,
   asks,
@@ -24,7 +25,7 @@ import {
 } from "./lib.js";
 import { setStatus } from "./ops.js";
 import { quoteText, waiting } from "./quotes.js";
-import { failedRefunds, mostByHand, stuckHold } from "./refunds.js";
+import { failedRefunds, mostByHand, stuckHold, toLook } from "./refunds.js";
 import { requests } from "./waits.js";
 import { words } from "./words.js";
 
@@ -124,7 +125,7 @@ export const partly = (o) =>
 // chose for its balance reminder, or the day itself.
 export const dueFrom = (d, o) =>
   d.settings.balanceDays ? date(-d.settings.balanceDays, o.start) : o.start;
-// The money of an order at Stripe: until that is settled the server takes no change that could
+// The money of an order at Stripe or Square: until that is settled the server takes no change that could
 // contradict it (app/api/route.js).
 const open = (o) => !!(o.awaiting || o.checkout);
 const untouched = (o) => !open(o) && !o.authorization;
@@ -230,7 +231,7 @@ export function payment(d, o, at = Date.now(), rights = rightsOf(d)) {
       "bad",
     );
   if (held?.kind === "bad") list.push({ ...held, word: held.text });
-  if (o.awaiting) add("Waiting for Stripe", "warn");
+  if (o.awaiting) add("Waiting for " + cardsBy(o.awaiting.pi), "warn");
   if (status === "Canceled") {
     const rain = rainCheck(o, today),
       back = o.payments?.filter((p) => p.amount < 0 && !p.reversed) || [];
@@ -313,6 +314,8 @@ export function nextAction(d, o, at = Date.now(), rights = rightsOf(d)) {
     });
   if (!may("status")) return step("View");
   if (rights.money) {
+    if (may("looked") && toLook(o).length)
+      return step("Review payment", "refund");
     if (may("noRefund") && !o.awaiting && failedRefunds(o).some((v) => v.left))
       return step("Review refund", "refund");
     if (owner && stuckHold(o)) return step("Review deposit", "deposit");
@@ -436,7 +439,7 @@ export function nextStep(d, o, at = Date.now(), rights = rightsOf(d)) {
   if (o.awaiting)
     return step(
       "",
-      "Relay is waiting for Stripe's answer about this order. Try again in a few minutes.",
+      `Relay is waiting for ${cardsBy(o.awaiting.pi)}'s answer about this order. Try again in a few minutes.`,
     );
   const pay = payment(d, o, at, rights),
     page = "A card page is open for this order. ",
@@ -532,6 +535,12 @@ export function nextStep(d, o, at = Date.now(), rights = rightsOf(d)) {
       ...(open(o) && { why: page }),
     });
   // It is over: what is left is money, and then it can be filed away.
+  if (rights.money && toLook(o).length)
+    return step(
+      "Review payment",
+      "Look at a card payment that Relay cannot look at by itself.",
+      { icon: "TriangleAlert", open: orderAt(o, "refund") },
+    );
   if (rights.money && failedRefunds(o).some((v) => v.left))
     return step(
       "Review refund",

@@ -9,8 +9,9 @@
 //                                        there all the same; `ask` is what it would carry, and
 //                                        `since` when it was asked for
 //   {at, date, op: "look", about, pi,    only the store can find out how a card page ended (`about`
-//    amount, hold}                       is "page", `hold` one for a deposit) or whether a refund
-//                                        arrived ("refund")
+//    amount, hold, took}                 is "page", `hold` one for a deposit, `took` what the card
+//                                        paid if that is another sum) or whether a refund arrived
+//                                        ("refund")
 //   {at, date, op: "settled", pi, seen}  nothing is to be given back any more, or, without `pi`,
 //                                        nothing of any payment; or nothing is left to look at,
 //                                        which somebody at the store said (`seen`) or Relay knows

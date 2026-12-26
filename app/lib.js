@@ -735,7 +735,7 @@ export const adjustment = (o) =>
   o.adjust ? sales(o) - subtotal(o) + (o.discount || 0) - spared(o) : 0;
 // What a rain check would be worth: what is paid, without a security deposit the store kept.
 export const savable = (o) => Math.max(0, o.paid - (o.kept || 0));
-// What the store asked Stripe to do with the money of an order while there is no answer yet
+// What the store asked Stripe or Square to do with the money of an order while there is no answer yet
 // (server/cards.mjs), or nothing.
 export const awaited = ({ awaiting: a }, money) =>
   a &&

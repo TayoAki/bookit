@@ -32,6 +32,7 @@ import {
   unitText,
 } from "./lib";
 import { paymentsOf } from "./figures";
+import { cardsBy } from "./cards";
 import { codeNote, rainChecks, shortLine, withoutCharge } from "./ops";
 import { farText, place, placeNote } from "./areas";
 import { answersOf } from "./questions";
@@ -507,7 +508,7 @@ function Paid({ o, money, may, open, show }) {
               (p.card < -p.amount ? money(p.card) + " of it for" : "For") +
                 " a card refund that failed",
             p.waived != null && "Not owed again",
-            p.pending && "Stripe has not finished it yet",
+            p.pending && cardsBy(p.pi) + " has not finished it yet",
           ]
             .filter(Boolean)
             .join(" · ")}
@@ -623,7 +624,7 @@ function Next(props) {
       !o.missing?.length &&
       !o.lines.some((l) => l.still !== undefined),
     before = ["Requested", "Draft", "Reserved"].includes(o.status),
-    // Money at Stripe is moved there, by the owner. Until an open link or a hold is settled
+    // Money on a card is moved by Stripe or Square, for the owner. Until an open link or a hold is settled
     // the server takes no change that could contradict it.
     stuck = o.checkout
       ? "A card payment link is open. " +
@@ -704,7 +705,7 @@ function Sheet(props) {
     { load, may, renew, orderForm, today, who, price, go } = props,
     heading = useRef(),
     owner = d.workspace.kind === "Owner",
-    // The money of it is at Stripe: until that is settled only things go out and come back.
+    // The money of it is at Stripe or Square: until that is settled only things go out and come back.
     open = !!(o.awaiting || o.checkout),
     stripe = useStripe({ d, o, load }),
     // It tries the change on a copy of the order, so not at every letter that is typed.
@@ -824,7 +825,7 @@ function Sheet(props) {
               </button>
             )
           }
-          send={(b) => send(b, "Nothing is left to give back")}
+          send={send}
         />
       </div>
       {o.status !== "Canceled" && <Steps {...{ d, o }} />}
