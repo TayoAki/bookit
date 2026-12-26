@@ -228,11 +228,11 @@ export function ListRow({ icon: Icon, image, title, note, children }) {
   );
 }
 // Cards with one large figure each, side by side: <div className="figures">. `urgent` colors a
-// figure that asks for somebody.
-export const Figure = ({ label, value, note, urgent }) => (
+// figure that asks for somebody, `words` is for a value that is no number.
+export const Figure = ({ label, value, note, urgent, words }) => (
   <div className={"figure" + (urgent ? " urgent" : "")}>
     <span>{label}</span>
-    <strong>{value}</strong>
+    <strong className={words ? "few" : undefined}>{value}</strong>
     {note && <small>{note}</small>}
   </div>
 );
