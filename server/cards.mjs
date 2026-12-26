@@ -982,7 +982,20 @@ async function refunded(c, w, o, refund, ask, actor) {
       o.payments.find((p) => p.pi === pi && p.remaining >= amount) ||
       sourcePayment(o, pi),
     pending = status !== "succeeded";
-  if (p) p.remaining = Math.max(0, p.remaining - amount);
+  if (p) {
+    // Nobody knew of this refund for a while, and the store gave its money back by hand. What went
+    // back to the card since then came out of the same payment, so that cash was of other money.
+    let short = amount - p.remaining;
+    for (const row of o.payments.toReversed()) {
+      const n = Math.min(row.card || 0, Math.max(0, short));
+      if (!n) continue;
+      if (!(row.card -= n)) delete row.card;
+      p.remaining += n;
+      o.cardPaid += n;
+      short -= n;
+    }
+    p.remaining = Math.max(0, p.remaining - amount);
+  }
   refundRow(w, o, { id, pi, amount, deposit: p?.deposit, pending });
   if (asked?.waive) waive(o, o.payments.at(-1));
   if (asked?.owed) o.payments.at(-1).owed = true;

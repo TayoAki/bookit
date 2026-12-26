@@ -140,7 +140,12 @@ In verify.sh: square-rules-test.mjs has the signature with Square's own example,
 
 Eight rules were taken out of the app, all in one build. square-test.py failed for each of them and nowhere else, and square-pages-test.py for the last one: a suspended store takes no payment, the limit for cards that do not work, no email that asks for money while nobody knows, news that is asked for again, the store's own day, a page that ends when a refund fails, nothing about the customer in what the page is told, and that the page cannot be framed.
 
-One fault came to light in a new check: test money of Square was left out of QuickBooks row by row, but was still in what counts as paid there, and would have been sent as an earlier payment. That is fixed.
+Faults that came to light in these checks, all fixed, each with a check that fails without the fix:
+
+- Test money of Square was left out of QuickBooks row by row, but was still in what counts as paid there, and would have been sent as an earlier payment.
+- "Check payment status" said that the customer had not paid yet, although Square had the money and only its answer had got lost.
+- In the minute in which Square starts to refuse the key, "Expire link" only said "Try again in a few minutes". For test money it then asked the owner to look for a payment that nobody made.
+- Found by one of 300 other random stores: a refund is given up on, as Square does not answer. The store gives that money back in cash and refunds a part of the rest to the card, and then Square turns out to have made the first refund after all. The order offered more to give back by hand than it had, $200 of $70 in the check. The same code did this with Stripe before.
 
 Not tried, as it needs a real Square account: whether a pasted key shows its application and no end, whether a new key of another application of the same business can finish the holds of the first, how a real bank answers when only a part of a hold is kept or a second refund comes during the first, the fields for the card and the bank's question themselves, and Square's news to a store's address. README.md says what to do before the first real customer: one small real payment, a deposit of which a part is kept, and a refund in two parts.
 

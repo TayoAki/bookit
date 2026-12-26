@@ -16,7 +16,7 @@ import {
   setCards,
 } from "./app/cards.js";
 import { typed } from "./app/lib.js";
-import { stuckHold, toLook } from "./app/refunds.js";
+import { mostByHand, stuckHold, toLook } from "./app/refunds.js";
 import { dice } from "./books-life.mjs";
 import { begin } from "./orders/steps.mjs";
 import * as square from "./orders/square.mjs";
@@ -448,6 +448,43 @@ let pi = await paid();
   fine(await hears({ order: 1, refund: late, ask: late.ask, action: "x" }));
   assert.equal(order().paid, paidThen - 2500);
 }
+// Given up on, given back in cash, and then Square did it after all: what went back to the card
+// meanwhile leaves less there than that. The order never offers more than it has.
+{
+  await shop();
+  const pi = await paid(),
+    cash = (amount, more) =>
+      staff({ op: "payment", id: 1, amount, method: "Cash", ...more }),
+    back = (amount) => owner({ op: "refund", pi, amount, owed: false });
+  fine(await staff({ op: "status", id: 1, status: "Out" }));
+  fine(await staff({ op: "charge", id: 1, name: "Extra", amount: 20000 }));
+  fine(await cash(20000));
+  S.next = "never";
+  no(await back(15000), 503, /did not answer/);
+  minutes(16);
+  await worker();
+  const { ask } = order().undone.at(-1);
+  fine(await cash(15000, { refund: true, owed: false }));
+  assert.equal(order().payments.at(-1).card, 15000);
+  fine(await back(3000));
+  const refund = {
+    id: "sq:SHOP/later",
+    status: "succeeded",
+    amount: 15000,
+    payment_intent: pi,
+    ask,
+  };
+  S.refunds.set(refund.id, refund);
+  fine(await hears({ order: 1, refund, ask, action: "x" }));
+  const o = order(),
+    [row] = o.payments.filter((p) => p.card);
+  assert.deepEqual(
+    [o.paid, mostByHand(o), o.cardPaid, o.payments[0].remaining, row.card],
+    [7000, 7000, 0, 0, 2000],
+  );
+}
+await shop();
+pi = await paid();
 // News of a refund brings the first 32 letters of what it was asked for with.
 {
   S.next = "never";
