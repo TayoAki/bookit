@@ -4,37 +4,9 @@
 // owner's button to refund that card payment once more.
 import { cardsBy } from "./cards";
 import { fullDay, HOLD_DAYS } from "./lib";
-import { failedRefunds, stuckHold, toLook } from "./refunds";
+import { failedRefunds, inDoubt, stuckHold, toLook } from "./refunds";
 import { useWords } from "./useWords";
 const said = (list) => list.filter(Boolean).join(" ");
-// What nobody but the store can find out: how somebody left a card page, or whether a refund
-// arrived. [question, what is known and what to do]. `took` is what the card paid where that is
-// not what the page asked for.
-function unknown(v, name, money) {
-  const at = cardsBy(v.pi),
-    day = fullDay(v.date),
-    look = `Look in your ${at} dashboard`;
-  if (v.about === "refund")
-    return [
-      `Did the refund of ${money(v.amount)} arrive?`,
-      `${at} had not finished it on ${day}, and does not let Relay look any more. The order counts it as given back. ${look}, and if it failed, give the money back another way.`,
-    ];
-  if (v.took != null)
-    return [
-      `${at} took ${money(v.took)}, and the card page asked for ${money(v.amount)}.`,
-      `Relay did not put it on the order on ${day}. ${look}, and record it here with “Add payment” or refund it there.`,
-    ];
-  const tried = `On ${day} somebody tried to, and ${at} did not let Relay look at how it ended. ${look}.`;
-  return v.hold
-    ? [
-        `Did ${name} allow the hold of ${money(v.amount)}?`,
-        `${tried} If it is there, paste a new key under Connections and Relay puts it on the order. A hold ends by itself after about ${HOLD_DAYS} days.`,
-      ]
-    : [
-        `Did ${name} pay ${money(v.amount)} by card?`,
-        `${tried} If the money is there, paste a new key under Connections and Relay puts it on the order, or record it with “Add payment”.`,
-      ];
-}
 
 export default function Unmoved({ o, person, money, may, busy, again, send }) {
   const our = useWords(),
@@ -103,7 +75,7 @@ export default function Unmoved({ o, person, money, may, busy, again, send }) {
         ),
       )}
       {toLook(o).map((v) => {
-        const [question, text] = unknown(v, person.name, money);
+        const [question, text] = inDoubt(v, person.name, money);
         return (
           <div className="payNote warnNote screenOnly" key={v.pi}>
             <b>{question}</b>

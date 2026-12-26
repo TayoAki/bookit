@@ -84,7 +84,8 @@ export default function CardPage() {
     id = useRef(""),
     look = async () => {
       const v = await ask({ op: "look", page: id.current });
-      if (v?.ok) set(v);
+      // With words of its own where Square took another amount than was asked for.
+      if (v?.ok) (set(v), tell(v.error || ""));
       return v;
     };
   useEffect(() => {
