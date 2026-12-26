@@ -159,9 +159,10 @@ export function linkPage(
     // Stripe says that it is paid a moment before this page knows how much.
     came = back === "received",
     // Until then nobody is asked for the same amount again.
-    unheard = came && !d.paid,
+    unheard = came && (!d.paid || !!d.trying),
     // Nor while they are gone from the card page and nobody knows whether their try there worked.
-    trying = d.trying,
+    // Whoever comes back from there with a yes does know.
+    trying = came ? null : d.trying,
     pays = (unheard || trying ? [] : options).map((amount, i) => ({
       amount,
       text: i
@@ -169,7 +170,7 @@ export function linkPage(
         : `Pay ${money(amount)}${part ? " deposit" : ""} by card`,
     })),
     guard =
-      d.hold && !trying
+      d.hold && !d.trying
         ? {
             amount: d.hold,
             title: "Refundable security deposit",

@@ -665,7 +665,7 @@ for (const [more, question, ...parts] of [
   [
     { hold: true },
     "Did Maria allow the hold of $120?",
-    "paste a new key under Connections",
+    "paste a new key under Connections and Relay releases it, so that you can ask for the deposit again",
     "A hold ends by itself after about 7 days.",
   ],
   [

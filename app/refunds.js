@@ -193,7 +193,7 @@ export function inDoubt(v, name, money) {
   return v.hold
     ? [
         `Did ${name} allow the hold of ${money(v.amount)}?`,
-        `${tried} If it is there, paste a new key under Connections and Relay puts it on the order. A hold ends by itself after about ${HOLD_DAYS} days.`,
+        `${tried} If it is there, paste a new key under Connections and Relay releases it, so that you can ask for the deposit again. A hold ends by itself after about ${HOLD_DAYS} days.`,
       ]
     : [
         `Did ${name} pay ${money(v.amount)} by card?`,

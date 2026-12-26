@@ -305,4 +305,19 @@ for (const [more, hold, title] of [
   );
   assert.ok(after.guard || after.pays.length);
 }
+// The card page said yes, and the order does not know of it yet: one thing is said, and there is
+// nothing to press, also for somebody who paid a part before.
+for (const more of [
+  { options: [5000, 25000] },
+  { paid: 5000, options: [20000] },
+]) {
+  const v = page(
+    { ...more, hold: 10000, trying: { amount: 5000 } },
+    { back: "received" },
+  );
+  assert.match(v.notice, /^Thank you\. Your payment went through/);
+  assert.equal(v.title, "Your payment is in");
+  assert.deepEqual([v.pays, v.guard], [[], null]);
+  assert.doesNotMatch(said(v), /do not know|Please do not pay/);
+}
 console.log("due: ok");
