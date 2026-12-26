@@ -592,6 +592,8 @@ check("what goes wrong at the sign-in is red", v.get("wrong") is True, why("unre
 v = see("mapped")
 check("the map of the board names the town once, and the name of each crew opens its route", v.get("towns") == ["TAMPA"] and v["links"] == [["Blue van in Google Maps", True], ["Green van in Google Maps", True]], why("mapped"))
 check("what is refused far down the board is said in view", v.get("seen") is True, why("mapped"))
+v = see("crewLarge")
+check("with letters twice as large no word of the crew's app breaks or runs out of its button", v == {k: [] for k in ("days", "day", "stop", "count")}, why("crewLarge"))
 v = see("storeDay")
 check("the calendar goes by the store's day, wherever the computer is", v and v["here"] != v["store"] and v["today"] == str(int(v["store"][-2:])), why("storeDay"))
 v = see("pages")
@@ -604,8 +606,9 @@ check("an empty calendar says whether nothing fits or nothing is there yet", "No
 v = see("addresses")
 check("the form of a new customer has one column, and another address has room between its fields", v.get("columns") == 1 and v["gap"] >= 10, why("addresses"))
 v = see("sameSums")
-check("Reports counts what comes back today as Overview does, with what is back already", v and v[0] == v[1] != "0" and re.fullmatch(r"Today, [1-9]\d* done", v[2]), why("sameSums"))
-check("every small line there has a shade of its own", v and v[3] is True, why("sameSums"))
+check("Reports counts what comes back today as Overview does, with what is back already", v.get("first") == ["3", "1 of 3 completed"] and v["then"] == ["3", "Today, 1 done"], why("sameSums"))
+check("and a sum of money stands on one line there on the narrowest phone", v.get("lines") == 1, why("sameSums"))
+check("every small line there has a shade of its own", v.get("own") is True, why("sameSums"))
 v = see("business")
 check("Business on a phone shows which of its pages is open, and reads the state of the store as the office does", v == {"shown": ["Support", True], "state": "Store paused"}, why("business"))
 check("nothing failed and no page had an error", not failed and went.get("problems") == [], (failed, went.get("problems"), p.stderr[-300:]))
@@ -636,7 +639,7 @@ check("an order offers no card payment then, and says what is in the way instead
 check("Business does not call the store live", "Your free trial ended on" in v.get("setup", "") and "live" not in v["setup"], why("ended"))
 check("and visitors read whose store it is and how to reach it", len(v.get("shop", [])) == 2 and all("Pages Co" in t and "not taking bookings here right now" in t and email in t for t in v["shop"]), why("ended"))
 v = went.get("endedField") or {}
-check("then the dispatch board and the crew's app show the stops, and offer nothing that would be refused", v.get("buttons") == 0 and v["stops"] == 4 and v["jobs"] == 0 and "Your free trial ended" in v["told"], why("endedField"))
+check("then the dispatch board and the crew's app show the stops, and offer nothing that would be refused", v.get("buttons") == 0 and v["stops"] == 3 and v["jobs"] == 0 and "Your free trial ended" in v["told"], why("endedField"))
 v = went.get("stopped") or {}
 line = "“Spring sale” is going out: 3 of about 3 sent. The rest waits for now, and goes out by itself if your store can send offers again by "
 check("an owner reads on every page and under Business what still goes out, also on a phone", all(line in t and "“Summer sale” is planned for " in t and wide <= 0 for t, wide in (v.get("seen", ["", 1]), v.get("business", ["", 1]))), why("stopped"))

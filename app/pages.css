@@ -177,6 +177,17 @@ select.chip {
   font-variant-numeric: tabular-nums;
 }
 /* Sums of a report stand out from its rows. */
+/* Beside the menu a day and its time stand below one another, so that no column of money is out
+   of sight. */
+@media (min-width: 721px) and (max-width: 1280px) {
+  .listing .report :is(th, td) {
+    padding-inline: 10px;
+    white-space: normal;
+  }
+}
+.goods td .pill {
+  white-space: nowrap;
+}
 .report .allRow {
   font-weight: 700;
   background: var(--sunken);
@@ -234,6 +245,12 @@ input[type="file"]::file-selector-button {
   grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 12px;
   padding: 0 16px 16px;
+}
+/* Four of them stand in one line or two and two, never three and one. */
+@media (min-width: 721px) and (max-width: 1080px) {
+  .reportFields:has(> :nth-child(4):last-child) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 /* The sales tax report: what was taxed beside what was not, and below both by place. */
 .taxReport {

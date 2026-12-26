@@ -48,7 +48,6 @@ aside > .row {
   padding: 0 9px;
 }
 aside .eyebrow {
-  font-size: 10.5px;
   color: var(--dark-quiet);
 }
 aside button {
@@ -348,7 +347,7 @@ aside nav button > i {
   .identity span {
     padding: 3px 7px;
     overflow: hidden;
-    font-size: 10px;
+    font-size: 11px;
     letter-spacing: 0.08em;
     text-overflow: ellipsis;
     text-transform: uppercase;
@@ -1240,9 +1239,6 @@ table.orders td:nth-child(5) {
   }
   aside nav {
     padding-top: 13px;
-  }
-  aside nav > .eyebrow {
-    font-size: 10px;
   }
   .pageHead > button {
     min-height: 49px;

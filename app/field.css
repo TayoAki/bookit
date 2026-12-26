@@ -203,7 +203,7 @@ fieldset.sheet {
   -webkit-line-clamp: 2;
 }
 .days {
-  height: 44px;
+  min-height: 44px;
 }
 .days > div {
   display: flex;

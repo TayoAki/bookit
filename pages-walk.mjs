@@ -98,7 +98,7 @@ const load = async () => (await context.request.get(url + "/api")).json(),
     }),
   // PAGES_ONLY=<step>,<step> walks these alone, while somebody works on them. Some build on what
   // an earlier one left. pages-test.py says then that this was no whole test, and fails.
-  only = process.env.PAGES_ONLY?.split(","),
+  only = process.env.PAGES_ONLY ? process.env.PAGES_ONLY.split(",") : null,
   // Walks of their own, once the trial of the store is over and once Relay suspended it.
   later = {
     ...{ ended: "over", endedField: "over", stopped: "over" },

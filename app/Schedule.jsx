@@ -130,7 +130,9 @@ export default function Schedule(props) {
               <div
                 className="track"
                 key={p.id}
-                style={{ height: lanes.length ? top(lanes.length) + 22 : 56 }}
+                style={{
+                  minHeight: lanes.length ? top(lanes.length) + 22 : 56,
+                }}
               >
                 <button className="asset" onClick={() => item(p)}>
                   <Art p={p} />

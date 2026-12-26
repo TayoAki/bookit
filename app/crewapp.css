@@ -6,10 +6,6 @@
   min-height: 100dvh;
   background: var(--page);
 }
-/* A crew's screen says more in little room than others do. */
-.crew .eyebrow {
-  font-size: 10.5px;
-}
 .crew .pill {
   font-size: 11px;
 }
@@ -35,7 +31,9 @@
   font-weight: 700;
   line-height: 1.2;
   letter-spacing: -0.03em;
-  overflow-wrap: anywhere;
+}
+.crewHead > :is(b, h2) {
+  min-width: min-content;
 }
 .crewHead > button[aria-label="Back"] {
   width: 44px;
@@ -93,7 +91,7 @@
   padding: 3px 6px;
   overflow: hidden;
   color: var(--face);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   line-height: 14px;
   letter-spacing: 0.08em;
@@ -714,21 +712,43 @@ dialog:not(.crewScreen) .countBar {
   }
 }
 
-/* With letters twice as large there is room for one thing beside another only where both are
-   short. What stands at the right goes below then, and no word breaks into its letters. */
+/* With the letters of the phone twice as large there is room for one thing beside another only
+   where both are short. What stands at the right goes below then, and no word breaks into its
+   letters. All of this is measured in letters, so that it is the same with a large page. */
+.crewDay .between,
+.countCard .between,
+.countBar,
+.crewDone,
+.crewDays li button,
+.crewDate {
+  flex-wrap: wrap;
+}
+.crewDay .between > div,
+.countCard .between > div:first-child:not(.step),
+.countNow > b,
+.crewDone > span:last-child,
+.crewDays li .grow,
+.crewDate .grow {
+  flex: 1 1 6.5em;
+}
+.countBar > div {
+  flex: 999 1 6.5em;
+}
+.countBar .primary {
+  flex: 1 0 auto;
+}
+.crew :is(button, a.button) {
+  white-space: normal;
+}
+.crew :is(button, a.button) > svg {
+  flex: none;
+}
 @media (max-width: 300px) {
   .crewHead :is(b, h2) {
     font-size: 16px;
-    overflow-wrap: normal;
   }
   .crewTag {
     max-width: 40%;
-  }
-  .crewDay .between,
-  .countCard .between,
-  .countBar,
-  .crewDone {
-    flex-wrap: wrap;
   }
   .crewDay .between > div,
   .countCard .between > div:first-child:not(.step),
@@ -739,7 +759,6 @@ dialog:not(.crewScreen) .countBar {
   }
   .crew :is(.crewMain, a.tinted, .damage button) {
     padding-inline: 8px;
-    white-space: normal;
   }
   .countBar .primary {
     flex: 1;

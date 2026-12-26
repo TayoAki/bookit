@@ -1894,6 +1894,15 @@ a.onward {
     font-size: min(26px, 18cqi);
   }
 }
+/* Four are never three and one. */
+@media (min-width: 721px) and (max-width: 1100px) {
+  .figures:has(> :nth-child(4):last-child) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .figure strong {
+    font-size: min(26px, 18cqi);
+  }
+}
 /* A row of a list with a pill and a button has no room for its words on a narrow phone, nor
    with text enlarged: those go below. */
 @media (max-width: 400px) {
@@ -2366,7 +2375,7 @@ article > .files {
     padding-inline: 16px;
   }
   .stats strong {
-    font-size: 25px;
+    font-size: min(25px, 16cqi);
   }
   .toast {
     bottom: 92px;
@@ -2447,10 +2456,6 @@ article > .files {
   .stats:not(.summary) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
-  }
-  /* "$12,345.67" stays on one line on the narrowest phone too. */
-  .stats strong {
-    font-size: min(25px, 6.2vw);
   }
   .stats > div {
     padding: 14px 16px;

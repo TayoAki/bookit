@@ -185,6 +185,84 @@ export default async function field(tools) {
     return { towns, links, seen };
   });
 
+  // The letters of the phone at 200% on the narrowest one: every word stays whole and inside of
+  // its button, on the day of the crew, in its dialogs and at the count.
+  await step("crewLarge", async () => {
+    const { context, page: van } = await start({
+        ...phone,
+        viewport: { width: 320, height: 640 },
+      }),
+      box = van.locator("dialog[open]").last(),
+      out = {},
+      look = async (name) => {
+        await van.waitForTimeout(150);
+        out[name] = await van.evaluate(() => {
+          const all = [...document.querySelectorAll("body *")].filter(
+            (e) => !e.dataset.large && !e.closest("svg"),
+          );
+          const was = all.map((e) => {
+            const { fontSize, lineHeight } = getComputedStyle(e);
+            return [parseFloat(fontSize), parseFloat(lineHeight)];
+          });
+          all.forEach((e, i) => {
+            const [size, line] = was[i];
+            e.dataset.large = 1;
+            e.style.setProperty("font-size", size * 2 + "px", "important");
+            if (line) e.style.lineHeight = line / size;
+          });
+          const on =
+              [...document.querySelectorAll("dialog[open]")].at(-1) ||
+              document.querySelector(".crew"),
+            wrong = on.scrollWidth > on.clientWidth ? ["sideways"] : [],
+            texts = document.createTreeWalker(on, NodeFilter.SHOW_TEXT),
+            word = document.createRange();
+          while (texts.nextNode()) {
+            const text = texts.currentNode,
+              within = text.parentElement.closest("button, a, .pill, .card");
+            for (const { 0: said, index } of text.data.matchAll(
+              /[\p{L}\d]+/gu,
+            )) {
+              word.setStart(text, index);
+              word.setEnd(text, index + said.length);
+              const at = word.getClientRects(),
+                room = (within || on).getBoundingClientRect();
+              // What only a screen reader says, and what the paper has, is not on the screen.
+              if (!at.length || at[0].width < 2) continue;
+              if (at.length > 1) wrong.push("broken: " + said);
+              if (at[0].right > room.right + 1 || at[0].left < room.left - 1)
+                wrong.push("outside: " + said);
+            }
+          }
+          return wrong;
+        });
+      };
+    await context.addCookies(crew);
+    // They have what the board above sent out, and collect it the day after.
+    await changed(van, "/api", (d) =>
+      d.orders?.forEach((o) => {
+        if (o.start === ahead(80)) o.status = "Out";
+      }),
+    );
+    await van.goto(url + "/");
+    await van.getByRole("button", { name: "Other days" }).click();
+    await box.waitFor();
+    await look("days");
+    await box.locator("input[type=date]").fill(ahead(81));
+    await box.getByRole("button", { name: "Show" }).click();
+    const card = van.locator(".crewNext").first();
+    await card.waitFor();
+    await look("day");
+    await card.locator(".crewName").click();
+    await box.waitFor();
+    await look("stop");
+    await van.goBack();
+    await card.getByRole("button", { name: "Count and collect" }).click();
+    await box.waitFor();
+    await look("count");
+    await context.close();
+    return out;
+  });
+
   // Whoever looks after a store from another time zone goes by the day of the store.
   await step("storeDay", async () => {
     const at = (timeZone) =>
@@ -306,30 +384,54 @@ export default async function field(tools) {
 
   // The same things are counted the same way on two pages, also what came back today already.
   await step("sameSums", async () => {
-    const today = new Date().toLocaleDateString("sv-SE", {
-        timeZone: "America/New_York",
-      }),
-      id = await book({ start: today, end: today });
-    await must({ op: "status", id, status: "Out" });
-    await must({ op: "status", id, status: "Returned" });
-    await open("Overview");
-    const first = await page
-      .locator("button.figure", { hasText: "Returns today" })
-      .locator("strong")
-      .innerText();
-    await open("Reports");
-    const box = page.locator(".stats > div", { hasText: "Returns" });
-    return [
-      first,
+    const { context, page: p } = await start({
+      viewport: { width: 1360, height: 900 },
+      extraHTTPHeaders: { Origin: url },
+    });
+    await context.addCookies(cookies);
+    await changed(p, "/api", (d) => {
+      const day = (n) =>
+          new Date(Date.now() + n * 864e5).toLocaleDateString("sv-SE", {
+            timeZone: "America/New_York",
+          }),
+        one = d.orders?.find((o) => o.status === "Reserved");
+      if (!one) return;
+      // One is back, the other two are still out.
+      d.orders = ["Returned", "Out", "Out"].map((status, i) => ({
+        ...one,
+        ...{ id: 900 + i, status, start: day(-1), end: day(0) },
+        ...{ startTime: "", endTime: "" },
+      }));
+    });
+    await p.goto(url + "/#Overview");
+    const figure = p.locator("button.figure", { hasText: "Returns today" });
+    await figure.waitFor();
+    const first = [
+      await figure.locator("strong").innerText(),
+      await figure.locator("small").innerText(),
+    ];
+    await p.goto(url + "/#Reports");
+    const box = p.locator(".stats > div", { hasText: "Returns" });
+    await box.waitFor();
+    const then = [
       await box.locator("strong").innerText(),
       await box.locator("small").innerText(),
-      // Every line has a shade of its own.
-      await page
-        .locator(".spark linearGradient")
-        .evaluateAll(
-          (all) => new Set(all.map((e) => e.id)).size === all.length,
-        ),
     ];
+    // Money is one line on the narrowest phone too.
+    await p.setViewportSize({ width: 320, height: 640 });
+    const sum = p.locator(".stats strong").first(),
+      lines = await sum.evaluate((e) => {
+        e.textContent = "$123,456.50";
+        const at = document.createRange();
+        at.selectNodeContents(e);
+        return at.getClientRects().length;
+      });
+    // Every line has a shade of its own.
+    const shades = await p
+      .locator(".spark linearGradient")
+      .evaluateAll((all) => all.map((e) => e.id));
+    await context.close();
+    return { first, then, lines, own: new Set(shades).size === shades.length };
   });
 
   // Business on a phone: the page that is open is in sight in the row, and the state of the
