@@ -739,6 +739,10 @@ input[list]::-webkit-list-button {
   padding: 16px;
   border-radius: var(--r);
 }
+/* The way on stands below what went wrong, not against it. */
+[role="alert"] > button:not(.link) {
+  margin-top: 10px;
+}
 /* A note in it has its own box. */
 [role="alert"]:has(> .note) {
   padding: 0;
@@ -1551,6 +1555,14 @@ label.box,
   border: 0;
   border-radius: 0;
   outline: none;
+}
+/* Safari shows today in an empty date, paler than a date somebody chose: it goes by the ground
+   of the field itself, and without one both look the same. The label above keeps its place. */
+.boxes
+  label:not(.check, .chip)
+  > input:is([type="date"], [type="time"], [type="datetime-local"]) {
+  background-color: inherit;
+  background-clip: content-box;
 }
 :is(label.box, .boxes label:not(.check, .chip)) > textarea {
   min-height: 66px;
