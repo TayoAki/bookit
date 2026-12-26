@@ -3,6 +3,7 @@
 // what is worked out here.
 import * as I from "lucide-react";
 import { shortages } from "./ops";
+import { Sheet } from "./icons";
 import { OrderFiles } from "./Photos.jsx";
 import { active, asksTimes, date } from "./lib";
 import { useEffect, useMemo, useState } from "react";
@@ -11,7 +12,7 @@ import Modal from "./Modal";
 import { typedOrder } from "./same";
 import { workday } from "./cart";
 import Standing from "./Standing";
-import { Empty, Logo, PageHead } from "./parts";
+import { Empty, Logo, PageHead, Skip } from "./parts";
 import Sum from "./Sum";
 import {
   AddCharge,
@@ -51,20 +52,20 @@ import ItemForm from "./ItemForm";
 import CustomersPage, { CustomerForm } from "./CustomerForm";
 import SettingsPage from "./SettingsForm";
 import Coupons from "./Coupons";
-import { daily, intro, setup } from "./pages";
+import { daily, intro, setup, useTitle } from "./pages";
 import { mayLeave } from "./Unsaved";
 
 const icons = {
   Overview: I.House,
-  Orders: I.ReceiptText,
+  Orders: Sheet,
   Schedule: I.Calendar,
   "Delivery run": I.Truck,
-  Inventory: I.Package,
+  Inventory: I.Box,
   Customers: I.UserRound,
   Reports: I.ChartColumn,
-  Documents: I.FileText,
+  Documents: Sheet,
   Automations: I.Clock,
-  Settings: I.Settings,
+  Settings: I.Sun,
   Storefront: I.Store,
   Emails: I.Mail,
   Coupons: I.TicketPercent,
@@ -126,6 +127,7 @@ export default function Office(props) {
       () => attention(d, Date.now(), rights, { short, trouble }),
       [d, short],
     );
+  useTitle(at ? "Order #" + at.id : titled(tab), s.name);
   // A new order, set up the way this store works.
   // `p` is the item it starts with, which may be one that is only delivered.
   const blank = (start, c = "", p) => ({
@@ -384,6 +386,7 @@ export default function Office(props) {
     };
   return (
     <div className="layout">
+      <Skip />
       {drawer && (
         <button
           aria-label="Close menu"
@@ -484,17 +487,14 @@ export default function Office(props) {
             <Standing d={halted ? { workspace: halted } : d} />
           )}
           {about && (
-            <PageHead eyebrow={eyebrow} title={titled(tab)}>
+            <PageHead
+              eyebrow={eyebrow}
+              title={titled(tab)}
+              // On a computer the button for an order stands in the head of every page.
+              action={tab === "Schedule" && newOrder}
+            >
               {about}
             </PageHead>
-          )}
-          {/* Every other page writes its own head, with its buttons. */}
-          {tab === "Schedule" && (
-            <div className="row title between">
-              <h1>{titled(tab)}</h1>
-              {/* On a computer the button for an order stands in the head of every page. */}
-              {newOrder}
-            </div>
           )}
           {!m && !["Settings", "Delivery run"].includes(tab) && warning}
           {content()}

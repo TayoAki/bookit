@@ -99,7 +99,9 @@ traverse(
               const used = scope.getBinding(node.name);
               if (
                 used === staff &&
-                ![undefined, "SignIn"].includes(parent.property?.name)
+                ![undefined, "SignIn", "Elsewhere"].includes(
+                  parent.property?.name,
+                )
               )
                 strays.push(
                   `${node.loc.start.line} ${parent.property.name} (${from})`,

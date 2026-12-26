@@ -4,7 +4,8 @@ import { here } from "../here";
 import { choice, choose, refuses, track } from "../track";
 // `how`: "count" for a store that counts whoever does not object, "ask" for one that asks
 // first, or nothing when no visits are counted (server/stats.mjs).
-export default function Choice({ slug, how }) {
+// `by` is "square" for a store whose cards Square takes, in a field on Relay's own page.
+export default function Choice({ slug, how, by }) {
   const [said, set] = useState(null),
     [refused, refuse] = useState(false),
     [lost, lose] = useState(false),
@@ -15,7 +16,19 @@ export default function Choice({ slug, how }) {
     refuse(refuses());
     track(how, "policies");
   }, []);
-  if (!how) return <p>Session cookies keep you signed in.</p>;
+  const card = by === "square" && (
+    <p>
+      On the page where you pay by card, Square's card field can set cookies of
+      its own.
+    </p>
+  );
+  if (!how)
+    return (
+      <>
+        <p>Session cookies keep you signed in.</p>
+        {card}
+      </>
+    );
   return (
     <>
       <p>
@@ -24,6 +37,7 @@ export default function Choice({ slug, how }) {
           ? "Optional analytics are off by default."
           : "We count visits without cookies."}
       </p>
+      {card}
       {refused ? (
         <p>Your browser asks not to be counted, so we do not count you.</p>
       ) : (

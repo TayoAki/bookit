@@ -590,7 +590,8 @@ export function OrderFiles({ order, d, only, first, loaded, reload }) {
     kinds = kindsFor(our),
     { kind: role, space: workspace } = d.workspace,
     crew = role === "Crew",
-    may = role !== "Viewer",
+    // Once the plan is over the server takes no file either.
+    may = role !== "Viewer" && !d.workspace.standing?.over,
     office = may && !crew && !only,
     told = d.files?.[order],
     end = d.orders.find((o) => o.id === order)?.end || "",

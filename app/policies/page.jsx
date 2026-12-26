@@ -4,6 +4,7 @@ import { pool } from "../../server/db.mjs";
 import { row } from "../../server/connections.mjs";
 import { asksTexts } from "../../server/texts.mjs";
 import { counting } from "../../server/stats.mjs";
+import { cardsFor } from "../cards";
 import { words } from "../words";
 import { groundOf } from "../look";
 import Beside from "../Beside";
@@ -71,7 +72,7 @@ export default async function Policies(props) {
         <section className="card" id="cookies">
           <h2>Cookies</h2>
           {b.cookies && <Written text={b.cookies} />}
-          <Choice slug={w.slug} how={how} />
+          <Choice slug={w.slug} how={how} {...cardsFor(w.prefs)} />
         </section>
       </div>
     </Beside>

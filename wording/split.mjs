@@ -13,7 +13,7 @@ const parts = {
     app/Short.jsx app/Sign.jsx app/Signup.jsx app/shop.js
     app/balance/page.jsx app/cards.js app/cart.js app/here.js app/layout.jsx app/lib.js app/limit.js app/look.js
     app/phone.js app/policies/Choice.jsx app/policies/page.jsx app/pricing.js
-    app/pay/card/page.jsx app/questions.js app/quotes.js app/store/lookup.js app/not-found.jsx app/Beside.jsx
+    app/pay/card/page.jsx app/pay/card/says.js app/questions.js app/quotes.js app/store/lookup.js app/not-found.jsx app/Beside.jsx
     app/store/icon/route.js app/store/manifest/route.js app/store/page.jsx app/steps.js app/sums.js app/tab.js app/track.js app/unsubscribe/page.jsx app/useDistance.js app/useStep.js
     app/useWords.js app/words.js`,
   staff: `
@@ -29,7 +29,7 @@ const parts = {
     app/ItemType.jsx app/Limit.jsx app/Modules.jsx app/OnWay.jsx app/Operations.jsx
     app/OrderLife.jsx app/OrderPapers.jsx app/OrderStripe.jsx app/Outdated.jsx app/CopyLink.jsx
     app/happened.js
-    app/Photos.jsx app/photos.js app/Plans.jsx app/Quotes.jsx app/Reports.jsx app/Returns.jsx app/Run.jsx app/save.js app/SalesTax.jsx app/Sections.jsx app/Split.jsx
+    app/Photos.jsx app/photos.js app/Plans.jsx app/Quotes.jsx app/Reports.jsx app/Returns.jsx app/save.js app/SalesTax.jsx app/Sections.jsx app/Split.jsx
     app/Paper.jsx app/Portal.jsx app/Standing.jsx app/Stock.jsx app/TextHistory.jsx app/Unmoved.jsx app/Unsaved.jsx app/Visitors.jsx app/waits.js app/Words.jsx
     app/attention.js app/icons.js app/seek.js app/states.js app/FirstSteps.jsx app/Live.jsx app/Stats.jsx
     app/Workspace.jsx app/api/crew.js app/api/delivery.js app/areas.js app/business/route.js

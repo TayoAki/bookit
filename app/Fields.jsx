@@ -34,7 +34,7 @@ export function Fields({ rows, update }) {
           maxLength: 1500,
         };
         return (
-          <article key={i}>
+          <article className="part" key={i}>
             <div className="two">
               <label>
                 Custom field label

@@ -1,8 +1,9 @@
 // The QuickBooks card: connecting a company, the questions before anything is sent, the
 // bookings and what became of each. It asks /quickbooks (server/quickbooks-page.mjs) by
 // itself, and tells the card around it how things stand.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as I from "lucide-react";
+import { byCard, cardName, cardsBy, isTest } from "../cards";
 import { Pill } from "../parts";
 import Fold from "../Fold";
 import { useWords } from "../useWords";
@@ -20,6 +21,19 @@ const day = (v) =>
   soon = (v) =>
     day(v) === day(Date.now()) ? "at " + clock(v) : day(v) + " at " + clock(v),
   bookings = (n) => n + (n === 1 ? " booking" : " bookings");
+// The companies that take or took cards for this store, "Stripe", "Square" or both. Test money of
+// Square never goes to QuickBooks.
+const takers = ({ orders, workspace: w }) =>
+  [
+    ...new Set([
+      ...(w.connected ? [cardName(w.by)] : []),
+      ...orders.flatMap((o) =>
+        (o.payments || [])
+          .filter((p) => byCard(p) && !isTest(p.pi))
+          .map((p) => cardsBy(p.pi)),
+      ),
+    ]),
+  ].sort();
 // What the owner came back with from Intuit's page.
 const words = {
   denied: "You did not allow it, so nothing is connected.",
@@ -243,7 +257,7 @@ export default function QuickBooks({ d, money, tell, change, came }) {
             (owner ? (
               <Questions
                 first
-                {...{ v, busy, act, check, space, load }}
+                {...{ d, v, busy, act, check, space, load }}
                 key={v.company}
               />
             ) : (
@@ -299,7 +313,10 @@ export default function QuickBooks({ d, money, tell, change, came }) {
             <>
               {owner ? (
                 ["account", "rate"].includes(v.problem.code) ? (
-                  <Questions {...{ v, busy, act, check, space, load }} open />
+                  <Questions
+                    {...{ d, v, busy, act, check, space, load }}
+                    open
+                  />
                 ) : (
                   <div className="row actions">
                     {state === "lost" || v.problem.code === "rights"
@@ -321,7 +338,7 @@ export default function QuickBooks({ d, money, tell, change, came }) {
           )}
           {running && owner && (
             <Fold title="Settings">
-              <Questions {...{ v, busy, act, check, space, load }} />
+              <Questions {...{ d, v, busy, act, check, space, load }} />
             </Fold>
           )}
           <div className="row actions">
@@ -393,14 +410,15 @@ function Connect({ image, busy, go, children }) {
 
 // The four questions. Before the start every answer is kept at once, so nothing is lost when
 // the owner looks something up in QuickBooks; later they are saved with a button.
-function Questions({ v, busy, act, check, space, load, first, open }) {
+function Questions({ d, v, busy, act, check, space, load, first, open }) {
   const our = useWords(),
     [f, set] = useState(v.settings),
     [reach, count] = useState({ count: v.count, taxed: v.taxed }),
     [error, fail] = useState(""),
     [asking, wait] = useState(false),
     turn = useRef(0),
-    { income, deposit, tax, usesTax } = v.choices;
+    { income, deposit, tax, usesTax } = v.choices,
+    cards = useMemo(() => takers(d), [d]);
   // What was not touched here follows what was saved in another window. An answer that is not
   // on the list any more is asked again.
   const given = useRef(v.settings);
@@ -499,7 +517,11 @@ function Questions({ v, busy, act, check, space, load, first, open }) {
                 ? drawer.name +
                   " is right if you match bank deposits in QuickBooks. "
                 : "") +
-              "Stripe pays you after taking its fee, so add the fee there when you match a deposit."
+              (cards.length > 1
+                ? `${cards.join(" and ")} pay you after taking their fee, so add the fee there when you match a deposit.`
+                : cards.length
+                  ? `${cards[0]} pays you after taking its fee, so add the fee there when you match a deposit.`
+                  : "")
             : "There is no bank account in QuickBooks. Add one there, then choose Check again."}
         </small>
       </label>
@@ -554,8 +576,8 @@ function Questions({ v, busy, act, check, space, load, first, open }) {
       </label>
       {first && (
         <p>
-          If another app already sends your Stripe sales to QuickBooks, turn
-          that off, or they will count twice.
+          If another app already sends your {cards.join(" and ") || "card"}{" "}
+          sales to QuickBooks, turn that off, or they will count twice.
         </p>
       )}
       {error && <p role="alert">{error}</p>}

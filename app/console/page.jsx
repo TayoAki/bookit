@@ -19,8 +19,11 @@ import "../office.css";
 import "../field.css";
 import "../settings.css";
 import "./console.css";
-import { Chip, Figure, Logo, Onward, PageHead, Pill } from "../parts";
+import { Chip, Figure, Logo, Onward, PageHead, Pill, Skip } from "../parts";
 import { cash } from "../areas";
+import { reach } from "../ask";
+import Live from "../Live";
+import { useTitle } from "../pages";
 import { ACCENT, clockText, fullDay, fullTime } from "../lib";
 import { currencies, currencyIn } from "../currencies";
 import { EYEBROW, fonts, themes } from "../look";
@@ -117,6 +120,7 @@ export default function Console() {
   const [d, set] = useState(),
     [tab, show] = useState(0),
     [message, msg] = useState(""),
+    [fault, fail] = useState(""),
     [busy, wait] = useState(false),
     [images, img] = useState({}),
     [step, select] = useState(0);
@@ -124,12 +128,24 @@ export default function Console() {
   const typed = useRef({}),
     edits = useRef({ changed: () => typed.current });
   useAsking(edits);
+  useTitle(title[tab], d?.settings.name || "Business");
+  // On a phone the pages are a row that goes off the edge: the one that is open is in sight.
+  const row = useRef(null);
+  useEffect(() => {
+    const on = row.current?.querySelector('[aria-pressed="true"]');
+    if (on)
+      row.current.scrollLeft =
+        on.offsetLeft -
+        row.current.offsetLeft -
+        (row.current.clientWidth - on.offsetWidth) / 2;
+  }, [tab, !d]);
   async function act(op, args = {}) {
     wait(true);
     msg("");
+    fail("");
     try {
       const trial = op === "trialOrder";
-      const r = await fetch(
+      const { r, result: v } = await reach(
         trial ? "/api" : "/business",
         op
           ? {
@@ -144,7 +160,6 @@ export default function Console() {
             }
           : { cache: "no-store" },
       );
-      const v = await r.json();
       if (r.status === 401 && !op) {
         location.href = "/";
         return;
@@ -188,7 +203,7 @@ export default function Console() {
                 : "Saved",
         );
     } catch (e) {
-      msg(e.message);
+      fail(e.message);
     } finally {
       wait(false);
     }
@@ -201,8 +216,19 @@ export default function Console() {
       <main className="entry">
         <article>
           <Logo />
-          <p role="status">{message || "Opening business settings…"}</p>
-          <a href="/">Back to the office</a>
+          {fault ? (
+            <>
+              <p role="alert">{fault}</p>
+              <button className="primary" disabled={busy} onClick={() => act()}>
+                Try again
+              </button>
+            </>
+          ) : (
+            <p role="status">Opening business settings…</p>
+          )}
+          <div className="entryMore">
+            <a href="/">Back to the office</a>
+          </div>
         </article>
       </main>
     );
@@ -267,6 +293,7 @@ export default function Console() {
     location.hash = title[i];
     show(i);
     msg("");
+    fail("");
   };
   const btn = (op, label, args = {}) => (
     <button disabled={busy} onClick={() => act(op, args)}>
@@ -341,6 +368,7 @@ export default function Console() {
             if (!file) return;
             wait(true);
             msg("");
+            fail("");
             try {
               const photo = k === "cover",
                 small = await shrink(file, {
@@ -355,7 +383,7 @@ export default function Console() {
               });
               img((x) => ({ ...x, [k]: id }));
             } catch (e) {
-              msg(e.message);
+              fail(e.message);
             } finally {
               wait(false);
             }
@@ -707,9 +735,9 @@ export default function Console() {
   const pages = title
     .map((name, i) => ({ name, i, Icon: icons[i] }))
     .filter(({ i }) => (i >= 3 || d.owner) && (i !== 5 || d.platform));
-  const live = c.published && d.valid;
   return (
     <div className="layout biz boxes">
+      <Skip />
       <aside>
         <div className="row between">
           <Logo />
@@ -742,12 +770,16 @@ export default function Console() {
             <ArrowLeft aria-hidden="true" /> Back to the office
           </a>
           <div className="grow" />
-          <Pill kind={live ? "good" : "quiet"} dot>
-            {live ? "Store live" : "Store private"}
-          </Pill>
+          {/* The same as in the office, in the same words. */}
+          <Live d={{ settings: s, workspace: d }} />
         </header>
         {/* The menu of the office is not on a phone. */}
-        <div className="chips bizTabs" role="navigation" aria-label="Business">
+        <div
+          className="chips bizTabs"
+          role="navigation"
+          aria-label="Business"
+          ref={row}
+        >
           {pages.map(({ name, i }) => (
             <Chip key={name} on={tab === i} onClick={() => go(i)}>
               {name}
@@ -769,6 +801,11 @@ export default function Console() {
           {message && (
             <p className="bMsg" role="status">
               {message}
+            </p>
+          )}
+          {fault && (
+            <p className="bMsg" role="alert">
+              {fault}
             </p>
           )}
           {d.standing?.over && d.owner && <Going space={d.space} />}

@@ -101,16 +101,15 @@ check("A booking request, a quote request and a sent quote wait for the owner",
       [o["quote"]["status"] for o in state("Draft") if o.get("quote")] == ["sent"])
 hold = sql(f"select prefs->>'hours' from spaces where id='{space}'")
 check("The request waits for a month", hold == "720", hold)
-rows = json.loads(subprocess.run(["node", "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "--input-type=module", "-e", """
-import { readFileSync } from "node:fs";
-import { shortages } from "./app/ops.js";
-import { todo } from "./app/waits.js";
-const d = JSON.parse(readFileSync(0));
-console.log(JSON.stringify(todo(d, { short: shortages(d), trouble: [] }).map((r) => r.text)));"""],
-    input=json.dumps(d), capture_output=True, text=True, check=True, env={**os.environ, "TZ": "America/New_York"}).stdout)
-check("Needs attention has the booking request and the quote request, and nothing else",
-      len(rows) == 2 and all(row.startswith(f"{kind} request #{o['id']} · ") for row, kind, o in
-          zip(rows, ("Booking", "Quote"), state("Requested") + [o for o in state("Draft") if o.get("asked")])), rows)
+rows = [(o, *words.split(" | ")[0].split(" · ")) for o, words in attention(a, None)]
+asking = [(o, f"#{o}", what) for o, _, what in rows if what.endswith("request")]
+check("Needs attention has the booking request and the quote request",
+      asking == [(o["id"], f"#{o['id']}", what) for what, o in [("Booking request", o) for o in state("Requested")] +
+          [("Quote request", o) for o in state("Draft") if o.get("asked")]], rows)
+# In the evening of its last day a rental that is out is late. That is so, whenever this runs.
+rest, by_id = [r for r in rows if not r[2].endswith("request")], {o["id"]: o for o in orders}
+check("and besides them only bookings that are not paid in full, and what was due back earlier today",
+      all((what == "Balance due" and by_id[o]["status"] in ("Reserved", "Out", "Returned")) or (what == "Late return" and by_id[o]["status"] == "Out" and by_id[o]["end"] == today) for o, _, what in rest), rows)
 check("A canceled booking became a rain check, which paid for another one",
       len(state("Canceled")) == 2 and any(o.get("raincheck") for o in state("Canceled")) and
       any(p["method"].startswith("Rain check from #") for o in orders for p in o["payments"]))
