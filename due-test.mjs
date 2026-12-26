@@ -280,4 +280,29 @@ const UNTIL = Date.UTC(2027, 0, 8, 14, 41);
     "Your payment was not finished. You can try again.",
   );
 }
+
+// ---------------------------------------------------------------- Nobody knows whether it worked
+// They left the card page before Square had answered. Nothing to pay with, and nothing that says
+// how it ended, until that is known.
+for (const [more, hold, title] of [
+  [{ options: [5000, 25000] }, false, "whether your payment worked"],
+  [{ status: "Requested", options: [25000], until: UNTIL }, false, "payment"],
+  [{ paid: 25000, hold: 10000 }, true, "whether your deposit is held"],
+]) {
+  const v = page({ ...more, trying: { amount: 5000, hold } }),
+    after = page(more, { nothing: { amount: 5000, hold } });
+  assert.deepEqual([v.pays, v.guard, v.owes, v.hold], [[], null, "", null]);
+  assert.match(v.title, /^We do not know yet /);
+  assert.ok(v.title.includes(title), v.title);
+  assert.match(v.text, /^Please do not (pay|try) again\./);
+  assert.doesNotMatch(said(v), /not charged|Thank/);
+  // Then it says what was found, and they can go on. Not "you were not charged".
+  assert.equal(
+    after.notice,
+    hold
+      ? "We found no hold on your card. You can try again."
+      : "We found no charge on your card. You can pay again.",
+  );
+  assert.ok(after.guard || after.pays.length);
+}
 console.log("due: ok");

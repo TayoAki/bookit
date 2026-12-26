@@ -22,7 +22,7 @@ import {
 import { pictures } from "./photos";
 import Modal from "./Modal";
 import SignAgreement, { unsigned } from "./Sign";
-import { calm, renameStep, storeSlug } from "./here";
+import { calm, cardRead, storeSlug } from "./here";
 import { track } from "./track";
 import { answerLines } from "./questions";
 import { cartFull } from "./Limit.jsx";
@@ -210,10 +210,7 @@ export default function Storefront(props) {
     // From the request that was sent on to the list.
     browse = () => {
       confirm(null);
-      // What the card page said when it sent them back is read by now.
-      const url = new URL(location.href);
-      url.searchParams.delete("card");
-      renameStep(url);
+      cardRead();
       if (app && headed(list.shelves()))
         screens.go({ view: "rentals" }, { way: "in" });
     };

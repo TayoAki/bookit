@@ -27,6 +27,14 @@ function key() {
     throw fault("NO_RELAY_MFA_KEY", "Missing RELAY_MFA_KEY");
   return Buffer.from(value, "hex");
 }
+// Whether anything can be locked here at all.
+export function canSeal() {
+  try {
+    return !!key();
+  } catch {
+    return false;
+  }
+}
 export function seal(id, value) {
   const iv = randomBytes(12),
     c = createCipheriv("aes-256-gcm", key(), iv);

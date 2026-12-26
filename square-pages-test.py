@@ -46,6 +46,7 @@ says("whoever books can pay the booking deposit or all of it, and reads who take
 page = at("page") or {}
 says("the page to pay on says for what, how much and to whom", page.get("says"), "Sunny Side Rentals", "BOOKING #1", "Pay your booking deposit", "$50.00", "Your card", "Pay $50.00", "Not now", no=["Test mode"])
 check("it has the colors of the store, fits on the phone, and the card is typed into Square's own field", page.get("accent") == page.get("mark") == "rgb(15, 118, 110)" and page.get("wide") == 0 and page.get("where") == "https://web.squarecdn.com/v1/card.html", page)
+check("with large letters on a small phone the label of a field stands above what is typed, and not in it", page.get("large") and not any(any(v) for v in page["large"]), page.get("large"))
 check("the page cannot be opened inside another one", page.get("framed") is False, page.get("framed"))
 for how, name in (("canceled", '"Not now"'), ("again", "the phone's own Back")):
     says(f"{name} leads back to the booking, which can still be paid", at("left", how), "REQUEST #1 RECEIVED", "Your payment was not finished.", "Pay $50 deposit by card")
@@ -55,6 +56,7 @@ says("then it is paid, and the date is theirs", at("paid"), "Your date is reserv
 says("the office has it on the order", at("order"), "Partly paid", "Paid | $50.00", "Balance due | $50.00", "Square · $50", "Refund up to $50 to the card", no=["Stripe"])
 
 # ------------------------------------------------------------------ A deposit, and a refund
+check("that a deposit is due is a small mark on its card, and no bar across it", at("pill") and all(at("pill")), at("pill"))
 says("the office reads what happens before it asks for a deposit", at("asked"), "The customer gets an email with a card page for $50. It is held on their card, and no money moves.")
 says("the link in the email asks for it", at("deposit", "before"), "Sunny Side Rentals asks for a refundable security deposit of $50. It is held on your card, not charged.")
 says("the page holds, and never says that it charges", at("deposit", "says"), "Allow a hold for your security deposit", "It is held on your card, not charged.", "Hold $50.00 on my card", no=["Pay "])
@@ -73,6 +75,16 @@ says("on the same page, as nothing was sent", at("stuck", "after"), "Pay $50.00"
 says("nobody knows whether it was paid: it says so, and offers nothing to pay with", at("asking", "says"), "We do not know yet whether that worked", "Please do not pay again.", "Looking…", no=["Pay $", "not charged", "Your card"])
 says("it finds out by itself, and goes on", at("asking", "then"), "Your date is reserved!", "$50 paid")
 says("nothing was taken: they can pay again, on a new page", at("nothing"), "We found no charge on your card", "You can pay again.", "Pay again", no=["Pay $"])
+gone = at("gone") or [""] * 4
+for i, how in ((0, "whose payment went through"), (2, "of whom nothing was taken")):
+    says(f"somebody {how} goes back before that is known: nothing asks them to pay again", gone[i], "We do not know yet whether your payment worked", "Please do not pay again.", no=["Pay $", "Pay all", "not charged", "Hold expires"])
+says("their booking finds out by itself that it is paid", gone[1], "Your date is reserved!", "$50 paid", no=["We do not know"])
+says("or that there was no charge, and can be paid", gone[3], "We found no charge on your card. You can pay again.", "Pay $50 deposit by card", no=["We do not know"])
+check("the line was dead for a moment: the page says why the card is to be typed again, and keeps the name", at("dropped") == ["The connection was lost for a moment. We found no charge on your card. Enter it once more.", "Maria Delgado"], at("dropped"))
+check("the store stopped taking cards meanwhile: a press says so", (at("paused", "said") or "") == "This store cannot take card payments right now. Contact the store.", at("paused", "said"))
+says("and then the booking does too, and has no button to pay with", at("paused", "says"), "This store is not taking card payments online right now.", "Contact the store", no=["Pay $50 deposit by card", "Pay all", "Secure checkout", "A link to pay also goes"])
+other = at("other") or ["", "#"]
+says("the card page of another booking, opened in the tab of theirs, does not say that theirs is paid", other[0], "Thank you", "Your payment went through.", no=[other[1], "Payment received"])
 says("Square's field does not load: it says so, with a way on", at("nofield"), "The card field did not load. Check your connection and try again.", "Try again")
 says("the same page works at a computer", at("counter", "says"), "Pay your booking deposit", "Pay $50.00")
 says("and the office sees that it was paid", at("counter", "money"), "Paid | $50.00", "Square · $50")

@@ -187,6 +187,8 @@ export async function connectionsGet(req) {
     return failure(e);
   }
 }
+const UNREADY =
+  "Relay cannot keep a key safely on this server yet: its setting RELAY_MFA_KEY is missing. Whoever runs this Relay has to add it.";
 export async function connectionsPost(req) {
   try {
     const b = await req.json();
@@ -232,6 +234,9 @@ export async function connectionsPost(req) {
       });
     });
   } catch (e) {
+    // Only whoever runs this Relay can put that right.
+    if (e.code === "NO_RELAY_MFA_KEY")
+      Object.assign(e, { status: 503, message: UNREADY });
     return failure(e);
   }
 }

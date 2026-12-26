@@ -9,7 +9,15 @@ import {
   fullDay,
   unitText,
 } from "./lib.js";
-import { holdSaid, listAmount, quoteSums, whenOf } from "./sums.js";
+import {
+  holdSaid,
+  listAmount,
+  NO_CARDS,
+  notFound,
+  quoteSums,
+  unsure,
+  whenOf,
+} from "./sums.js";
 import { keys, words } from "./words.js";
 
 // "Pickup Jan 9 at 10 AM · Return Jan 10 at 4 PM". Whoever has it brought chose the days they
@@ -58,8 +66,12 @@ export function linesOf(d) {
 //   note     about a security deposit that is still to come, or ""
 //
 // `back` is how they came back from the card page ("received", "held" or "canceled"), and
-// `accepted` whether they accepted the quote on this visit.
-export function linkPage(d, { back, accepted, now = Date.now() } = {}) {
+// `accepted` whether they accepted the quote on this visit. While nobody knows whether their try to
+// pay worked, `d.trying` has it as {amount, hold}, and `nothing` has it once no charge was found.
+export function linkPage(
+  d,
+  { back, accepted, nothing, now = Date.now() } = {},
+) {
   const our = words(d),
     money = (v) => currencyAmount(v, d.currency),
     { store, quote: q } = d,
@@ -148,31 +160,36 @@ export function linkPage(d, { back, accepted, now = Date.now() } = {}) {
     came = back === "received",
     // Until then nobody is asked for the same amount again.
     unheard = came && !d.paid,
-    pays = (unheard ? [] : options).map((amount, i) => ({
+    // Nor while they are gone from the card page and nobody knows whether their try there worked.
+    trying = d.trying,
+    pays = (unheard || trying ? [] : options).map((amount, i) => ({
       amount,
       text: i
         ? `Pay all ${money(amount)} now`
         : `Pay ${money(amount)}${part ? " deposit" : ""} by card`,
     })),
-    guard = d.hold
-      ? {
-          amount: d.hold,
-          title: "Refundable security deposit",
-          text: `${store} asks for a refundable security deposit of ${money(d.hold)}. It is held on your card, not charged.`,
-          button: `Hold ${money(d.hold)} on my card`,
-        }
-      : null,
+    guard =
+      d.hold && !trying
+        ? {
+            amount: d.hold,
+            title: "Refundable security deposit",
+            text: `${store} asks for a refundable security deposit of ${money(d.hold)}. It is held on your card, not charged.`,
+            button: `Hold ${money(d.hold)} on my card`,
+          }
+        : null,
     notice = came
       ? `Thank you. Your payment went through${d.unmailed ? "." : ", and our email about it is on its way."}`
       : back === "held" && d.held
         ? "Thank you. Your security deposit is held on your card. You were not charged."
         : back === "held" && d.hold
           ? "Thank you. It can take a minute until your deposit shows here."
-          : back === "canceled" && (d.hold || pays.length)
-            ? d.hold
-              ? "You were not charged. You can try again."
-              : "Your payment was not finished. You can try again."
-            : "",
+          : nothing && (guard || pays.length)
+            ? notFound(nothing.hold)
+            : back === "canceled" && (guard || pays.length)
+              ? guard
+                ? "You were not charged. You can try again."
+                : "Your payment was not finished. You can try again."
+              : "",
     just = !!accepted && !waits;
   const owed = row("Left to pay", due, true);
   return say({
@@ -182,36 +199,40 @@ export function linkPage(d, { back, accepted, now = Date.now() } = {}) {
     notice,
     title: just
       ? "Your date is reserved!"
-      : unheard || (waits && (d.paid || due <= 0 || !pays.length))
-        ? d.paid || unheard
-          ? "Your payment is in"
-          : "Your request is in"
-        : due <= 0
-          ? "Paid in full"
-          : part
-            ? "Pay your booking deposit"
-            : d.paid || !pays.length
-              ? "Left to pay"
-              : `Pay for your ${our.booking}`,
+      : trying
+        ? unsure(trying.hold).title
+        : unheard || (waits && (d.paid || due <= 0 || !pays.length))
+          ? d.paid || unheard
+            ? "Your payment is in"
+            : "Your request is in"
+          : due <= 0
+            ? "Paid in full"
+            : part
+              ? "Pay your booking deposit"
+              : d.paid || !pays.length
+                ? "Left to pay"
+                : `Pay for your ${our.booking}`,
     text: just
       ? `${store} has your ${our.booking} for these dates.`
-      : waits
-        ? [
-            `${store} still needs to confirm your booking.`,
-            !d.paid &&
-              pays.length > 0 &&
-              (d.confirms
-                ? "Your payment confirms it, if everything is still free."
-                : "Payment alone does not confirm it."),
-          ]
-            .filter(Boolean)
-            .join(" ")
-        : due <= 0
-          ? "Thank you. Nothing is left to pay."
-          : {
-              Reserved: "Your date is reserved.",
-              Out: `You have your ${our.booking} now.`,
-            }[d.status] || `Your ${our.booking} is over.`,
+      : trying
+        ? unsure(trying.hold).text
+        : waits
+          ? [
+              `${store} still needs to confirm your booking.`,
+              !d.paid &&
+                pays.length > 0 &&
+                (d.confirms
+                  ? "Your payment confirms it, if everything is still free."
+                  : "Payment alone does not confirm it."),
+            ]
+              .filter(Boolean)
+              .join(" ")
+          : due <= 0
+            ? "Thank you. Nothing is left to pay."
+            : {
+                Reserved: "Your date is reserved.",
+                Out: `You have your ${our.booking} now.`,
+              }[d.status] || `Your ${our.booking} is over.`,
     pill: waits
       ? { text: "Requested", tone: "warn" }
       : due <= 0
@@ -225,7 +246,7 @@ export function linkPage(d, { back, accepted, now = Date.now() } = {}) {
             tone: d.status === "Reserved" ? "violet" : "quiet",
           },
     hold:
-      waits && d.until && !d.paid && !came
+      waits && d.until && !d.paid && !came && !trying
         ? holdSaid(d.zone, d, our, pays.length > 0)
         : null,
     totals: !d.rows.length
@@ -244,10 +265,10 @@ export function linkPage(d, { back, accepted, now = Date.now() } = {}) {
     pays,
     guard,
     owes:
-      due > 0 && !options.length && !came
+      due > 0 && !options.length && !came && !trying
         ? due < 50
           ? "An amount this small cannot be paid by card."
-          : "This store is not taking card payments online right now."
+          : NO_CARDS
         : "",
     note:
       d.deposit && !d.hold

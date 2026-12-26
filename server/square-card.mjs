@@ -4,8 +4,10 @@
 import { answered, valid } from "./commercial.mjs";
 import { few, put } from "./connections.mjs";
 import { audit, need, one, pool } from "./db.mjs";
+import { canSeal } from "./secrets.mjs";
 import {
   currencyOf,
+  early,
   hookDown,
   hookUp,
   opened,
@@ -28,7 +30,10 @@ import { accountReady, stripeReady } from "./stripe.mjs";
 import { cardName, cardsChosen, cardsNow, setCards } from "../app/cards.js";
 import { words } from "../app/words.js";
 
-const linked = (r) => !!r?.secret;
+const linked = (r) => !!r?.secret,
+  // Only whoever runs this Relay can put that right, so nobody copies a key for nothing.
+  UNREADY =
+    "Relay cannot keep a key from Square safely on this server yet: its setting RELAY_MFA_KEY is missing. Whoever runs this Relay has to add it. Then you can turn on card payments here.";
 // ---- What the page gets
 // How the card stands. `problem` is only for a connection that somebody needs.
 function stateOf(w, r, open) {
@@ -73,7 +78,7 @@ async function view(c, w, r) {
     v = r?.data || {},
     fault = linked(r) ? v.fault || "" : "",
     // Square was asked for, and does not let them take cards yet.
-    early = linked(r) && fault === "cards" && r.state === "waiting",
+    waits = linked(r) && early(r),
     books = await one(
       c,
       "select 1 from quickbooks where space=$1 and state<>'off'",
@@ -100,8 +105,9 @@ async function view(c, w, r) {
       paused: `${our.People} cannot pay by card.`,
       problem: r?.problem,
     }[state],
-    // Square needs nothing set up on this server.
+    // Square needs nothing on this server but the setting that Relay locks every key with.
     offers: ["square", ...(stripeReady() ? ["stripe"] : [])],
+    unready: canSeal() ? "" : UNREADY,
     by,
     chosen,
     offline,
@@ -124,8 +130,8 @@ async function view(c, w, r) {
           usable: usable(p, currencyOf(w)),
         })),
         fault,
-        problem: fault && !early ? problemOf(fault, v, w) : "",
-        early,
+        problem: fault && !waits ? problemOf(fault, v, w) : "",
+        early: waits,
         // It has not answered lately, and the worker asks again.
         quiet: r.tries > 0 && !fault,
         dashboard: dashboard(!!v.test),
@@ -259,6 +265,7 @@ const ops = {
   // `use`: from "Use Square", so it takes the cards from now on. Without it a new key only takes
   // the place of the old one.
   async connect(b, s, lock) {
+    need(canSeal(), UNREADY, 503);
     const key = pasted(b.key),
       w = await storeOf(s.space);
     running(w);
@@ -316,8 +323,9 @@ const ops = {
         // Test money holds nobody up.
         need(
           was.test || !(await settling(c, w.id)).length,
-          `This key belongs to another Square business. Money is still open at ${was.business}: settle the orders below first, or paste a key of ${was.business}.`,
+          `This key belongs to another Square business. Money is still open at ${was.business}, and that has to be settled first. Or paste a key of ${was.business}.`,
           409,
+          { open: true },
         );
         await endAll(c, w.id);
       }
@@ -508,7 +516,7 @@ const ops = {
       need(linked(r), off, 409);
       need(
         r.data.test || !(await settling(c, w.id)).length,
-        "Square is still needed. Settle these orders first. You can stop taking cards meanwhile.",
+        "Square is still needed. Money is still open there, and that has to be settled first. You can stop taking cards meanwhile.",
         409,
       );
       old = r;

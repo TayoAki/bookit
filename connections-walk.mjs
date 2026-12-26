@@ -1,5 +1,5 @@
 // Test helper: what people see on a phone of the services that a store connects.
-//   node connections-walk.mjs <texts|books|visitors|domain|cards> '<{"url", "store", "cookies", …} as JSON>'
+//   node connections-walk.mjs <texts|books|visitors|domain|cards|held> '<{"url", "store", "cookies", …} as JSON>'
 // The test that has the service, or its stand-in, starts it in the middle of its work
 // (`browse` in qa_helpers.py). It prints one JSON line with what was there after every step,
 // and that test says what it should be.
@@ -256,6 +256,23 @@ const parts = {
     const steps = page.locator(".firstSteps");
     await steps.waitFor();
     out.step = flat(await steps.innerText());
+    // A server that cannot keep a key says so before anybody goes and gets one.
+    await page.route("**/connections", async (route) => {
+      const response = await route.fetch(),
+        v = await response.json();
+      v.cards.cards.unready = "No key can be kept here.";
+      await route.fulfill({ response, json: v });
+    });
+    await steps.getByRole("button", { name: "Set up payments" }).click();
+    await press("Use Square");
+    out.unready = [
+      flat(await box.locator(".note").innerText()),
+      await field.count(),
+    ];
+    await press("Not now");
+    await page.unroute("**/connections");
+    await page.goto("about:blank");
+    await page.goto(url + "/#Overview");
     await steps.getByRole("button", { name: "Set up payments" }).click();
     await press("Use Square");
     await field.waitFor();
@@ -278,6 +295,13 @@ const parts = {
     await press("Turn on card payments");
     out.on = await stands("On");
     out.first = flat(await box.locator(".note").first().innerText());
+    // The button stood far below. What they see now is the top of the card, and not its end.
+    out.top = await box.locator(".pill, .note b").evaluateAll((all) =>
+      all.slice(0, 2).map((e) => {
+        const { top, bottom } = e.getBoundingClientRect();
+        return top > 0 && bottom < innerHeight;
+      }),
+    );
     await look("on");
     await press("Change");
     const save = box.getByRole("button", { name: "Use this location" });
@@ -337,6 +361,36 @@ const parts = {
     );
     await press("Disconnect Square");
     out.off = await stands("Not set up");
+  },
+  // Money is still open at Square, so it cannot be left yet. `square.other` is a key of another
+  // business there.
+  async held() {
+    const page = await start(cookies),
+      box = await card(page, "Card payments"),
+      press = (name) => box.getByRole("button", { name, exact: true }).click(),
+      flat = (v) => v.replace(/\s*\n\s*/g, " | "),
+      seen = (e) => {
+        const { top, bottom } = e.getBoundingClientRect();
+        return top >= 0 && bottom <= innerHeight;
+      };
+    await press("New key");
+    await box.getByLabel("Production Access token").fill(square.other);
+    await press("Use this key");
+    const form = box.locator("form");
+    await form.getByRole("alert").waitFor();
+    out.refused = flat(await form.innerText());
+    out.beside = await form.getByRole("link", { name: "Open order" }).count();
+    out.wide = await beside(page);
+    await press("Not now");
+    await press("Disconnect Square");
+    const note = box.locator(".note", { hasText: "Square is still needed" });
+    await note.waitFor();
+    out.needed = flat(await note.innerText());
+    // Where the keyboard and a screen reader go on, and in sight.
+    out.focus = await page.evaluate(() =>
+      document.activeElement.innerText.startsWith("Square is still needed"),
+    );
+    out.seen = await note.evaluate(seen);
   },
 };
 try {

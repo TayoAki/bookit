@@ -201,6 +201,42 @@ await step(
 );
 
 // ---- A booking, and its page to pay on
+// The letters of the phone at 200% on the narrowest one: how far the label of a field runs into
+// what is typed below it.
+const large = async () => {
+  await guest.setViewportSize({ width: 320, height: 640 });
+  const over = await guest.evaluate(() => {
+    const all = [...document.querySelectorAll("main *")].filter(
+        (e) => !e.closest("svg, iframe"),
+      ),
+      sizes = all.map((e) => parseFloat(getComputedStyle(e).fontSize));
+    all.forEach((e, i) =>
+      e.style.setProperty("font-size", sizes[i] * 2 + "px", "important"),
+    );
+    document.querySelector("label.box").scrollIntoView({ block: "start" });
+    return [...document.querySelectorAll("label.box")].map((e) => {
+      const words = document.createRange(),
+        field = e.querySelector("input");
+      words.selectNodeContents(e.firstChild);
+      const high =
+          parseFloat(getComputedStyle(field).lineHeight) -
+          parseFloat(getComputedStyle(field).fontSize),
+        { bottom } = words.getBoundingClientRect();
+      return [
+        Math.round(bottom - field.getBoundingClientRect().top) > 1,
+        high < 0,
+      ];
+    });
+  });
+  await picture(guest, "page-large");
+  await guest.evaluate(() => {
+    for (const e of document.querySelectorAll("main *"))
+      e.style.removeProperty("font-size");
+  });
+  await guest.setViewportSize(PHONE.viewport);
+  await guest.evaluate(() => scrollTo(0, 0));
+  return over;
+};
 let first;
 await step(
   "booked",
@@ -230,6 +266,7 @@ await step(
       where: await guest.evaluate(
         () => document.querySelector(".cardField iframe").src,
       ),
+      large: await large(),
     };
   },
 );
@@ -301,6 +338,12 @@ await step(
   () => office,
   async () => {
     await order(first);
+    // What stands in the card "Security deposit" is as wide as its words, and no bar across it.
+    out.pill = await sheet
+      .locator(".pill", { hasText: /^Deposit due$/ })
+      .evaluateAll((all) =>
+        all.map((e) => e.offsetWidth / e.parentElement.offsetWidth < 0.5),
+      );
     await tap("Authorize deposit");
     const text = await dialog.innerText();
     await dialog.getByRole("button", { name: "Make the card page" }).click();
@@ -472,6 +515,107 @@ await step(
     await unknown("dead");
     await settle(async () => /We found no charge/.test(await title()));
     return main();
+  },
+);
+// They go back to their booking before that is known. Nothing there asks them to pay again, and it
+// finds out by itself: once that they paid, once that nothing was taken.
+await step(
+  "gone",
+  () => guest,
+  async () => {
+    const seen = [];
+    for (const mode of ["lost", "dead"]) {
+      await request(mode + "-" + store + "@example.com");
+      await toPay();
+      await unknown(mode);
+      await guest.goBack();
+      await guest.getByText(/We do not know yet whether/).waitFor();
+      seen.push(await main());
+      await picture(guest, "gone-" + mode);
+      await settle(async () => !/We do not know yet/.test(await main()));
+      if (mode === "lost") await reserved();
+      seen.push(await main());
+    }
+    return seen;
+  },
+);
+// The line is dead for a moment after they pressed Pay, and nothing arrived.
+await step(
+  "dropped",
+  () => guest,
+  async () => {
+    await request("dropped-" + store + "@example.com");
+    await toPay();
+    await guest.getByLabel("Name on the card").fill(customer);
+    await type("4111111111111111");
+    await guest.route("**/pay/card/take", (r) => r.abort());
+    await press(/^Pay /);
+    await guest.getByRole("heading", { name: /We do not know yet/ }).waitFor();
+    await guest.unroute("**/pay/card/take");
+    await alert().waitFor();
+    await ready();
+    const says = [
+      await alert().innerText(),
+      await guest.getByLabel("Name on the card").inputValue(),
+    ];
+    await picture(guest, "dropped-page");
+    await type("4111111111111111");
+    await press(/^Pay /);
+    await back();
+    await reserved();
+    return says;
+  },
+);
+// The store stops taking cards while somebody has their booking open.
+await step(
+  "paused",
+  () => guest,
+  async () => {
+    await request("stopped-" + store + "@example.com");
+    await connections();
+    office.once("dialog", (e) => e.accept());
+    await cards.getByRole("button", { name: "Stop taking cards" }).click();
+    await cards.locator(".pill", { hasText: /^Paused$/ }).waitFor();
+    const told = new Promise((done) =>
+      guest.once("dialog", (e) => (done(e.message()), e.accept())),
+    );
+    await press(/^Pay /);
+    const said = await told;
+    await guest.getByText(/is not taking card payments/).waitFor();
+    const says = await main();
+    await cards.getByRole("button", { name: "Take cards with Square" }).click();
+    await cards.locator(".pill", { hasText: /^On$/ }).waitFor();
+    return { said, says };
+  },
+);
+// Somebody sends them the card page of another booking, and they open it in the tab that has theirs.
+await step(
+  "other",
+  () => guest,
+  async () => {
+    const at = (who) =>
+        linked(
+          sql(
+            `select body from jobs where space='${space}' and recipient='${who}' and body like '%/balance?%' order by due desc limit 1`,
+          ),
+        ),
+      theirs = "theirs-" + store + "@example.com",
+      mine = "mine-" + store + "@example.com";
+    await request(theirs);
+    await guest.goto(at(theirs));
+    await toPay();
+    const page = guest.url(),
+      id = await request(mine);
+    await guest.goto(at(mine));
+    await guest.getByRole("button", { name: /^Pay / }).first().waitFor();
+    await guest.goto(page);
+    await ready();
+    await guest.getByLabel("Name on the card").fill(customer);
+    await type("4111111111111111");
+    await press(/^Pay /);
+    await back();
+    await guest.getByRole("heading", { name: "Thank you" }).waitFor();
+    return [await main(), "#" + id];
   },
 );
 // Square's field does not load, as behind a strict filter.
