@@ -754,6 +754,25 @@ await shop();
   assert.ok(waits(email, page("sq:1", 60)) > Date.now());
   assert.equal(waits(email, page("sq:1", 130)), undefined);
 }
+
+// News are read before anybody knows who sent them, so not without end.
+{
+  const { letter } = await import("./server/hooks.mjs");
+  let read = 0;
+  const of = (parts) => ({
+    body: (async function* () {
+      for (let i = 0; i < parts; i++) {
+        read++;
+        yield Buffer.alloc(1e6, "x");
+      }
+    })(),
+  });
+  assert.equal((await letter(of(3))).length, 3e6);
+  read = 0;
+  assert.equal(await letter(of(400)), "");
+  assert.equal(read, 6, "it stops as soon as it is too long");
+  assert.equal(await letter({}), "");
+}
 say(
   "Square: who takes the cards, whose is what, what an answer means, and what an order makes of it",
 );

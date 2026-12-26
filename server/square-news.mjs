@@ -3,7 +3,7 @@
 import { askAgain, heard, holdGone, refundLost } from "./cards.mjs";
 import { refused } from "./commercial.mjs";
 import { brief, one, pool } from "./db.mjs";
-import { wrongSignature } from "./hooks.mjs";
+import { letter, wrongSignature } from "./hooks.mjs";
 import { clock } from "./letters.mjs";
 import { hookUrl, opened, rowOf } from "./square-account.mjs";
 import {
@@ -100,7 +100,7 @@ async function about(space, merchant, type, id) {
 // that says no for too long.
 export async function squareHook(req) {
   const space = new URL(req.url).pathname.split("/").at(-1),
-    raw = await req.text();
+    raw = await letter(req);
   try {
     const r =
         /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(space) &&

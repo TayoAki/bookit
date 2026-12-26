@@ -22,6 +22,7 @@
 // that nothing was sent this time, and `later` that it only has to wait.
 import Stripe from "stripe";
 import { local, need } from "./db.mjs";
+import { letter } from "./hooks.mjs";
 
 export const stripeReady = () =>
   !!(process.env.STRIPE_SECRET_KEY && process.env.STRIPE_WEBHOOK_SECRET);
@@ -151,7 +152,7 @@ export const stripe = {
 // The event that Stripe sent, or an error if it was somebody else.
 export const verified = async (req) =>
   gateway().webhooks.constructEvent(
-    await req.text(),
+    await letter(req),
     req.headers.get("stripe-signature"),
     process.env.STRIPE_WEBHOOK_SECRET,
   );

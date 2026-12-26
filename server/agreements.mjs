@@ -29,7 +29,7 @@ import {
 } from "./db.mjs";
 import { notifyOwners } from "./jobs.mjs";
 import { saveStore } from "./lists.mjs";
-import { wrongSignature } from "./hooks.mjs";
+import { letter, wrongSignature } from "./hooks.mjs";
 import { clock, money, payLink, send } from "./letters.mjs";
 import { followUp, followUpEmail, offerProblem } from "./emails.mjs";
 import { bookQuoted, reprice } from "./booking.mjs";
@@ -713,7 +713,7 @@ const events = [
   "envelope.expired",
 ];
 export async function hook(req) {
-  const e = webhookEvent(req.headers, await req.text());
+  const e = webhookEvent(req.headers, await letter(req));
   if (!e) return wrongSignature();
   const env = e.data?.envelope,
     meta = env?.metadata;

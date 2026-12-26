@@ -2,6 +2,7 @@
 // reader reported it as spam. Set RESEND_WEBHOOK_SECRET to the webhook's signing secret.
 import { brief, need, one, tx, failure } from "./db.mjs";
 import { ensureContact, leave, SPAM } from "./contacts.mjs";
+import { letter } from "./hooks.mjs";
 import { notifyOwners } from "./jobs.mjs";
 import { nudge } from "./sending.mjs";
 import { words } from "../app/words.js";
@@ -48,7 +49,7 @@ export async function mailHook(req) {
     );
     const e = signedEvent(
       req.headers,
-      await req.text(),
+      await letter(req),
       process.env.RESEND_WEBHOOK_SECRET,
       "svix",
     );

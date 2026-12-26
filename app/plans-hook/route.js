@@ -1,13 +1,13 @@
 import { one, tx, need, failure, pool } from "../../server/db.mjs";
 import { inTurn } from "../../server/shelf.mjs";
-import { watched, wrongSignature } from "../../server/hooks.mjs";
+import { letter, watched, wrongSignature } from "../../server/hooks.mjs";
 import { plans, billing } from "../../server/commercial.mjs";
 export const POST = watched("Subscription", receive);
 async function receive(req) {
   let e;
   try {
     e = billing().webhooks.constructEvent(
-      await req.text(),
+      await letter(req),
       req.headers.get("stripe-signature"),
       process.env.RELAY_BILLING_WEBHOOK,
     );
