@@ -1347,6 +1347,21 @@ await step("over", async () => {
   await closed();
   await order(orders.done);
   const done = await held();
+  // Unless the card let go of it by itself: the email about that sends its owner here.
+  await page.route(url + "/api", async (route) => {
+    const response = await route.fetch(),
+      d = await response.json();
+    d.orders.find((o) => o.id === orders.done).holdLapsed = "2026-05-04";
+    await route.fulfill({ response, json: d });
+  });
+  await order(orders.done);
+  const box = sheet.locator("#order-deposit"),
+    lapsed = [
+      await box.getByRole("alert").allInnerTexts(),
+      await box.getByRole("button").allInnerTexts(),
+    ];
+  await page.unroute(url + "/api");
+  await order(orders.done);
   await unfold("Documents");
   await tap("Create invoice");
   await page.getByText("Invoice created").first().waitFor();
@@ -1374,7 +1389,7 @@ await step("over", async () => {
     .locator("main tr", { hasText: "Stage" })
     .locator("td")
     .allInnerTexts();
-  return { out, done, invoice, days, charged };
+  return { out, done, lapsed, invoice, days, charged };
 });
 await step("sums", async () => {
   // Each line of the bill, as [what, cents], and the total below them.
