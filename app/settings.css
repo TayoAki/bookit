@@ -366,7 +366,7 @@ details.setPart[open] > .setBody {
 }
 /* A tick that works at once is a switch. */
 input[role="switch"]:is([type="checkbox"]) {
-  width: 42px;
+  width: 44px;
   height: 26px;
   min-height: 26px;
   background: var(--edge);
@@ -394,7 +394,7 @@ input[role="switch"]:is([type="checkbox"]):checked::before {
   height: 20px;
   border: 0;
   transform: none;
-  translate: 16px;
+  translate: 18px;
 }
 .mailRow {
   min-height: 62px;

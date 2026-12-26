@@ -461,9 +461,13 @@ fieldset.sheet {
   flex: none;
   color: var(--muted);
 }
-/* On a narrow phone how it stands goes below the name, which is not broken in two. */
+/* On a narrow phone and with large letters how it stands goes below the name, which is not
+   broken in two. */
 .connection > .between {
   flex-wrap: wrap;
+}
+.connection > .between > .grow {
+  flex-basis: 7em;
 }
 .connection h2 {
   overflow-wrap: break-word;
