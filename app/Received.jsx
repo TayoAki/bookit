@@ -44,6 +44,7 @@ export default function Received(props) {
       {app && (
         <ScreenHead
           mark={s.siteDesign?.logo ? "/files?id=" + s.siteDesign.logo : ""}
+          of={s.name}
           title={v.head}
         >
           {toCart}
