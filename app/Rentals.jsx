@@ -128,6 +128,12 @@ export default function Rentals(props) {
           )}
         </div>
       )}
+      {/* The names of the items are headings one step below this. */}
+      {!inside && (
+        <h2 className="offscreen">
+          {asked ? "Search results" : one?.name || "All " + our.goods}
+        </h2>
+      )}
       <Row
         name={asked ? "" : one?.name}
         list={shown}
