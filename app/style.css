@@ -696,6 +696,11 @@ select:disabled {
   padding: 16px;
   border-radius: var(--r);
 }
+/* A note in it has its own box. */
+[role="alert"]:has(> .note) {
+  padding: 0;
+  background: none;
+}
 .empty {
   display: grid;
   justify-items: center;
@@ -1100,6 +1105,10 @@ dialog {
      left under the title that stays at the top, nor under the total at the bottom. */
   scroll-padding: 80px 0 110px;
   border-radius: 20px;
+}
+/* The same for a page with a bar at its bottom. */
+html:has(.bottomBar) {
+  scroll-padding-bottom: 130px;
 }
 dialog > div {
   display: grid;
@@ -1602,11 +1611,13 @@ label.box.wrong,
 }
 /* As high as a finger needs, and its words where those of the other steps stand. */
 .stepBar button {
+  position: relative;
+  align-items: start;
   justify-content: start;
   width: 100%;
   min-height: 44px;
-  margin: -12px 0 -13px;
-  padding: 12px 0 13px;
+  margin: -12px 0 calc(1lh - 32px);
+  padding: 12px 0 0;
   font-size: inherit;
   color: inherit;
   text-align: left;
@@ -1912,6 +1923,17 @@ form > .gear {
 .asTyped {
   white-space: pre-line;
 }
+.written {
+  display: grid;
+  gap: 8px;
+  max-width: 68ch;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.written b {
+  display: block;
+  margin-top: 6px;
+}
 /* A few fields that belong together, with a button to remove them. */
 .choiceRow {
   display: grid;
@@ -1994,7 +2016,7 @@ div.fullDays {
 .pad:has(.signupSetup) {
   max-width: 980px;
 }
-:is(.newsTitle, .mailPane h2, .receipt h1):focus {
+:is(.newsTitle, .mailPane h2):focus {
   outline: none;
 }
 progress {

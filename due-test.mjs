@@ -166,6 +166,11 @@ const UNTIL = Date.UTC(2027, 0, 8, 14, 41);
     text: "Pay before then to keep your items.",
   });
   assert.equal(page({ ...wait, until: null }).hold, null);
+  // Nobody pays for a rental that started before its hold ends.
+  assert.equal(
+    page({ ...wait, start: "2027-01-08", fromTime: "08:00" }).hold.title,
+    "Hold expires Jan 8 at 8:00 AM",
+  );
   // Without cards the store is there to take the money.
   const plain = page({ ...wait, options: [] });
   assert.deepEqual(

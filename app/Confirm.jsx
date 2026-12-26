@@ -4,7 +4,7 @@ import { Fragment, useState } from "react";
 import * as I from "lucide-react";
 import { offersText } from "./emails";
 import Modal from "./Modal";
-import { CardHead, MoneyRows, Note } from "./parts";
+import { CardHead, MoneyRows, Note, Written } from "./parts";
 import { rowsOf } from "./Review.jsx";
 import { promise } from "./steps";
 import { whenOf } from "./sums";
@@ -157,7 +157,7 @@ function Terms(props) {
       )}
       {open && (
         <Modal title={our.Booking + " terms"} close={() => read(false)}>
-          <p className="asTyped">{s.terms}</p>
+          <Written text={s.terms} />
           <button type="button" onClick={() => read(false)}>
             Back to your {our.booking}
           </button>

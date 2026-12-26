@@ -23,7 +23,15 @@ import { byPlace, noTrip, twoCodes, typedCode } from "./areas.js";
 import { limitProblem, onlyClosed } from "./limit.js";
 import { atHome, e164 } from "./phone.js";
 import { applies, questionsOf, readAnswers } from "./questions.js";
-import { asksQuote, holdText, listAmount, priceOf, tripOf } from "./sums.js";
+import {
+  asksQuote,
+  holdText,
+  listAmount,
+  plainDay,
+  priceOf,
+  startsBefore,
+  tripOf,
+} from "./sums.js";
 import { words } from "./words.js";
 
 export const STEPS = ["review", "details", "confirm"];
@@ -246,6 +254,27 @@ export const check = (step, d, cart, form = {}, more = {}) =>
 export const checkAll = (d, cart, form, more) =>
   STEPS.flatMap((step) => check(step, d, cart, form, more));
 
+// The other way of a store that has both, as its button says it, or "". The last step always
+// has it. A step before it offers to ask where that does away with something that is wrong
+// there: more than there is, full days, or a place that the store has no price for. `short` is
+// whether somebody wanted more than there is, which the counter does not let into the cart.
+export function otherWay(step, d, cart, form, { short, ...more } = {}) {
+  if (d.settings.quotes !== "Beside" || !cart.lines.length) return "";
+  if (cart.quote) return "Book instead";
+  const wrong = (cart) =>
+      check(step, d, cart, form, more)
+        .filter((v) => !v.wait)
+        .map((v) => [v.field, v.item, v.question, v.field === "zip" && v.text])
+        .map(String),
+    left = wrong({ ...cart, quote: true }),
+    // Without days that the store takes nobody gets on, whichever way they go.
+    dated = !left.some((v) => /^(dates|times),/.test(v));
+  return step === "confirm" ||
+    (dated && (short || wrong(cart).some((v) => !left.includes(v))))
+    ? "Ask for a quote instead"
+    : "";
+}
+
 // ---- What the server says no to
 // The step each field stands in. The server names the field in `at`.
 const stepOf = {
@@ -292,14 +321,15 @@ export function faultAt(answer, d, cart) {
     reload:
       !ask &&
       distance === undefined &&
-      !["coupon", "zip", "texts", "name", "email", "account"].includes(field),
+      !["coupon", "zip", "texts", "name", "email"].includes(field),
     again: field === "price",
   };
 }
 
 // ---- What the steps are
-// What a store says before somebody sends it something: {title, text}.
-export function promise(d, cart, { far } = {}) {
+// What a store says before somebody sends it something: {title, text}. `at` is the time in
+// milliseconds.
+export function promise(d, cart, { far, at = Date.now() } = {}) {
   const s = d.settings,
     our = words(s),
     { hours, cards } = d.requests || {},
@@ -310,8 +340,10 @@ export function promise(d, cart, { far } = {}) {
       text: `Nothing is booked or charged. ${s.name} checks your dates and sends you a price to accept.`,
     };
   const pays = cards && now >= 50,
+    // Nobody can count on days that a rental has begun by then.
+    first = hours && startsBefore(d.zone, cart, at + hours * 3600000),
     held = hours
-      ? `Your ${our.items} are held for ${holdText(hours)}, unless confirmed or paid sooner.`
+      ? `Your ${our.items} are held ${first ? `until your ${our.booking} starts` : "for " + holdText(hours)}, unless confirmed or paid sooner.`
       : "";
   return pays && s.autoReserve
     ? {
@@ -446,13 +478,6 @@ export function stepsOf(d, cart, form = {}, { at = "review", far } = {}) {
         text: "Make sure everything is right before sending your request.",
         button: asking ? "Send quote request" : "Request booking",
         under: "No card required to send the request.",
-        // The other way, where a store has both: it is one press away and changes only the cart.
-        other:
-          s.quotes === "Beside"
-            ? asking
-              ? "Book instead"
-              : "Ask for a quote instead"
-            : "",
         holds: [
           { id: "summary", title: `${our.Booking} summary` },
           { id: "sums", title: "Price" },
@@ -493,7 +518,7 @@ export function handover(d, cart) {
   return {
     title: (cart.delivery ? "Delivery from " : "Pickup at ") + d.settings.name,
     text:
-      dayText(cart.start) +
+      plainDay(cart.start) +
       (cart.timed && cart.fromTime ? " · " + clockText(cart.fromTime) : ""),
   };
 }

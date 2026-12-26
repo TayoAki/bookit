@@ -7,7 +7,7 @@ import { counting } from "../../server/stats.mjs";
 import { words } from "../words";
 import { groundOf } from "../look";
 import Beside from "../Beside";
-import { PageHead } from "../parts";
+import { PageHead, Written } from "../parts";
 import Choice from "./Choice";
 const find = async ({ searchParams }) => {
   const query = await searchParams;
@@ -42,7 +42,7 @@ export default async function Policies(props) {
         ].map(([label, content, id]) => (
           <section className="card" key={label} id={id}>
             <h2>{label}</h2>
-            <p>{content || "Contact the store for details."}</p>
+            <Written text={content || "Contact the store for details."} />
           </section>
         ))}
         {asksTexts(w, texts) && (
@@ -70,7 +70,7 @@ export default async function Policies(props) {
         )}
         <section className="card" id="cookies">
           <h2>Cookies</h2>
-          {b.cookies && <p>{b.cookies}</p>}
+          {b.cookies && <Written text={b.cookies} />}
           <Choice slug={w.slug} how={how} />
         </section>
       </div>

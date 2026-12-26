@@ -26,40 +26,6 @@
 .balance h1 + p {
   margin-top: -8px;
 }
-.policies {
-  max-width: 760px;
-  margin: 0 auto;
-  padding: 40px 20px 72px;
-  line-height: 1.65;
-  white-space: pre-wrap;
-}
-.policies h1 {
-  margin: 20px 0 8px;
-}
-.policies section {
-  padding: 20px 0;
-  border-top: 1px solid var(--line);
-}
-.policies p + p {
-  margin-top: 10px;
-}
-.policies h2 {
-  margin-bottom: 6px;
-}
-.receipt {
-  display: grid;
-  justify-items: center;
-  gap: 16px;
-  width: min(100% - 28px, 600px);
-  margin: 48px auto !important;
-  padding: 36px 24px;
-  text-align: center;
-}
-.receipt > svg {
-  width: 48px;
-  height: 48px;
-  color: var(--good);
-}
 /* As wide as the card, so an amount still fits on one line of a narrow phone. */
 .balance > button {
   padding-inline: 12px;
@@ -135,8 +101,7 @@ fieldset.choices legend {
   text-align: right;
   overflow-wrap: anywhere;
 }
-.quoteNote,
-.quoteTerms {
+.quoteNote {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -170,7 +135,7 @@ fieldset.choices legend {
 .coPage {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
+  gap: 11px;
   width: 100%;
   padding: 17px 17px 0;
 }
@@ -182,44 +147,66 @@ fieldset.choices legend {
   margin: 16px -17px 0;
 }
 .checkout .stepBar li {
-  font-size: 12px;
+  font-size: 11px;
+  line-height: 1.35;
+}
+.checkout .stepBar .done:not([aria-current]) {
+  color: color-mix(in srgb, var(--second) 40%, var(--muted));
 }
 .coTop h1 {
-  margin-top: 11px;
+  margin-top: 8px;
   font-size: 27px;
+  line-height: 1.2;
 }
 .coTop h1:focus,
 .checkout .card:focus {
   outline: 0;
 }
 .coTop p {
-  margin-top: 5px;
-  font-size: 14px;
+  margin-top: 3px;
+  font-size: 13px;
+  line-height: 1.4;
 }
 .coMain,
 .coSide {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
-  gap: 12px;
+  gap: 11px;
   min-width: 0;
 }
 .checkout .card {
-  gap: 12px;
-  padding: 13px;
+  gap: 11px;
+  padding: 12px 13px;
+}
+/* It says something as soon as there is something to say, and takes no room before. */
+.coWay:empty {
+  position: absolute;
 }
 .checkout .cardHead {
   align-items: center;
 }
 .checkout .card h2 {
-  font-size: 17px;
+  font-size: 16px;
+}
+.checkout .card :is(small, p) {
+  line-height: 1.4;
+}
+.checkout .note {
+  gap: 11px;
+  padding: 10px 13px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.checkout .note .grow > div {
+  font-size: 13px;
 }
 /* A link in a line is as easy to hit as a button, and the line stays as low as its words. */
 .checkout .link {
   min-height: 44px;
   margin-block: -11px;
   padding-inline: 2px;
-  font-size: 15px;
+  font-size: 14px;
 }
 /* What is wrong with a field, an item or a tick. */
 .checkout .fault {
@@ -239,7 +226,10 @@ fieldset.choices legend {
   padding: 0;
 }
 .coWhen .dateLine {
-  padding: 11px 13px;
+  min-height: 54px;
+  padding: 7px 13px;
+  font-size: 14px;
+  line-height: 1.35;
   border: 0;
 }
 .coWhen > :not(:first-child) {
@@ -284,10 +274,12 @@ fieldset.choices legend {
 }
 .coItems b {
   display: block;
-  font-size: 15px;
+  font-size: 14px;
+  line-height: 1.35;
   overflow-wrap: anywhere;
 }
-/* The number between a minus and a plus, in one box. */
+/* The number between a minus and a plus, in one box. It is drawn low, and a finger meets it as
+   high and as wide as any other button. */
 .coItems .step {
   position: relative;
   flex: none;
@@ -298,14 +290,23 @@ fieldset.choices legend {
   border-radius: 10px;
 }
 .coItems .step > button {
+  position: relative;
   justify-content: center;
-  width: 34px;
-  min-width: 34px;
-  min-height: 44px;
+  width: 29px;
+  min-width: 29px;
+  min-height: 32px;
   padding: 0;
   color: var(--ink);
   background: none;
   border: 0;
+}
+.coItems .step > button::after {
+  position: absolute;
+  inset: -6px 0 -6px -15px;
+  content: "";
+}
+.coItems .step > button:last-of-type::after {
+  inset: -6px -15px -6px 0;
 }
 .coItems .step > button svg {
   width: 15px;
@@ -315,9 +316,11 @@ fieldset.choices legend {
   opacity: 0.35;
 }
 .coItems .step > input {
-  width: 30px;
+  width: max(30px, var(--digits) * 1ch + 8px);
   min-width: 0;
-  min-height: 44px;
+  height: 44px;
+  min-height: 0;
+  margin-block: -6px;
   padding: 0;
   font-size: 16px;
   font-weight: 700;
@@ -340,11 +343,21 @@ fieldset.choices legend {
   margin-bottom: 20px;
 }
 .checkout .tinted {
+  position: relative;
   flex: none;
   min-height: 44px;
-  padding-inline: 13px;
+  padding-inline: 12px;
+  font-size: 13px;
   font-weight: 700;
   border-radius: 10px;
+}
+.coItems > li > .tinted {
+  min-height: 32px;
+}
+.coItems > li > .tinted::after {
+  position: absolute;
+  inset: -6px 0;
+  content: "";
 }
 .coFits {
   display: flex;
@@ -352,24 +365,39 @@ fieldset.choices legend {
   align-items: center;
   justify-content: space-between;
   gap: 4px 12px;
-  padding-top: 12px;
+  padding-top: 11px;
   border-top: 1px solid var(--line);
+}
+.coFits .pill {
+  min-height: 22px;
+  padding-block: 2px;
+  font-size: 11px;
 }
 
 /* What it comes to. */
+.checkout .moneyRows {
+  gap: 7px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.checkout .moneyRows .total,
+.checkout .moneyRows .total dd {
+  font-size: 18px;
+  font-weight: 700;
+}
 .coTotal {
   display: grid;
-  gap: 10px;
-  padding-top: 13px;
+  gap: 8px;
+  padding-top: 11px;
   border-top: 1px solid var(--line);
 }
 .coTint {
-  padding: 11px;
+  padding: 9px 11px;
   background: var(--tint);
   border-radius: var(--field-r);
 }
 .coTint .moneyRows + small {
-  margin-top: 3px;
+  margin-top: 1px;
 }
 .coPlace {
   display: flex;
@@ -379,10 +407,12 @@ fieldset.choices legend {
   flex: none;
   width: 18px;
   height: 18px;
-  margin-top: 3px;
+  margin-top: 2px;
 }
 .coPlace > div {
   min-width: 0;
+  font-size: 14px;
+  line-height: 1.4;
 }
 .coPlace p {
   margin-top: 4px;
@@ -412,34 +442,63 @@ fieldset.choices legend {
   gap: 6px;
 }
 
-/* The fields, as wide apart as the pictures have them. A note grows with what is written. */
-.checkout .box {
+/* The fields, as low and as wide apart as the pictures have them. A note grows with what is
+   written. */
+:is(.checkout, .answer) .box {
   --side: 10px;
-  padding: 7px var(--side) 6px;
+  padding: 6px var(--side) 5px;
+  font-size: 11px;
+  line-height: 14px;
+}
+:is(.checkout, .answer) label.box > :is(input, select, textarea) {
+  min-height: 22px;
+  line-height: 22px;
+}
+.checkout
+  label.box
+  > :is(
+    select,
+    input:is([type="date"], [type="time"], [type="datetime-local"])
+  ) {
+  min-height: 48px;
+  margin: -21px calc(-1 * var(--side)) -5px;
+  padding: 21px var(--side) 5px;
+}
+.checkout label.box > select {
+  padding-right: 36px;
+  background-position: right 10px bottom 8px;
 }
 .checkout .box > textarea {
-  min-height: 28px;
   field-sizing: content;
   resize: vertical;
 }
 
 /* How they get it. */
 .checkout .chips {
+  flex-wrap: wrap;
+  gap: 12px 8px;
   margin: 0;
   padding: 0;
+  overflow: visible;
 }
 .checkout .chip {
   position: relative;
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
+  min-height: 32px;
   margin: 0;
   padding: 4px 12px;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 650;
   background: var(--card);
   border: 1px solid var(--field);
   cursor: pointer;
+}
+/* As easy to hit as a button. */
+.checkout .chip::after {
+  position: absolute;
+  inset: -7px 0;
+  content: "";
 }
 .checkout .chip.on {
   color: var(--on-accent);
@@ -466,28 +525,39 @@ fieldset.choices legend {
 }
 
 /* What they agree to. */
+.checkout .coTerms {
+  gap: 0;
+}
 .coTerms > div {
   display: grid;
-  gap: 3px;
 }
 .coTerms .check {
   align-items: center;
-  min-height: 34px;
+  min-height: 44px;
   margin: 0;
+  font-size: 13px;
   font-weight: 400;
+}
+/* What stands below belongs to it, and is as near. */
+.coTerms .check + * {
+  margin-top: -9px;
+}
+.coTerms > :last-child > .check:last-child {
+  margin-bottom: -6px;
 }
 .coTerms .check .link {
   display: inline;
   min-height: 0;
   margin: 0;
-  padding: 6px 0;
+  padding: 13px 0;
   font-size: inherit;
 }
 .coTerms > div > :is(small, .fault) {
   margin-left: 32px;
 }
 .coUnder {
-  padding: 2px 8px;
+  padding: 0 8px;
+  font-size: 13px;
   text-align: center;
 }
 
@@ -499,16 +569,28 @@ fieldset.choices legend {
 .coEnd > small {
   text-align: center;
 }
+/* What it comes to is on the page too: here it is no larger than the button. */
+.checkout .bottomBar strong {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
 .checkout .bottomBar > [role="alert"] {
   flex: 1 1 100%;
   order: -1;
 }
 .checkout .bottomBar > .link {
+  font-size: 14px;
   margin-block: 0 -8px;
 }
 .checkout .whole > .primary {
+  flex-wrap: nowrap;
   justify-content: center;
   gap: 12px;
+  white-space: normal;
+}
+.checkout .whole > .primary svg {
+  flex: none;
 }
 .coEnd {
   display: grid;

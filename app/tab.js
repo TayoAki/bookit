@@ -9,6 +9,12 @@ export function fromTab(slug) {
     return {};
   }
 }
+// A name for something that is sent, which nobody can guess. Without HTTPS a browser has no
+// crypto.randomUUID.
+export const newName = () =>
+  [...crypto.getRandomValues(new Uint8Array(16))]
+    .map((n) => n.toString(16).padStart(2, "0"))
+    .join("");
 export function toTab(slug, v) {
   try {
     sessionStorage.setItem(at(slug), JSON.stringify(v));

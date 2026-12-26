@@ -18,6 +18,7 @@ import Coupon from "./Coupon";
 import DateBoxes from "./DateBoxes";
 import { endpoint } from "./here";
 import { CardHead, DateLine, MoneyRows, Pill } from "./parts";
+import { softly } from "./shop";
 import { listAmount, unitSaid, whenOf } from "./sums";
 
 // When it is. A phone opens its calendar, and a computer has the fields here.
@@ -55,6 +56,7 @@ function When({ d, app, cart, basket, askDates, storeNow, shut, fault }) {
 function Line({ p, props }) {
   const { s, cart, basket, asking, room, steps, money, alwaysBrought, fault } =
       props,
+    { over } = props,
     at = room(cart, p),
     { qty, max, free } = at,
     dated = duration(cart) > 0,
@@ -65,7 +67,7 @@ function Line({ p, props }) {
     <li data-at={"items-" + p.id}>
       <Art p={p} />
       <div className="grow">
-        <b>{p.name}</b>
+        <b>{softly(p.name)}</b>
         <small>
           {qty}
           {p.unit && !unitSaid(p) && " " + unitText(qty, p.unit)} ×{" "}
@@ -88,18 +90,25 @@ function Line({ p, props }) {
           </small>
         )}
       </div>
-      {steps(cart, p, basket, at)}
+      {steps(cart, p, basket, at, over && ((n) => over(p.id, n)))}
     </li>
   );
 }
 
 // "Complete your setup": what the store recommends with what is in the cart.
 function More(props) {
+  const [said, tell] = useState("");
   const { d, s, products, prod, cart, basket, asking, storeNow } = props,
     { withMore, add, addKit, alwaysBrought, kitText } = props,
     items = cart.lines.map((l) => prod(l.id)).filter(Boolean),
     selected = (id) => items.some((p) => p.id === id),
     list = (v) => listAmount(v, s.currency || "USD"),
+    // What one of it costs. An item with a price for each length of time has one for these days.
+    cost = (p) =>
+      p.plan
+        ? list(lineTotal({ ...p, qty: 1 }, cart)) +
+          (p.unit ? " / " + p.unit : "")
+        : list(p.rate) + (p.unit || p.basis !== "Fixed" ? period(p) : ""),
     goods = products.filter(
       (p) => !selected(p.id) && items.some((v) => v.related?.includes(p.id)),
     ),
@@ -140,9 +149,16 @@ function More(props) {
         </button>
       </li>
     );
-  if (!s.crossSell || (!goods.length && !kits.length)) return null;
+  // What "Add" did, for whoever cannot see the item come up above.
+  const heard = (
+    <p role="status" className="offscreen">
+      {said}
+    </p>
+  );
+  if (!s.crossSell || (!goods.length && !kits.length)) return heard;
   return (
     <section className="card">
+      {heard}
       <CardHead title="Complete your setup" />
       <ul className="coItems">
         {goods.map((p) =>
@@ -150,12 +166,14 @@ function More(props) {
             p.id,
             p,
             p.name,
-            [
-              list(p.rate) + (p.basis === "Fixed" ? "" : period(p)),
-              alwaysBrought(p) ? "Delivery only" : "Optional",
-            ].join(" · "),
+            [cost(p), alwaysBrought(p) ? "Delivery only" : "Optional"].join(
+              " · ",
+            ),
             none([p.id]),
-            () => basket(add(cart, p, 1)),
+            () => {
+              basket(add(cart, p, 1));
+              tell(p.name + " is in your cart.");
+            },
           ),
         )}
         {kits.map((k) =>
@@ -168,7 +186,10 @@ function More(props) {
                 ? " · Delivery only"
                 : ""),
             none(k.ids, k.counts),
-            () => basket(addKit(cart, k)),
+            () => {
+              basket(addKit(cart, k));
+              tell(k.name + " is in your cart.");
+            },
           ),
         )}
       </ul>
@@ -192,6 +213,11 @@ export function Sums({ s, cart, inCart, checking, bill, coupon, children }) {
               <MoneyRows rows={rowsOf([bill.first])} />
               <small>{bill.first.note}</small>
             </div>
+          )}
+          {bill.deposit && (
+            <small>
+              A refundable security deposit of {bill.deposit.text} is separate.
+            </small>
           )}
         </>
       )}

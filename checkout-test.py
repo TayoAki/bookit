@@ -391,6 +391,19 @@ check("the customer and the store each get one email", mails("asked", q) == 1 an
 check("booking still works beside it", ask({"Chair": 1}, accepted=True, **{**AN, "charges": 1000})[0] == 200)
 code, body = ask({"Chair": 1}, first=21, draft=True, accepted=True, **{**AN, "charges": 1000})
 check("a visitor cannot make a draft of a booking", code == 200 and order(body["receipt"])["status"] == "Requested", (code, body.get("error")))
+# The answer to a request can get lost on its way. The same one once more is the same booking.
+ONCE = "a1" * 16
+many = len(staff()["orders"])
+sent = [ask({"Chair": 1}, first=23, accepted=True, once=ONCE, **{**AN, "charges": 1000}) for _ in range(2)]
+twin = order(sent[0][1].get("receipt"))
+check("a request that is sent twice is one booking, with one email to each", [c for c, _ in sent] == [200, 200] and sent[0][1]["receipt"] == sent[1][1]["receipt"] and len(staff()["orders"]) == many + 1 and mails("requested", twin["id"]) == 1 and told(f"New booking request #{twin['id']}") == 1,
+      (sent[1][1].get("error"), len(staff()["orders"]) - many, mails("requested", twin["id"])))
+check("the second answer has all that the first one had, and new keys", set(sent[1][1]) == set(sent[0][1]) >= {"mailed", "mine", "card", "owes", "sent"} and all(sent[1][1][k]["key"] != sent[0][1][k]["key"] for k in ("mine", "card")) and "older" not in sent[1][1], (sorted(sent[0][1]), sorted(sent[1][1]), sent[1][1].get("card")))
+code, body = ask({"Chair": 2}, first=23, accepted=True, once=ONCE, **{**AN, "charges": 1000})
+check("one that was changed in between says that the first one stands", code == 200 and body["older"] is True and body["receipt"] == twin["id"] and order(twin["id"])["lines"][0]["qty"] == 1, (code, body.get("error")))
+code, body = call(guest, "request", where=path, asks=True, once=ONCE)
+check("a page can ask whether it is there, and makes none", code == 200 and body["receipt"] == twin["id"] and call(guest, "request", where=path, asks=True, once="b2" * 16)[0] == 404 and len(staff()["orders"]) == many + 1, (code, body.get("error")))
+check("the store never sees the name it was sent under", ONCE not in json.dumps(staff()))
 refused("without the required phone", "phone", ask({"Chair": 1}, quote=True, **{**AN, "phone": ""}))
 refused("without a required answer", "Answer “How many tables", ask({"Chair": 1}, quote=True, **{**AN, "answers": []}))
 settings(quotes="Beside", closed=day(18), reopen=day(25))

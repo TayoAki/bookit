@@ -162,7 +162,9 @@ function Way(props) {
                 </button>
               </div>
             ) : (
-              price && (
+              price &&
+              // Once it is said at its field it is not said here too.
+              !(problem && fault("zip")) && (
                 <>
                   <p
                     className={problem ? "fault" : ""}

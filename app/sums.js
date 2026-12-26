@@ -39,7 +39,7 @@ const moneyOf = (s) => (v) => currencyAmount(v, s.currency || "USD"),
   less = (list) => (v) => (v < 0 ? "\u2212" + list(-v) : list(v));
 
 // ---- Days and times, as short as the screens have them
-const plainDay = (day) => dayText(day).replace(/^.*?, /, ""),
+export const plainDay = (day) => dayText(day).replace(/^.*?, /, ""),
   hour = (time) => clockText(time).replace(":00", "");
 // Of a cart or an order: {days, times, way, line, span}, like "Sat Jan 9 – Sun Jan 10",
 // "10 AM – 4 PM", "Pickup", "10 AM – 4 PM · Pickup" and "Jan 9, 10 AM → Jan 10, 4 PM". `short`
@@ -79,6 +79,31 @@ export function whenOf(o) {
 export function momentAt(zone, at) {
   const [day, time] = nowIn(zone, at).split("T");
   return plainDay(day) + " at " + clockText(time);
+}
+// Whether an order or a cart starts before that moment, by the clock of the store. Without times
+// its first day has to be over.
+export function startsBefore(zone, o, at) {
+  if (!o.start) return false;
+  const now = nowIn(zone, at);
+  return o.timed && o.fromTime
+    ? o.start + "T" + o.fromTime < now
+    : o.start < now.slice(0, 10);
+}
+// Until when a request is held, {title, text}. A rental that starts before that is not there to
+// be paid any more, so then its start is what counts. `pays` is whether a card can pay it.
+export function holdSaid(zone, o, our, pays) {
+  const first = startsBefore(zone, o, o.until);
+  return {
+    title:
+      "Hold expires " +
+      (!first
+        ? momentAt(zone, o.until)
+        : plainDay(o.start) +
+          (o.timed && o.fromTime ? " at " + clockText(o.fromTime) : "")),
+    text: pays
+      ? `Pay before ${first ? `your ${our.booking} starts` : "then"} to keep your ${our.items}.`
+      : `Contact the store before ${first ? `your ${our.booking} starts` : "expiration"}.`,
+  };
 }
 // How long a request is held: "24 hours", "3 days".
 export const holdText = (hours) =>
@@ -214,6 +239,8 @@ export function sums(d, cart, { far, at = "review" } = {}) {
     { r, all, now, open, asking, trip, unpriced } = price,
     list = less(listOf(s)),
     review = at === "review",
+    // Each on its own line, with what it costs, where they are too many for one.
+    each = !review && r.lines.length > 3,
     row = (id, label, amount, text = list(amount)) => ({
       id,
       label,
@@ -227,11 +254,15 @@ export function sums(d, cart, { far, at = "review" } = {}) {
       name: l.name || d.products.find((p) => p.id === l.id)?.name,
     })),
     rows = [
-      row(
-        "items",
-        review ? `${our.Booking} subtotal` : itemsText(named),
-        r.lines.reduce((n, l) => n + lineTotal(l, r), 0),
-      ),
+      ...(each
+        ? named.map((l) => row("item-" + l.id, shortLine(l), lineTotal(l, r)))
+        : [
+            row(
+              "items",
+              review ? `${our.Booking} subtotal` : itemsText(named),
+              r.lines.reduce((n, l) => n + lineTotal(l, r), 0),
+            ),
+          ]),
       ...r.extras.map((l) =>
         row("answer-" + l.answer, l.name, l.qty * l.amount),
       ),
@@ -311,6 +342,7 @@ export const sentOf = (o) => ({
   id: o.id,
   status: o.status,
   asked: !!o.asked && o.status === "Draft",
+  accepted: o.quote?.status === "accepted",
   start: o.start,
   end: o.end,
   timed: !!o.timed,
@@ -337,14 +369,14 @@ export function reach(s) {
       : null;
 }
 // What the screen after sending says. `receipt` is what the page kept of the server's answer:
-// {id, asked, mailed, card, sign, sent}, with the newest `sent` (sentOf above). `now` is the
+// {id, asked, older, mailed, card, sign, sent}, with the newest `sent` (sentOf above). `now` is the
 // time in milliseconds, `returned` how somebody came back from the card page ("received" or
 // "canceled"), and `waiting` what the server said last (false once a quote was sent, accepted
 // or turned down).
 //
 //   kind     "request" (the store has to confirm it), "reserved", "quote", "changed" or "over"
 //   head, eyebrow, title, text   the words from top to bottom
-//   notice   what came of the card page, or ""
+//   notice   what came of the card page, or that it was sent before, or ""
 //   later    which email comes, or "". It stands below the rest.
 //   pill     {text, tone}, with a tone of the shared pills
 //   steps    three of {state: "done", "now" or "next", title, text}
@@ -380,10 +412,11 @@ export function received(
       paid: sent.paid,
     },
     left = Math.max(0, all - paid),
-    asked = !!receipt.asked || sent.asked,
     reserved = ["Reserved", "Out", "Returned", "Archived"].includes(
       sent.status,
     ),
+    // Once the store took it, a request for a quote is a booking like any other.
+    asked = sent.status === "Draft" && (!!receipt.asked || sent.asked),
     // The card page took it, and Stripe tells the store in a moment.
     came = returned === "received" && !paid && !reserved,
     late = !!sent.until && sent.until <= now,
@@ -435,6 +468,10 @@ export function received(
       contact: null,
     };
   const step = (state, title, text) => ({ state, title, text }),
+    // It was sent twice, and the first one counts (`once` in api/route.js).
+    before = receipt.older
+      ? `We had this request already. What you changed since you first sent it is not in it: ask ${s.name} to change it.`
+      : "",
     row = (label, amount) => ({ label, amount, text: list(amount) }),
     about = sent.deposit
       ? `Your separate ${money(sent.deposit)} refundable security deposit is not included in the ${asked ? "estimated" : our.booking} total.`
@@ -446,7 +483,7 @@ export function received(
       eyebrow: `Quote request ${no} sent`,
       title: "Your price is on its way!",
       text: `Your request is in. ${s.name} checks your dates and sends you a price to accept.`,
-      notice: "",
+      notice: before,
       later: receipt.mailed
         ? `We email a copy to ${receipt.mailed}, at most ${COPIES} a day.`
         : "",
@@ -485,6 +522,8 @@ export function received(
     };
   const owes = first && first < all,
     confirms = !!s.autoReserve,
+    // Theirs already, and a part of the price is still due first.
+    due = reserved && !paid && !came && first > 0,
     // The one thing to do now, or the one that was done.
     second = paid
       ? step(
@@ -500,37 +539,45 @@ export function received(
             "Payment received",
             "It can take a minute until it shows here.",
           )
-        : reserved
+        : due
           ? step(
-              "done",
-              "Nothing to pay now",
-              left ? `${money(left)} is due before your ${our.booking}.` : "",
+              "now",
+              `Pay ${money(first)}${owes ? " deposit" : ""}`,
+              cards
+                ? "Use the link in our email, or contact the store."
+                : "Contact the store to pay it.",
             )
-          : pays.length
+          : reserved
             ? step(
-                "now",
-                `Pay ${money(pays[0])}${part ? " deposit" : ""} by card`,
-                part
-                  ? `The other ${money(all - pays[0])} is due before your ${our.booking}.`
-                  : "Your payment holds the date.",
+                "done",
+                "Nothing to pay now",
+                left ? `${money(left)} is due before your ${our.booking}.` : "",
               )
-            : !first
+            : pays.length
               ? step(
                   "now",
-                  "The store checks your request",
-                  all
-                    ? `Nothing to pay now. The total is due before your ${our.booking}.`
-                    : "Nothing to pay.",
+                  `Pay ${money(pays[0])}${part ? " deposit" : ""} by card`,
+                  part
+                    ? `The other ${money(all - pays[0])} is due before your ${our.booking}.`
+                    : "Your payment holds the date.",
                 )
-              : step(
-                  "now",
-                  owes
-                    ? `Contact the store to pay ${money(first)} deposit`
-                    : "Contact the store to pay and confirm",
-                  cards
-                    ? "This amount is too small for a card."
-                    : "Card payments are not available here yet.",
-                ),
+              : !first
+                ? step(
+                    "now",
+                    "The store checks your request",
+                    all
+                      ? `Nothing to pay now. The total is due before your ${our.booking}.`
+                      : "Nothing to pay.",
+                  )
+                : step(
+                    "now",
+                    owes
+                      ? `Contact the store to pay ${money(first)} deposit`
+                      : "Contact the store to pay and confirm",
+                    cards
+                      ? "This amount is too small for a card."
+                      : "Card payments are not available here yet.",
+                  ),
     third = reserved
       ? step("done", "Reservation confirmed", "The date is yours.")
       : step(
@@ -545,9 +592,9 @@ export function received(
     actions = [
       ...pay,
       // Whoever has nothing else to do here gets the store itself.
-      !reserved && !pay.length && contact,
+      (!reserved || due) && !pay.length && contact,
       browse,
-      reserved && contact,
+      reserved && !due && contact,
     ].filter(Boolean);
   return {
     kind: reserved ? "reserved" : "request",
@@ -564,7 +611,7 @@ export function received(
         ? "Your payment was not finished. We are still holding your request for now."
         : returned === "received" && card?.mails
           ? "Our email about your payment is on its way."
-          : "",
+          : before,
     later:
       pays.length && receipt.mailed
         ? `Not paying now? A link to pay also goes to ${receipt.mailed} by email.`
@@ -572,7 +619,19 @@ export function received(
     pill: reserved
       ? { text: "Reserved", tone: "violet" }
       : { text: "Requested", tone: "warn" },
-    steps: [step("done", "Request received", days), second, third],
+    steps: [
+      step(
+        "done",
+        sent.accepted
+          ? "Quote accepted"
+          : receipt.asked
+            ? "Quote request received"
+            : "Request received",
+        days,
+      ),
+      // What is still to do stands after what is done.
+      ...(due ? [third, second] : [second, third]),
+    ],
     sums: {
       rows: [
         row(`${our.Booking} total`, all),
@@ -589,12 +648,7 @@ export function received(
     },
     hold:
       sent.until && !paid && !reserved && !came
-        ? {
-            title: "Hold expires " + momentAt(d.zone, sent.until),
-            text: pays.length
-              ? `Pay before then to keep your ${our.items}.`
-              : "Contact the store before expiration.",
-          }
+        ? holdSaid(d.zone, sent, our, pays.length > 0)
         : null,
     sign: signs
       ? {

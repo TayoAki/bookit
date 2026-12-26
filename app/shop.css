@@ -28,7 +28,7 @@
   font-size: 22px;
 }
 /* A button with a long word of the store takes two lines, not more than its card. */
-:is(.receipt, .empty, .balance, .shop form) > button {
+:is(.empty, .balance, .shop form) > button {
   max-width: 100%;
   white-space: normal;
   overflow-wrap: anywhere;
