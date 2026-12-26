@@ -407,6 +407,11 @@ for (const [name, o, pills, settings] of [
     ["Returned good", "Refund unclear bad"],
   ],
   [
+    "a deposit that was released may still be held",
+    { status: "Returned", paid: 15000, ...doubt({ about: "hold" }) },
+    ["Returned good", "Deposit unclear bad"],
+  ],
+  [
     "somebody at the store looked",
     {
       paid: 15000,
@@ -670,6 +675,14 @@ for (const [more, question, ...parts] of [
     "if it failed, give the money back another way",
   ],
   [
+    { about: "hold" },
+    "The deposit of $120 may still be held on the card of Maria.",
+    "It was released here on Dec 24, 2026, and Square did not let Relay in then.",
+    "Relay releases it as soon as it can.",
+    "paste the new one under Connections",
+    "A hold ends by itself after about 7 days.",
+  ],
+  [
     { took: 11000 },
     "Square took $110, and the card page asked for $120.",
     "Relay did not put it on the order",
@@ -865,6 +878,7 @@ for (const [o, text] of [
       order(4, look({ pi: "sq:a", amount: 12000, hold: true })),
       order(3, look({ pi: "sq:a", amount: 12000, took: 9050 })),
       order(2, look({ pi: "sq:M/r", amount: 5000, about: "refund" })),
+      order(6, look({ pi: "sq:M/h", amount: 5000, about: "hold" })),
       order(1, {
         undone: [
           ...look({ pi: "sq:a", amount: 12000 }).undone,
@@ -878,6 +892,7 @@ for (const [o, text] of [
         .map((r) => [r.title, r.line, r.pill.text, r.words].join(" | "))
         .map(plain);
   assert.deepEqual(told(), [
+    "#6 · Card payment needs a look | Maria Delgado · $50 deposit was released on Dec 24 and may still be held | Urgent | Review payment",
     "#5 · Card payment needs a look | Maria Delgado · $120 card payment on Dec 24 may have gone through | Urgent | Review payment",
     "#4 · Card payment needs a look | Maria Delgado · $120 deposit may be on hold since Dec 24 | Urgent | Review payment",
     "#3 · Card payment needs a look | Maria Delgado · $90.50 card payment on Dec 24 is not on the order | Urgent | Review payment",
