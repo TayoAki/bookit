@@ -26,6 +26,12 @@ export default function FirstSteps({ d, s, our, visit }) {
         { tab: "Settings" },
       ],
       [
+        d.workspace.connected || d.workspace.offline,
+        `Choose how ${our.people} pay`,
+        "Set up payments",
+        { tab: "Connections" },
+      ],
+      [
         false,
         "Look at your store and publish it",
         "Publish",

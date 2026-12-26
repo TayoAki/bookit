@@ -1,5 +1,5 @@
 // Test helper: what people see on a phone of the services that a store connects.
-//   node connections-walk.mjs <texts|books|visitors|domain> '<{"url", "store", "cookies", …} as JSON>'
+//   node connections-walk.mjs <texts|books|visitors|domain|cards> '<{"url", "store", "cookies", …} as JSON>'
 // The test that has the service, or its stand-in, starts it in the middle of its work
 // (`browse` in qa_helpers.py). It prints one JSON line with what was there after every step,
 // and that test says what it should be.
@@ -8,7 +8,9 @@ import { createRequire } from "node:module";
 const { chromium } = createRequire(import.meta.url)("playwright");
 
 const part = process.argv[2],
-  { url, store, cookies, crew, order, names } = JSON.parse(process.argv[3]),
+  { url, store, cookies, crew, order, names, square } = JSON.parse(
+    process.argv[3],
+  ),
   out = { problems: [] },
   browser = await chromium.launch(),
   SMALL = { width: 390, height: 844 };
@@ -217,6 +219,123 @@ const parts = {
       .first()
       .evaluate((e) => e.offsetWidth / e.closest("article").offsetWidth > 0.85);
     out.card = await beside(page);
+  },
+  // An owner who has never seen a key: from the first steps to the first card, and all that can
+  // be changed afterwards. `square` has a key, a wrong one, and where the stand-in listens.
+  async cards() {
+    const page = await start(cookies),
+      box = page.locator("article.connection", {
+        has: page.getByRole("heading", { name: "Card payments", level: 2 }),
+      }),
+      press = (name) => box.getByRole("button", { name, exact: true }).click(),
+      field = box.getByLabel("Production Access token"),
+      flat = (v) => v.replace(/\s*\n\s*/g, " | "),
+      // How it stands: the word at the top of the card, and the sentence under its name.
+      stands = async (word) => {
+        await box
+          .locator(".pill", { hasText: new RegExp(`^${word}$`) })
+          .waitFor();
+        return box.locator("h2 + p").innerText();
+      };
+    out.asked = [];
+    out.wide = [];
+    page.on("dialog", (e) => {
+      out.asked.push(e.message());
+      e.accept();
+    });
+    // Nothing sticks out, also on the smallest phones.
+    const look = async (name) => {
+      for (const width of [320, 390]) {
+        await page.setViewportSize({ ...SMALL, width });
+        const [wider, behind] = await beside(page);
+        if (wider > 0 || behind.length)
+          out.wide.push([name, width, wider, behind]);
+      }
+    };
+    await page.goto(url + "/#Overview");
+    const steps = page.locator(".firstSteps");
+    await steps.waitFor();
+    out.step = flat(await steps.innerText());
+    await steps.getByRole("button", { name: "Set up payments" }).click();
+    await press("Use Square");
+    await field.waitFor();
+    out.focus = await page.evaluate(() => document.activeElement.textContent);
+    out.hidden = await field.getAttribute("type");
+    await look("key");
+    // The wrong one of the keys on that page. What they pasted stays, and the sentence is beside
+    // the button they pressed.
+    await field.fill(square.wrong);
+    await press("Turn on card payments");
+    const alert = box.locator("form").getByRole("alert");
+    out.wrong = await alert.innerText();
+    out.stays = (await field.inputValue()) === square.wrong;
+    out.seen = await alert.evaluate((e) => {
+      const { top, bottom } = e.getBoundingClientRect();
+      return top > 0 && bottom < innerHeight;
+    });
+    await look("wrong");
+    await field.fill(square.key);
+    await press("Turn on card payments");
+    out.on = await stands("On");
+    out.first = flat(await box.locator(".note").first().innerText());
+    await look("on");
+    await press("Change");
+    const save = box.getByRole("button", { name: "Use this location" });
+    out.same = await save.isDisabled();
+    await look("places");
+    await box.getByLabel(/^Lake Road/).check();
+    await save.click();
+    await page.getByText("The money goes to Lake Road now").waitFor();
+    out.moved = await stands("On");
+    await press("Check again");
+    await page.getByText("Everything works", { exact: true }).waitFor();
+    out.well = true;
+    // Somebody makes a new key at Square, so the old one ends.
+    const { key } = await (
+      await fetch(square.at + "/__step", {
+        method: "POST",
+        body: JSON.stringify({ key: square.key, do: "replace" }),
+      })
+    ).json();
+    await press("Check again");
+    out.ended = await stands("Needs attention");
+    // They pressed again and it is as before: that has to be seen too.
+    await press("Check again");
+    out.again = await box.getByText("Asked just now.").innerText();
+    await look("problem");
+    await page.goto("about:blank");
+    await page.goto(url + "/#Overview");
+    await page
+      .getByRole("button", { name: "Open Connections" })
+      .first()
+      .click();
+    // The form for the new key is open by itself.
+    await field.fill(key);
+    await press("Use this key");
+    out.renewed = await stands("On");
+    await press("Stop taking cards");
+    out.paused = await stands("Paused");
+    await press("Take cards with Square");
+    out.back = await stands("On");
+    await open(page, "Settings");
+    out.settings = flat(
+      await page.getByRole("button", { name: /^Card payments/ }).innerText(),
+    );
+    await page.getByRole("button", { name: /^Card payments/ }).click();
+    await box.waitFor();
+    if (!(await box.locator("details").evaluate((e) => e.open)))
+      await box.locator("summary").click();
+    // The key itself is nowhere on the page, nor kept by the browser.
+    out.leaks = await page.evaluate(
+      (keys) =>
+        [
+          document.documentElement.outerHTML,
+          JSON.stringify({ ...localStorage, ...sessionStorage }),
+        ].filter((v) => keys.some((k) => v.includes(k))).length,
+      [square.key, key],
+    );
+    await press("Disconnect Square");
+    out.off = await stands("Not set up");
   },
 };
 try {

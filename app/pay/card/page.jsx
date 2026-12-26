@@ -31,8 +31,8 @@ import "../../checkout.css";
 import "../../quote.css";
 import "../../pay.css";
 
-// Into view, wherever on a phone's screen the customer is.
-const reveal = (el) => el?.scrollIntoView({ block: "nearest" });
+// Into view, and not behind the bar with the button.
+const reveal = (el) => el?.scrollIntoView({ block: "center" });
 const reload = () => location.reload();
 // What the server says, or null where nobody can know whether it heard of it.
 async function ask(b) {
@@ -279,6 +279,12 @@ function Pay({ d, v, take, error, tell }) {
             <div id="card" ref={place} />
           </div>
         )}
+        {/* Not in the bar at the bottom: on a small phone that would cover the card. */}
+        {error && !busy && (
+          <p role="alert" ref={reveal}>
+            {error}
+          </p>
+        )}
         {busy && !slow && (
           <p role="status">Your bank may ask whether it is you.</p>
         )}
@@ -293,11 +299,6 @@ function Pay({ d, v, take, error, tell }) {
       </form>
       <Secure store={d.store} by="square" />
       <BottomBar>
-        {error && !busy && (
-          <p role="alert" ref={reveal}>
-            {error}
-          </p>
-        )}
         <button
           className="primary"
           form="pay"

@@ -451,6 +451,10 @@ input[role="switch"]:is([type="checkbox"]):checked::before {
 .connection > details > summary {
   color: var(--link);
 }
+/* The first row stands below the name of the note, which is line enough. */
+.connection .note .setList > :first-child {
+  border-top: 0;
+}
 
 /* ---------------------------------------------------------------- Visitors */
 .visitors article {
@@ -561,13 +565,21 @@ input[role="switch"]:is([type="checkbox"]):checked::before {
   .connection > .row > .grow {
     display: contents;
   }
+  /* A word of the name is never cut in two: how it stands goes below instead. */
   .connection > .row h2 {
     flex: 1 1 0;
-    min-width: 0;
+    min-width: min-content;
+    overflow-wrap: normal;
   }
   .connection > .row p {
     order: 1;
     flex: 1 0 100%;
+  }
+  /* With large letters a button gets a second line instead of an end nobody can read. */
+  .connection :is(button, a.button, .onward) {
+    max-width: 100%;
+    line-height: 1.3;
+    white-space: normal;
   }
   .entry article {
     padding: 26px 20px;

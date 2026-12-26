@@ -1,7 +1,8 @@
 """The card "Card payments" on the Connections page, against a stand-in for Square (square-stand-in.py, port
 3203) and a few lines that answer for Stripe (port 3190): one pasted key and it works, what each wrong paste
 is told, how the connection stands afterwards, and what an owner can change. No real key and no real service.
-Runs in square-qa.sh, or beside the servers of the core suite."""
+Then an owner walks through it on a phone, in a browser. Runs in square-qa.sh, or beside the servers of the
+core suite; the walk needs Playwright with Chromium."""
 import atexit, http.server, json, re, socket, subprocess, sys, threading, time
 
 exec(open("publishing.py").read().split("if __name__")[0])
@@ -144,7 +145,7 @@ check("a wrong paste changes nothing about a connection that works", code == 400
 since = v and v["square"]["since"] or card()["square"]["since"]
 now = square("step", key=REAL, do="replace")["key"]
 code, said, v = op("connect", key=now)
-check("a new key of the same business goes on where the old one was", (code, said) == (200, "The new key works.") or said == "Customers can pay by card now.", (code, said))
+check("a new key of the same business goes on where the old one was", (code, said) == (200, "The new key works."), (code, said))
 check("connected since the same day, with the new last four", v["square"]["since"] == since and v["square"]["last4"] == now[-4:], v["square"])
 check("and Square still has this store's address once", len(square("state")["subscriptions"]) == 1, square("state")["subscriptions"])
 
@@ -152,7 +153,7 @@ check("and Square still has this store's address once", len(square("state")["sub
 before = mails()
 newer = square("step", key=now, do="replace")["key"]
 code, said, v = op("check")
-check("once Square refuses the key, the card says so and asks for a new one", said == "Square no longer accepts the key. Paste a new one." and v["state"] == "problem" and v["line"] == said and not v["by"], (code, said, v))
+check("once Square refuses the key, the card says so and asks for a new one", said is None and v["state"] == "problem" and v["line"] == "Square no longer accepts the key. Paste a new one." and not v["by"], (code, said, v))
 check("it is listed under Needs attention", get(a, "/api")["workspace"]["connections"]["trouble"] == ["Card payments"], get(a, "/api")["workspace"])
 op("check")
 check("the owner gets one email about it, not one for every look", mails() == before + 1, mails() - before)
@@ -174,7 +175,7 @@ check("while cards are on, the store does not say that it collects payments itse
 merchant = row("data->>'merchant'")
 order(authorization=f"sq:{merchant}/HOLD1", heldNow=200, heldAt="2026-12-26")
 v = card()
-check("a deposit on hold is listed with its order and until when", [(o["id"], o["what"], o["amount"], o["until"]) for o in v["square"]["open"]] == [(1, "hold", 200, "2027-01-01")] or v["square"]["open"][0]["until"], v["square"]["open"])
+check("a deposit on hold is listed with its order and until when", [(o["id"], o["what"], o["amount"], o["until"]) for o in v["square"]["open"]] == [(1, "hold", 200, "2027-01-02")], v["square"]["open"])
 code, said, _ = op("disconnect")
 check("Square stays connected while it holds a deposit", code == 409 and said.startswith("Square is still needed.") and row("secret"), (code, said))
 other = shop(business="Lakeside Rentals")
@@ -183,8 +184,11 @@ check("nor does the key of another business take its place then", code == 409 an
 code, said, _ = op("connect", key="relay_square_fixture_test", use=True)
 check("a test key never takes the place of real cards", code == 409 and "no real money moves" in said and card()["square"]["business"] == "Sunny Side Rentals", (code, said))
 free("authorization", "heldNow", "heldAt")
+sql(f"insert into payments(space,booking,seq,record) values('{space}',1,90,'{json.dumps(dict(amount=100, method='Square', date='2026-12-26', pi=f'sq:{merchant}/PAY1', remaining=100))}')")
 code, said, v = op("connect", key=other["key"], use=True)
-check("without anything open it does, and the card knows the one before", code == 200 and v["square"]["business"] == "Lakeside Rentals" and [f["business"] for f in v["square"]["former"]] == ["Sunny Side Rentals"], (code, said, v))
+check("without anything open it does, and the card names the one before, as money came through it", code == 200 and v["square"]["business"] == "Lakeside Rentals" and [f["business"] for f in v["square"]["former"]] == ["Sunny Side Rentals"], (code, said, v))
+sql(f"delete from payments where space='{space}' and seq=90")
+check("but not one that nobody paid with", card()["square"]["former"] == [] and "Sunny Side" in row("data->>'former'"), card()["square"])
 code, said, v = op("disconnect")
 check("disconnected: the key is gone, and so is Relay's address at Square", code == 200 and row("coalesce(secret,'none')") == "none" and v["state"] == "off" and v["square"]["state"] == "off" and "cards" not in prefs(), (code, said, v, prefs()))
 check("the address of the key that is gone was taken off", len(square("state")["subscriptions"]) <= 1, square("state")["subscriptions"])
@@ -209,12 +213,12 @@ code, said, _ = op("choose", location=places["Toronto"])
 check("but not one in another currency", code == 409 and row("data->>'place'") == "Old Town", (code, said))
 square("step", location=places["Old Town"], do="close")
 code, said, v = op("check")
-check("a location that closes: the card names it, and another one is to choose", v["state"] == "problem" and said == "The location Old Town is closed at Square, so customers cannot pay by card. Choose another one.", (code, said, v))
+check("a location that closes: the card names it, and another one is to choose", v["state"] == "problem" and v["line"] == "The location Old Town is closed at Square, so customers cannot pay by card. Choose another one.", (code, said, v))
 code, said, v = op("choose", location=places["Yard"])
 check("and choosing it puts everything right", code == 200 and v["state"] == "on" and v["by"] == "square", (code, said, v))
 square("step", location=places["Yard"], do="block")
 code, said, v = op("check")
-check("when Square stops their cards, the sentence says where to look", v["state"] == "problem" and "Square does not let Three Places take cards right now." in said, (code, said, v))
+check("when Square stops their cards, the sentence says where to look", v["state"] == "problem" and "Square does not let Three Places take cards right now." in v["line"], (code, said, v))
 square("step", location=places["Yard"], do="allow")
 code, said, v = op("check")
 check("and once it lets them again, they are back by themselves", v["state"] == "on" and said == "Everything works", (code, said, v))
@@ -224,7 +228,7 @@ op("disconnect")
 early = shop(business="New Rentals", locations=[{"name": "Garage", "cards": False}])
 before = mails()
 code, said, v = op("connect", key=early["key"], use=True)
-check("a business that Square has not let take cards yet waits, and is told so", code == 200 and said == "Square does not let New Rentals take cards yet. Relay looks again by itself." and v["state"] == "waiting" and v["square"]["early"], (code, said, v))
+check("a business that Square has not let take cards yet waits, and is told so", code == 200 and said == "Connected to New Rentals" and "does not let it take cards yet" in v["line"] and v["state"] == "waiting" and v["square"]["early"], (code, said, v))
 op("check")
 check("that is nothing to write an email about", mails() == before and card()["state"] == "waiting", (mails() - before, card()))
 square("step", location=early["locations"][0]["id"], do="allow")
@@ -255,6 +259,28 @@ check("disconnecting Square leaves Stripe as it is", v["by"] == "stripe" and v["
 op("connect", key=REAL, use=True)
 sql(f"update spaces set prefs=prefs-'ready'-'account'-'cards'-'square' where id='{space}'")
 
+# ------------------------------------------------------------------ The same on a phone (connections-walk.mjs)
+square("set", mode="ok")
+two = shop(business="Sunny Side Rentals", locations=[{"name": "Main Street"}, {"name": "Lake Road"}])
+sql("delete from limits where bucket like 'connections:%'")
+sql(f"update spaces set config=config||'{{\"published\":false,\"offline\":false}}' where id='{space}'")
+v = browse("cards", a, square=dict(at="http://127.0.0.1:3203", key=two["key"], wrong="sq0idp-" + "x" * 22))
+sql(f"update spaces set config=config||'{{\"published\":true}}' where id='{space}'")
+check("the walk of the owner gets to its end, without an error on a page", "stopped" not in v and v["problems"] == [], v)
+check("a new store is asked how its customers pay", "Choose how customers pay | Set up payments" in v.get("step", ""), v.get("step"))
+check("Use Square: the steps are read first, and the key is not shown while it is pasted", v.get("focus") == "Connect your Square account" and v.get("hidden") == "password", (v.get("focus"), v.get("hidden")))
+check("a wrong paste stays, and its sentence stands beside the button, where they look", v.get("wrong", "").startswith("That is the Application ID.") and v.get("stays") and v.get("seen"), v)
+check("the right one, one press: customers can pay by card, and that was all", v.get("on") == "Square takes your cards: Sunny Side Rentals, Main Street." and v.get("first", "").startswith("That was all | "), v)
+check("another location only once another one is chosen", v.get("same") and v.get("moved") == "Square takes your cards: Sunny Side Rentals, Lake Road.", v)
+check("a look says when everything works, and also when nothing has changed", v.get("well") and v.get("again") == "Asked just now. Nothing has changed.", v)
+check("when the key has ended, Overview leads to the card, and the form for the new one is open", v.get("ended") == "Square no longer accepts the key. Paste a new one." and v.get("renewed") == v.get("moved"), v)
+check("stop and go on, with the same key", v.get("paused") == "Customers cannot pay by card." and v.get("back") == v.get("moved"), v)
+check("the settings lead there and say who takes the cards", v.get("settings") == "Card payments | Square takes your cards", v)
+check("they are asked before cards stop and before Square is disconnected, and nothing else asks", [q.split("?")[0] for q in v.get("asked", [])] == ["Stop taking cards", "Disconnect Square"] and "Nothing was paid with it." in v["asked"][1], v.get("asked"))
+check("disconnected: all is as before", v.get("off") == "Customers can pay the booking deposit, the balance or the full amount by card." and row("coalesce(secret,'none')") == "none", v)
+check("nothing sticks out on a phone, also on the smallest", v.get("wide") == [], v.get("wide"))
+check("the page never has the key in it", v.get("leaks") == 0, v.get("leaks"))
+
 # ------------------------------------------------------------------ Who may do it
 helper = new()
 post(a, "invite", email="helper" + email, space=space, role="Manager")
@@ -268,7 +294,7 @@ code, said, _ = op("connect", who=new(), key=REAL, use=True)
 check("and nobody who is not signed in", code == 401, (code, said))
 
 # ------------------------------------------------------------------ The key is nowhere
-keys = [REAL, "relay_square_fixture_test", now, newer, other["key"], many["key"], early["key"], wait["key"], ends, less, canada, shut]
+keys = [REAL, "relay_square_fixture_test", now, newer, two["key"], other["key"], many["key"], early["key"], wait["key"], ends, less, canada, shut]
 said = "\n".join(answers) + a.get(url + "/api").text + a.get(url + "/business").text + a.get(url + "/api?audit").text
 check("no answer has a key in it", len(answers) > 60 and not [k for k in keys if k in said], len(answers))
 check("nor what Square itself says", "square-own-words" not in said)

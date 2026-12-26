@@ -264,7 +264,11 @@ export default function Office(props) {
     if (tab === "Connections")
       return (
         // Someone with several businesses may switch in another tab.
-        <Connections key={d.workspace.space} {...{ d, money, tell, go }} />
+        <Connections
+          key={d.workspace.space}
+          {...{ d, money, tell, go }}
+          load={props.load}
+        />
       );
     if (tab === "Visitors") return <Visitors key={d.workspace.space} d={d} />;
     return (
