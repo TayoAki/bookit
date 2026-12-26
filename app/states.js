@@ -223,12 +223,20 @@ export function payment(d, o, at = Date.now(), rights = rightsOf(d)) {
     list = [],
     add = (text, kind, word = text) => list.push({ text, kind, word }),
     held = deposit(d, o, at, rights),
-    refunds = failedRefunds(o).filter((v) => v.left);
+    refunds = failedRefunds(o).filter((v) => v.left),
+    doubts = toLook(o);
   let due = 0,
     left = 0;
   if (refunds.length)
     add(
       refunds.every((v) => v.unsure) ? "Refund unclear" : "Refund failed",
+      "bad",
+    );
+  if (doubts.length)
+    add(
+      doubts.every((v) => v.about === "refund")
+        ? "Refund unclear"
+        : "Payment unclear",
       "bad",
     );
   if (held?.kind === "bad") list.push({ ...held, word: held.text });
@@ -551,7 +559,7 @@ export function nextStep(d, o, at = Date.now(), rights = rightsOf(d)) {
   if (rights.money && toLook(o).length)
     return step(
       "Review payment",
-      "Look at a card payment that Relay cannot look at by itself.",
+      "Only the store can find out how a card payment ended.",
       { icon: "TriangleAlert", open: orderAt(o, "refund") },
     );
   if (rights.money && failedRefunds(o).some((v) => v.left))

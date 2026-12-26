@@ -1,4 +1,5 @@
-import { total } from "./lib.js";
+import { cardsBy } from "./cards.js";
+import { fullDay, HOLD_DAYS, total } from "./lib.js";
 // Refunds to a card that failed. Their money is back on the order and somebody still waits for
 // it, until it went back in another way or the store says that it stays. That is worked out from
 // the payments of the order each time, so it ends by itself, whoever settles it and wherever.
@@ -165,6 +166,33 @@ export function toLook(o) {
     if (v.op === "look") open.set(v.pi, v);
     else if (v.op === "settled" && v.pi) open.delete(v.pi);
   return [...open.values()];
+}
+// What the page of the order says of one of them: [what nobody knows, what is known and to do].
+// `name` is the customer's.
+export function inDoubt(v, name, money) {
+  const at = cardsBy(v.pi),
+    day = fullDay(v.date),
+    look = `Look in your ${at} dashboard`;
+  if (v.about === "refund")
+    return [
+      `Did the refund of ${money(v.amount)} arrive?`,
+      `${at} had not finished it on ${day}, and does not let Relay look any more. The order counts it as given back. ${look}, and if it failed, give the money back another way.`,
+    ];
+  if (v.took != null)
+    return [
+      `${at} took ${money(v.took)}, and the card page asked for ${money(v.amount)}.`,
+      `Relay did not put it on the order on ${day}. ${look}, and record it here with “Add payment” or refund it there.`,
+    ];
+  const tried = `On ${day} somebody tried to, and ${at} did not let Relay look at how it ended. ${look}.`;
+  return v.hold
+    ? [
+        `Did ${name} allow the hold of ${money(v.amount)}?`,
+        `${tried} If it is there, paste a new key under Connections and Relay puts it on the order. A hold ends by itself after about ${HOLD_DAYS} days.`,
+      ]
+    : [
+        `Did ${name} pay ${money(v.amount)} by card?`,
+        `${tried} If the money is there, paste a new key under Connections and Relay puts it on the order, or record it with “Add payment”.`,
+      ];
 }
 // Puts that on the order, once: whoever looked at it is not asked again. Returns whether it is new.
 export const askToLook = (o, date, v) =>
