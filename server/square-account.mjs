@@ -13,7 +13,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { put, trouble } from "./connections.mjs";
 import { audit, brief, one, pool, tx } from "./db.mjs";
 import { notifyOwners } from "./jobs.mjs";
-import { reveal, seal } from "./secrets.mjs";
+import { canSeal, reveal, seal } from "./secrets.mjs";
 import {
   fault as refusal,
   locations,
@@ -406,6 +406,14 @@ const next = ({ state, data }) => {
 // here, and `also(space, signal)`, which looks after its money. Returns a sentence for whoever runs
 // Relay, or "".
 export async function keepSquare({ signal, also }) {
+  // The web service may have the key that this worker was not given, so nothing changes for a store.
+  if (!canSeal())
+    return (await one(
+      pool,
+      "select space from connections where kind='cards' and secret is not null limit 1",
+    ))
+      ? "The worker cannot look after cards at Square: its setting RELAY_MFA_KEY is missing or not right. Give it the same one as the web service."
+      : "";
   // Claimed in one statement, so that two workers never take the same store.
   const { rows } = await pool.query(
     `update connections set due=now()+interval '15 minutes' where kind='cards' and space in

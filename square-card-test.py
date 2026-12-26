@@ -151,6 +151,11 @@ check("the history says it", "Connected Square: Sunny Side Rentals" in sql(f"sel
 kept = row("secret")
 check("in the database the key is only there sealed", kept and REAL not in kept and REAL not in sql(f"select data::text||coalesce(problem,'') from connections where space='{space}'") and REAL not in sql(f"select prefs::text||config::text||data::text from spaces where id='{space}'"), kept)
 
+# ------------------------------------------------------------------ A worker without the server's key
+sql(f"update connections set due=now() where space='{space}' and kind='cards'")
+r = subprocess.run(["node", "server/worker.mjs", "--once"], env={**env, "RELAY_MFA_KEY": "short"}, capture_output=True, text=True, timeout=180)
+check("a worker that was not given RELAY_MFA_KEY says so and leaves the store's cards on", "Give it the same one as the web service." in r.stdout + r.stderr and card()["state"] == "on" and prefs()["square"]["on"] and mails() == 0, (r.stdout[-600:], r.stderr[-600:], card()))
+
 # ------------------------------------------------------------------ A new key
 code, said, v = op("connect", key="sq0idp-" + "x" * 22)
 check("a wrong paste changes nothing about a connection that works", code == 400 and card()["state"] == "on" and row("secret") == kept)

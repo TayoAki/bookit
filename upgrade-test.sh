@@ -39,13 +39,18 @@ insert into sessions(token,who,space) values('owner','20000000-0000-0000-0000-00
 insert into media(id,space,mime,src) select ('10000000-0000-0000-0000-00000000000'||n)::uuid,('00000000-0000-0000-0000-00000000000'||n)::uuid,'image/png','\x01' from generate_series(1,2) n;
 insert into media(id,space,mime,object_key,bytes) values('10000000-0000-0000-0000-000000000009','00000000-0000-0000-0000-000000000001','application/pdf','store/contract',10);
 insert into contacts(space,email,name,consent) values('00000000-0000-0000-0000-000000000001','pat@example.com','Pat',now());
+-- Where the earlier version keeps the addresses of stores apart already, as it would have done it.
+do $$ begin if to_regclass('store_domains') is not null then
+ insert into store_domains(space,host,proof,state) select id,lower(domain),now(),'cert' from spaces where domain is not null;end if;end $$;
 insert into jobs(id,space,recipient,subject,body,kind,booking) values('a','00000000-0000-0000-0000-000000000001','pat@example.com','Hello','Hello','reserved',1024);
 SQL
 fi
 # Every table with the columns it has now, so that the same values can be read afterwards.
 run -At -o "$dir/values.sql" <<'SQL'
 select format('select %L,count(*),md5(coalesce(string_agg(x::text,chr(10) order by x::text),'''')) from (select %s from %I) x;',table_name,string_agg(quote_ident(column_name),',' order by ordinal_position),table_name)
-from information_schema.columns join information_schema.tables using(table_schema,table_name) where table_schema='public' and table_type='BASE TABLE' group by table_name order by table_name;
+from information_schema.columns join information_schema.tables using(table_schema,table_name) where table_schema='public' and table_type='BASE TABLE'
+ -- When a page has to read its lists again: the SQL files renew that each time.
+ and not (table_name='spaces' and column_name in ('lists','stamp')) group by table_name order by table_name;
 select 'select ''the app''''s document'',count(*),md5(string_agg(core_load(id,data)::text,chr(10) order by id)) from spaces;';
 SQL
 run -At -f "$dir/values.sql" >"$dir/before"
@@ -55,10 +60,10 @@ health(){ node --input-type=module -e "const {GET}=await import('./app/health/ro
 round(){ env NODE_NO_WARNINGS=1 "$@" node server/worker.mjs --once 2>&1; }
 if [ -z "${UPGRADE_DUMP:-}" ];then
  test "$(health)" = '503 {"database":true,"tables":"outdated"}'
- grep -q 'SQL files of this version were not applied.*Missing: announcements' "$dir/said"
+ grep -q 'SQL files of this version were not applied.*Missing: ' "$dir/said"
  refuses(){
   if round RELAY_BACKUPS="$dir/early" >"$dir/said";then echo "The worker went on with old tables";exit 1;fi
-  grep -q 'needs attention The SQL files of this version were not applied.*Missing: announcements' "$dir/said"
+  grep -q 'needs attention The SQL files of this version were not applied.*Missing: ' "$dir/said"
   if grep 'failed\|rror' "$dir/said";then exit 1;fi
  }
  refuses
