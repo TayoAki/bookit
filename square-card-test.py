@@ -72,6 +72,8 @@ free = lambda *names: sql(f"update orders set record=record-array[{','.join(repr
 mails = lambda: int(sql(f"select count(*) from jobs where recipient='{email}' and subject like '%Card payments: needs attention'"))
 shop = lambda **kw: square("shop", **kw)
 REAL = "relay_square_fixture_real"
+env = {**os.environ, "RELAY_ORIGIN": url}
+VERSION = re.search(r'VERSION = "([\d-]+)"', open("server/square.mjs").read())[1]
 
 # ------------------------------------------------------------------ Before anything is connected
 square("set", mode="ok")
@@ -135,6 +137,16 @@ check("of the key it has the last four characters, who pasted it and when", v["s
 check("the store takes cards from now on, and Stripe is not ready by mistake", prefs()["square"] == {"on": True, "well": True} and prefs()["cards"] == "square" and not prefs().get("ready"), prefs())
 subs = square("state")["subscriptions"]
 check("Square sends its news to this store's own address", [s["notification_url"] for s in subs] == [url + "/square-hook/" + space] and row("data->>'hookId'"), subs)
+gone = requests.delete("http://127.0.0.1:3203/v2/webhooks/subscriptions/" + subs[0]["id"], headers={"Authorization": "Bearer " + REAL, "Square-Version": VERSION})
+assert gone.ok and not square("state")["subscriptions"], gone.text
+work = lambda: subprocess.run(["node", "server/worker.mjs", "--once"], env=env, capture_output=True, text=True, timeout=180)
+sql(f"update connections set due=now() where space='{space}' and kind='cards'")
+work()
+check("Square is not asked about that again on the same day", not square("state")["subscriptions"])
+sql(f"update connections set due=now(),data=data||'{{\"hookTried\":\"2026-01-01T00:00:00Z\"}}' where space='{space}' and kind='cards'")
+work()
+subs = square("state")["subscriptions"]
+check("whoever took that address off at Square finds it there again after a day", [s["notification_url"] for s in subs] == [url + "/square-hook/" + space] and row("data->>'hookId'") == subs[0]["id"], subs)
 check("the history says it", "Connected Square: Sunny Side Rentals" in sql(f"select string_agg(action,'|') from audit where space='{space}'"))
 kept = row("secret")
 check("in the database the key is only there sealed", kept and REAL not in kept and REAL not in sql(f"select data::text||coalesce(problem,'') from connections where space='{space}'") and REAL not in sql(f"select prefs::text||config::text||data::text from spaces where id='{space}'"), kept)
@@ -246,7 +258,6 @@ check("that is nothing to write an email about", mails() == before and card()["s
 square("step", location=early["locations"][0]["id"], do="allow")
 told = lambda subject: sql(f"select body from jobs where space='{space}' and recipient='{email}' and subject like '%{subject}'")
 sql(f"update connections set due=now() where space='{space}' and kind='cards'")
-env = {**os.environ, "RELAY_ORIGIN": url}
 worked = subprocess.run(["node", "server/worker.mjs", "--once"], env=env, capture_output=True, text=True, timeout=180)
 check("the worker finds out when it may", card()["state"] == "on" and prefs()["square"]["on"], (card(), worked.stdout[-300:], worked.stderr[-300:]))
 check("and the owner, who waits for it, gets an email", told("Card payments are on").startswith("Square lets New Rentals take cards now, so customers can pay by card."), told("Card payments are on"))
@@ -256,6 +267,8 @@ op("disconnect")
 sql(f"update spaces set prefs=prefs||'{{\"account\":\"acct_card\",\"ready\":true}}' where id='{space}'")
 v = card()
 check("a store with Stripe from before", v["state"] == "on" and v["by"] == "stripe" and v["line"] == "Stripe takes your cards.", v)
+code, said, v = op("connect", key="relay_square_fixture_test", use=True)
+check("Square's test key does not take the place of real cards at Stripe either", code == 409 and "Your store takes real cards with Stripe, so nothing was changed." in said and card()["by"] == "stripe" and prefs()["ready"] and not prefs()["square"]["on"] and row("secret is null") == "t", (code, said, prefs()))
 wait = shop(locations=[{"name": "Shed", "cards": False}])
 code, said, v = op("connect", key=wait["key"], use=True)
 check("goes on with Stripe while Square does not let it take cards yet", v["by"] == "stripe" and v["state"] == "on" and prefs()["ready"] and v["square"]["early"], (said, v, prefs()))

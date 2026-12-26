@@ -332,7 +332,7 @@ You need a Square account that can take cards (a new one: squareup.com/activatio
 2. Open it. Choose **Credentials** on the left and **Production** at the top. In the box **Production Access token** press **Show** and copy it. Not the Application ID, and not the secret on the page OAuth.
 3. In Relay open **Connections**, **Card payments**, press **Use Square**, paste it and press **Turn on card payments**.
 
-**To try it first**, choose **Sandbox** at the top and copy the **Sandbox Access token**. Relay says "Test mode: no real money moves." Pay with card 4111 1111 1111 1111, code 111, any later date and a real postal code. Then cancel the test bookings and paste the Production Access token.
+**To try it first**, while your store does not take real cards yet, choose **Sandbox** at the top and copy the **Sandbox Access token**. Relay says "Test mode: no real money moves." Pay with card 4111 1111 1111 1111, code 111, any later date and a real postal code. Then cancel the test bookings and paste the Production Access token.
 
 **Keep the key to yourself.** It opens your whole Square account. If somebody else has seen it, press **Replace** beside it at Square: the old one ends at once, Relay emails you, you paste the new one, and everything goes on where it was.
 

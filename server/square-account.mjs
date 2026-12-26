@@ -402,8 +402,8 @@ const next = ({ state, data }) => {
   if (data.fault === "key" || data.fault === "sealed") return old ? 1440 : 60;
   return state === "waiting" && data.fault === "cards" && !old ? 5 : 60;
 };
-// A part of each round of the worker: how each store stands, its news if Square does not send them
-// yet, and `also(space, signal)`, which looks after its money. Returns a sentence for whoever runs
+// A part of each round of the worker: how each store stands, once a day that Square sends its news
+// here, and `also(space, signal)`, which looks after its money. Returns a sentence for whoever runs
 // Relay, or "".
 export async function keepSquare({ signal, also }) {
   // Claimed in one statement, so that two workers never take the same store.
@@ -426,8 +426,8 @@ export async function keepSquare({ signal, also }) {
       if (!r?.secret) continue;
       if (r.data.fault === "sealed") lost++;
       else if (
+        // Somebody may have taken it off at Square, or Relay has another address now.
         r.data.fault !== "key" &&
-        !r.data.hookId &&
         !(Date.now() - Date.parse(r.data.hookTried || 0) < DAY)
       )
         await hookUp(space, signal);

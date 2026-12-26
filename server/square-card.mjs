@@ -152,7 +152,10 @@ async function view(c, w, r) {
 }
 
 // ---- Pasting a key
-const REAL = "“Production Access token”";
+const REAL = "“Production Access token”",
+  // With a test key a store would seem to take cards, and no money would come.
+  onlyTest = (name) =>
+    `That is Square’s test key, and with it no real money moves. Your store takes real cards with ${name}, so nothing was changed. At Square choose “Production” at the top and copy the ${REAL}.`;
 const wrong = [
   // Square shows a key as dots until somebody presses "Show".
   [
@@ -313,11 +316,12 @@ const ops = {
       old = r;
       const was = r?.data || {},
         same = was.merchant === merchant;
+      need(!who.test || !w.prefs.ready, onlyTest("Stripe"), 409);
       if (linked(r) && !same) {
-        // Their store would seem to take cards, and no money would come.
         need(
           !who.test || was.test,
-          `That is Square’s test key, and with it no real money moves. Your store takes real cards with ${was.business}, so nothing was changed. At Square choose “Production” at the top and copy the ${REAL}. To try things out, disconnect Square first.`,
+          onlyTest(was.business) +
+            " To try things out, disconnect Square first.",
           409,
         );
         // Test money holds nobody up.
@@ -479,6 +483,11 @@ const ops = {
     }
     await lock(async (c, w, r) => {
       need(b.by === "stripe" || (linked(r) && !r.data.fault), off, 409);
+      need(
+        b.by === "stripe" || !r.data.test || !w.prefs.ready,
+        onlyTest("Stripe"),
+        409,
+      );
       setCards(w.prefs, { choice: b.by, [b.by]: true });
       await savePrefs(c, w);
       await rest(c, w, r);
