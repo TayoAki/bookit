@@ -326,11 +326,11 @@ pay(page)
 square("set", mode="ok", **quiet)
 for cents in (100, 200):
     requests.post("http://127.0.0.1:3203/v2/refunds", headers={"Authorization": "Bearer " + REAL}, json={"idempotency_key": f"{page[:30]}{cents}", "payment_id": p["id"], "amount_money": {"amount": cents, "currency": "USD"}, "reason": "By hand"})
-sql(f"update square_pages set asked=now()-interval '6 minutes' where id='{page}'")
+sql(f"update square_pages set due=now()+interval '1 hour' where due is not null;update square_pages set due=now() where id='{page}'")
 before = len(sent("^GET /v2/(payments|refunds)"))
-worker(pages=1)
+worker()
 asked = [v["what"] for v in sent("^GET /v2/(payments|refunds)")[before:]]
-check("to know that nothing was paid Relay asks Square twice at most, whatever else went back there", row(page) in ("open", "ended") and 1 <= len(asked) <= 2, (row(page), asked))
+check("to know that nothing was paid Relay reads Square's list, and asks for nothing one by one", row(page) == "asking" and set(asked) == {"GET /v2/payments"}, (row(page), asked))
 
 # The key is gone for more than an hour, so the store has to look, and it did before Relay could.
 two = book()
