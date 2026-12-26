@@ -2,7 +2,7 @@
 // staff has in common: what an answer that does not come looks like, and what a long name does.
 // It gets that file's helpers and leaves what was there after every step, as the rest does.
 export default async function field(tools) {
-  const { step, start, page, dialog, open, blank, load, save } = tools,
+  const { step, start, page, dialog, open, blank, load } = tools,
     { url, cookies, crew, people } = tools,
     phone = {
       viewport: { width: 390, height: 844 },
@@ -29,8 +29,16 @@ export default async function field(tools) {
     ahead = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10),
     chair = async () =>
       (await load()).products.find((p) => p.name === "Chair").id,
+    // Saves, and stops this step where the store says no.
+    must = async (change) => {
+      const { workspace, rev } = await load(),
+        answer = await page.context().request.post(url + "/api", {
+          data: { workspace: workspace.space, rev, ...change },
+        });
+      if (!answer.ok()) throw Error(change.op + ": " + (await answer.text()));
+    },
     book = async (more) => {
-      await save({
+      await must({
         op: "order",
         c: people.dev,
         lines: [{ id: await chair(), qty: 1 }],
@@ -70,12 +78,13 @@ export default async function field(tools) {
 
   // What a page says when Relay cannot be reached, or something else answers in its place: a
   // sentence, in red, with a way to try again. The browser's own words are for nobody.
-  await step("lost", async () => {
+  await step("unreached", async () => {
     const { context, page: p } = await start({
         viewport: { width: 1360, height: 900 },
         extraHTTPHeaders: { Origin: url },
       }),
-      alert = p.getByRole("alert"),
+      // The browser reads another one out loud, which is empty.
+      alert = p.getByRole("alert").filter({ hasText: /\S/ }),
       gone = (route) => route.abort(),
       // As a gateway answers while the server starts.
       page502 = (route) =>
@@ -110,7 +119,7 @@ export default async function field(tools) {
       await p.unroute(url + "/team");
     }
     await p.keyboard.press("Enter");
-    await p.getByRole("alert").filter({ hasNotText: "reached" }).waitFor();
+    await alert.filter({ hasNotText: "reached" }).waitFor();
     const wrong = await alert.first().evaluate((e) => {
       const box = document.createElement("i");
       box.style.color = "var(--bad)";
@@ -124,7 +133,7 @@ export default async function field(tools) {
   // The board of a store with a map, and what is refused there.
   await step("mapped", async () => {
     const day = ahead(80);
-    await save({
+    await must({
       op: "settings",
       only: true,
       delivery: true,
@@ -140,12 +149,12 @@ export default async function field(tools) {
       const id = await book({
         ...{ start: day, end: ahead(81), delivery: true, address, zip },
       });
-      if (crew) await save({ op: "assign", jobs: [{ id, leg: "out", crew }] });
+      if (crew) await must({ op: "assign", jobs: [{ id, leg: "out", crew }] });
     }
     await open("Delivery run", "Dispatch board");
     await page.getByLabel("Delivery day").fill(day);
     await page.locator(".routeMap svg").first().waitFor();
-    const towns = await page.locator(".routeMap .town").allInnerTexts(),
+    const towns = await page.locator(".routeMap .town").allTextContents(),
       links = await page
         .locator(".routeMap")
         .getByRole("link")
@@ -206,6 +215,8 @@ export default async function field(tools) {
     const titles = [];
     for (const tab of ["Orders", "Schedule", "Coupons"]) {
       await open(tab);
+      // The one of the page as it is served can come late.
+      await page.waitForTimeout(400);
       titles.push(await page.title());
     }
     await blank();
@@ -253,7 +264,7 @@ export default async function field(tools) {
     await box.waitFor();
     const found = await box.innerText();
     await changed(p, "/api", (d) => {
-      if (d.products) d.products = [];
+      if (d.products) d.products = d.orders = d.blocks = [];
     });
     await p.reload();
     await box.waitFor();
@@ -295,10 +306,12 @@ export default async function field(tools) {
 
   // The same things are counted the same way on two pages, also what came back today already.
   await step("sameSums", async () => {
-    const today = (await load()).today,
+    const today = new Date().toLocaleDateString("sv-SE", {
+        timeZone: "America/New_York",
+      }),
       id = await book({ start: today, end: today });
-    await save({ op: "status", id, status: "Out" });
-    await save({ op: "status", id, status: "Returned" });
+    await must({ op: "status", id, status: "Out" });
+    await must({ op: "status", id, status: "Returned" });
     await open("Overview");
     const first = await page
       .locator("button.figure", { hasText: "Returns today" })

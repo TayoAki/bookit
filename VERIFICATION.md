@@ -261,6 +261,8 @@ delivery-test.py, in verify.sh, passed 174 checks:
 
 pages-test.py, which agreement-qa.sh runs, walks over the dispatch board in Chromium: the numbers of the day, a stop that opens in its place with the call and the way there, a stop without a crew that gets one with two presses, another order by the keyboard alone, taken back and saved, "Split the day" that saves nothing by itself, all of it at 320 pixels, and a day without stops.
 
+pages-field.mjs, part of the same walk, is for the crew's app, the board and what the pages of the staff share: a customer's name of 49 letters at 390 and 320 pixels and the title of the crew's app in letters twice as large; the town on the map and the routes behind the names of the crews; an assignment that is refused far down the board; the office, Business and the sign-in without a connection and with an error page of the server in place of an answer; the calendar on a computer whose day is not the store's; the title of a page, the way past the menu, the business by its name and an address that leads nowhere; an empty calendar with and without a search; the form of a new customer; Reports beside Overview; the row of pages under Business on a phone; and the board and the crew's app of a store whose trial is over.
+
 In Chromium, a made-up party rental business in St. Petersburg with 14 stops on one day and two vans:
 
 - On a phone, the owner added two crews, split the day, moved one stop, saved, changed a run by keyboard and went back to the suggested order. The driver of Van 2 saw only that van's stops, marked deliveries while the office was saving, was asked to look again at an order the office had changed, and counted a collection back in.

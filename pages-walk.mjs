@@ -3315,7 +3315,7 @@ await step("updated", async () => {
   return { told, typed, said };
 });
 await desk({ ...given, step, page, context, dialog, open, press, load, save });
-await field({ ...given, step, start, page, dialog, open, blank, load, save });
+await field({ ...given, step, start, page, dialog, open, blank, load });
 // An item that is only delivered: a customer whose page is older than that rule, then one who
 // lives too far away and one on a day without deliveries. Last of all, so that no other step
 // finds it in the store.
