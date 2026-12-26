@@ -211,6 +211,11 @@ const parts = {
     out.records = (await box.locator(".record").allInnerTexts()).map((v) =>
       v.replace(/\s*\n\s*/g, " | "),
     );
+    // What the owner has to do has the whole width of the card.
+    out.across = await box
+      .locator("p")
+      .first()
+      .evaluate((e) => e.offsetWidth / e.closest("article").offsetWidth > 0.85);
     out.card = await beside(page);
   },
 };

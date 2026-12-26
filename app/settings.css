@@ -556,6 +556,19 @@ input[role="switch"]:is([type="checkbox"]):checked::before {
   .visitors article {
     padding-inline: 16px;
   }
+  /* What is wrong with a service, often with an address in it, goes below the name and how it
+     stands: beside them it had a third of the width. */
+  .connection > .row > .grow {
+    display: contents;
+  }
+  .connection > .row h2 {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .connection > .row p {
+    order: 1;
+    flex: 1 0 100%;
+  }
   .entry article {
     padding: 26px 20px;
   }
