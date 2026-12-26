@@ -567,7 +567,7 @@ An order is a page and no longer a dialog. office-rules-test.mjs checks what it 
 - Two businesses in two tabs: the first tab asks which one it is about, "Go on with" leads back to the open order with what was typed, and nothing was saved into the other one. Somebody else's sign-in in the second tab is not taken back.
 - The order form keeps its total and its button in sight on a phone, whatever is unfolded. A refusal stays until the next try, also over the refresh that comes every 30 seconds. After a button that goes away, and after Back, the keyboard goes on where it was.
 - A day that takes no more jobs is named with the number it has and the number it takes.
-- Looked at next to its picture at 1440 pixels, and at 1024, 768, 430, 390 and 320 pixels, on phones in WebKit too. Names of 45 letters, amounts of seven digits and long words of a store's own move Overview, Orders and an order sideways at no width.
+- Looked at next to its picture at 1440 pixels, and at 1024, 768, 430, 390 and 320 pixels, on phones in WebKit too. Names of 45 letters, amounts of seven digits and long words of a store's own move Overview, Orders and an order sideways at no width. On a phone that shows everything twice as large, which leaves 195 pixels, the three stay inside the screen as well, one thing stands below the other, and no word breaks into its letters.
 
 ## What waits for the store
 

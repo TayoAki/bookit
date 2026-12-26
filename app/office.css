@@ -1092,6 +1092,9 @@ table.orders td:nth-child(5) {
   }
   :is(.toDo, .ordersCard) thead {
     position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
     clip-path: inset(50%);
   }
   :is(.toDo, .ordersCard) td {
@@ -1197,6 +1200,52 @@ table.orders td:nth-child(5) {
   }
   .foot .chipPick {
     min-height: 44px;
+  }
+}
+/* A phone that shows everything twice as large: one thing below the other, and no word breaks
+   into its letters. */
+@media (max-width: 300px) {
+  .figures:has(> button) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  :is(.now, .toDo, .lately) .cardHead {
+    flex-wrap: wrap;
+    gap: 6px 12px;
+  }
+  :is(.now, .toDo, .lately) .cardHead > :first-child {
+    flex: 1 1 100%;
+  }
+  /* The title says what it is, and its words need the room of the drawing. */
+  .now .listRow > .iconBox {
+    display: none;
+  }
+  .now .listRow > .grow {
+    flex-basis: 100%;
+  }
+  .now .listRow > .pill {
+    margin-left: 0;
+  }
+  .toDo tr,
+  table.orders tr {
+    display: flex;
+    flex-direction: column;
+    align-items: start;
+  }
+  table.orders td:last-child {
+    align-self: stretch;
+  }
+  .lately strong {
+    font-size: 22px;
+  }
+  /* The first and the last day, which do not run into each other. */
+  .lately .bars div:not(:first-child, :last-child) small {
+    display: none;
+  }
+  .lately .bars div:last-child small {
+    display: block;
+  }
+  .pages {
+    flex-wrap: wrap;
   }
 }
 /* A finger needs more than what is drawn for a mouse. */
