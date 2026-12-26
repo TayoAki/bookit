@@ -537,12 +537,15 @@ function Paid({ o, money, may, open, show }) {
 function Deposit(props) {
   const { d, money, exact, o, may, open, busy, send, show, stripe } = props,
     how = deposit(d, o);
-  // Once it is over nobody takes one any more: then there is only one that is held or was kept.
+  // Once it is over nobody takes one any more: then there is only one that is held or was kept,
+  // or one that the card let go of by itself. Its owner is asked by email to take it again here.
   if (
     !o.kept &&
     !(
       o.held ||
-      (o.deposit && !["Returned", "Archived", "Canceled"].includes(o.status))
+      (o.deposit &&
+        o.status !== "Canceled" &&
+        (o.holdLapsed || !["Returned", "Archived"].includes(o.status)))
     )
   )
     return null;

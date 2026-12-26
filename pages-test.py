@@ -271,6 +271,8 @@ check("leaving with something typed asks first, also with the Back button", v.ge
 v = see("over")
 check("the refundable deposit stands on an order that is out, and no longer on one that is over, nor on its invoice",
       v.get("out") == 1 and (v["done"], v["invoice"]) == (0, 0), why("over"))
+check("one that the card let go of by itself can be taken again then, as the email about it says",
+      v.get("lapsed") == [["The deposit hold expired on May 4, 2026. Authorize it again if you still need it."], ["Record deposit", "Authorize deposit"]], v.get("lapsed"))
 check("the schedule shows an item with an order until it is counted back in", v.get("days") == {"Rope": 0, "Flag": 1}, why("over"))
 # $51.65 without tax came in for the stage and its cleaning, which cost $51 and $10 before.
 check("Item performance has what was charged, and not the prices before discounts and a price that stayed", v.get("charged") == ["Stage", "1", "36", "$43.18"], why("over"))
