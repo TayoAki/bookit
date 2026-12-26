@@ -10,6 +10,7 @@ import {
   LOST,
   pageOf,
   refused,
+  unheard,
   WAITS,
 } from "./app/pay/card/says.js";
 import config from "./next.config.mjs";
@@ -120,6 +121,16 @@ assert.deepEqual(asked({ ...base, country: undefined }, "Cher"), {
   billingContact: { givenName: "Cher" },
 });
 assert.equal(asked({ ...base, amount: 5 }, "A B").amount, "0.05");
+// The answer to a press got lost. That one may still be on its way, so nobody reads that they were
+// not charged, and everybody why the card is to be typed again.
+for (const [more, what] of [
+  [{}, "charge"],
+  [hold, "hold"],
+])
+  assert.equal(
+    unheard({ ...base, ...more }),
+    `The connection was lost for a moment. We found no ${what} on your card. Enter it once more.`,
+  );
 // Nothing went to the store then, so each of them says so.
 for (const [r, start] of [
   [{ status: "Abort" }, "Your bank's question"],

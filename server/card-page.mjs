@@ -17,8 +17,8 @@ import { rowOf } from "./square-account.mjs";
 import {
   attempt,
   begin,
+  pageNow,
   pageOf,
-  settleUnknown,
   stands,
   storesFault,
 } from "./square-pay.mjs";
@@ -72,13 +72,7 @@ const OTHER =
   leads = (row) => row.back + "&card=" + (row.hold ? "held" : "received");
 // How the page stands and what it shows.
 async function shown(row) {
-  // Nobody has found out yet how a try to pay ended, and it is time to look again.
-  if (row.state === "asking" && row.due <= new Date()) {
-    await settleUnknown(row.id, AbortSignal.timeout(15000)).catch((e) =>
-      console.error("A card page is not known yet", e.code || e.message),
-    );
-    row = (await pageOf(row.id)) || row;
-  }
+  row = await pageNow(row);
   const [w, there, r] = await Promise.all([
       one(pool, `select ${brief} from spaces s where id=$1`, row.space),
       one(

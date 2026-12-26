@@ -52,7 +52,10 @@ export default function Received(props) {
       )}
       <section className={"answer received " + v.kind}>
         <Headline v={v} good={!late} focus={land} />
-        <Notice text={v.notice} back={returned} />
+        <Notice
+          text={v.notice}
+          back={receipt.nothing ? "canceled" : returned}
+        />
         <div className="answerCards">
           {v.steps.length > 0 && (
             <section className="card">

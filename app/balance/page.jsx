@@ -168,13 +168,18 @@ export default function Balance() {
     [back, returned] = useState(""),
     // They accepted the quote on this visit.
     [accepted, took] = useState(false),
+    // Their last try to pay, once it is known that nothing came of it: {id, amount, hold}.
+    [nothing, found] = useState(null),
     top = useRef();
   useEffect(() => {
     const q = new URLSearchParams(location.search),
       slug = q.get("store") || "",
-      // The card page returns without the key, so this browser tab remembers it.
+      // The card page returns without the key, so this browser tab remembers it. It can be that of
+      // another booking, when a link to the card page was opened here.
+      of = q.get("booking"),
+      was = sessionStorage.getItem("pay-" + slug) || "",
       code =
-        location.hash.slice(1) || sessionStorage.getItem("pay-" + slug) || "",
+        location.hash.slice(1) || (!of || was.startsWith(of + ".") ? was : ""),
       [id, key = ""] = code.split("."),
       b = { slug, id: Number(id), key };
     returned(q.get("card") || "");
@@ -200,6 +205,20 @@ export default function Balance() {
     }, 3000);
     return () => clearInterval(timer);
   }, [back, link]);
+  // They left the card page before anybody knew how their try to pay ended.
+  const trying = d?.trying;
+  useEffect(() => {
+    if (!trying) return;
+    const timer = setInterval(async () => {
+      const v = await ask({ op: "balance", ...link, tried: trying.id }).catch(
+        () => null,
+      );
+      if (!v) return;
+      found(v.nothing ? trying : null);
+      set(v);
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [trying?.id]);
   // Back from the card page with the phone's own Back: Safari shows this page as it was left, with
   // its buttons off and what was still to pay then.
   useEffect(() => {
@@ -268,8 +287,9 @@ export default function Balance() {
       >
         {d ? (
           <Page
-            {...{ d, link, busy, pay, accept, said, top, back }}
-            v={linkPage(d, { back, accepted })}
+            {...{ d, link, busy, pay, accept, said, top }}
+            back={nothing ? "canceled" : back}
+            v={linkPage(d, { back, accepted, nothing })}
           />
         ) : (
           <section className="answer">

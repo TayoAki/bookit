@@ -11,6 +11,13 @@ export const pushStep = (mark = null, url = location.href) =>
 // by then over the step of a dialog that opened meanwhile.
 export const renameStep = (url) =>
   History.prototype.replaceState.call(history, history.state, "", url);
+// What the card page said when it sent them back is read by now, and says nothing about the next
+// booking.
+export function cardRead() {
+  const url = new URL(location.href);
+  for (const k of ["card", "booking"]) url.searchParams.delete(k);
+  renameStep(url);
+}
 // Whether the browser puts the page back to where it was when somebody goes back a step. The
 // phone's screens of a store do that themselves (screens.js). Modal.jsx turns it off meanwhile.
 export const rest = { scroll: "auto" };

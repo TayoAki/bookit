@@ -10,6 +10,8 @@
 //                        `intent` comes with a hold that is complete
 //   end(w, id)           nobody can pay on that page any more; a clear no if somebody did
 //   usable(w, id)        whether an open page still fits how the store is connected
+//   trying(id)           "unknown" while nobody knows how the last press of Pay there ended, and
+//                        "known" if that was only found out now
 //   hold(w, pi)          {id, status, amount_received, created}; Square also gives `held`, the cents
 //                        that are still held, and `partial`, false if a part cannot be kept
 //   ask(w, o, asked)     does what mark() in cards.mjs wrote down, {refund} or {intent}
@@ -63,8 +65,9 @@ export const stripe = {
           capture_method: hold ? "manual" : "automatic",
         },
         expires_at: ends,
-        success_url: back + (hold ? "&card=held" : "&card=received"),
-        cancel_url: back + "&card=canceled",
+        // The tab it was opened in can have another booking of theirs open.
+        success_url: `${back}&card=${hold ? "held" : "received"}&booking=${o.id}`,
+        cancel_url: `${back}&card=canceled&booking=${o.id}`,
         line_items: [
           {
             price_data: {
@@ -99,6 +102,8 @@ export const stripe = {
   end: async (w, id) =>
     gateway().checkout.sessions.expire(id, {}, connected(w)),
   usable: async () => true,
+  // Stripe keeps them on its own page until it knows.
+  trying: async () => "",
   hold: async (w, pi) =>
     gateway().paymentIntents.retrieve(pi, {}, connected(w)),
   // Stripe does the same `id` only once.

@@ -1169,6 +1169,55 @@ assert.deepEqual(
   const late = received(cards, { id: 1, sent: sent(), card }, UNTIL, came);
   assert.equal(late.kind, "request");
 }
+// The store stopped taking cards after it was sent. Nobody gets a button that would be refused,
+// and it says why.
+{
+  const off = { ...cards, requests: { ...cards.requests, cards: false } },
+    v = got(off, { card, mailed: "pat@example.com" });
+  assert.ok(![v.main, ...v.more].some((b) => b.does === "pay"));
+  assert.deepEqual(
+    [v.main.does, v.later, v.steps[1].text, v.hold.text],
+    [
+      "email",
+      "",
+      "This store is not taking card payments online right now.",
+      "Contact the store before expiration.",
+    ],
+  );
+  // One that never took any is another matter.
+  assert.equal(
+    got(off, {}).steps[1].text,
+    "Card payments are not available here yet.",
+  );
+}
+// They left the card page before anybody knew whether their payment worked: nobody pays again
+// until that is known, and then it says that there was no charge.
+{
+  const trying = { amount: 5000, hold: false },
+    v = got(cards, { card, trying, mailed: "pat@example.com" });
+  assert.ok(![v.main, ...v.more].some((b) => b.does === "pay"));
+  assert.deepEqual(
+    [states(v), v.steps[1].title, v.hold, v.later],
+    [
+      "done,now,next",
+      "We do not know yet whether your payment worked",
+      null,
+      "",
+    ],
+  );
+  assert.match(v.steps[1].text, /^Please do not pay again\./);
+  const paid = got(cards, { card, trying }, { paid: 5000, until: null });
+  assert.equal(paid.steps[1].title, "$50 paid");
+  const none = got(cards, { card, nothing: true });
+  assert.equal(none.main.does, "pay");
+  assert.equal(
+    none.notice,
+    "We found no charge on your card. You can pay again.",
+  );
+  // A deposit that may be held keeps nobody from paying.
+  const held = { card, trying: { amount: 10000, hold: true } };
+  assert.equal(got(cards, held).main.does, "pay");
+}
 // Reserved at once.
 {
   const v = got(

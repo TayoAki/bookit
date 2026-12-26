@@ -9,8 +9,11 @@ export const LOST = "This card page is not valid. Open your booking to pay.",
   OFFLINE = "No connection. Check your internet and try again.",
   NO_FIELD =
     "The card field did not load. Check your connection and try again.",
-  // The server never heard of the press, or its clear no got lost on the way back.
-  AGAIN = "That did not go through. Try again.";
+  // The answer to a press got lost, and the page can be paid as before: the server never heard of
+  // it, or its clear no is what got lost. The press may still be on its way, so this does not say
+  // "not charged". Nobody pays twice then, as a page is only paid once.
+  unheard = ({ hold }) =>
+    `The connection was lost for a moment. We found no ${hold ? "hold" : "charge"} on your card. Enter it once more.`;
 // How long, in ms: until the field counts as not loaded, until somebody who waits for their bank
 // is offered a new start, until the server counts as not answering (it answers within 22 seconds),
 // between two looks, and until looking takes longer than usual.

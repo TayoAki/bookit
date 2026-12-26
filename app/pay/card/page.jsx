@@ -15,7 +15,6 @@ import { Secure } from "../../Sign";
 import { words } from "../../words";
 import { Words } from "../../useWords";
 import {
-  AGAIN,
   asked,
   backTo,
   cardPage,
@@ -25,6 +24,7 @@ import {
   OFFLINE,
   pageOf,
   refused,
+  unheard,
   WAITS,
 } from "./says";
 import "../../checkout.css";
@@ -82,10 +82,17 @@ export default function CardPage() {
     [error, tell] = useState(""),
     [long, takes] = useState(false),
     id = useRef(""),
+    // The name they typed, and whether they pressed Pay and have no answer yet. Square's field is a
+    // new one after that and the card has to be typed again, so the page says why.
+    name = useRef(""),
+    sent = useRef(false),
     look = async () => {
       const v = await ask({ op: "look", page: id.current });
-      // With words of its own where Square took another amount than was asked for.
-      if (v?.ok) (set(v), tell(v.error || ""));
+      if (v?.ok) {
+        set(v);
+        // With words of its own where Square took another amount than was asked for.
+        tell(v.error || (sent.current && v.state === "open" ? unheard(v) : ""));
+      }
       return v;
     };
   useEffect(() => {
@@ -133,13 +140,16 @@ export default function CardPage() {
   }, [state]);
   // Sends the stand-in for the card.
   async function take(token) {
+    sent.current = true;
     let v = await ask({ op: "pay", page: id.current, token });
     if (!v?.state) {
       const { error } = v || {};
       v = await look();
-      if (v?.state !== "open") v = v?.ok ? v : { state: "asking" };
-      else v.error = error || AGAIN;
+      if (v?.state === "open") v.error = error || unheard(v);
+      else if (!v?.ok) v = { state: "asking" };
     }
+    // Until then look() goes on asking.
+    if (v.state !== "asking") sent.current = false;
     tell(v.error || "");
     set((was) => ({ ...was, ...v }));
   }
@@ -163,7 +173,7 @@ export default function CardPage() {
                 />
               )}
               {v.kind === "open" ? (
-                <Pay {...{ d, v, take, error, tell }} />
+                <Pay {...{ d, v, take, error, tell, name }} />
               ) : (
                 <Became v={v} />
               )}
@@ -190,7 +200,7 @@ export default function CardPage() {
   );
 }
 // The amount, the card and the button.
-function Pay({ d, v, take, error, tell }) {
+function Pay({ d, v, take, error, tell, name }) {
   const form = useRef(),
     place = useRef(),
     card = useRef(),
@@ -233,9 +243,9 @@ function Pay({ d, v, take, error, tell }) {
     at.current = true;
     tell("");
     work("bank");
-    const name = new FormData(e.currentTarget).get("name"),
-      drag = setTimeout(() => drags(true), WAITS.bank),
-      r = await card.current.tokenize(asked(d, name)).catch(() => null);
+    name.current = new FormData(e.currentTarget).get("name");
+    const drag = setTimeout(() => drags(true), WAITS.bank),
+      r = await card.current.tokenize(asked(d, name.current)).catch(() => null);
     clearTimeout(drag);
     drags(false);
     if (r?.status === "OK" && r.token) {
@@ -254,6 +264,7 @@ function Pay({ d, v, take, error, tell }) {
         <Field label="Name on the card">
           <input
             name="name"
+            defaultValue={name.current}
             required
             minLength={2}
             maxLength={100}

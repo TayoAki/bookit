@@ -19,6 +19,7 @@ import { madeBy, meanwhile, post, typedOrder } from "./same";
 import { dropOrder, keepOrder, keptOrder } from "./draft";
 import {
   askEarly,
+  cardRead,
   endpoint,
   here,
   keepStep,
@@ -199,6 +200,9 @@ export default function App({ shop: own }) {
   // asks when it opens and when somebody comes back to it, and says how it stands now.
   const mine = shop && receipt?.mine,
     paying = shop && /[?&]card=received/.test(location.search);
+  // The card page they left before anybody knew whether their try to pay worked.
+  const tried = useRef();
+  if (receipt?.trying) tried.current = receipt.trying.id;
   const askHow = async () => {
     const r = await fetch("/pay", {
         method: "POST",
@@ -208,11 +212,19 @@ export default function App({ shop: own }) {
           key: mine.key,
           slug: mine.slug,
           id: mine.id,
+          tried: tried.current,
         }),
       }).catch(() => null),
       v = r?.ok && (await r.json().catch(() => null));
     if (v?.sent)
-      confirm((old) => old && { ...old, sent: v.sent, waiting: v.waiting });
+      confirm(
+        (old) =>
+          old && {
+            ...old,
+            ...{ sent: v.sent, waiting: v.waiting },
+            ...{ trying: v.trying, nothing: v.nothing },
+          },
+      );
     else if (v?.waiting === false) {
       confirm(null);
       gone(mine.id);
@@ -229,7 +241,8 @@ export default function App({ shop: own }) {
       const v = await askHow();
       // The store may hear of a payment a moment after the card page sent the customer back.
       clearTimeout(timer);
-      if (paying && v?.sent && !v.sent.paid && tries++ < 20)
+      if (v?.trying) timer = setTimeout(look, 5000);
+      else if (paying && v?.sent && !v.sent.paid && tries++ < 20)
         timer = setTimeout(look, 3000);
       // What is free for others changed with it.
       if (v?.waiting === false && was !== v.sent?.status) {
@@ -328,6 +341,7 @@ export default function App({ shop: own }) {
       delivery: cart.delivery,
     });
     typed.current = {};
+    cardRead();
     // Instead of the last step: Back does not lead to a form that was sent.
     screens.go({ view: "received" }, { way: "", instead: true });
     basket({
@@ -614,8 +628,11 @@ export default function App({ shop: own }) {
         throw Error(result.error || "Could not reach the store. Try again.");
       // A card page refuses to load inside a frame, and an owner's own website may show the
       // store in one, so the whole tab goes there.
-      if (result.url) window.top.location.href = result.url;
-      else {
+      if (result.url) {
+        tried.current = null;
+        confirm((old) => old && { ...old, nothing: false });
+        window.top.location.href = result.url;
+      } else {
         // It is paid already.
         alert(result.message);
         if (!(await askHow())?.sent) confirm(null);
@@ -623,6 +640,9 @@ export default function App({ shop: own }) {
       }
     } catch (e) {
       alert(e.message);
+      // The store may take no cards any more, or the request may be over: then so does the page.
+      load(true);
+      askHow();
     } finally {
       wait(false);
     }
@@ -663,7 +683,11 @@ export default function App({ shop: own }) {
     if (window.innerWidth < 720) shift(0);
     if (pub) {
       const was = fromTab(storeSlug()),
-        paid = /[?&]card=(received|held)/.test(location.search);
+        paid = /[?&]card=(received|held)/.test(location.search),
+        of = new URLSearchParams(location.search).get("booking");
+      // A link to pay for another booking was opened in this tab.
+      if (of && was.receipt && String(was.receipt.id) !== of)
+        delete was.receipt;
       if (was.cart) basket(was.cart);
       typed.current = was.typed || {};
       if (paid) told(!!was.receipt?.card?.mails);

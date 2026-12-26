@@ -621,6 +621,15 @@ const holdDone = (w, pi, ref, amount) =>
     return { intent };
   });
 
+// The row of a page as it is now: while nobody knows how a try to pay there ended, whoever asks for
+// it looks at Square, once it is time to look again.
+export async function pageNow(row) {
+  if (row.state !== "asking" || row.due > new Date()) return row;
+  await settleUnknown(row.id, AbortSignal.timeout(15000)).catch((e) =>
+    console.error("A card page is not known yet", e.code || e.message),
+  );
+  return (await pageOf(row.id)) || row;
+}
 export const square = {
   name: "Square",
   // Its lists can be some minutes behind.
@@ -651,7 +660,8 @@ export const square = {
       currency,
       !!hold,
       name,
-      base + page + "?store=" + w.slug,
+      // The tab it was opened in can have another booking of theirs open.
+      `${base}${page}?store=${w.slug}&booking=${o.id}`,
       ends,
     );
     return {
@@ -746,6 +756,24 @@ export const square = {
     return (
       row?.state !== "open" ||
       (row.merchant === data?.merchant && row.location === data.location)
+    );
+  },
+  async trying(id) {
+    const row = await pageOf(id),
+      // Taken, and the order does not say so yet.
+      open = ({ state }) => ["asking", "taken"].includes(state);
+    return (
+      !!row && open(row) && (open(await pageNow(row)) ? "unknown" : "known")
+    );
+  },
+  // Whether nothing came of a page of this order, as far as Relay could find out.
+  async nothing(w, o, id) {
+    const row = await pageOf(id);
+    return (
+      row?.space === w.id &&
+      row.booking === o.id &&
+      row.state === "ended" &&
+      !row.payment
     );
   },
   hold: (w, pi, signal) =>

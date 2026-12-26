@@ -111,6 +111,28 @@ export const holdText = (hours) =>
     ? hours / 24 + " days"
     : hours + (hours === 1 ? " hour" : " hours");
 
+// ---- A card, after a request was sent
+// For "Request received" and for the page of a payment link (due.js).
+export const NO_CARDS =
+    "This store is not taking card payments online right now.",
+  // They left the card page before anybody knew how their try to pay ended. `hold` is for a
+  // security deposit.
+  unsure = (hold) =>
+    hold
+      ? {
+          title: "We do not know yet whether your deposit is held",
+          text: "Please do not try again. This page looks again by itself. It takes about two minutes.",
+        }
+      : {
+          title: "We do not know yet whether your payment worked",
+          text: "Please do not pay again. This page looks again by itself. It takes about two minutes.",
+        },
+  // Not "you were not charged": Square never says that its list is complete.
+  notFound = (hold) =>
+    hold
+      ? "We found no hold on your card. You can try again."
+      : "We found no charge on your card. You can pay again.";
+
 // ---- The price of a cart
 // Whether it asks for a quote: a store can offer that beside booking, or only that.
 export const asksQuote = (s, cart) =>
@@ -369,10 +391,11 @@ export function reach(s) {
       : null;
 }
 // What the screen after sending says. `receipt` is what the page kept of the server's answer:
-// {id, asked, older, mailed, card, sign, sent}, with the newest `sent` (sentOf above). `now` is the
-// time in milliseconds, `returned` how somebody came back from the card page ("received" or
-// "canceled"), and `waiting` what the server said last (false once a quote was sent, accepted
-// or turned down).
+// {id, asked, older, mailed, card, sign, sent, trying, nothing}, with the newest `sent` (sentOf
+// above). `now` is the time in milliseconds, `returned` how somebody came back from the card page
+// ("received" or "canceled"), and `waiting` what the server said last (false once a quote was
+// sent, accepted or turned down). `trying` is there while nobody knows whether their payment
+// worked, and `nothing` once it is known that no charge was found.
 //
 //   kind     "request" (the store has to confirm it), "reserved", "quote", "changed" or "over"
 //   head, eyebrow, title, text   the words from top to bottom
@@ -396,7 +419,7 @@ export function received(
     our = words(s),
     money = moneyOf(s),
     list = listOf(s),
-    { card, sign, owes: told = {} } = receipt,
+    { card, sign, trying, owes: told = {} } = receipt,
     // A tab from before the answer had `sent` still knows what it owes.
     sent = receipt.sent || {
       status: receipt.asked ? "Draft" : "Requested",
@@ -424,13 +447,16 @@ export function received(
     { short, way } = whenOf(sent),
     days = [short, way].filter(Boolean).join(" · "),
     no = `#${receipt.id}`,
+    // The store can have stopped taking cards since this was sent.
+    cards = !!d.requests?.cards,
+    // Nobody is asked to pay again while the first try may have worked.
+    unknown = !!trying && !trying.hold && !paid && !over,
     // What a card can pay now, the smaller amount first.
     pays =
-      over || asked || paid || came || reserved || !card
+      over || asked || paid || came || reserved || unknown || !card || !cards
         ? []
         : [card.amount, card.full].filter(Boolean),
     part = pays.length > 1,
-    cards = !!d.requests?.cards,
     signs = !over && !asked && !!sign,
     agreement = `${our.booking} agreement`,
     browse = { does: "continue", text: "Continue browsing" },
@@ -539,45 +565,51 @@ export function received(
             "Payment received",
             "It can take a minute until it shows here.",
           )
-        : due
-          ? step(
-              "now",
-              `Pay ${money(first)}${owes ? " deposit" : ""}`,
-              cards
-                ? "Use the link in our email, or contact the store."
-                : "Contact the store to pay it.",
-            )
-          : reserved
+        : unknown
+          ? step("now", unsure().title, unsure().text)
+          : due
             ? step(
-                "done",
-                "Nothing to pay now",
-                left ? `${money(left)} is due before your ${our.booking}.` : "",
+                "now",
+                `Pay ${money(first)}${owes ? " deposit" : ""}`,
+                cards
+                  ? "Use the link in our email, or contact the store."
+                  : "Contact the store to pay it.",
               )
-            : pays.length
+            : reserved
               ? step(
-                  "now",
-                  `Pay ${money(pays[0])}${part ? " deposit" : ""} by card`,
-                  part
-                    ? `The other ${money(all - pays[0])} is due before your ${our.booking}.`
-                    : "Your payment holds the date.",
+                  "done",
+                  "Nothing to pay now",
+                  left
+                    ? `${money(left)} is due before your ${our.booking}.`
+                    : "",
                 )
-              : !first
+              : pays.length
                 ? step(
                     "now",
-                    "The store checks your request",
-                    all
-                      ? `Nothing to pay now. The total is due before your ${our.booking}.`
-                      : "Nothing to pay.",
+                    `Pay ${money(pays[0])}${part ? " deposit" : ""} by card`,
+                    part
+                      ? `The other ${money(all - pays[0])} is due before your ${our.booking}.`
+                      : "Your payment holds the date.",
                   )
-                : step(
-                    "now",
-                    owes
-                      ? `Contact the store to pay ${money(first)} deposit`
-                      : "Contact the store to pay and confirm",
-                    cards
-                      ? "This amount is too small for a card."
-                      : "Card payments are not available here yet.",
-                  ),
+                : !first
+                  ? step(
+                      "now",
+                      "The store checks your request",
+                      all
+                        ? `Nothing to pay now. The total is due before your ${our.booking}.`
+                        : "Nothing to pay.",
+                    )
+                  : step(
+                      "now",
+                      owes
+                        ? `Contact the store to pay ${money(first)} deposit`
+                        : "Contact the store to pay and confirm",
+                      cards
+                        ? "This amount is too small for a card."
+                        : card
+                          ? NO_CARDS
+                          : "Card payments are not available here yet.",
+                    ),
     third = reserved
       ? step("done", "Reservation confirmed", "The date is yours.")
       : step(
@@ -607,11 +639,13 @@ export function received(
         ? `Your payment is in. ${s.name} still needs to confirm your booking.`
         : `Your request is in. ${s.name} still needs to confirm your booking.`,
     notice:
-      returned === "canceled" && pays.length
-        ? "Your payment was not finished. We are still holding your request for now."
-        : returned === "received" && card?.mails
-          ? "Our email about your payment is on its way."
-          : before,
+      receipt.nothing && pays.length
+        ? notFound()
+        : returned === "canceled" && pays.length
+          ? "Your payment was not finished. We are still holding your request for now."
+          : returned === "received" && card?.mails
+            ? "Our email about your payment is on its way."
+            : before,
     later:
       pays.length && receipt.mailed
         ? `Not paying now? A link to pay also goes to ${receipt.mailed} by email.`
@@ -647,7 +681,7 @@ export function received(
       note: about,
     },
     hold:
-      sent.until && !paid && !reserved && !came
+      sent.until && !paid && !reserved && !came && !unknown
         ? holdSaid(d.zone, sent, our, pays.length > 0)
         : null,
     sign: signs

@@ -119,6 +119,7 @@ async function tell(c, w, o, kind, amount, { reason, again, pi } = {}) {
   const what =
       {
         kept: "Security deposit kept",
+        released: "Security deposit released",
         paid: "Payment received",
         refund: "Refund issued",
       }[kind] +
@@ -688,15 +689,20 @@ async function connect(req, b) {
 }
 // Whether a request is still as the tab it was sent from says: nothing booked, nothing paid
 // and no quote yet. The email about it can be what it was paid or accepted from.
-// `sent` is how it stands now, for that tab alone: what "Request received" shows (sums.js).
+// `sent` is how it stands now, for that tab alone: what "Request received" shows (sums.js). `o` is
+// the order, if it is that tab's.
 function stillWaits(w, b) {
   const o = w?.data.orders.find((v) => v.id === Number(b.id));
-  if (!o?.tabKey || o.tabKey !== hash(String(b.key))) return { waiting: false };
+  if (!o?.tabKey || o.tabKey !== hash(String(b.key)))
+    return { said: { waiting: false } };
   return {
-    waiting:
-      waiting(o, clock(w).today) ||
-      (o.status === "Requested" && !o.paid && !(o.until <= Date.now())),
-    sent: sentOf(o),
+    o,
+    said: {
+      waiting:
+        waiting(o, clock(w).today) ||
+        (o.status === "Requested" && !o.paid && !(o.until <= Date.now())),
+      sent: sentOf(o),
+    },
   };
 }
 // What a customer may do with their card: the deposit the store asked for, or an amount for
@@ -1022,7 +1028,9 @@ async function decided(c, w, o, intent, asked) {
     return "kept";
   }
   if (about.some((a) => a.op === "release")) {
+    const amount = o.heldNow ?? o.deposit;
     letGo(o);
+    await tell(c, w, o, "released", amount);
     return "released";
   }
   await lapse(c, w, o);
@@ -1347,6 +1355,32 @@ export async function askAgain(list, signal) {
   }
   if (fault) throw fault;
 }
+// What the customer's own pages ask for: the pay page (app/balance) what its link is for, and
+// "Request received" whether it still stands. They can leave the card page before anybody knows
+// whether their try to pay worked. Until then there is {trying: {id, amount, hold}}, and whoever
+// asks again with that id as `tried` hears {nothing: true} once it is known that no charge was found.
+async function askedFor(b) {
+  const now = () =>
+    tx(async (c) => {
+      const w = await one(c, "select * from spaces where slug=$1", b.slug);
+      if (b.op === "waiting") return { w, ...stillWaits(w, b) };
+      const o = linkedOrder(w, b);
+      return { w, o, said: linked(w, o) };
+    });
+  let { w, o, said } = await now();
+  const { id, amount, hold } = o?.checkout || {},
+    trying = id && (await companyOf(id).trying(id)),
+    tried = String(b.tried || "");
+  // It was only found out now, so the order says something else by now.
+  if (trying === "known") ({ o, said } = await now());
+  return {
+    ...said,
+    ...(trying === "unknown" && { trying: { id, amount, hold: !!hold } }),
+    ...(o &&
+      cardsOf(tried) === "square" &&
+      (await square.nothing(w, o, tried)) && { nothing: true }),
+  };
+}
 export async function pay(req) {
   let b;
   try {
@@ -1355,17 +1389,8 @@ export async function pay(req) {
       shop: ["balance", "online", "accept", "waiting"].includes(b.op),
     });
     if (b.op === "accept") return await acceptQuote(req, b);
-    // The pay page (app/balance) asks what its link is for.
-    if (b.op === "balance")
-      return await tx(async (c) => {
-        const w = await one(c, "select * from spaces where slug=$1", b.slug);
-        return Response.json(linked(w, linkedOrder(w, b)));
-      });
-    if (b.op === "waiting")
-      return await tx(async (c) => {
-        const w = await one(c, "select * from spaces where slug=$1", b.slug);
-        return Response.json(stillWaits(w, b));
-      });
+    if (["balance", "waiting"].includes(b.op))
+      return Response.json(await askedFor(b));
     if (b.op === "connect") return await connect(req, b);
     if (b.op === "online") return await payOnline(req, b);
     if (["charge", "hold"].includes(b.op)) return await ownerLink(req, b);
