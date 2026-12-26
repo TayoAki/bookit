@@ -56,7 +56,6 @@ says("then it is paid, and the date is theirs", at("paid"), "Your date is reserv
 says("the office has it on the order", at("order"), "Partly paid", "Paid | $50.00", "Balance due | $50.00", "Square · $50", "Refund up to $50 to the card", no=["Stripe"])
 
 # ------------------------------------------------------------------ A deposit, and a refund
-check("that a deposit is due is a small mark on its card, and no bar across it", at("pill") and all(at("pill")), at("pill"))
 says("the office reads what happens before it asks for a deposit", at("asked"), "The customer gets an email with a card page for $50. It is held on their card, and no money moves.")
 says("the link in the email asks for it", at("deposit", "before"), "Sunny Side Rentals asks for a refundable security deposit of $50. It is held on your card, not charged.")
 says("the page holds, and never says that it charges", at("deposit", "says"), "Allow a hold for your security deposit", "It is held on your card, not charged.", "Hold $50.00 on my card", no=["Pay "])

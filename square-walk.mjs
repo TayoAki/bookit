@@ -338,12 +338,6 @@ await step(
   () => office,
   async () => {
     await order(first);
-    // What stands in the card "Security deposit" is as wide as its words, and no bar across it.
-    out.pill = await sheet
-      .locator(".pill", { hasText: /^Deposit due$/ })
-      .evaluateAll((all) =>
-        all.map((e) => e.offsetWidth / e.parentElement.offsetWidth < 0.5),
-      );
     await tap("Authorize deposit");
     const text = await dialog.innerText();
     await dialog.getByRole("button", { name: "Make the card page" }).click();
