@@ -17,7 +17,7 @@
   background: var(--page);
 }
 dialog.contracts > .contractList {
-  width: min(94vw, 760px);
+  width: min(94%, 760px);
   margin: 26px auto;
   padding: 0;
 }

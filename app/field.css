@@ -34,19 +34,6 @@ fieldset.sheet {
 .week label {
   justify-items: center;
 }
-.kind {
-  justify-self: start;
-  padding: 3px 10px;
-  font-size: 14px;
-  font-weight: 600;
-  border-radius: 7px;
-  color: var(--violet);
-  background: var(--violet-tint);
-}
-.kind.Collect {
-  color: var(--warn);
-  background: var(--warn-tint);
-}
 
 /* The Visitors page */
 .visitors {
@@ -181,17 +168,8 @@ fieldset.sheet {
   min-width: 200px;
   white-space: normal;
 }
-.presets {
-  margin-top: 14px;
-}
 
 /* ---------------------------------------------------------------- Schedule */
-.controls {
-  gap: 8px;
-}
-.controls b {
-  padding: 0 6px;
-}
 .grid {
   --col: 230px;
   min-width: 860px;
@@ -683,11 +661,6 @@ fieldset.sheet {
   display: block;
   overflow-wrap: anywhere;
 }
-.mailRow .kind {
-  margin-left: 8px;
-  padding: 1px 8px;
-  font-size: 13px;
-}
 .mails {
   display: grid;
   gap: 10px;
@@ -716,10 +689,6 @@ fieldset.sheet {
 }
 .mail > button {
   margin-bottom: 14px;
-}
-.mailState.good {
-  color: var(--good);
-  background: var(--good-tint);
 }
 .mailWhy {
   margin-bottom: 10px;
@@ -886,10 +855,6 @@ fieldset:is(.newsWhen, .newsPick, .choice) {
   .dates input[type="date"] {
     width: 100%;
   }
-  .controls {
-    justify-content: space-between;
-    width: 100%;
-  }
   .visits .bars > div small {
     display: inline;
   }
@@ -921,14 +886,6 @@ fieldset:is(.newsWhen, .newsPick, .choice) {
   }
   .two:has(.length) {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .viewBar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
-  }
-  .viewBar .lookup {
-    max-width: none;
   }
   table.cards td:is([data-label="Email"], .wrap) {
     grid-column: 1/-1;

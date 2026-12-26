@@ -31,8 +31,8 @@ aside > * {
 /* Past the menu, for whoever goes by the Tab key: there once it has the focus. */
 .skip {
   position: fixed;
-  top: 10px;
-  left: 10px;
+  top: calc(10px + env(safe-area-inset-top));
+  left: calc(10px + env(safe-area-inset-left));
   z-index: 100;
   min-height: 44px;
   box-shadow: var(--lift);

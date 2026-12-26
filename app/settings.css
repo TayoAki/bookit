@@ -418,12 +418,14 @@ input[role="switch"]:is([type="checkbox"]):checked::before {
   white-space: nowrap;
 }
 @media (min-width: 721px) and (max-width: 1320px) {
-  .coupons :is(th, td) {
-    padding-inline: 8px;
+  .listing .coupons :is(th, td) {
     white-space: normal;
   }
-  .coupons .wrap {
-    min-width: 100px;
+  .listing .coupons :is(th, td):not(:first-child, :last-child) {
+    padding-inline: 8px;
+  }
+  .listing .coupons :is(.wrap, td:nth-child(3)) {
+    min-width: 96px;
   }
 }
 

@@ -1009,8 +1009,7 @@ kbd {
   min-height: 68px;
   padding: 14px 20px;
 }
-.head .lookup,
-.viewBar .lookup {
+.head .lookup {
   flex: 1 1 260px;
   max-width: 420px;
 }
@@ -1118,7 +1117,7 @@ td .link small {
 }
 /* The button that was refused can be far down a long day, so its reason is always in view. */
 .crew > main > [role="alert"],
-.body:has(.board) > [role="alert"] {
+.board > [role="alert"] {
   position: fixed;
   z-index: 100;
   bottom: 28px;
@@ -1975,24 +1974,6 @@ div.fullDays {
   align-items: start;
   gap: 32px;
 }
-.mailState {
-  flex: none;
-  padding: 3px 10px;
-  color: var(--quiet);
-  background: var(--quiet-tint);
-  border-radius: var(--round);
-  font-size: 12px;
-  font-weight: 700;
-}
-.mailState.bad {
-  color: var(--bad);
-  background: var(--bad-tint);
-}
-/* Beside the name of a closed section it moves to the next line in one piece. */
-.fold > summary .mailState {
-  display: inline-block;
-  margin-left: 4px;
-}
 .pad:has(.signupSetup) {
   max-width: 980px;
 }
@@ -2497,7 +2478,7 @@ article > .files {
   .status i {
     flex: none;
   }
-  .body:has(.board) > [role="alert"] {
+  .board > [role="alert"] {
     bottom: calc(76px + env(safe-area-inset-bottom));
   }
 

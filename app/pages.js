@@ -50,9 +50,20 @@ export const intro = (our) => ({
 // own name would stand for all of them.
 export function useTitle(page, name) {
   useEffect(() => {
-    const was = document.title;
-    document.title = page + " · " + name;
+    const was = document.title,
+      own = page + " · " + name,
+      set = () => {
+        if (document.title !== own) document.title = own;
+      },
+      // On a slow computer the title that every page of Relay is served with is put back
+      // once more after this one.
+      late = new MutationObserver(set);
+    set();
+    late.observe(document.head, {
+      ...{ childList: true, characterData: true, subtree: true },
+    });
     return () => {
+      late.disconnect();
       document.title = was;
     };
   }, [page, name]);
