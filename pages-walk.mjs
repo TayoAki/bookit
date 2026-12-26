@@ -2368,6 +2368,65 @@ await step("advised", async () => {
   );
   return second.y - first.y - first.height;
 });
+// A store with 25 items under three headings, one of them with 16.
+const stocked = (d) => {
+    const chair = d.products.find((p) => p.name === "Chair"),
+      made = (category, names, more) =>
+        names.map((name, i) => ({
+          ...{ ...chair, id: 7000 + made.last++, name, category },
+          ...{ description: "", brief: "", ...more },
+        }));
+    made.last = 0;
+    d.products = [
+      { ...chair, category: "Seats", brief: "Holds 300 pounds" },
+      ...made(
+        "Seats",
+        Array.from({ length: 15 }, (_, n) => "Bench " + (n + 1)),
+      ),
+      ...made("Tents", ["Tent, 10 x 10 ft", "Tent, 20 x 20 ft"], {
+        // As long as they can be.
+        brief:
+          "Up to 20 people · needs flat ground, 14 x 14 ft, and an outlet within 50 ft away",
+        description: "Four sides and a roof. ".repeat(9).trim(),
+        ...{ rate: 125000, basis: "Daily", stock: 2 },
+      }),
+      ...made("Games", ["Cornhole", "Chess", "Darts", "Hoops", "Bowling"]),
+      ...made("Games", ["Marble run"], { description: "For under a tent" }),
+      ...made("Games", ["Long game for the whole neighborhood and friends"], {
+        ...{ rate: 1050, unit: "person", basis: "Fixed" },
+      }),
+    ];
+  },
+  sideways = (shop) =>
+    shop.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    ),
+  // How far a page moves sideways, how much of what a card says stands outside of it, and
+  // whether the end of the short facts is there.
+  uncut = async (shop, tiles) => [
+    await sideways(shop),
+    await tiles.evaluateAll((all) => {
+      const text = document.createRange();
+      return all.flatMap((tile) => {
+        const { left, right } = tile.getBoundingClientRect(),
+          words = document.createTreeWalker(tile, NodeFilter.SHOW_TEXT),
+          out = [];
+        while (words.nextNode()) {
+          text.selectNodeContents(words.currentNode);
+          for (const r of text.getClientRects())
+            if (r.width && (r.left < left || r.right > right)) out.push(r);
+        }
+        return out;
+      }).length;
+    }),
+    await shop
+      .getByText(/an outlet within 50 ft away$/)
+      .evaluateAll((all) =>
+        all.map((e) => e.scrollHeight <= e.clientHeight + 1),
+      ),
+  ];
 // A store with both ways: what keeps somebody from booking keeps nobody from asking, on a phone
 // and on a computer. More than there is, days that are full, and a place without a price.
 await step("otherWay", async () => {
@@ -2595,9 +2654,10 @@ await step("onceOnly", async () => {
 await step("afterwards", async () => {
   const seen = {};
   for (const wide of [390, 1360]) {
-    const v = await visit(undefined, undefined, stocked, { wide }),
+    const v = await visit({}, undefined, stocked, { wide }),
       { shop } = v,
       title = shop.getByRole("heading", { name: /received/ });
+    await shop.goto(store + "&view=rentals", { waitUntil: "networkidle" });
     await v.add();
     await v.review();
     await v.book(mine.name, "then" + wide + "-" + email);
@@ -2731,6 +2791,56 @@ await step("fingers", async () => {
   await v.context.close();
   return seen;
 });
+// What goes with a cart says what its price is for, and that it was added. A coupon that does
+// not hold says so above the bar. Where the store cannot be reached, it is the page that speaks
+// and not the browser.
+await step("told", async () => {
+  const seen = {},
+    low = await visit({ crossSell: true }, undefined, (d) => {
+      const ladder = d.products.find((p) => p.name === "Ladder");
+      Object.assign(ladder, { unit: "foot", rate: 125 });
+      d.products.find((p) => p.name === "Chair").related = [ladder.id];
+    }),
+    offer = low.box.locator(".card", { hasText: "Complete your setup" });
+  await low.shop.setViewportSize({ width: 390, height: 664 });
+  await low.add();
+  await low.review();
+  seen.offer = await offer.locator("li small").innerText();
+  await low.go("Add Ladder");
+  await low.box
+    .getByRole("status")
+    .filter({ hasText: "Ladder is in your cart." })
+    .waitFor({ state: "attached" });
+  await low.go("Add a coupon code");
+  await low.field("Coupon code").fill("NOPE");
+  await low.field("Coupon code").press("Enter");
+  await low.box.locator("#coupon-said.fault").waitFor();
+  await low.shop.waitForTimeout(400);
+  seen.above = await low.shop.evaluate(
+    () =>
+      document.querySelector("#coupon-said").getBoundingClientRect().bottom <=
+      document.querySelector(".bottomBar").getBoundingClientRect().top,
+  );
+  await low.go("Remove the code");
+  await low.details();
+  await low.field("Full name").fill(mine.name);
+  await low.field("Email").fill("told-" + email);
+  const alert = low.box.getByRole("alert").filter({ hasText: /./ });
+  seen.words = [];
+  for (const answer of [
+    (route) => route.abort(),
+    (route) => route.fulfill({ status: 502, body: "<html>Bad gateway" }),
+  ]) {
+    await low.shop.route(url + "/api?shop*", answer);
+    await low.go("Review & confirm");
+    await alert.waitFor();
+    seen.words.push(await alert.innerText());
+    await low.shop.unroute(url + "/api?shop*", answer);
+  }
+  await low.last();
+  await low.context.close();
+  return seen;
+});
 // The form at the foot of the page is what the bar offers: the bar does not stand on it.
 await step("signupForm", async () => {
   const { shop } = await visit({}, undefined, (d) => {
@@ -2742,9 +2852,10 @@ await step("signupForm", async () => {
       };
     }),
     bar = shop.locator(".signupBar");
-  await shop.setViewportSize({ width: 320, height: 500 });
+  // Low enough that the form is not in view yet where the bar comes.
+  await shop.setViewportSize({ width: 320, height: 300 });
   await shop.waitForTimeout(1500);
-  await shop.evaluate(() => scrollTo(0, innerHeight + 20));
+  await shop.evaluate(() => scrollTo(0, innerHeight + 5));
   await bar.waitFor();
   const words = await bar
     .locator("b, .primary")
@@ -2754,7 +2865,7 @@ await step("signupForm", async () => {
   await shop.locator(".signupFoot").scrollIntoViewIfNeeded();
   await shop.waitForTimeout(300);
   const over = await bar.count();
-  await shop.evaluate(() => scrollTo(0, innerHeight + 20));
+  await shop.evaluate(() => scrollTo(0, innerHeight + 5));
   await bar.waitFor();
   return { words, over };
 });
@@ -2790,8 +2901,19 @@ await step("account", async () => {
   await v.cart.getByLabel("One-time code").waitFor();
   const { body } = (await load()).outbox.find((m) => m.email === who),
     link = body.match(/\/\?store=\S+/)[0];
-  // The mail app opens it somewhere else.
+  // The mail app opens it somewhere else, on a slow phone: another screen comes in a moment
+  // later, and a step back in the browser takes longer than that.
   const { page: tab } = await start({ viewport: { width: 390, height: 844 } });
+  await tab.addInitScript(() => {
+    const draw = document.startViewTransition,
+      { go } = History.prototype,
+      wait = (ms) => new Promise((done) => setTimeout(done, ms));
+    document.startViewTransition = (change) =>
+      draw.call(document, () => wait(60).then(change));
+    History.prototype.go = function (n) {
+      wait(300).then(() => go.call(this, n));
+    };
+  });
   await tab.goto(url + link, { waitUntil: "networkidle" });
   const box = tab.getByRole("dialog"),
     text = await box.innerText(),
@@ -2815,65 +2937,6 @@ await step("account", async () => {
     here: await inCart(v.shop),
   };
 });
-// A store with 25 items under three headings, one of them with 16.
-const stocked = (d) => {
-    const chair = d.products.find((p) => p.name === "Chair"),
-      made = (category, names, more) =>
-        names.map((name, i) => ({
-          ...{ ...chair, id: 7000 + made.last++, name, category },
-          ...{ description: "", brief: "", ...more },
-        }));
-    made.last = 0;
-    d.products = [
-      { ...chair, category: "Seats", brief: "Holds 300 pounds" },
-      ...made(
-        "Seats",
-        Array.from({ length: 15 }, (_, n) => "Bench " + (n + 1)),
-      ),
-      ...made("Tents", ["Tent, 10 x 10 ft", "Tent, 20 x 20 ft"], {
-        // As long as they can be.
-        brief:
-          "Up to 20 people · needs flat ground, 14 x 14 ft, and an outlet within 50 ft away",
-        description: "Four sides and a roof. ".repeat(9).trim(),
-        ...{ rate: 125000, basis: "Daily", stock: 2 },
-      }),
-      ...made("Games", ["Cornhole", "Chess", "Darts", "Hoops", "Bowling"]),
-      ...made("Games", ["Marble run"], { description: "For under a tent" }),
-      ...made("Games", ["Long game for the whole neighborhood and friends"], {
-        ...{ rate: 1050, unit: "person", basis: "Fixed" },
-      }),
-    ];
-  },
-  sideways = (shop) =>
-    shop.evaluate(
-      () =>
-        document.documentElement.scrollWidth -
-        document.documentElement.clientWidth,
-    ),
-  // How far a page moves sideways, how much of what a card says stands outside of it, and
-  // whether the end of the short facts is there.
-  uncut = async (shop, tiles) => [
-    await sideways(shop),
-    await tiles.evaluateAll((all) => {
-      const text = document.createRange();
-      return all.flatMap((tile) => {
-        const { left, right } = tile.getBoundingClientRect(),
-          words = document.createTreeWalker(tile, NodeFilter.SHOW_TEXT),
-          out = [];
-        while (words.nextNode()) {
-          text.selectNodeContents(words.currentNode);
-          for (const r of text.getClientRects())
-            if (r.width && (r.left < left || r.right > right)) out.push(r);
-        }
-        return out;
-      }).length;
-    }),
-    await shop
-      .getByText(/an outlet within 50 ft away$/)
-      .evaluateAll((all) =>
-        all.map((e) => e.scrollHeight <= e.clientHeight + 1),
-      ),
-  ];
 // On a computer: the tiles and the strip lead to the headings of one long list.
 await step("shelf", async () => {
   const { shop } = await visit(

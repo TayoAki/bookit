@@ -13,6 +13,7 @@ import Modal from "../Modal";
 import {
   BottomBar,
   CardHead,
+  CartIcon,
   Field,
   Mark,
   MoneyRows,
@@ -53,7 +54,7 @@ function Top({ d, title }) {
         href={shop + (shop.includes("?") ? "&" : "?") + "view=cart"}
         aria-label="Cart"
       >
-        <I.ShoppingCart aria-hidden="true" />
+        <CartIcon />
       </a>
     );
   return (

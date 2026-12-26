@@ -53,6 +53,8 @@ export default function Count({
         inputMode="numeric"
         aria-label={label || "How many " + name}
         value={text ?? value}
+        // How many digits it has, for a field that is as narrow as they are.
+        style={{ "--digits": String(text ?? value).length }}
         onFocus={(e) => e.target.select()}
         onChange={(e) => typed(e.target.value)}
         onBlur={() => {

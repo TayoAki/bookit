@@ -1272,6 +1272,17 @@ assert.deepEqual(
   );
   const quote = received(both, { id: 7, asked: true }, BEFORE);
   assert.deepEqual([quote.kind, !!quote.sums], ["quote", false]);
+  // Sent twice, with something changed in between: the first one counts, and it says so.
+  for (const more of [{ sent: sent() }, { asked: true }])
+    assert.deepEqual(
+      [true, undefined].map(
+        (older) =>
+          /^We had this request already/.test(
+            received(both, { id: 7, ...more, older }, BEFORE).notice,
+          ) || received(both, { id: 7, ...more, older }, BEFORE).notice,
+      ),
+      [true, ""],
+    );
 }
 // Its time is up, or the store said no.
 for (const v of [
