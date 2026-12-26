@@ -33,7 +33,7 @@ aside > .row {
 }
 aside .eyebrow {
   font-size: 10.5px;
-  color: var(--dark-text);
+  color: var(--dark-quiet);
 }
 aside button {
   justify-content: flex-start;
@@ -78,7 +78,7 @@ aside nav {
   padding-top: 20px;
 }
 aside nav > .eyebrow {
-  padding: 0 10px 4px;
+  padding: 0 10px 3px;
 }
 aside nav > button + .eyebrow {
   margin-top: 16px;
@@ -96,6 +96,7 @@ aside nav button svg:not(.gear) {
   height: 17px;
 }
 aside nav button.selected {
+  font-weight: 700;
   color: var(--dark-ink);
   background: var(--dark-on);
 }
@@ -496,12 +497,23 @@ button.figure:hover {
   font-size: 12.5px;
 }
 .todo h2 .pill {
+  justify-content: center;
+  min-width: 22px;
+  min-height: 22px;
+  padding: 2px 6px;
   letter-spacing: 0;
   vertical-align: 2px;
 }
 /* Four in a row, or two and two on a phone. Three and one would look like a mistake. */
 .figures:has(> button) {
   grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+/* With larger letters the pill and the button go below the words. */
+.now .listRow {
+  flex-wrap: wrap;
+}
+.now .listRow > .grow {
+  flex-basis: 7em;
 }
 .now {
   display: grid;
@@ -596,6 +608,13 @@ table.office tbody tr:hover {
 table.office tbody tr:last-child td {
   border-bottom: 0;
 }
+/* However long somebody's name or the name of a crew is. */
+table.office .name,
+table.orders small,
+.toDo td:nth-child(n + 3) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 table.office .name {
   justify-content: start;
   min-height: 0;
@@ -603,7 +622,6 @@ table.office .name {
   font-weight: 700;
   color: var(--ink);
   text-align: left;
-  white-space: normal;
   background: none;
   border: 0;
 }
@@ -696,10 +714,14 @@ table.office .name {
   background: var(--tint);
   border-color: var(--second);
 }
-.chipPick svg:not(.gear) {
-  width: 13px;
-  height: 13px;
-  stroke-width: 2.8;
+/* It opens a list. */
+.chipPick::after {
+  flex: none;
+  width: 8px;
+  height: 7px;
+  content: "";
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
 /* The browser's own list opens from anywhere on it. Smaller letters than these would make a
    phone zoom in. */
@@ -941,7 +963,7 @@ table.orders td:nth-child(5) {
   }
   /* "$12,345.67" has room in a quarter of the width. */
   button.figure strong {
-    font-size: 24px;
+    font-size: min(24px, 18cqi);
   }
   /* Six columns beside the menu: a long word on how it stands takes two lines. */
   table.orders :is(th, td) {
@@ -959,9 +981,6 @@ table.orders td:nth-child(5) {
 }
 @media (max-width: 560px) {
   /* How it stands goes below what it is, and the button to the thumb. */
-  .now .listRow {
-    flex-wrap: wrap;
-  }
   .now .listRow > .grow {
     flex: 1 1 min(240px, 100% - 53px);
   }
@@ -986,7 +1005,7 @@ table.orders td:nth-child(5) {
     gap: 6px;
   }
   button.figure strong {
-    font-size: 28px;
+    font-size: min(28px, 18cqi);
   }
   /* The two buttons of Overview stay beside each other, below its name. */
   .pageHead:has(> .newOrder) > :first-child {
@@ -1011,6 +1030,7 @@ table.orders td:nth-child(5) {
     font-size: 13px;
   }
   .views .export {
+    flex: none;
     min-height: 44px;
   }
   .sift {
@@ -1166,5 +1186,98 @@ table.orders td:nth-child(5) {
   }
   .pages button {
     width: 44px;
+  }
+}
+/* A row opens with a press anywhere on it. Its name alone is as high as a finger too. */
+@media (max-width: 960px) {
+  table.office .name {
+    position: relative;
+  }
+  table.office .name::after {
+    position: absolute;
+    inset: -13px 0;
+    content: "";
+  }
+}
+
+/* ---------------------------------------------------------------- At a desk
+   As small as it is drawn. A phone and a tablet keep the larger letters. */
+@media (min-width: 961px) {
+  .layout .pill {
+    padding-inline: 8px;
+    font-size: 11px;
+  }
+  .layout .pill.violet {
+    color: var(--second);
+  }
+  .layout .live {
+    gap: 3px;
+    padding-inline: 7px;
+  }
+  .layout > main > header .newOrder {
+    padding-inline: 14px;
+    font-size: 12px;
+    border-radius: 10px;
+  }
+  aside {
+    padding-bottom: 17px;
+  }
+  aside nav {
+    padding-top: 13px;
+  }
+  aside nav > .eyebrow {
+    font-size: 10px;
+  }
+  .pageHead > button {
+    min-height: 49px;
+  }
+  .pageHead > .primary {
+    padding-inline: 14px;
+  }
+  .pageHead > button:not(.primary) svg {
+    width: 19px;
+    height: 19px;
+  }
+  .pageHead p:not(.eyebrow),
+  :is(.now, .lately) .cardHead p,
+  .figure :is(span, small),
+  .listRow small,
+  table.orders small,
+  .foot small,
+  :is(.listRow, table.office) .small {
+    font-size: 12px;
+  }
+  :is(.listRow, table.office) .small {
+    padding-inline: 13px;
+  }
+  :is(.now, .toDo, .lately) .onward svg {
+    width: 13px;
+    height: 13px;
+  }
+  .now .card {
+    padding: 13px 13px 14px;
+  }
+  .todaysStops .cardHead {
+    padding-bottom: 20px;
+  }
+  .todaysStops .listRow {
+    padding-block: 14px;
+  }
+  :is(.toDo, .lately) {
+    padding: 13px 13px 16px;
+  }
+  .views .export {
+    padding-inline: 12px;
+    font-size: 12px;
+  }
+  .views .chip,
+  .chipPick {
+    padding-inline: 11px;
+  }
+  table.orders .name {
+    font-size: 13px;
+  }
+  .pages button {
+    border-radius: var(--r);
   }
 }

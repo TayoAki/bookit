@@ -281,7 +281,7 @@ export function attention(
       first = money && !o.paid ? firstDue(d.settings, o) : 0;
     row(
       "request",
-      "FileText",
+      "Sheet",
       o,
       "Booking request",
       line(
@@ -305,7 +305,7 @@ export function attention(
   for (const o of all.quote.sort((a, b) => a.asked.localeCompare(b.asked)))
     row(
       "quote",
-      "FileText",
+      "Sheet",
       o,
       "Quote request",
       line(nameOf(d, o), dates(o)),
@@ -319,7 +319,7 @@ export function attention(
       next = nextAction(d, o, at, rights);
     row(
       "count",
-      "Package",
+      "Box",
       o,
       "Count needs a decision",
       line(

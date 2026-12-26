@@ -134,10 +134,11 @@ const Moment = ({ today, day, time }) => (
   <>
     <span>{dayName(today, day)}</span>
     {time && (
-      <>
-        {" · "}
-        <span>{clockText(time)}</span>
-      </>
+      // Where the hour goes on a line of its own, the dot before it is out of sight (order.css).
+      <span>
+        <span className="dot"> · </span>
+        {clockText(time)}
+      </span>
     )}
   </>
 );

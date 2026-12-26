@@ -1205,6 +1205,29 @@ dialog article > .result {
   max-height: 280px;
   overflow: auto;
 }
+/* The buttons go below the name, which has no room beside them. */
+@media (max-width: 480px) {
+  .picker .line {
+    flex-wrap: wrap;
+  }
+  .picker .line > .grow {
+    flex-basis: calc(100% - 80px);
+  }
+  .picker .line > .step {
+    margin-left: auto;
+  }
+}
+/* What an order comes to, beside its buttons (.formFoot). */
+.orderFoot p {
+  margin-right: auto;
+}
+.orderFoot :is(small, b) {
+  display: block;
+}
+.orderFoot b {
+  color: var(--ink);
+  font-size: 17px;
+}
 
 /* ---------------------------------------------------------------- Shared parts
    One rule for each part in parts.jsx, under the same name. What only one screen needs stands

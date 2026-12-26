@@ -76,6 +76,7 @@
 /* ---------------------------------------------------------------- Checkout */
 /* One question with choices, all of them in sight. */
 fieldset.choices {
+  margin-inline: 0;
   max-height: none;
 }
 fieldset.choices legend {

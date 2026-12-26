@@ -118,7 +118,6 @@ function PickChip({ label, value, set, children, shown = value, on = value }) {
   return (
     <label className={"chip chipPick" + (on ? " on" : "")}>
       <span aria-hidden="true">{shown || label}</span>
-      <I.ChevronDown aria-hidden="true" />
       <select
         aria-label={label}
         value={value}
@@ -172,7 +171,6 @@ function Days({ from, until, today, set }) {
         onClick={() => show(!open)}
       >
         {said || "Date range"}
-        <I.ChevronDown aria-hidden="true" />
       </button>
       {open && (
         <div className="panel" role="group" aria-label="Date range">
@@ -466,7 +464,6 @@ export default function Orders(props) {
             onClick={() => expand(!filters)}
           >
             Filters{count > 0 && " " + count}
-            <I.ChevronDown aria-hidden="true" />
           </button>
           <PickChip
             label="Status"
