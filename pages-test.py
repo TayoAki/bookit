@@ -669,7 +669,7 @@ check("an order offers no card payment then, and says what is in the way instead
 check("Business does not call the store live", "Your free trial ended on" in v.get("setup", "") and "live" not in v["setup"], why("ended"))
 check("and visitors read whose store it is and how to reach it", len(v.get("shop", [])) == 2 and all("Pages Co" in t and "not taking bookings here right now" in t and email in t for t in v["shop"]), why("ended"))
 v = went.get("endedField") or {}
-check("then the dispatch board and the crew's app show the stops, and offer nothing that would be refused", v.get("buttons") == 0 and v["stops"] == 3 and v["jobs"] == 0 and "Your free trial ended" in v["told"], why("endedField"))
+check("then the dispatch board and the crew's app show the stops, and offer nothing that would be refused", v.get("buttons") == 0 and v["stops"] == 4 and v["jobs"] == 0 and "Your free trial ended" in v["told"], why("endedField"))
 v = went.get("stopped") or {}
 line = "“Spring sale” is going out: 3 of about 3 sent. The rest waits for now, and goes out by itself if your store can send offers again by "
 check("an owner reads on every page and under Business what still goes out, also on a phone", all(line in t and "“Summer sale” is planned for " in t and wide <= 0 for t, wide in (v.get("seen", ["", 1]), v.get("business", ["", 1]))), why("stopped"))

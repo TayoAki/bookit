@@ -38,6 +38,7 @@
   overflow-wrap: break-word;
 }
 .crewHead > button[aria-label="Back"] {
+  flex: none;
   width: 44px;
   min-height: 44px;
   margin-left: -13px;
@@ -95,6 +96,7 @@
   padding: 3px 6px;
   overflow: hidden;
   overflow-wrap: break-word;
+  text-align: center;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   color: var(--face);

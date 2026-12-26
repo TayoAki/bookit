@@ -452,10 +452,11 @@ export default async function field(tools) {
     return { shown, state: state.split("\n")[0].trim() };
   });
 
-  // Once the plan is over the board and the crew's app only show.
+  // Once the plan is over the board and the crew's app only show. That is seen on the day of the
+  // step "board", which made the crews that are there now.
   await step("endedField", async () => {
     await open("Delivery run", "Dispatch board");
-    await page.getByLabel("Delivery day").fill(ahead(80));
+    await page.getByLabel("Delivery day").fill(ahead(70));
     await page.locator(".runCard").nth(1).waitFor();
     const main = page.locator("main"),
       buttons = await main
@@ -468,7 +469,7 @@ export default async function field(tools) {
     await van.goto(url + "/");
     await van.getByRole("button", { name: "Other days" }).click();
     const box = van.locator("dialog[open]").last();
-    await box.locator("input[type=date]").fill(ahead(80));
+    await box.locator("input[type=date]").fill(ahead(70));
     await box.getByRole("button", { name: "Show" }).click();
     await van.locator(".crewNext").first().waitFor();
     const jobs = await van.locator(".crewNext .crewMain").count(),
