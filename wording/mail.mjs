@@ -32,6 +32,10 @@ export const added = [
     why: "A new email, for a charge on an order that is out or back.",
   },
   {
+    line: "released.[…]",
+    why: "A new email, for a deposit on a card that the store lets go of.",
+  },
+  {
     line: "undone.[…]",
     why: "A new email, for a hand-over that was marked by mistake.",
   },

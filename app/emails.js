@@ -441,6 +441,16 @@ export const kindsFor = worded((our, booking = blanks(our)) => ({
       "We kept this amount from your security deposit. Reply to this email if you have a question about it.",
     ],
   },
+  released: {
+    name: "Security deposit released",
+    hidden: true,
+    fields: { ...booking, ...happened },
+    subject: "{update}: booking #{booking_number}",
+    body: [
+      "Hi {first_name},",
+      "We let go of the hold on your card for the security deposit. Nothing was charged. Your bank may need a few days to show that.",
+    ],
+  },
   // Takes back the "Picked up or delivered" email.
   undone: {
     name: "Not handed over yet",
